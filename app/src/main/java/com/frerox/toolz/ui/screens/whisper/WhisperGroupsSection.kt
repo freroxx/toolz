@@ -161,8 +161,6 @@ fun WhisperGroupsSection(
         onDispose { viewModel.setHubVisible(false) }
     }
     var showCreate by remember { mutableStateOf(false) }
-    var showJoinId by remember { mutableStateOf(false) }
-    var showMore by remember { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val showSearch = state.groups.size >= GROUP_SEARCH_THRESHOLD
     val defaultGroupName = stringResource(R.string.st_Whisper_Groups_DefaultName)
@@ -224,31 +222,6 @@ fun WhisperGroupsSection(
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
             )
-            Box {
-                IconButton(
-                    onClick = { showMore = true },
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        Icons.Rounded.MoreVert,
-                        contentDescription = stringResource(R.string.st_Whisper_Groups_More),
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                DropdownMenu(
-                    expanded = showMore,
-                    onDismissRequest = { showMore = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.st_Whisper_Groups_JoinById)) },
-                        onClick = {
-                            showMore = false
-                            showJoinId = true
-                        },
-                    )
-                }
-            }
-            Spacer(Modifier.width(4.dp))
             // Primary action sits last (rightmost), the platform convention.
             FilledTonalIconButton(
                 onClick = { showCreate = true },
@@ -333,12 +306,6 @@ fun WhisperGroupsSection(
 
     if (showCreate) {
         CreateGroupSheet(viewModel = viewModel, onDismiss = { showCreate = false })
-    }
-    if (showJoinId) {
-        JoinByIdSheet(
-            onDismiss = { showJoinId = false },
-            onRequest = { id -> showJoinId = false; viewModel.requestJoin(id) },
-        )
     }
 }
 
@@ -862,68 +829,6 @@ private fun Modifier.matchParentSizeScrim(): Modifier = this
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Join by id
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** Returns true for a bare UUID or a `WHISPER-GROUP:<uuid>` QR payload. */
-internal fun isGroupJoinIdValid(raw: String): Boolean {
-    val id = raw.trim().removePrefix("WHISPER-GROUP:")
-    return id.isNotBlank() && runCatching { java.util.UUID.fromString(id) }.isSuccess
-}
-
-/** Join-by-ID: paste a group id (share-sheet payload) to request access. */
-@Composable
-private fun JoinByIdSheet(onDismiss: () -> Unit, onRequest: (String) -> Unit) {
-    var id by remember { mutableStateOf("") }
-    val trimmed = id.trim().removePrefix("WHISPER-GROUP:")
-    val valid = isGroupJoinIdValid(id)
-    val showError = id.isNotBlank() && !valid
-    GroupSheet(onDismiss = onDismiss) { close ->
-        GroupSheetTitle(stringResource(R.string.st_Whisper_Groups_JoinById))
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            OutlinedTextField(
-                value = id,
-                onValueChange = { id = it },
-                label = { Text(stringResource(R.string.st_Whisper_Groups_JoinByIdHint)) },
-                singleLine = true,
-                shape = RoundedCornerShape(20.dp),
-                isError = showError,
-                supportingText = if (showError) {
-                    { Text(stringResource(R.string.st_Whisper_Groups_InvalidId)) }
-                } else null,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            // The #1 usability gap of this flow: ids come from ANOTHER member's
-            // group profile (Share → Copy ID). Without this, "Join with ID"
-            // looks like it leads nowhere.
-            Text(
-                stringResource(R.string.st_Whisper_Groups_JoinByIdHelp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ToolzExpressiveTextButton(onClick = close) {
-                    Text(stringResource(R.string.st_Whisper_Cancel))
-                }
-                ToolzExpressiveButton(
-                    onClick = { onRequest(trimmed) },
-                    enabled = valid,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(R.string.st_Whisper_Groups_JoinById), fontWeight = FontWeight.Bold)
-                }
-            }
-            Spacer(Modifier.size(8.dp))
-        }
-    }
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Fullscreen image viewer (chat bubbles + info gallery)
 // ─────────────────────────────────────────────────────────────────────────────

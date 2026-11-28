@@ -170,6 +170,7 @@ class WhisperGroupChatViewModel @Inject constructor(
 
     private var watchJobs: List<Job> = emptyList()
     private var lastTypingSentMs = 0L
+    private val lastLiveSignalMs = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
 
     /**
      * V-1 parity with the 1:1 chat: seen receipts and the read watermark only
@@ -258,19 +259,26 @@ class WhisperGroupChatViewModel @Inject constructor(
     private fun watchAll() {
         watchJobs.forEach { it.cancel() }
         val logJob = watchLive("log") {
-            repository.observeGroupLog(groupId).collect { load() }
+            repository.observeGroupLog(groupId).collect {
+                lastLiveSignalMs.set(System.currentTimeMillis())
+                load()
+            }
         }
         // New rows ARRIVE with their sealed frame: the insert is ingested
         // locally (decrypt + merge, zero refetch). Wipes and pings without a
         // decodable row still fall back to the full reload lane.
         val msgJob = watchLive("rows") {
             repository.observeGroupMessagesLive(groupId).collect { ping ->
+                lastLiveSignalMs.set(System.currentTimeMillis())
                 val row = ping.row
                 if (row != null) ingestRow(row) else load()
             }
         }
         val delJob = watchLive("deletes") {
-            repository.observeGroupMessageDeletes(groupId).collect { load() }
+            repository.observeGroupMessageDeletes(groupId).collect {
+                lastLiveSignalMs.set(System.currentTimeMillis())
+                load()
+            }
         }
         val typingJob = watchLive("typing") {
             repository.observeGroupTyping(groupId).collect { ids ->
@@ -288,6 +296,7 @@ class WhisperGroupChatViewModel @Inject constructor(
         // unresolvable delete that falls back to the bulk read.
         val reactJob = watchLive("reactions") {
             repository.observeGroupReactionEvents(groupId).collect { evt ->
+                lastLiveSignalMs.set(System.currentTimeMillis())
                 when (evt) {
                     is WhisperGroupReactionEvent.Applied ->
                         applyReaction(evt.messageId, evt.userId, evt.emoji)
@@ -299,6 +308,7 @@ class WhisperGroupChatViewModel @Inject constructor(
         }
         val receiptJob = watchLive("receipts") {
             repository.observeGroupReceiptEvents(groupId).collect { row ->
+                lastLiveSignalMs.set(System.currentTimeMillis())
                 if (row.userId == repository.myId) return@collect
                 _uiState.update { s ->
                     val users = s.receipts[row.messageId].orEmpty().filter { it != row.userId } + row.userId
@@ -306,7 +316,21 @@ class WhisperGroupChatViewModel @Inject constructor(
                 }
             }
         }
-        watchJobs = listOf(logJob, msgJob, delJob, typingJob, reactJob, receiptJob)
+        // Polling fallback (parity with 1:1 subscribeToChat): if the WebSocket
+        // stalls silently on mobile networks, catch up head messages & reactions.
+        val pollJob = viewModelScope.launch {
+            while (isActive) {
+                delay(8_000L)
+                if (isChatVisible &&
+                    System.currentTimeMillis() - lastLiveSignalMs.get() >= 10_000L &&
+                    _uiState.value.membership != null
+                ) {
+                    refreshTimelineHead()
+                    refreshReactions()
+                }
+            }
+        }
+        watchJobs = listOf(logJob, msgJob, delJob, typingJob, reactJob, receiptJob, pollJob)
     }
 
     override fun onCleared() {
@@ -373,10 +397,12 @@ class WhisperGroupChatViewModel @Inject constructor(
                         SysLine(seq = raw.seq, text = text, atMs = raw.createdAtMs)
                     }
                 }
+                val deliveredClientIds = list.mapTo(mutableSetOf()) { it.clientId }
                 _uiState.update {
                     it.copy(
                         membership = m,
                         messages = list,
+                        pending = it.pending.filterNot { p -> p.localId in deliveredClientIds },
                         isLoading = false,
                         hasMore = list.size >= PAGE_SIZE,
                         degraded = m.degraded,
@@ -522,6 +548,7 @@ class WhisperGroupChatViewModel @Inject constructor(
                 repository.sendGroupContent(
                     groupId,
                     WhisperGroupContent(t = p.text, reply = p.reply, mentions = p.mentionIds),
+                    clientId = p.localId,
                 )
             }
             result
@@ -559,11 +586,14 @@ class WhisperGroupChatViewModel @Inject constructor(
                     }
                 }
                 .onFailure { e ->
+                    val queued = e.message?.contains("group_send_queued") == true
                     _uiState.update { s ->
                         s.copy(
                             isSending = false,
-                            pending = s.pending.map { if (it.localId == p.localId) it.copy(failed = true) else it },
-                            error = err(e),
+                            pending = s.pending.map {
+                                if (it.localId == p.localId) it.copy(failed = !queued) else it
+                            },
+                            error = if (queued) null else err(e),
                         )
                     }
                 }
@@ -723,6 +753,7 @@ class WhisperGroupChatViewModel @Inject constructor(
                 val unread = merged.filter { it.createdAt > markBefore && it.senderId != me }
                 st.copy(
                     messages = merged,
+                    pending = st.pending.filterNot { it.localId == msg.clientId },
                     pollTallies = tallyPolls(merged, me),
                     closedPolls = closedPollIds(merged),
                     firstUnreadId = st.firstUnreadId ?: unread.firstOrNull()?.id,
@@ -933,7 +964,7 @@ class WhisperGroupChatViewModel @Inject constructor(
             )
             "rename" -> appContext.getString(R.string.st_Whisper_Groups_SysRenamed, name(actor))
             "picture" -> appContext.getString(R.string.st_Whisper_Groups_SysPicture, name(actor))
-            "settings" -> appContext.getString(R.string.st_Whisper_Groups_SysSettings, name(actor))
+            "settings", "policy" -> appContext.getString(R.string.st_Whisper_Groups_SysSettings, name(actor))
             "decline" -> appContext.getString(R.string.st_Whisper_Groups_SysDeclined, name(actor))
             "cancel" -> appContext.getString(
                 R.string.st_Whisper_Groups_SysRevokedInvite,

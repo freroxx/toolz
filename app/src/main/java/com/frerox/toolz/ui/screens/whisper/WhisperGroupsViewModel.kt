@@ -42,7 +42,6 @@ import com.frerox.toolz.data.whisper.observeGroupLog
 import com.frerox.toolz.data.whisper.observeGroupMessagesLive
 import com.frerox.toolz.data.whisper.observeMyGroupInvites
 import com.frerox.toolz.data.whisper.openGroupPicture
-import com.frerox.toolz.data.whisper.requestGroupJoin
 import com.frerox.toolz.data.whisper.setGroupPicture
 import com.frerox.toolz.data.whisper.shouldNotifyGroupEvent
 import com.frerox.toolz.data.whisper.syncDailyUps
@@ -783,7 +782,7 @@ class WhisperGroupsViewModel @Inject constructor(
         // Admin-action events behave like message pings: mute + self only,
         // no event-toggle gate (the manager still enforces mute/open-chat).
         when (row.type) {
-            "remove", "promote", "demote", "rename", "picture", "settings" -> {
+            "remove", "promote", "demote", "rename", "picture", "settings", "policy" -> {
                 val subjectId = row.payload.trim().trim('"').takeIf {
                     it.length >= 10 && it.all { c -> c.isLetterOrDigit() || c == '-' }
                 }.orEmpty()
@@ -869,8 +868,6 @@ class WhisperGroupsViewModel @Inject constructor(
      */
     private var lastCreateKey: String? = null
     private var lastCreateAtMs = 0L
-    private var lastJoinRequestKey: String? = null
-    private var lastJoinRequestAtMs = 0L
 
     fun create(
         name: String,
@@ -918,32 +915,6 @@ class WhisperGroupsViewModel @Inject constructor(
             created.onFailure { e ->
                 _uiState.update { it.copy(isLoading = false, error = err(e)) }
             }
-        }
-    }
-
-    /** Asks to join a known group id (QR / paste); admins approve as invite. */
-    fun requestJoin(rawId: String) {
-        val id = rawId.trim()
-        if (id.isBlank()) return
-        // Same-frame double-confirm guard: two identical join-requests inside
-        // 2 s are one tap (same reasoning as [create]); a different id passes.
-        val now = System.currentTimeMillis()
-        if (id == lastJoinRequestKey && now - lastJoinRequestAtMs < 2_000) return
-        lastJoinRequestKey = id
-        lastJoinRequestAtMs = now
-        viewModelScope.launch {
-            _uiState.update { it.copy(error = null, notice = null) }
-            repository.requestGroupJoin(id)
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(
-                            notice = appContext.getString(
-                                com.frerox.toolz.R.string.st_Whisper_Groups_RequestSent,
-                            ),
-                        )
-                    }
-                }
-                .onFailure { e -> _uiState.update { it.copy(error = err(e)) } }
         }
     }
 

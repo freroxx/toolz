@@ -95,7 +95,6 @@ fun WhisperGroupInfoScreen(
     var showLeave by remember { mutableStateOf(false) }
     var showDisband by remember { mutableStateOf(false) }
     var showMuteDurations by remember { mutableStateOf(false) }
-    var showShare by remember { mutableStateOf(false) }
     var showGallery by remember { mutableStateOf(false) }
     var memberQuery by remember { mutableStateOf("") }
     var memberSheet by remember { mutableStateOf<WhisperGroupInfoViewModel.MemberEntry?>(null) }
@@ -189,7 +188,7 @@ fun WhisperGroupInfoScreen(
                         canChangePicture = canEditPicture,
                         onPickPicture = { bytes, mime -> viewModel.setPicture(bytes, mime) },
                         onPictureError = notify,
-                        canRename = canEditInfo,
+                        canRename = amAdmin && canEditInfo,
                         onRename = { showRename = true },
                         memberCount = state.members.size,
                         inviteLabel = stringResource(
@@ -226,12 +225,14 @@ fun WhisperGroupInfoScreen(
                             },
                             modifier = Modifier.weight(1f),
                         )
-                        QuickActionTile(
-                            icon = Icons.Rounded.Share,
-                            label = stringResource(R.string.st_Whisper_Groups_Share),
-                            onClick = { showShare = true },
-                            modifier = Modifier.weight(1f),
-                        )
+                        if (canInvite) {
+                            QuickActionTile(
+                                icon = Icons.Rounded.PersonAdd,
+                                label = stringResource(R.string.st_Whisper_Groups_AddMembers),
+                                onClick = { showAdd = true },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                         QuickActionTile(
                             icon = Icons.Rounded.PhotoLibrary,
                             label = stringResource(R.string.st_Whisper_Groups_Gallery),
@@ -243,9 +244,8 @@ fun WhisperGroupInfoScreen(
 
                 // ── Settings (connected list) ────────────────────────────────
                 val canEditDesc = canEditInfo
-                // Toggles write a signed SETTINGS event the server validates
-                // against policy.allows(EDIT_INFO) — same gate as the apply path.
-                val canToggleSettings = canEditInfo
+                // Toggles write a signed SETTINGS event and stay synced with the owner's policy.
+                val canToggleSettings = amOwner || (amAdmin && canEditInfo)
                 val settingsCount = 1 + (if (canToggleSettings) 2 else 0) + (if (canEditDesc) 1 else 0)
                 item(key = "settings_label") {
                     GroupSectionLabel(stringResource(R.string.st_Whisper_Groups_Settings))
@@ -500,14 +500,6 @@ fun WhisperGroupInfoScreen(
         MuteDurationSheet(
             onDismiss = { showMuteDurations = false },
             onPick = { durationMs -> viewModel.muteFor(durationMs) },
-        )
-    }
-    if (showShare) {
-        ShareGroupSheet(
-            groupId = viewModel.groupId,
-            groupName = groupName,
-            onDismiss = { showShare = false },
-            onMessage = notify,
         )
     }
     if (showGallery) {

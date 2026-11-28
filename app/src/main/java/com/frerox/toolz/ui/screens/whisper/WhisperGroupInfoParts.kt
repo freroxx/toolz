@@ -668,63 +668,6 @@ internal fun MuteDurationSheet(onDismiss: () -> Unit, onPick: (Long) -> Unit) {
     }
 }
 
-/** Share sheet: QR of the group id + copy helper (join still needs an invite). */
-@Composable
-internal fun ShareGroupSheet(
-    groupId: String,
-    groupName: String,
-    onDismiss: () -> Unit,
-    onMessage: (String) -> Unit,
-) {
-    val context = LocalContext.current
-    val qr = remember(groupId) {
-        runCatching {
-            com.frerox.toolz.util.CryptoManager.generateQrCode("WHISPER-GROUP:$groupId", 512)
-        }.getOrNull()
-    }
-    val qrBitmap = remember(qr) { qr?.asImageBitmap() }
-    GroupSheet(onDismiss = onDismiss) { close ->
-        GroupSheetTitle(stringResource(R.string.st_Whisper_Groups_Share))
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            if (qrBitmap != null) {
-                // Always on white so the code scans in dark theme too.
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color.White)
-                        .padding(14.dp),
-                ) {
-                    Image(
-                        bitmap = qrBitmap,
-                        contentDescription = stringResource(R.string.st_Whisper_Groups_Share),
-                        modifier = Modifier.size(212.dp),
-                    )
-                }
-            }
-            Text(
-                stringResource(R.string.st_Whisper_Groups_ShareText, groupName),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            ToolzTonalExpressiveButton(
-                onClick = {
-                    com.frerox.toolz.util.SensitiveClipboard.copy(context, groupId)
-                    onMessage(context.getString(R.string.st_Whisper_Groups_Copied))
-                    close()
-                },
-            ) {
-                Text(stringResource(R.string.st_Whisper_Groups_CopyId), fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-    }
-}
-
 /** Fullscreen shared-photos grid; thumbs decrypt lazily, tap opens the viewer. */
 @Composable
 internal fun GroupGalleryDialog(

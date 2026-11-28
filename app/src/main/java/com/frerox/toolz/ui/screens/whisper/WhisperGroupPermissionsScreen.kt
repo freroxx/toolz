@@ -67,7 +67,6 @@ private data class CapRow(val cap: WhisperGroupCapability, val icon: ImageVector
 private val ADMIN_CAP_ROWS = listOf(
     CapRow(WhisperGroupCapability.SEND_MESSAGES, Icons.AutoMirrored.Rounded.Send),
     CapRow(WhisperGroupCapability.INVITE_MEMBERS, Icons.Rounded.PersonAdd),
-    CapRow(WhisperGroupCapability.APPROVE_JOIN_REQUESTS, Icons.Rounded.HowToReg),
     CapRow(WhisperGroupCapability.REMOVE_MEMBERS, Icons.Rounded.PersonRemove),
     CapRow(WhisperGroupCapability.PROMOTE_DEMOTE, Icons.Rounded.Star),
     CapRow(WhisperGroupCapability.EDIT_INFO, Icons.Rounded.Edit),
