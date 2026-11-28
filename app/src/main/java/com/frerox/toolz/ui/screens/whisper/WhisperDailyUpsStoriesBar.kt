@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -67,6 +71,7 @@ internal fun DailyUpsStoriesBar(
     viewModel: WhisperGroupsViewModel = hiltViewModel(),
     onCompose: () -> Unit,
     onOpenPoster: (String) -> Unit,
+    onOpenHub: () -> Unit = { onOpenPoster("") },
 ) {
     if (!WhisperDailyUpsConfig.ENABLED) return
     val strip by viewModel.dailyUpsStrip.collectAsStateWithLifecycle()
@@ -85,12 +90,51 @@ internal fun DailyUpsStoriesBar(
     // LazyRow, not Row+horizontalScroll: with a long friend list the eager
     // Row composed (and queued decode for) every avatar at once. Lazy keeps
     // that bounded to the circles that are actually visible.
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SectionHeader(
+                text = stringResource(R.string.st_Whisper_DailyUp_Title),
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+            )
+            Surface(
+                onClick = {
+                    haptic.click()
+                    onOpenHub()
+                },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.st_Whisper_DailyUp_View),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
         item(key = "me") {
             val me = strip.me
             val ownName = me?.effectiveName?.takeIf { it.isNotBlank() } ?: youLabel
@@ -134,16 +178,23 @@ internal fun DailyUpsStoriesBar(
                     }
                     .padding(vertical = 4.dp),
             ) {
+                val ringBrush = when {
+                    strip.mineCloseFriends -> Brush.sweepGradient(
+                        listOf(closeFriendsRingColor(), MaterialTheme.colorScheme.primary, closeFriendsRingColor()),
+                    )
+                    strip.mineLive -> Brush.sweepGradient(
+                        listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.primary),
+                    )
+                    else -> Brush.sweepGradient(
+                        listOf(MaterialTheme.colorScheme.outlineVariant, MaterialTheme.colorScheme.outlineVariant),
+                    )
+                }
                 StoryBubble(
                     ownerId = myId,
                     name = ownName,
                     profile = strip.me,
-                    ringColor = when {
-                        strip.mineCloseFriends -> closeFriendsRingColor()
-                        strip.mineLive -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.outlineVariant
-                    },
-                    ringWidth = if (strip.mineLive) 3.dp else 2.dp,
+                    ringBrush = ringBrush,
+                    ringWidth = if (strip.mineLive) 2.5.dp else 1.5.dp,
                     plusBadge = true,
                     badgeCount = 0,
                     onPlusClick = {
@@ -193,15 +244,23 @@ internal fun DailyUpsStoriesBar(
                     }
                     .padding(vertical = 4.dp),
             ) {
+                val ringBrush = when {
+                    poster.isCloseFriends -> Brush.sweepGradient(
+                        listOf(closeFriendsRingColor(), MaterialTheme.colorScheme.primary, closeFriendsRingColor()),
+                    )
+                    poster.unseenCount > 0 -> Brush.sweepGradient(
+                        listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.primary),
+                    )
+                    else -> Brush.sweepGradient(
+                        listOf(MaterialTheme.colorScheme.outlineVariant, MaterialTheme.colorScheme.outlineVariant),
+                    )
+                }
                 StoryBubble(
                     ownerId = poster.ownerId,
                     name = name,
                     profile = strip.friendsById[poster.ownerId],
-                    ringColor = when {
-                        poster.isCloseFriends -> closeFriendsRingColor()
-                        poster.unseenCount > 0 -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.outlineVariant
-                    },
+                    ringBrush = ringBrush,
+                    ringWidth = if (poster.unseenCount > 0 || poster.isCloseFriends) 2.5.dp else 1.5.dp,
                     plusBadge = false,
                     badgeCount = poster.unseenCount,
                 )
@@ -217,6 +276,7 @@ internal fun DailyUpsStoriesBar(
             }
         }
     }
+    }
 }
 
 /**
@@ -227,18 +287,18 @@ internal fun DailyUpsStoriesBar(
 private fun StoryBubble(
     ownerId: String,
     name: String,
-    ringColor: Color,
+    ringBrush: Brush,
     plusBadge: Boolean,
     badgeCount: Int,
-    ringWidth: Dp = 2.dp,
+    ringWidth: Dp = 2.5.dp,
     profile: WhisperProfile? = null,
     onPlusClick: (() -> Unit)? = null,
 ) {
     Box(
         modifier = Modifier
-            .size(56.dp)
-            .border(ringWidth, ringColor, CircleShape)
-            .padding(3.dp)
+            .size(58.dp)
+            .border(ringWidth, ringBrush, CircleShape)
+            .padding(3.5.dp)
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {

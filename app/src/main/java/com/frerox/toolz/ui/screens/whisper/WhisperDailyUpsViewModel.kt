@@ -138,6 +138,8 @@ class WhisperDailyUpsViewModel @Inject constructor(
     data class OwnStoryStats(
         val views: Int,
         val reactions: Int,
+        val viewerIds: List<String> = emptyList(),
+        val reactionsByUser: Map<String, String> = emptyMap(),
     )
 
     data class ReceiptsUi(
@@ -658,6 +660,8 @@ class WhisperDailyUpsViewModel @Inject constructor(
                                 storyId to OwnStoryStats(
                                     views = snap.viewerIds.size,
                                     reactions = snap.reactions.size,
+                                    viewerIds = snap.viewerIds,
+                                    reactionsByUser = snap.reactions,
                                 )
                             ),
                         )

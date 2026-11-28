@@ -12,6 +12,7 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -57,14 +58,18 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.FilledTonalIconButton
@@ -91,6 +96,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
@@ -98,6 +104,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
@@ -539,17 +546,23 @@ private fun YourDayCard(
                     modifier = Modifier.size(68.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val ringColor = when {
-                        isLive && ownCloseFriends -> closeFriendsRingColor()
-                        isLive -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.outlineVariant
+                    val ringBrush = when {
+                        isLive && ownCloseFriends -> Brush.sweepGradient(
+                            listOf(closeFriendsRingColor(), MaterialTheme.colorScheme.primary, closeFriendsRingColor()),
+                        )
+                        isLive -> Brush.sweepGradient(
+                            listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.primary),
+                        )
+                        else -> Brush.sweepGradient(
+                            listOf(MaterialTheme.colorScheme.outlineVariant, MaterialTheme.colorScheme.outlineVariant),
+                        )
                     }
                     Box(
                         modifier = Modifier
                             .size(68.dp)
                             .border(
-                                width = if (isLive) 3.dp else 2.dp,
-                                color = ringColor,
+                                width = if (isLive) 3.dp else 1.5.dp,
+                                brush = ringBrush,
                                 shape = CircleShape,
                             ),
                     )
@@ -729,10 +742,16 @@ private fun FriendStoryCard(
     val isUnseen = unseenCount > 0
 
     val haptic = rememberToolzHapticFeedback()
-    val ringColor = when {
-        poster.isCloseFriends -> closeFriendsRingColor()
-        isUnseen -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.outlineVariant
+    val ringBrush = when {
+        poster.isCloseFriends -> Brush.sweepGradient(
+            listOf(closeFriendsRingColor(), MaterialTheme.colorScheme.primary, closeFriendsRingColor()),
+        )
+        isUnseen -> Brush.sweepGradient(
+            listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.primary),
+        )
+        else -> Brush.sweepGradient(
+            listOf(MaterialTheme.colorScheme.outlineVariant, MaterialTheme.colorScheme.outlineVariant),
+        )
     }
 
     ExpressiveCard(
@@ -751,15 +770,15 @@ private fun FriendStoryCard(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Box(
-                modifier = Modifier.size(52.dp),
+                modifier = Modifier.size(54.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(54.dp)
                         .border(
                             width = if (isUnseen || poster.isCloseFriends) 2.5.dp else 1.5.dp,
-                            color = ringColor,
+                            brush = ringBrush,
                             shape = CircleShape,
                         ),
                 )
@@ -934,8 +953,14 @@ private fun StoryViewerOverlay(
     var pressed by remember { mutableStateOf(false) }
     var draggingDown by remember { mutableStateOf(false) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
+    var showViewersSheet by remember { mutableStateOf(false) }
     val progress = remember { Animatable(0f) }
     val navScope = rememberCoroutineScope()
+    val chromeAlpha by animateFloatAsState(
+        targetValue = if (pressed) 0f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "viewer-chrome-alpha",
+    )
 
     // Follow the pager's settled page for the lifetime of this open, and
     // report settled drags back. Keying this on viewer.flatPosition would
@@ -958,7 +983,10 @@ private fun StoryViewerOverlay(
     }
 
     // A page change must never inherit a held/paused state from the old page.
-    LaunchedEffect(viewer.segmentIndex, viewer.storyIndex) { pressed = false }
+    LaunchedEffect(viewer.segmentIndex, viewer.storyIndex) {
+        pressed = false
+        showViewersSheet = false
+    }
 
     // Segment crossing gets a light tick; the opening frame stays silent.
     var lastSegment by remember { mutableIntStateOf(viewer.segmentIndex) }
@@ -1029,7 +1057,8 @@ private fun StoryViewerOverlay(
                 draggingDown ||
                 pagerState.isScrollInProgress ||
                 pagerState.settledPage != viewer.flatPosition ||
-                pendingDeleteId != null
+                pendingDeleteId != null ||
+                showViewersSheet
         }
             .collectLatest { pausedNow ->
                 if (pausedNow) {
@@ -1199,6 +1228,7 @@ private fun StoryViewerOverlay(
                 modifier = Modifier
                     .statusBarsPadding()
                     .fillMaxWidth()
+                    .alpha(chromeAlpha)
                     .pointerInput(Unit) { detectTapGestures(onTap = {}) }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
@@ -1275,6 +1305,7 @@ private fun StoryViewerOverlay(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .alpha(chromeAlpha)
                         .navigationBarsPadding()
                         .pointerInput(Unit) { detectTapGestures(onTap = {}) }
                         .padding(bottom = 28.dp, start = 12.dp, end = 12.dp),
@@ -1283,47 +1314,75 @@ private fun StoryViewerOverlay(
                     if (c.isMine) {
                         val stats = receipts.ownStats[c.storyId]
                         Box(modifier = Modifier.fillMaxWidth()) {
-                            Column(
+                            Surface(
+                                onClick = { if (c.receiptsEnabled && stats != null) showViewersSheet = true },
+                                enabled = c.receiptsEnabled && stats != null,
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.48f),
+                                contentColor = Color.White,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    Color.White.copy(alpha = 0.16f),
+                                ),
                                 modifier = Modifier
                                     .align(Alignment.Center)
-                                    // Keep the delete target clear even at
-                                    // large font sizes; centred means centred.
                                     .padding(horizontal = 56.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                when {
-                                    !c.receiptsEnabled -> Text(
-                                        text = stringResource(R.string.st_Whisper_DailyUp_ReceiptsOff),
-                                        color = Color.White.copy(alpha = 0.85f),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        textAlign = TextAlign.Center,
-                                    )
-                                    stats == null -> CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        color = Color.White.copy(alpha = 0.85f),
-                                        strokeWidth = 2.dp,
-                                    )
-                                    else -> {
-                                        Text(
-                                            text = stringResource(
-                                                R.string.st_Whisper_DailyUp_ViewsCount,
-                                                stats.views,
-                                            ),
-                                            color = Color.White.copy(alpha = 0.9f),
-                                            style = MaterialTheme.typography.labelLarge,
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    when {
+                                        !c.receiptsEnabled -> Text(
+                                            text = stringResource(R.string.st_Whisper_DailyUp_ReceiptsOff),
+                                            color = Color.White.copy(alpha = 0.85f),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            textAlign = TextAlign.Center,
                                         )
-                                        Text(
-                                            text = if (stats.reactions == 0) {
-                                                stringResource(R.string.st_Whisper_DailyUp_NoReactions)
-                                            } else {
-                                                stringResource(
-                                                    R.string.st_Whisper_DailyUp_ReactionsCount,
-                                                    stats.reactions,
+                                        stats == null -> CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            color = Color.White.copy(alpha = 0.85f),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        else -> {
+                                            Icon(
+                                                Icons.Rounded.Visibility,
+                                                contentDescription = null,
+                                                tint = Color.White.copy(alpha = 0.9f),
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.st_Whisper_DailyUp_ViewsCount,
+                                                    stats.views,
+                                                ),
+                                                color = Color.White.copy(alpha = 0.95f),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            if (stats.reactions > 0) {
+                                                Text(
+                                                    text = "•",
+                                                    color = Color.White.copy(alpha = 0.5f),
+                                                    style = MaterialTheme.typography.labelMedium,
                                                 )
-                                            },
-                                            color = Color.White.copy(alpha = 0.75f),
-                                            style = MaterialTheme.typography.labelMedium,
-                                        )
+                                                Text(
+                                                    text = stringResource(
+                                                        R.string.st_Whisper_DailyUp_ReactionsCount,
+                                                        stats.reactions,
+                                                    ),
+                                                    color = Color.White.copy(alpha = 0.85f),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                )
+                                            }
+                                            Icon(
+                                                Icons.Rounded.KeyboardArrowUp,
+                                                contentDescription = null,
+                                                tint = Color.White.copy(alpha = 0.75f),
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1392,6 +1451,16 @@ private fun StoryViewerOverlay(
                 dismiss = { pendingDeleteId = null },
             )
         }
+        if (showViewersSheet && current != null && current.isMine) {
+            val stats = receipts.ownStats[current.storyId]
+            if (stats != null) {
+                StoryViewersSheet(
+                    stats = stats,
+                    profiles = profiles,
+                    onDismiss = { showViewersSheet = false },
+                )
+            }
+        }
     }
 }
 
@@ -1411,7 +1480,7 @@ private fun ViewerProgressBar(
         modifier = Modifier
             .fillMaxWidth()
             .semantics { stateDescription = storyOf },
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         repeat(segmentCount) { i ->
             val fill = when {
@@ -1422,8 +1491,8 @@ private fun ViewerProgressBar(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .height(3.5.dp)
+                    .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.25f)),
             ) {
                 if (fill > 0f) {
@@ -1431,9 +1500,10 @@ private fun ViewerProgressBar(
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(fill.coerceIn(0f, 1f))
+                            .clip(CircleShape)
                             .background(
                                 Color.White.copy(
-                                    alpha = if (i < storyIndex) 0.85f else 1f,
+                                    alpha = if (i < storyIndex) 0.9f else 1f,
                                 ),
                             ),
                     )
@@ -1494,7 +1564,10 @@ private fun StoryPage(
                     bitmap = image,
                     contentDescription = displayName,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(20.dp)),
                 )
             }
             // Failed decode/download: say so ON the page — an eternal spinner
@@ -1533,49 +1606,177 @@ private fun ReactionPalette(
 ) {
     val haptic = rememberToolzHapticFeedback()
     val emojiFontSize = with(LocalDensity.current) { 26.dp.toSp() }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color.Black.copy(alpha = 0.38f))
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = 0.54f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        WhisperDailyUpsConfig.REACTION_EMOJIS.forEach { emoji ->
-            val active = emoji == currentEmoji
-            val reactCd = stringResource(R.string.st_Whisper_DailyUp_ReactionCd, emoji)
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .clip(CircleShape)
-                    .clickable {
-                        haptic.tick()
-                        onToggle(emoji, !active)
-                    }
-                    .then(
-                        if (active) {
-                            Modifier
-                                .background(Color.White.copy(alpha = 0.28f))
-                                .border(1.5.dp, Color.White.copy(alpha = 0.8f), CircleShape)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .clearAndSetSemantics {
-                        contentDescription = reactCd
-                        selected = active
-                        role = Role.Button
-                        onClick(label = reactCd) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WhisperDailyUpsConfig.REACTION_EMOJIS.forEach { emoji ->
+                val active = emoji == currentEmoji
+                val scale by animateFloatAsState(
+                    targetValue = if (active) 1.14f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                    label = "reaction-scale-$emoji",
+                )
+                val reactCd = stringResource(R.string.st_Whisper_DailyUp_ReactionCd, emoji)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .clip(CircleShape)
+                        .clickable {
                             haptic.tick()
                             onToggle(emoji, !active)
-                            true
+                        }
+                        .then(
+                            if (active) {
+                                Modifier
+                                    .background(Color.White.copy(alpha = 0.24f))
+                                    .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .clearAndSetSemantics {
+                            contentDescription = reactCd
+                            selected = active
+                            role = Role.Button
+                            onClick(label = reactCd) {
+                                haptic.tick()
+                                onToggle(emoji, !active)
+                                true
+                            }
+                        }
+                        .padding(4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = emoji, fontSize = emojiFontSize)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StoryViewersSheet(
+    stats: WhisperDailyUpsViewModel.OwnStoryStats,
+    profiles: Map<String, WhisperProfile>,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val someone = stringResource(R.string.st_Whisper_DailyUp_Someone)
+    val peopleIds = remember(stats) {
+        (stats.viewerIds + stats.reactionsByUser.keys).distinct()
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.Visibility,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(R.string.st_Whisper_DailyUp_ViewsCount, stats.views),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (stats.reactions > 0) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.st_Whisper_DailyUp_ReactionsCount, stats.reactions),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+            if (peopleIds.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.st_Whisper_DailyUp_NoReactions),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    itemsIndexed(peopleIds, key = { _, uid -> uid }) { _, uid ->
+                        val profile = profiles[uid]
+                        val name = profile?.effectiveName?.takeIf { it.isNotBlank() } ?: someone
+                        val emoji = stats.reactionsByUser[uid]
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                if (profile != null) {
+                                    WhisperAvatar(profile = profile, size = 40.dp)
+                                } else {
+                                    GroupAvatar(name = name, groupId = uid, size = 40.dp)
+                                }
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (!emoji.isNullOrBlank()) {
+                                    Text(
+                                        text = emoji,
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
+                            }
                         }
                     }
-                    .padding(4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(text = emoji, fontSize = emojiFontSize)
+                }
             }
         }
     }
