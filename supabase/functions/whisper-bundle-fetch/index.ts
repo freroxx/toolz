@@ -212,9 +212,11 @@ serve(async (request) => {
   if (blocked) return blocked;
 
   let account = "";
+  let consumeOpk = true;
   try {
     const body = await request.json();
     account = String(body?.account ?? "");
+    if (body?.consume_opk === false) consumeOpk = false;
   } catch (_) {
     return json({ error: "Invalid body" }, 400);
   }
@@ -287,26 +289,27 @@ serve(async (request) => {
       return json({ error: "No prekey bundle published" }, 404);
     }
 
-    // Consume one OPK atomically (delete-returning via RPC-free pattern:
-    // select then delete by pk in the same tick; races only cost a reused OPK,
-    // which X3DH tolerates with a warning-level property loss, not secrecy loss).
-    const { data: opks } = await admin
-      .from("whisper_prekeys")
-      .select("kid, public_key")
-      .eq("account", account)
-      .eq("kind", "OPK")
-      .order("created_at", { ascending: true })
-      .limit(1);
-
+    // Consume one OPK atomically unless the caller only needs the identity/SPK
+    // signer set (e.g. group event verification or health self-check).
     let opk: { kid: string; public_key: string } | null = null;
-    if (opks && opks.length > 0) {
-      const { error: delErr } = await admin
+    if (consumeOpk) {
+      const { data: opks } = await admin
         .from("whisper_prekeys")
-        .delete()
+        .select("kid, public_key")
         .eq("account", account)
-        .eq("kid", opks[0].kid)
-        .eq("kind", "OPK");
-      if (!delErr) opk = opks[0];
+        .eq("kind", "OPK")
+        .order("created_at", { ascending: true })
+        .limit(1);
+
+      if (opks && opks.length > 0) {
+        const { error: delErr } = await admin
+          .from("whisper_prekeys")
+          .delete()
+          .eq("account", account)
+          .eq("kid", opks[0].kid)
+          .eq("kind", "OPK");
+        if (!delErr) opk = opks[0];
+      }
     }
 
     return json({
