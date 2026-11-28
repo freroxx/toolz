@@ -92,6 +92,58 @@ class WhisperSessionStoreRecordTest {
         assertFalse(higherRejected)
     }
 
+    @Test
+    fun `acceptance - proven session accepts newer cross-device reset even with higher sid`() {
+        val accepted = WhisperSessionStore.StoredSession.canAcceptHandshake(
+            currentSid = "sAAA",
+            currentPeerIkB64 = "IK1",
+            currentCreatedAtMs = 10_000L,
+            currentSessionProven = true,
+            incomingIkB64 = "IK1",
+            incomingSid = "sZZZ",
+            incomingCreatedMs = 15_000L,
+        )
+        assertTrue("proven session must accept newer peer reset regardless of sid", accepted)
+    }
+
+    @Test
+    fun `acceptance - unproven simultaneous race within window still uses lower sid tie-break`() {
+        val lowerWins = WhisperSessionStore.StoredSession.canAcceptHandshake(
+            currentSid = "sZZZ",
+            currentPeerIkB64 = "IK1",
+            currentCreatedAtMs = 10_000L,
+            currentSessionProven = false,
+            incomingIkB64 = "IK1",
+            incomingSid = "sAAA",
+            incomingCreatedMs = 12_000L,
+        )
+        val higherRejected = WhisperSessionStore.StoredSession.canAcceptHandshake(
+            currentSid = "sAAA",
+            currentPeerIkB64 = "IK1",
+            currentCreatedAtMs = 10_000L,
+            currentSessionProven = false,
+            incomingIkB64 = "IK1",
+            incomingSid = "sZZZ",
+            incomingCreatedMs = 12_000L,
+        )
+        assertTrue(lowerWins)
+        assertFalse(higherRejected)
+    }
+
+    @Test
+    fun `acceptance - unproven session accepts clearly newer handshake beyond race window`() {
+        val accepted = WhisperSessionStore.StoredSession.canAcceptHandshake(
+            currentSid = "sAAA",
+            currentPeerIkB64 = "IK1",
+            currentCreatedAtMs = 10_000L,
+            currentSessionProven = false,
+            incomingIkB64 = "IK1",
+            incomingSid = "sZZZ",
+            incomingCreatedMs = 80_000L,
+        )
+        assertTrue(accepted)
+    }
+
     // ------------------------------------- same-install (two accounts, one device)
 
     @Test

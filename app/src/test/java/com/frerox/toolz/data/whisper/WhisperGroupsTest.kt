@@ -840,4 +840,43 @@ class WhisperGroupsTest {
         assertEquals(admin, solo.policy.ownerId)
         assertTrue(solo.isMemberAt(admin, 0))
     }
+
+    @Test
+    fun `settings and policy stay bidirectionally synced`() {
+        val base = listOf(create()) + inviteJoin(2, 0, "u2")
+        // 1. SETTINGS(send = true) must revoke SEND_MESSAGES from members in policy.
+        val muted = applyEvents(
+            gid,
+            base + ev(4, 1, WhisperGroupEventType.SETTINGS, admin, buildGroupSettingsPayload(true, null)),
+            verify,
+            keys2all,
+        )
+        assertTrue(muted.adminOnlySend)
+        assertFalse(muted.allows("u2", WhisperGroupCapability.SEND_MESSAGES))
+        assertTrue(muted.allows(admin, WhisperGroupCapability.SEND_MESSAGES))
+
+        // 2. POLICY granting SEND_MESSAGES + EDIT_PICTURE + INVITE_MEMBERS must sync flags & allow member picture.
+        val openPolicy = GroupPolicyV1(
+            ownerId = admin,
+            memberCapabilities = setOf(
+                WhisperGroupCapability.SEND_MESSAGES,
+                WhisperGroupCapability.EDIT_PICTURE,
+                WhisperGroupCapability.INVITE_MEMBERS,
+            ),
+        )
+        val picPayload = buildGroupPicturePayload("https://x/y", mapOf(admin to "F", "u2" to "G"))
+        val synced = applyEvents(
+            gid,
+            base +
+                ev(4, 1, WhisperGroupEventType.SETTINGS, admin, buildGroupSettingsPayload(true, null)) +
+                ev(5, 1, WhisperGroupEventType.POLICY, admin, buildGroupPolicyPayload(openPolicy)) +
+                ev(6, 1, WhisperGroupEventType.PICTURE, "u2", picPayload),
+            verify,
+            keys2all,
+        )
+        assertFalse(synced.adminOnlySend)
+        assertTrue(synced.membersCanEdit)
+        assertFalse(synced.inviteAdminsOnly)
+        assertEquals("https://x/y", synced.picture?.url)
+    }
 }
