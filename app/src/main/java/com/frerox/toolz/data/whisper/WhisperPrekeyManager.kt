@@ -16,6 +16,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -47,6 +49,7 @@ class WhisperPrekeyManager @Inject constructor(
     )
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val publishMutex = Mutex()
 
     /** Local record of unpublished/consumed state so we top up idempotently. */
     private var lastPublishedAtMs: Long = 0L
@@ -150,8 +153,9 @@ class WhisperPrekeyManager @Inject constructor(
      *  2. ensure a valid SPK exists (rotate weekly),
      *  3. top OPK pool up to [OPK_TARGET].
      */
-    suspend fun ensurePublished(currentUserId: String): Result<Unit> = runCatching {
-        if (currentUserId.isBlank()) return Result.success(Unit)
+    suspend fun ensurePublished(currentUserId: String): Result<Unit> = publishMutex.withLock {
+        runCatching {
+            if (currentUserId.isBlank()) return@runCatching Unit
 
         // V6-R3: restore publication state from disk so a restart neither republishes
         // a redundant SPK nor forgets how fresh the current one is.
@@ -216,6 +220,7 @@ class WhisperPrekeyManager @Inject constructor(
         }
 
         // -- 2. Signed prekey (weekly rotation) ----------------------------------
+        pruneOrphanedServerPrekeys(currentUserId, "SPK")
         val spkDue = System.currentTimeMillis() - lastPublishedAtMs > SPK_ROTATE_MS ||
             countKind(currentUserId, "SPK") == 0
         if (spkDue) {
@@ -247,6 +252,10 @@ class WhisperPrekeyManager @Inject constructor(
         }
 
         // -- 3. One-time prekey pool ---------------------------------------------
+        // Remove any server OPKs whose private half is no longer held on this
+        // device (e.g. after reinstall, data clear, or Keystore heal) so peers
+        // never fetch a dead OPK that fails respondToHeader.
+        pruneOrphanedServerPrekeys(currentUserId, "OPK")
         val currentOpks = countKind(currentUserId, "OPK")
         if (currentOpks < OPK_TARGET) {
             repeat(OPK_TARGET - currentOpks) {
@@ -272,6 +281,7 @@ class WhisperPrekeyManager @Inject constructor(
         lastPublishAttemptAtMs = System.currentTimeMillis()
         Log.e("WhisperPrekeys", "ensurePublished failed", it)
         ProtocolDiagnostics.increment("prekeys.publishFail")
+    }
     }
 
     /**
@@ -323,6 +333,25 @@ class WhisperPrekeyManager @Inject constructor(
     )
 
     // ------------------------------------------------------------------ internals
+
+    private suspend fun pruneOrphanedServerPrekeys(userId: String, kind: String) {
+        runCatching {
+            val rows = supabase.postgrest.from("whisper_prekeys").select {
+                filter { eq("account", userId); eq("kind", kind) }
+            }.decodeList<CountRow>()
+            val orphaned = rows.map { it.kid }.filter { privateKeyForKid(it) == null }
+            for (kid in orphaned) {
+                runCatching {
+                    supabase.postgrest.from("whisper_prekeys").delete {
+                        filter { eq("account", userId); eq("kid", kid); eq("kind", kind) }
+                    }
+                }
+            }
+            if (orphaned.isNotEmpty()) {
+                ProtocolDiagnostics.log("prekeys: pruned ${orphaned.size} orphaned $kind(s) from server")
+            }
+        }
+    }
 
     private suspend fun countKind(userId: String, kind: String): Int =
         runCatching {

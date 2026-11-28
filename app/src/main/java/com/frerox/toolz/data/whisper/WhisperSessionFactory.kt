@@ -229,8 +229,8 @@ class WhisperSessionFactory @Inject constructor(
      * surface it as key-change UI, never silently proceed (that is the exact MITM
      * window this protocol exists to close).
      */
-    suspend fun fetchAndVerifyBundle(peerId: String): Result<VerifiedBundle> = runCatching {
-        fetchBundle(peerId).verified()
+    suspend fun fetchAndVerifyBundle(peerId: String, consumeOpk: Boolean = true): Result<VerifiedBundle> = runCatching {
+        fetchBundle(peerId, consumeOpk = consumeOpk).verified()
     }.onFailure {
         ProtocolDiagnostics.increment("x3dh.bundleVerifyFail")
     }
@@ -301,13 +301,13 @@ class WhisperSessionFactory @Inject constructor(
      *  keeping same-peer fetches coherent — is preserved, one lock per peer. */
     private val fetchMutexes = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
 
-    internal suspend fun fetchBundle(peerId: String): BundleDto = fetchMutexes
+    internal suspend fun fetchBundle(peerId: String, consumeOpk: Boolean = true): BundleDto = fetchMutexes
         .getOrPut(peerId) { kotlinx.coroutines.sync.Mutex() }
         .withLock {
             val response = edgeFunctions.execute(
                 EdgeFunctionClient.Request(
                     function = "whisper-bundle-fetch",
-                    jsonBody = """{"account":"$peerId"}""",
+                    jsonBody = """{"account":"$peerId","consume_opk":$consumeOpk}""",
                     authMode = EdgeFunctionClient.AuthMode.ANON,
                     connectTimeoutMs = 10_000,
                     readTimeoutMs = 15_000,
@@ -349,7 +349,7 @@ class WhisperSessionFactory @Inject constructor(
         val now = System.currentTimeMillis()
         signerCache[peerId]?.takeIf { now - it.fetchedAtMs < SIGNER_CACHE_TTL_MS }?.let { return it.certs }
         val raw = try {
-            fetchBundle(peerId)
+            fetchBundle(peerId, consumeOpk = false)
         } catch (_: Throwable) {
             // Transport — the pin was verified against the trusted edge before.
             return signerCache[peerId]?.certs

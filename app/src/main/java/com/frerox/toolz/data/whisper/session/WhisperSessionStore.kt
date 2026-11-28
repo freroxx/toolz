@@ -131,6 +131,40 @@ class WhisperSessionStore @Inject constructor(
                 incomingSid < currentSid
 
         /**
+         * Cross-device handshake acceptance with timestamp & proof awareness.
+         *
+         * Preserves the deterministic `incomingSid < currentSid` tie-break for
+         * simultaneous races (both sides unproven and created within [RACE_WINDOW_MS]),
+         * while accepting a peer's newer re-initiated handshake when:
+         *  - our current session was already proven (meaning the peer must have
+         *    lost/reset their session and started a fresh one), and the incoming
+         *    header is newer (`incomingCreatedMs > currentCreatedAtMs`), OR
+         *  - the incoming header is clearly newer (`incomingCreatedMs > currentCreatedAtMs + RACE_WINDOW_MS`).
+         *
+         * Without this, a peer who loses/resets their session on another device
+         * had a 50% chance of `incomingSid > currentSid`, causing permanent
+         * one-way or two-way locked messages.
+         */
+        private const val RACE_WINDOW_MS = 60_000L
+
+        fun canAcceptHandshake(
+            currentSid: String,
+            currentPeerIkB64: String?,
+            currentCreatedAtMs: Long,
+            currentSessionProven: Boolean,
+            incomingIkB64: String,
+            incomingSid: String,
+            incomingCreatedMs: Long,
+        ): Boolean {
+            if (canAcceptHandshake(currentSid, currentPeerIkB64, incomingIkB64, incomingSid)) {
+                return true
+            }
+            if (incomingCreatedMs <= 0L) return false
+            if (currentSessionProven && incomingCreatedMs > currentCreatedAtMs) return true
+            return incomingCreatedMs > currentCreatedAtMs + RACE_WINDOW_MS
+        }
+
+        /**
          * TWO ACCOUNTS, ONE INSTALL acceptance rule (October 2026 defect).
          *
          * Both accounts share this device's software X25519 identity, so the
@@ -183,8 +217,20 @@ class WhisperSessionStore @Inject constructor(
         @Volatile var dirty: Boolean = true
 
         /** Acceptance gate for an incoming handshake against THIS live session. */
-        fun canAcceptHandshake(incomingIkB64: String, incomingSid: String): Boolean =
-            StoredSession.canAcceptHandshake(sessionId, peerIkB64, incomingIkB64, incomingSid)
+        fun canAcceptHandshake(
+            incomingIkB64: String,
+            incomingSid: String,
+            incomingCreatedMs: Long = 0L,
+        ): Boolean =
+            StoredSession.canAcceptHandshake(
+                currentSid = sessionId,
+                currentPeerIkB64 = peerIkB64,
+                currentCreatedAtMs = createdAtMs,
+                currentSessionProven = sessionProven,
+                incomingIkB64 = incomingIkB64,
+                incomingSid = incomingSid,
+                incomingCreatedMs = incomingCreatedMs,
+            )
 
         /** Same-install ("newer session wins") gate — see [StoredSession.acceptSameInstall]. */
         fun acceptSameInstall(incomingSid: String, incomingCreatedMs: Long): Boolean =

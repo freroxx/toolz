@@ -104,7 +104,7 @@ class WhisperRepository @Inject constructor(
     // Incoming-history vault: Keystore-sealed plaintext of messages this device
     // already opened. Re-serves history after a session reset/sign-in cycle
     // instead of rendering a permanent lock. See WhisperPlaintextVault.
-    private val plaintextVault: WhisperPlaintextVault,
+    internal val plaintextVault: WhisperPlaintextVault,
     // Cross-device history archive: only used here to drop a staged restore on
     // account deletion so no sealed plaintext outlives the account.
     private val historyArchive: WhisperHistoryArchive,
@@ -362,11 +362,13 @@ class WhisperRepository @Inject constructor(
             }
             val ratchet = live?.ratchet ?: return@withLock null
             val sealed = ratchet.encrypt(plaintext.toByteArray(Charsets.UTF_8), adBytes(senderId, receiverId))
-            // The handshake header rides exactly ONE frame: once sealed into this
-            // ciphertext it must never attach again (a duplicate would force the peer
-            // through a second X3DH and orphan both ratchets).
-            val x3dh = live.pendingHeader
-            live.pendingHeader = null
+            // Keep attaching the handshake header until the peer proves they
+            // hold this session (sessionProven = true). openV3Frame handles
+            // same-session replays idempotently, so attaching x3dh until proven
+            // prevents permanent deadlocks if an initial 1:1 send or partial
+            // group fan-out fails before reaching the server.
+            val x3dh = if (!live.sessionProven) live.pendingHeader else null
+            if (live.sessionProven) live.pendingHeader = null
             live.dirty = true
             sessionStore.save(receiverId, live)
             ProtocolDiagnostics.increment("v3.sealed")
@@ -598,8 +600,8 @@ class WhisperRepository @Inject constructor(
         if (now - lastPrekeySelfVerifyAtMs > 30 * 60 * 1000L) {
             lastPrekeySelfVerifyAtMs = now
             val selfOk = try {
-                // Use suspend fetchAndVerifyBundle for our own id
-                sessionFactory.fetchAndVerifyBundle(uid).isSuccess
+                // Use suspend fetchAndVerifyBundle for our own id without consuming an OPK
+                sessionFactory.fetchAndVerifyBundle(uid, consumeOpk = false).isSuccess
             } catch (_: Exception) { false }
             if (selfOk) {
                 ProtocolDiagnostics.increment("prekeys.selfVerifyOk")
@@ -737,13 +739,19 @@ class WhisperRepository @Inject constructor(
      * publishing cannot establish, advance or disturb any session state.
      * Null means "no trusted key for this recipient" — callers fail closed.
      */
-    internal suspend fun sealStaticEnvelope(content: String, toUserId: String): String? =
-        buildEnvelopeString(
+    internal suspend fun sealStaticEnvelope(content: String, toUserId: String): String? {
+        val freshPubKey = if (recipientKeyCandidates(toUserId).isEmpty()) {
+            getProfile(toUserId).getOrNull()?.publicKey
+        } else {
+            null
+        }
+        return buildEnvelopeString(
             content = content,
             receiverId = toUserId,
-            receiverPubKey = null,
+            receiverPubKey = freshPubKey,
             senderId = myId,
         )
+    }
 
     /**
      * Daily Ups: opens a static envelope WITHOUT touching protocol state — no
@@ -1046,7 +1054,7 @@ class WhisperRepository @Inject constructor(
                     replay -> false
                     existing == null -> true
                     sameInstall -> existing.acceptSameInstall(frame.sessionId, wire.createdMs)
-                    else -> existing.canAcceptHandshake(wire.ikPubB64, frame.sessionId)
+                    else -> existing.canAcceptHandshake(wire.ikPubB64, frame.sessionId, wire.createdMs)
                 }
                 // A frame still ACTIVE (row newer than our session) that is not on
                 // our session proves the peer is using another session right now.
@@ -1058,8 +1066,7 @@ class WhisperRepository @Inject constructor(
                     // Only PEER frames prove peer session state. Our own undecryptable
                     // history (no self-read copy) must never trigger a reset.
                     if (msgSenderId == myId) return
-                    val same = sameInstall || prekeyManager.isOwnIdentityPublicKey(live.peerIkB64)
-                    if (same && rowCreatedAtEpochMs >= live.createdAtMs) {
+                    if (rowCreatedAtEpochMs >= live.createdAtMs) {
                         sessionStore.markSessionDesync(partnerId)
                         ProtocolDiagnostics.increment("v3.desyncMarked")
                     }
@@ -1149,12 +1156,11 @@ class WhisperRepository @Inject constructor(
             if (bySid == null || ratchet == null) {
                 ProtocolDiagnostics.increment("v3.noSession")
                 // The peer is actively sending on a session we do not hold (a pure
-                // frame, or a handshake we could not retain). Same-install peers
-                // recover deterministically: the next outbound send starts a newer
-                // session, which the peer accepts. Ignore stale history rows.
+                // frame, or a handshake we could not retain). Both same-install and
+                // cross-device peers recover deterministically: the next outbound send
+                // starts a newer session, which the peer accepts. Ignore stale history rows.
                 if (live != null &&
                     msgSenderId != myId &&
-                    prekeyManager.isOwnIdentityPublicKey(live.peerIkB64) &&
                     rowCreatedAtEpochMs >= live.createdAtMs
                 ) {
                     sessionStore.markSessionDesync(partnerId)
@@ -1185,6 +1191,7 @@ class WhisperRepository @Inject constructor(
             }
             recordPeerProtocolFloor(partnerId, WhisperProtocolConfig.RATCHET_PROTOCOL_VERSION)
             bySid.sessionProven = true
+            bySid.pendingHeader = null
             bySid.dirty = true
             if (bySid === live) sessionStore.save(partnerId, bySid)
             else runCatching { sessionStore.saveSecondary(partnerId, bySid) }
@@ -1714,10 +1721,14 @@ class WhisperRepository @Inject constructor(
         // Own rows resolve from their device-sealed self copy first: the sender's own
         // ratchet can never re-open the frame it sealed, so without this every sent v3
         // row would come back from the server as locked.
-        val ownIds = visibleRaw.filter { it.senderId == currentId }.map { it.id }
+        // Decrypt in chronological (oldest-first) order so handshake frames and
+        // earlier DH ratchet chains are always processed before newer frames;
+        // decrypting newest-first would hit v3.noSession or retire older DH keys.
+        val chronologicalRaw = visibleRaw.asReversed()
+        val ownIds = chronologicalRaw.filter { it.senderId == currentId }.map { it.id }
         val selfRead = selfReadCopies(currentId, ownIds)
         val decryptedMessages = withContext(Dispatchers.Default) {
-            visibleRaw.map { msg ->
+            chronologicalRaw.map { msg ->
                 msg.decryptContent(peerKeyFor(otherUserId), partnerProfile?.publicKey, selfRead = selfRead)
             }
         }
@@ -1762,7 +1773,8 @@ class WhisperRepository @Inject constructor(
             })
         }
 
-        finalMessages.reversed()
+        // chronologicalRaw was already reversed to ascending order above.
+        finalMessages
     }
 
     suspend fun sendMessage(
@@ -3285,11 +3297,12 @@ class WhisperRepository @Inject constructor(
                     } else {
                         null
                     }
-                    ownPreview ?: if (profile.publicKey != null) {
+                    ownPreview ?: if (row.lastContentIv == IV_V3 || profile.publicKey != null) {
                         val createdAtEpochMs = WhisperMessageEntity.parseSortEpoch(row.lastCreatedAt)
                         runCatchingCE {
-                            decryptUnified(row.lastContent, row.lastContentIv, row.partnerId, row.partnerId, myId, createdAtEpochMs)
-                                ?: decryptUnified(row.lastContent, row.lastContentIv, row.partnerId, myId, row.partnerId, createdAtEpochMs)
+                            val primary = decryptUnified(row.lastContent, row.lastContentIv, row.partnerId, row.partnerId, myId, createdAtEpochMs)
+                            if (primary != null || row.lastContentIv == IV_V3) primary
+                            else decryptUnified(row.lastContent, row.lastContentIv, row.partnerId, myId, row.partnerId, createdAtEpochMs)
                         }.getOrNull()
                     } else {
                         null

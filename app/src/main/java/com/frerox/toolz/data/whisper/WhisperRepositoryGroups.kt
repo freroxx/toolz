@@ -486,24 +486,32 @@ fun applyEvents(
                 epoch = ev.epoch
             }
             WhisperGroupEventType.SETTINGS -> {
-                require(isAdminSigned(ev, members, verify, signerCertsOf)) { "settings not admin-signed" }
+                require(isMemberSigned(ev, members, verify, signerCertsOf)) { "settings not admin-signed" }
                 require(requireNotNull(policy).allows(ev.actor, members, WhisperGroupCapability.EDIT_INFO)) {
-                    "settings not permitted by policy"
+                    "settings not admin-signed (not permitted by policy)"
                 }
                 val (send, desc, edit) = parseGroupSettings(ev.payloadJson) ?: error("bad settings payload")
-                if (send != null) adminOnlySend = send
+                if (send != null) {
+                    adminOnlySend = send
+                    val current = requireNotNull(policy)
+                    policy = current.copy(
+                        memberCapabilities = if (send) {
+                            current.memberCapabilities - WhisperGroupCapability.SEND_MESSAGES
+                        } else {
+                            current.memberCapabilities + WhisperGroupCapability.SEND_MESSAGES
+                        },
+                    )
+                }
                 if (edit != null) {
                     membersCanEdit = edit
-                    // Legacy SETTINGS carried member picture-edit permission
-                    // before the versioned policy existed.  Mirror that signed
-                    // decision into the derived compatibility policy; a later
-                    // POLICY event remains authoritative and replaces it.
+                    // Mirror into the policy so Group Info toggles and the
+                    // Permissions screen never drift out of sync.
                     val current = requireNotNull(policy)
                     policy = current.copy(
                         memberCapabilities = if (edit) {
-                            current.memberCapabilities + WhisperGroupCapability.EDIT_PICTURE
+                            current.memberCapabilities + WhisperGroupCapability.EDIT_PICTURE + WhisperGroupCapability.EDIT_INFO
                         } else {
-                            current.memberCapabilities - WhisperGroupCapability.EDIT_PICTURE
+                            current.memberCapabilities - WhisperGroupCapability.EDIT_PICTURE - WhisperGroupCapability.EDIT_INFO
                         },
                     )
                 }
@@ -550,15 +558,9 @@ fun applyEvents(
                 invited.remove(target)
             }
             WhisperGroupEventType.PICTURE -> {
-                // Picture follows the edit-permissions flag (rename stays
-                // admin-only: the server groups.name RLS enforces it anyway).
-                if (membersCanEdit) {
-                    require(isMemberSigned(ev, members, verify, signerCertsOf)) { "picture not member-signed" }
-                } else {
-                    require(isAdminSigned(ev, members, verify, signerCertsOf)) { "picture not admin-signed" }
-                }
+                require(isMemberSigned(ev, members, verify, signerCertsOf)) { "picture not admin-signed" }
                 require(requireNotNull(policy).allows(ev.actor, members, WhisperGroupCapability.EDIT_PICTURE)) {
-                    "picture not permitted by policy"
+                    "picture not admin-signed (not permitted by policy)"
                 }
                 val picUrl = parseGroupPicture(ev.payloadJson) ?: error("bad picture payload")
                 picture = WhisperGroupPicture(url = picUrl, epoch = ev.epoch)
@@ -570,6 +572,10 @@ fun applyEvents(
                 val next = parseGroupPolicyPayload(ev.payloadJson) ?: error("bad or unsupported policy payload")
                 next.validateFor(members)
                 policy = next
+                inviteAdminsOnly = WhisperGroupCapability.INVITE_MEMBERS !in next.memberCapabilities
+                adminOnlySend = WhisperGroupCapability.SEND_MESSAGES !in next.memberCapabilities
+                membersCanEdit = WhisperGroupCapability.EDIT_PICTURE in next.memberCapabilities ||
+                    WhisperGroupCapability.EDIT_INFO in next.memberCapabilities
                 // Ownership changes are authorization-scope changes; all members
                 // observe a new epoch before any later encrypted group delivery.
                 if (next.ownerId != current.ownerId) epoch = ev.epoch
@@ -1974,7 +1980,7 @@ suspend fun WhisperRepository.renameGroup(groupId: String, name: String): Result
     requireGroupsEnabled()
     val me = requireMe()
     val m = syncGroup(groupId).getOrThrow()
-    require(m.allows(me, WhisperGroupCapability.EDIT_INFO)) { "You cannot rename this group." }
+    require(m.isAdmin(me) && m.allows(me, WhisperGroupCapability.EDIT_INFO)) { "You cannot rename this group." }
     val clean = name.trim().take(WhisperGroupsConfig.MAX_GROUP_NAME_CHARS)
     require(clean.isNotBlank()) { "Group name is required." }
     val (seq, epoch) = nextGroupSeqEpoch(groupId)
@@ -2075,7 +2081,11 @@ suspend fun WhisperRepository.sendGroupMessage(groupId: String, plaintext: Strin
  * current member. The frame carries `wg1:<json>`; legacy bare-text readers
  * still see `t`.
  */
-suspend fun WhisperRepository.sendGroupContent(groupId: String, content: WhisperGroupContent): Result<String> = runCatching {
+suspend fun WhisperRepository.sendGroupContent(
+    groupId: String,
+    content: WhisperGroupContent,
+    clientId: String = java.util.UUID.randomUUID().toString(),
+): Result<String> = runCatching {
     requireGroupsEnabled()
     val me = requireMe()
     val m = syncGroup(groupId).getOrThrow()
@@ -2096,7 +2106,7 @@ suspend fun WhisperRepository.sendGroupContent(groupId: String, content: Whisper
         content.img != null -> "image"
         else -> "chat"
     }
-    sealAndPublishContent(groupId, m, me, buildGroupContentBody(content), kind).getOrThrow()
+    sealAndPublishContent(groupId, m, me, buildGroupContentBody(content), kind, clientId).getOrThrow()
 }
 
 /**
@@ -2204,6 +2214,7 @@ private suspend fun WhisperRepository.sealAndPublishContent(
     me: String,
     frameBody: String,
     msgKind: String = "chat",
+    clientId: String = java.util.UUID.randomUUID().toString(),
 ): Result<String> = runCatching {
     val targets = m.members.keys.sorted()
     // Up to 12 seals per send: each one opens/persists a ratchet session and
@@ -2242,7 +2253,6 @@ private suspend fun WhisperRepository.sealAndPublishContent(
             "Could not reach ${failed.size} member(s) — message not sent. Retry when they're reachable."
         }
     }
-    val clientId = java.util.UUID.randomUUID().toString()
     val content = encodeGroupRow(
         WhisperGroupRowContent(
             v = WhisperGroupsConfig.ENVELOPE_VERSION,
@@ -2369,9 +2379,19 @@ internal suspend fun WhisperRepository.openGroupRowToMessage(
     val frame = body.frames[me] ?: return null
     // Own rows open through the self-leg anchor (the ratchet path has no
     // session with myself — see [WhisperSelfLegCrypto]).
-    val inner = (if (row.senderId == me) openGroupSelfFrame(me, frame)
-    else openV3Frame(frame, row.senderId, row.senderId, me))
-        ?: return null
+    val rowCreatedMs = WhisperMessageEntity.parseSortEpoch(row.createdAt)
+    val vaultKey = "gmsg:${row.id}"
+    val inner = if (row.senderId == me) {
+        openGroupSelfFrame(me, frame)
+    } else {
+        val openedFrame = openV3Frame(frame, row.senderId, row.senderId, me, rowCreatedMs)
+        if (openedFrame != null) {
+            runCatching { plaintextVault.remember(me, vaultKey, openedFrame, frame) }
+            openedFrame
+        } else {
+            runCatching { plaintextVault.recall(me, vaultKey) }.getOrNull()
+        }
+    } ?: return null
     val opened = openGroupFrameBody(groupId, row.epoch, inner) ?: return null
     val content = parseGroupContentBody(opened)
     return WhisperGroupChatMessage(
@@ -2680,16 +2700,6 @@ data class GroupJoinRequest(
     val userName: String,
     val createdAt: String,
 )
-
-/** Asks to join a group I know the id of (QR / paste). Friends-only enforced client-side. */
-suspend fun WhisperRepository.requestGroupJoin(groupId: String): Result<Unit> = runCatching {
-    requireGroupsEnabled()
-    val me = requireMe()
-    require(groupId.isNotBlank()) { "Group id is required." }
-    db.from("whisper_group_join_requests").upsert(
-        mapOf("group_id" to groupId, "user_id" to me),
-    )
-}
 
 /** Pending requests for admins (names resolved via friends). */
 suspend fun WhisperRepository.pendingGroupJoinRequests(groupId: String): Result<List<GroupJoinRequest>> = runCatching {
@@ -3053,7 +3063,7 @@ private suspend fun WhisperRepository.openGroupPictureInner(
     val frame = frames[me] ?: return@runCatching null
     // A picture set by me opens my self-leg frame (no ratchet session with self).
     val inner = (if (latest.actor == me) openGroupSelfFrame(me, frame)
-    else openV3Frame(frame, latest.actor, latest.actor, me))
+    else openV3Frame(frame, latest.actor, latest.actor, me, latest.createdAtMs))
         ?: error("Could not open the picture key.")
     val keyB64 = openGroupFrameBody(groupId, latest.epoch, inner) ?: error("Could not open the picture key.")
     val key = runCatching { java.util.Base64.getDecoder().decode(keyB64) }.getOrNull()
