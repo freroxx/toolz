@@ -619,5 +619,65 @@ begin
     end if;
 end $$;
 
+-- 10. Device registry: owner-scoped, idempotent, soft-revoke, and re-register
+--     from a revoked install clears the marker.
+begin;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+
+select public.whisper_device_register(
+    '40000000-0000-0000-0000-000000000001', 'Pixel Smoke', 'android', '1.0', 'pk-1');
+select public.whisper_device_register(
+    '40000000-0000-0000-0000-000000000002', 'Tablet Smoke', 'android', '1.0', null);
+-- Re-register is an upsert, not a duplicate row.
+select public.whisper_device_register(
+    '40000000-0000-0000-0000-000000000001', 'Pixel Renamed', 'android', '1.1', null);
+
+do $$
+begin
+    if (select count(*) from public.whisper_devices) <> 2 then
+        raise exception 'SMOKE FAIL: device register duplicated rows';
+    end if;
+    if (select name from public.whisper_devices
+         where device_id = '40000000-0000-0000-0000-000000000001') <> 'Pixel Renamed' then
+        raise exception 'SMOKE FAIL: device re-register did not refresh the name';
+    end if;
+    if public.whisper_device_heartbeat('40000000-0000-0000-0000-000000000002') is not true then
+        raise exception 'SMOKE FAIL: heartbeat missed an active device';
+    end if;
+    if public.whisper_device_revoke('40000000-0000-0000-0000-000000000002') is not true then
+        raise exception 'SMOKE FAIL: revoke missed an active device';
+    end if;
+    if public.whisper_device_heartbeat('40000000-0000-0000-0000-000000000002') is not false then
+        raise exception 'SMOKE FAIL: revoked device kept heartbeating';
+    end if;
+end $$;
+
+-- Another account must see none of these rows and must not be able to revoke.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+do $$
+begin
+    if (select count(*) from public.whisper_devices) <> 0 then
+        raise exception 'SMOKE FAIL: device RLS leaked another account''s installs';
+    end if;
+    if public.whisper_device_revoke('40000000-0000-0000-0000-000000000001') is not false then
+        raise exception 'SMOKE FAIL: another account revoked a foreign device';
+    end if;
+end $$;
+
+-- Signing back in from a revoked install re-activates it.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+select public.whisper_device_register(
+    '40000000-0000-0000-0000-000000000002', 'Tablet Smoke', 'android', '1.2', null);
+do $$
+begin
+    if (select revoked_at from public.whisper_devices
+         where device_id = '40000000-0000-0000-0000-000000000002') is not null then
+        raise exception 'SMOKE FAIL: re-register did not clear revoked_at';
+    end if;
+end $$;
+rollback;
+
 \echo 'SMOKE NOTE: deleted-account signer archive is retained — surviving groups stay verifiable after account deletion.'
 \echo 'SMOKE PASS: all Whisper SQL behaviour checks passed'

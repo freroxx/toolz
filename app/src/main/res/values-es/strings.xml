@@ -128,7 +128,11 @@
     <string name="st_Whisper_Aubup_VaultFound">Cuenta encontrada en la Bóveda</string>
     <string name="st_Whisper_Aubup_VaultDesc">Encontramos tus credenciales guardadas en tu Bóveda de contraseñas local de Toolz.</string>
     <string name="st_Whisper_Aubup_FileFound">Archivo de acceso cifrado encontrado</string>
-    <string name="st_Whisper_Aubup_EnterWhisperCode">Ingresa tu código Whisper de 6 dígitos para descifrar este archivo de acceso.</string>
+    <string name="st_Whisper_Aubup_EnterWhisperCode">Elige un código Whisper de 6 dígitos. Lo necesitarás para restaurar tu cuenta.</string>
+    <string name="st_Whisper_Aubup_UnlockEmpty">Introduce el código o la contraseña de este archivo de acceso.</string>
+    <string name="st_Whisper_Aubup_UnlockLabel">Código o contraseña</string>
+    <string name="st_Whisper_Aubup_UnlockPrompt">Este archivo de acceso está cifrado. Introduce su código de 6 dígitos o contraseña.</string>
+    <string name="st_Whisper_Aubup_EnterPassword">Elige una contraseña. La necesitarás para restaurar tu cuenta.</string>
     <string name="st_Whisper_Aubup_WhisperCodeLabel">Código Whisper de 6 dígitos</string>
     <string name="st_Whisper_Aubup_ConfirmCodeLabel">Confirma el código Whisper de 6 dígitos</string>
     <string name="st_Whisper_Aubup_CodeMismatch">Los códigos Whisper no coinciden</string>
@@ -1701,6 +1705,7 @@
     <string name="st_Backup_Section_Action_Restore">Restaurar</string>
     <string name="st_Backup_Section_Action_Completed_Export">Copia creada justo ahora</string>
     <string name="st_Backup_Section_Action_Completed_Import">Restauración completada justo ahora</string>
+    <string name="st_Backup_Section_Action_Completed_ImportSkipped">Restauración completa. El historial de Whisper pertenece a otra cuenta o no se puede leer, así que no se importó.</string>
     <string name="st_Backup_Section_Action_Completed_ImportDeferred">Restauración completa. El historial de Whisper aparecerá cuando inicies sesión.</string>
     <string name="st_Backup_Section_Action_DefaultPath">Guardado en Documents/Toolz_Backups</string>
 

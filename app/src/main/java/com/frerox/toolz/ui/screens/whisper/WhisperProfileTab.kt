@@ -851,7 +851,10 @@ internal fun ProfileTab(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        stringResource(R.string.st_Whisper_Aubup_EnterWhisperCode),
+                        stringResource(
+                            if (usePassword) R.string.st_Whisper_Aubup_EnterPassword
+                            else R.string.st_Whisper_Aubup_EnterWhisperCode
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

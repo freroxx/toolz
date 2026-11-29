@@ -129,7 +129,11 @@
     <string name="st_Whisper_Aubup_VaultFound">Account found in Password Vault</string>
     <string name="st_Whisper_Aubup_VaultDesc">We found your credentials saved in your local Toolz Password Vault.</string>
     <string name="st_Whisper_Aubup_FileFound">Encrypted Access File found</string>
-    <string name="st_Whisper_Aubup_EnterWhisperCode">Enter your 6-digit Whisper Code to decrypt this access file.</string>
+    <string name="st_Whisper_Aubup_EnterWhisperCode">Choose a 6-digit Whisper Code. You will need it to restore your account.</string>
+    <string name="st_Whisper_Aubup_UnlockEmpty">Enter the code or password for this access file.</string>
+    <string name="st_Whisper_Aubup_UnlockLabel">Code or password</string>
+    <string name="st_Whisper_Aubup_UnlockPrompt">This access file is encrypted. Enter its 6-digit code or password.</string>
+    <string name="st_Whisper_Aubup_EnterPassword">Choose a password. You will need it to restore your account.</string>
     <string name="st_Whisper_Aubup_WhisperCodeLabel">6-Digit Whisper Code</string>
     <string name="st_Whisper_Aubup_ConfirmCodeLabel">Confirm 6-Digit Whisper Code</string>
     <string name="st_Whisper_Aubup_CodeMismatch">Whisper Codes do not match</string>
@@ -1843,6 +1847,7 @@
     <string name="st_Backup_Section_Action_Restore">Restore</string>
     <string name="st_Backup_Section_Action_Completed_Export">Backup created just now</string>
     <string name="st_Backup_Section_Action_Completed_Import">Restore completed just now</string>
+    <string name="st_Backup_Section_Action_Completed_ImportSkipped">Restore complete. Whisper history belongs to a different account or is unreadable, so it was not imported.</string>
     <string name="st_Backup_Section_Action_Completed_ImportDeferred">Restore complete. Whisper history will appear after you sign in.</string>
     <string name="st_Backup_Section_Action_DefaultPath">Saved to Documents/Toolz_Backups</string>
 

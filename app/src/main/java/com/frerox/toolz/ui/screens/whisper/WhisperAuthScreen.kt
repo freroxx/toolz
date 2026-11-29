@@ -1485,7 +1485,7 @@ fun WhisperAubupRecoveryModalSheet(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                stringResource(R.string.st_Whisper_Aubup_EnterWhisperCode),
+                                stringResource(R.string.st_Whisper_Aubup_UnlockPrompt),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -1493,13 +1493,13 @@ fun WhisperAubupRecoveryModalSheet(
                             OutlinedTextField(
                                 value = whisperCodeInput,
                                 onValueChange = {
-                                    if (it.length <= 6 && it.all { c -> c.isDigit() }) {
+                                    if (it.length <= 256) {
                                         whisperCodeInput = it
                                         codeError = null
                                     }
                                 },
-                                label = { Text(stringResource(R.string.st_Whisper_Aubup_WhisperCodeLabel)) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                                label = { Text(stringResource(R.string.st_Whisper_Aubup_UnlockLabel)) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                 visualTransformation = PasswordVisualTransformation(),
                                 singleLine = true,
                                 shape = MediumExpressiveShape,
@@ -1531,8 +1531,8 @@ fun WhisperAubupRecoveryModalSheet(
 
                                 ToolzExpressiveButton(
                                     onClick = {
-                                        if (whisperCodeInput.length != 6) {
-                                            codeError = context.getString(R.string.st_Whisper_Aubup_CodeLengthError)
+                                        if (whisperCodeInput.isBlank()) {
+                                            codeError = context.getString(R.string.st_Whisper_Aubup_UnlockEmpty)
                                             return@ToolzExpressiveButton
                                         }
                                         haptic.success()
@@ -1542,7 +1542,7 @@ fun WhisperAubupRecoveryModalSheet(
                                             onRestoreBytes(uploadedBytesForCode!!, whisperCodeInput)
                                         }
                                     },
-                                    enabled = whisperCodeInput.length == 6,
+                                    enabled = whisperCodeInput.isNotBlank(),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(stringResource(R.string.st_Whisper_Aubup_DecryptAndLogin), fontWeight = FontWeight.Bold)

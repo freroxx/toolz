@@ -122,6 +122,9 @@ data class BackupImportResult(
     val wasEncrypted: Boolean = false,
     // Whisper history was staged for replay after the next sign-in.
     val historyImportDeferred: Boolean = false,
+    // Whisper history belonged to another account or was malformed, so it was
+    // not imported (the rest of the restore still completed).
+    val historyImportSkipped: Boolean = false,
 )
 
 // ── Clipboard backup v2 ─────────────────────────────────────────────────────

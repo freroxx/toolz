@@ -156,6 +156,7 @@ fun BackupRestoreScreen(
                     isImporting = uiState.isImporting,
                     progress = uiState.progress,
                     historyDeferred = uiState.importResult?.historyImportDeferred == true,
+                    historySkipped = uiState.importResult?.historyImportSkipped == true,
                     onCreateBackup = { showProtectionDialog = true },
                     onRestoreFile = {
                         backupPicker.launch(arrayOf("application/octet-stream", "*/*"))
@@ -581,6 +582,7 @@ private fun ActionSection(
     isImporting: Boolean,
     progress: String?,
     historyDeferred: Boolean,
+    historySkipped: Boolean,
     onCreateBackup: () -> Unit,
     onRestoreFile: () -> Unit
 ) {
@@ -597,6 +599,7 @@ private fun ActionSection(
             justCompleted = when {
                 isExporting -> context.getString(R.string.st_Backup_Section_Action_Completed_Export)
                 historyDeferred -> context.getString(R.string.st_Backup_Section_Action_Completed_ImportDeferred)
+                historySkipped -> context.getString(R.string.st_Backup_Section_Action_Completed_ImportSkipped)
                 else -> context.getString(R.string.st_Backup_Section_Action_Completed_Import)
             }
         }

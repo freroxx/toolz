@@ -44,6 +44,17 @@ class WhisperHistoryArchive @Inject constructor(
         /** Entry name inside the `.tzbk` zip. */
         const val ENTRY_PATH = "whisper/history.jsonl"
 
+        /** Restored while signed out; the archive is staged for replay. */
+        const val IMPORT_DEFERRED = -1
+
+        /** Archive belongs to another account; nothing was imported or deleted. */
+        const val IMPORT_OWNER_MISMATCH = -2
+
+        /** Archive header is missing/invalid; nothing was imported. */
+        const val IMPORT_MALFORMED = -3
+
+        private const val TAG = "WhisperHistory"
+
         /** Hard ceiling so a hostile archive cannot exhaust storage/time. */
         private const val MAX_IMPORT_LINES = 100_000
 
@@ -54,6 +65,12 @@ class WhisperHistoryArchive @Inject constructor(
     }
 
     private val json = Json { ignoreUnknownKeys = true }
+
+    @Serializable
+    private data class HistoryHeader(
+        val v: Int = 1,
+        val owner: String,
+    )
 
     @Serializable
     private data class HistoryLine(
@@ -74,6 +91,12 @@ class WhisperHistoryArchive @Inject constructor(
         if (entries.isEmpty()) return@withContext 0
 
         val writer = output.bufferedWriter(Charsets.UTF_8)
+        // The first line binds the archive to the account that produced it.
+        // Restore refuses to import it into a different signed-in account.
+        writer.write(
+            json.encodeToString(HistoryHeader.serializer(), HistoryHeader(owner = owner)),
+        )
+        writer.newLine()
         var written = 0
         for (entry in entries) {
             val line = HistoryLine(
@@ -95,15 +118,17 @@ class WhisperHistoryArchive @Inject constructor(
      * is blank or whose direction is unknown are skipped, never trusted into
      * the wrong table.
      *
-     * Returns the number imported, or **-1** when nobody is signed in yet: the
-     * archive is then sealed into app-private storage and replayed by
-     * [importPending] right after Whisper sign-in (the normal device-switch
-     * order is restore-first, sign-in-second).
+     * Returns the number imported, [IMPORT_DEFERRED] when nobody is signed in
+     * yet (the archive is sealed into app-private storage and replayed by
+     * [importPending] right after Whisper sign-in — the normal device-switch
+     * order is restore-first, sign-in-second), [IMPORT_OWNER_MISMATCH] when the
+     * archive belongs to another account, or [IMPORT_MALFORMED] when its header
+     * is missing/invalid.
      */
     suspend fun importFrom(input: InputStream): Int = withContext(Dispatchers.IO) {
         val owner = currentOwner()
         if (owner == null) {
-            return@withContext if (stagePending(input)) -1 else 0
+            return@withContext if (stagePending(input)) IMPORT_DEFERRED else 0
         }
         importStream(input, owner)
     }
@@ -113,6 +138,12 @@ class WhisperHistoryArchive @Inject constructor(
         val owner = currentOwner() ?: return@withContext 0
         val file = pendingFile()
         if (!file.exists()) return@withContext 0
+        // A sealed 64 MB archive is at most ~85 MB of Base64 text; refuse
+        // anything larger before allocating it, so a corrupt file cannot OOM.
+        if (file.length() > MAX_PENDING_BYTES * 2) {
+            runCatching { file.delete() }
+            return@withContext 0
+        }
         val sealed = runCatching { file.readText() }.getOrNull()
         if (sealed.isNullOrBlank()) {
             runCatching { file.delete() }
@@ -125,28 +156,55 @@ class WhisperHistoryArchive @Inject constructor(
             return@withContext 0
         }
         val imported = runCatching { importStream(plain.inputStream(), owner) }.getOrDefault(0)
-        runCatching { file.delete() }
-        imported
+        // Keep the staged archive on an owner mismatch: the user may have
+        // signed into the wrong account first and can still recover after
+        // switching to the account that produced it. A malformed archive is
+        // dropped instead of being retried forever.
+        if (imported != IMPORT_OWNER_MISMATCH) {
+            runCatching { file.delete() }
+        }
+        if (imported < 0) 0 else imported
     }
 
     private suspend fun importStream(input: InputStream, owner: String): Int {
         var imported = 0
         input.bufferedReader(Charsets.UTF_8).use { reader ->
+            var headerSeen = false
             while (imported < MAX_IMPORT_LINES) {
                 val line = reader.readLine() ?: break
                 if (line.isBlank()) continue
+                if (!headerSeen) {
+                    val header = runCatching {
+                        json.decodeFromString(HistoryHeader.serializer(), line)
+                    }.getOrNull()
+                    if (header == null || header.v != 1 || header.owner.isBlank()) {
+                        android.util.Log.w(TAG, "history archive has no valid owner header — refusing")
+                        return IMPORT_MALFORMED
+                    }
+                    if (header.owner != owner) {
+                        android.util.Log.w(TAG, "history archive belongs to another account — refusing")
+                        return IMPORT_OWNER_MISMATCH
+                    }
+                    headerSeen = true
+                    continue
+                }
                 val record = runCatching {
                     json.decodeFromString(HistoryLine.serializer(), line)
                 }.getOrNull() ?: continue
                 if (record.id.isBlank() || record.text.isBlank()) continue
                 if (record.dir != "in" && record.dir != "out") continue
+                // A hostile archive must not be able to bloat Room with an
+                // unbounded id/hash/text row. Real ids are UUIDs or short client
+                // ids; 100k characters is far above any rendered message.
+                if (record.id.length > 200 || record.text.length > 100_000) continue
+                val contentHash = record.hash.take(128)
 
                 if (record.dir == "out") {
                     runCatching {
                         selfReadStore.importEntry(
                             ownerId = owner,
                             messageId = record.id,
-                            contentHash = record.hash,
+                            contentHash = contentHash,
                             plaintext = record.text,
                         )
                     }
@@ -155,12 +213,16 @@ class WhisperHistoryArchive @Inject constructor(
                         vault.importEntry(
                             ownerId = owner,
                             messageId = record.id,
-                            contentHash = record.hash,
+                            contentHash = contentHash,
                             plaintext = record.text,
                         )
                     }
                 }
                 imported++
+            }
+            if (!headerSeen) {
+                android.util.Log.w(TAG, "history archive is empty or missing its header")
+                return IMPORT_MALFORMED
             }
         }
         return imported

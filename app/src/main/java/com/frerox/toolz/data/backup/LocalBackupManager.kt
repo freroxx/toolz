@@ -572,6 +572,8 @@ class LocalBackupManager @Inject constructor(
         var restoredEntries = 0
         // Set when Whisper history was sealed for replay after sign-in.
         var historyImportDeferred = false
+        // Set when history belonged to another account or was unreadable.
+        var historyImportSkipped = false
         // CAL-P3: count of future calendar alarms re-scheduled after restore.
         var rescheduledCalendarAlarms = 0
         // T-P0-03: count of future task alarms re-scheduled after restore.
@@ -634,9 +636,17 @@ class LocalBackupManager @Inject constructor(
                             whisperHistoryArchive.importFrom(input)
                         }
                         // -1 means the archive was sealed for replay after sign-in
-                        // (the normal device-switch order), not a failure.
-                        if (imported == -1) historyImportDeferred = true
-                        if (imported != 0) restoredEntries++
+                        // (the normal device-switch order), not a failure. -2
+                        // means it belongs to another account and was refused.
+                        if (imported == com.frerox.toolz.data.whisper.WhisperHistoryArchive.IMPORT_DEFERRED) {
+                            historyImportDeferred = true
+                        }
+                        if (imported == com.frerox.toolz.data.whisper.WhisperHistoryArchive.IMPORT_OWNER_MISMATCH ||
+                            imported == com.frerox.toolz.data.whisper.WhisperHistoryArchive.IMPORT_MALFORMED
+                        ) {
+                            historyImportSkipped = true
+                        }
+                        if (imported > 0) restoredEntries++
                     }
                     entry.name.startsWith("files/") && itemsToRestore.contains(BackupItem.OTHERS) -> {
                         restoreEntry(zipFile, entry.name, context.filesDir, "files")
@@ -664,6 +674,7 @@ class LocalBackupManager @Inject constructor(
             rescheduledTaskAlarms = rescheduledTaskAlarms,
             wasEncrypted = wasEncrypted,
             historyImportDeferred = historyImportDeferred,
+            historyImportSkipped = historyImportSkipped,
         )
     }
 

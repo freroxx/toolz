@@ -128,7 +128,11 @@
     <string name="st_Whisper_Aubup_VaultFound">Compte trouvé dans le coffre-fort</string>
     <string name="st_Whisper_Aubup_VaultDesc">Nous avons trouvé vos identifiants enregistrés dans votre coffre-fort Toolz local.</string>
     <string name="st_Whisper_Aubup_FileFound">Fichier d\'accès chiffré trouvé</string>
-    <string name="st_Whisper_Aubup_EnterWhisperCode">Saisissez votre code Whisper à 6 chiffres pour déchiffrer ce fichier d\'accès.</string>
+    <string name="st_Whisper_Aubup_EnterWhisperCode">Choisissez un code Whisper à 6 chiffres. Il vous faudra pour restaurer votre compte.</string>
+    <string name="st_Whisper_Aubup_UnlockEmpty">Saisissez le code ou le mot de passe de ce fichier d’accès.</string>
+    <string name="st_Whisper_Aubup_UnlockLabel">Code ou mot de passe</string>
+    <string name="st_Whisper_Aubup_UnlockPrompt">Ce fichier d’accès est chiffré. Saisissez son code à 6 chiffres ou son mot de passe.</string>
+    <string name="st_Whisper_Aubup_EnterPassword">Choisissez un mot de passe. Il vous faudra pour restaurer votre compte.</string>
     <string name="st_Whisper_Aubup_WhisperCodeLabel">Code Whisper à 6 chiffres</string>
     <string name="st_Whisper_Aubup_ConfirmCodeLabel">Confirmer le code Whisper à 6 chiffres</string>
     <string name="st_Whisper_Aubup_CodeMismatch">Les codes Whisper ne correspondent pas</string>
@@ -1782,6 +1786,7 @@
     <string name="st_Backup_Section_Action_Restore">Restaurer</string>
     <string name="st_Backup_Section_Action_Completed_Export">Sauvegarde créée à l\'instant</string>
     <string name="st_Backup_Section_Action_Completed_Import">Restauration terminée à l\'instant</string>
+    <string name="st_Backup_Section_Action_Completed_ImportSkipped">Restauration terminée. L’historique Whisper appartient à un autre compte ou est illisible ; il n’a pas été importé.</string>
     <string name="st_Backup_Section_Action_Completed_ImportDeferred">Restauration terminée. L’historique Whisper apparaîtra après votre connexion.</string>
     <string name="st_Backup_Section_Action_DefaultPath">Enregistré dans Documents/Toolz_Backups</string>
 

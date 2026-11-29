@@ -156,6 +156,61 @@ create table if not exists public.friends (
     primary key (user_a, user_b)
 );
 
+-- ── base-app helpers the Whisper migration hardens/revokes ─────────────────
+-- These are authored outside this repo in hosted Supabase (the base app
+-- schema); the shim must provide them so the baseline's ALTER/REVOKE
+-- statements resolve on a fresh disposable database.
+create or replace function public.are_friends(p_user_a uuid, p_user_b uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+    select exists (
+        select 1 from public.friends f
+         where f.status = 'accepted'
+           and ((f.user_a = p_user_a and f.user_b = p_user_b)
+             or (f.user_a = p_user_b and f.user_b = p_user_a))
+    );
+$$;
+
+create or replace function public.get_conversations(p_user_id uuid)
+returns table (
+    partner_id uuid,
+    last_content text,
+    last_content_iv text,
+    last_created_at timestamptz,
+    unread_count bigint
+)
+language sql
+stable
+as $$
+    select null::uuid, null::text, null::text, null::timestamptz, 0::bigint
+     where false;
+$$;
+
+create or replace function public.handle_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+    new.updated_at = now();
+    return new;
+end;
+$$;
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+    return new;
+end;
+$$;
+
 -- ── realtime publication ────────────────────────────────────────────────────
 do $$
 begin

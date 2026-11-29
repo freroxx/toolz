@@ -854,12 +854,14 @@ export the plaintext this account **already opened** as
    `BackupHistoryRequiresPasswordException`, and an unprotected zip never
    contains readable message text.
 2. Restore re-seals every line with the **new** install's Keystore key and
-   imports only into the signed-in account. If the user restores before
-   signing in — the normal device-switch order — the archive is sealed with
-   the Keystore into `noBackupFilesDir/whisper_pending_history.sealed` and
-   replayed by `WhisperHistoryArchive.importPending()` right after the next
-   successful sign-in. The staged file is deleted after replay and on account
-   deletion.
+   imports only into the signed-in account. The archive's first line records
+   the source account id, and a restore into a different account is refused
+   (nothing is imported), so one account's readable history can never be
+   mixed into another. If the user restores before signing in — the normal
+   device-switch order — the archive is sealed with the Keystore into
+   `noBackupFilesDir/whisper_pending_history.sealed` and replayed by
+   `WhisperHistoryArchive.importPending()` right after the next successful
+   sign-in. The staged file is deleted after replay and on account deletion.
 
 This recovers messages the old device had already decrypted; it cannot
 recover messages that were never opened there, and it creates no server-side

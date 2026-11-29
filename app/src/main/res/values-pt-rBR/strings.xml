@@ -128,7 +128,11 @@
     <string name="st_Whisper_Aubup_VaultFound">Conta encontrada no Cofre</string>
     <string name="st_Whisper_Aubup_VaultDesc">Encontramos suas credenciais salvas no seu Cofre de senhas local do Toolz.</string>
     <string name="st_Whisper_Aubup_FileFound">Arquivo de acesso criptografado encontrado</string>
-    <string name="st_Whisper_Aubup_EnterWhisperCode">Digite seu código Whisper de 6 dígitos para descriptografar este arquivo de acesso.</string>
+    <string name="st_Whisper_Aubup_EnterWhisperCode">Escolha um código Whisper de 6 dígitos. Você precisará dele para restaurar sua conta.</string>
+    <string name="st_Whisper_Aubup_UnlockEmpty">Digite o código ou a senha deste arquivo de acesso.</string>
+    <string name="st_Whisper_Aubup_UnlockLabel">Código ou senha</string>
+    <string name="st_Whisper_Aubup_UnlockPrompt">Este arquivo de acesso está criptografado. Digite o código de 6 dígitos ou a senha.</string>
+    <string name="st_Whisper_Aubup_EnterPassword">Escolha uma senha. Você precisará dela para restaurar sua conta.</string>
     <string name="st_Whisper_Aubup_WhisperCodeLabel">Código Whisper de 6 dígitos</string>
     <string name="st_Whisper_Aubup_ConfirmCodeLabel">Confirme o código Whisper de 6 dígitos</string>
     <string name="st_Whisper_Aubup_CodeMismatch">Os códigos Whisper não coincidem</string>
@@ -1792,6 +1796,7 @@
     <string name="st_Backup_Section_Action_Restore">Restaurar</string>
     <string name="st_Backup_Section_Action_Completed_Export">Backup criado agora mesmo</string>
     <string name="st_Backup_Section_Action_Completed_Import">Restauração concluída agora mesmo</string>
+    <string name="st_Backup_Section_Action_Completed_ImportSkipped">Restauração concluída. O histórico do Whisper pertence a outra conta ou está ilegível, então não foi importado.</string>
     <string name="st_Backup_Section_Action_Completed_ImportDeferred">Restauração concluída. O histórico do Whisper aparecerá quando você entrar.</string>
     <string name="st_Backup_Section_Action_DefaultPath">Salvo em Documents/Toolz_Backups</string>
 
