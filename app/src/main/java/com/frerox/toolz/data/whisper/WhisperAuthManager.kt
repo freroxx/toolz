@@ -10,6 +10,7 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.auth.user.UserSession
 import io.github.jan.supabase.auth.exception.AuthErrorCode
 import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.exceptions.RestException
@@ -503,6 +504,24 @@ class WhisperAuthManager @Inject constructor(
 
     suspend fun signOut(): Result<Unit> = runCatching {
         supabase.auth.signOut()
+    }
+
+    fun currentSession(): UserSession? = supabase.auth.currentSessionOrNull()
+
+    /**
+     * Imports a previously saved [UserSession] without revoking the outgoing
+     * account's refresh token on GoTrue, then verifies/refreshes it so the
+     * switched-in account has a live access token.
+     */
+    suspend fun importAndRefreshSession(session: UserSession): Result<UserSession> = runCatching {
+        supabase.auth.importSession(session)
+        runCatching { supabase.auth.refreshCurrentSession() }
+            .onFailure {
+                // If refresh failed, verify whether the current access token is still valid;
+                // if not, this throws so the caller can mark the saved account as needsReauth.
+                supabase.auth.retrieveUserForCurrentSession(updateSession = true)
+            }
+        supabase.auth.currentSessionOrNull() ?: error("Session could not be restored.")
     }
 
     private fun sha256(input: String): String = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8)).toHexString()

@@ -128,6 +128,11 @@ internal fun ProfileTab(
     // PHASE 1 (roadmap §1.3): debug-only protocol diagnostics viewer.
     var showProtocolDiagnostics by remember { mutableStateOf(false) }
     var isRotatingKey by remember { mutableStateOf(false) }
+    var showAccountSwitcher by remember { mutableStateOf(false) }
+    var showConnectAccount by remember { mutableStateOf(false) }
+    var reauthTarget by remember { mutableStateOf<com.frerox.toolz.data.whisper.WhisperAccountStore.SavedAccount?>(null) }
+    val savedAccounts by viewModel.savedAccounts.collectAsStateWithLifecycle()
+    val switchingAccountId by viewModel.switchingAccountId.collectAsStateWithLifecycle()
 
     // Resolved in composition scope: stringResource is composable-only and cannot be
     // called from the non-composable doSave() callback.
@@ -320,28 +325,70 @@ internal fun ProfileTab(
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Black,
             )
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.clickable {
-                    haptic.click()
-                    com.frerox.toolz.util.SensitiveClipboard.copy(context, "@${profile.effectiveUsername}")
-                    // V2-FIX M-M8: copy now confirms with haptic (click above) + toast.
-                    toastState.show(credentialCopiedMsg, WhisperToastType.SUCCESS)
-                }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.clickable {
+                        haptic.click()
+                        com.frerox.toolz.util.SensitiveClipboard.copy(context, "@${profile.effectiveUsername}")
+                        // V2-FIX M-M8: copy now confirms with haptic (click above) + toast.
+                        toastState.show(credentialCopiedMsg, WhisperToastType.SUCCESS)
+                    }
                 ) {
-                    Text(
-                        "@${profile.effectiveUsername}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.cd_Whisper_CopyUsername), modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            "@${profile.effectiveUsername}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.cd_Whisper_CopyUsername), modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.clickable {
+                        haptic.click()
+                        showAccountSwitcher = true
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.SwapHoriz,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Text(
+                            text = if (savedAccounts.size > 1) {
+                                "${savedAccounts.size}/${com.frerox.toolz.data.whisper.WhisperAccountStore.MAX_ACCOUNTS}"
+                            } else {
+                                "Switch"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Icon(
+                            Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
                 }
             }
         }
@@ -1069,6 +1116,68 @@ internal fun ProfileTab(
         )
     }
 
+    if (showAccountSwitcher) {
+        AccountSwitcherSheet(
+            accounts = savedAccounts,
+            activeUserId = profile.id,
+            switchingAccountId = switchingAccountId,
+            onSelectAccount = { acc ->
+                viewModel.switchToAccount(
+                    targetUserId = acc.userId,
+                    onComplete = { handle ->
+                        showAccountSwitcher = false
+                        toastState.show("Switched to $handle", WhisperToastType.SUCCESS)
+                    },
+                    onError = { msg ->
+                        toastState.show(msg, WhisperToastType.ERROR)
+                    },
+                    onNeedsReauth = { expired ->
+                        showAccountSwitcher = false
+                        reauthTarget = expired
+                        showConnectAccount = true
+                        toastState.show(
+                            "Session expired for @${expired.username} — sign in again",
+                            WhisperToastType.ERROR,
+                        )
+                    },
+                )
+            },
+            onRemoveAccount = { uid -> viewModel.removeSavedAccount(uid) },
+            onAddAccount = {
+                showAccountSwitcher = false
+                reauthTarget = null
+                showConnectAccount = true
+            },
+            onDismiss = { if (switchingAccountId == null) showAccountSwitcher = false },
+        )
+    }
+
+    if (showConnectAccount) {
+        ConnectAccountSheet(
+            prefillAccount = reauthTarget,
+            onConnect = { usernameOrToken, password, isTokenMode, onDone ->
+                viewModel.connectAndSwitchAccount(
+                    usernameOrToken = usernameOrToken,
+                    password = password,
+                    isTokenMode = isTokenMode,
+                    onSuccess = { handle ->
+                        onDone(true, null)
+                        showConnectAccount = false
+                        reauthTarget = null
+                        toastState.show("Switched to $handle", WhisperToastType.SUCCESS)
+                    },
+                    onError = { msg ->
+                        onDone(false, msg)
+                    },
+                )
+            },
+            onDismiss = {
+                showConnectAccount = false
+                reauthTarget = null
+            },
+        )
+    }
+
     // Material 3 Expressive Logout Confirmation Dialog
     if (showLogoutDialog) {
         AlertDialog(
@@ -1565,4 +1674,319 @@ private fun DisconnectDeviceDialog(
             }
         },
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AccountSwitcherSheet(
+    accounts: List<com.frerox.toolz.data.whisper.WhisperAccountStore.SavedAccount>,
+    activeUserId: String,
+    switchingAccountId: String?,
+    onSelectAccount: (com.frerox.toolz.data.whisper.WhisperAccountStore.SavedAccount) -> Unit,
+    onRemoveAccount: (String) -> Unit,
+    onAddAccount: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val maxAccounts = com.frerox.toolz.data.whisper.WhisperAccountStore.MAX_ACCOUNTS
+    val atLimit = accounts.size >= maxAccounts
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Accounts",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = if (atLimit) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                ) {
+                    Text(
+                        text = "${accounts.size} / $maxAccounts",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (atLimit) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    )
+                }
+            }
+
+            accounts.forEach { acc ->
+                val isActive = acc.userId == activeUserId
+                val isSwitching = switchingAccountId == acc.userId
+                Surface(
+                    onClick = { if (!isActive && switchingAccountId == null) onSelectAccount(acc) },
+                    enabled = !isActive && switchingAccountId == null,
+                    shape = RoundedCornerShape(22.dp),
+                    color = if (isActive) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainer
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        GroupAvatar(
+                            name = acc.effectiveName,
+                            groupId = acc.userId,
+                            size = 44.dp,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = acc.effectiveName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = if (acc.needsReauth) {
+                                    "@${acc.username} · Session expired, tap to sign in"
+                                } else {
+                                    "@${acc.username}"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (acc.needsReauth) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        when {
+                            isSwitching -> ToolzLoadingIndicator(modifier = Modifier.size(20.dp))
+                            isActive -> Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            else -> IconButton(
+                                onClick = { onRemoveAccount(acc.userId) },
+                                enabled = switchingAccountId == null,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "Remove account",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                onClick = onAddAccount,
+                enabled = !atLimit && switchingAccountId == null,
+                shape = RoundedCornerShape(22.dp),
+                color = if (!atLimit) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.PersonAdd,
+                        contentDescription = null,
+                        tint = if (!atLimit) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Add account",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (!atLimit) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                        if (atLimit) {
+                            Text(
+                                text = "Maximum $maxAccounts accounts reached",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ConnectAccountSheet(
+    prefillAccount: com.frerox.toolz.data.whisper.WhisperAccountStore.SavedAccount?,
+    onConnect: (usernameOrToken: String, password: String?, isTokenMode: Boolean, onDone: (ok: Boolean, err: String?) -> Unit) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var isTokenMode by remember { mutableStateOf(prefillAccount?.isTokenAccount == true) }
+    var usernameOrToken by remember {
+        mutableStateOf(
+            if (prefillAccount?.isTokenAccount == false) prefillAccount.username else "",
+        )
+    }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = { if (!busy) onDismiss() },
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                text = if (prefillAccount != null) {
+                    "Sign in to @${prefillAccount.username}"
+                } else {
+                    "Connect another account"
+                },
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = !isTokenMode,
+                    onClick = { if (!busy) { isTokenMode = false; error = null } },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                ) {
+                    Text("Username")
+                }
+                SegmentedButton(
+                    selected = isTokenMode,
+                    onClick = { if (!busy) { isTokenMode = true; error = null } },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                ) {
+                    Text("Whisper Token")
+                }
+            }
+
+            OutlinedTextField(
+                value = usernameOrToken,
+                onValueChange = { usernameOrToken = it; error = null },
+                label = { Text(if (isTokenMode) "Whisper token (64 hex chars)" else "Username") },
+                singleLine = true,
+                enabled = !busy,
+                shape = MediumExpressiveShape,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (!isTokenMode) {
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it; error = null },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    enabled = !busy,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    shape = MediumExpressiveShape,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            error?.let {
+                Text(
+                    text = it,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ToolzOutlinedExpressiveButton(
+                    onClick = onDismiss,
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.st_Whisper_Cancel))
+                }
+                ToolzExpressiveButton(
+                    onClick = {
+                        busy = true
+                        error = null
+                        onConnect(
+                            usernameOrToken,
+                            if (isTokenMode) null else password,
+                            isTokenMode,
+                        ) { ok, msg ->
+                            busy = false
+                            if (!ok) error = msg
+                        }
+                    },
+                    enabled = !busy && usernameOrToken.isNotBlank() && (isTokenMode || password.isNotBlank()),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (busy) {
+                        ToolzLoadingIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    } else {
+                        Text("Connect & Switch", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
 }

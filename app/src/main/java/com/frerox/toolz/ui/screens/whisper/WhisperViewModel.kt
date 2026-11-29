@@ -61,6 +61,8 @@ class WhisperViewModel @Inject constructor(
     private val deviceManager: com.frerox.toolz.data.whisper.WhisperDeviceManager,
     // Cross-device history transfer (replays archives restored while signed out).
     private val historyArchive: com.frerox.toolz.data.whisper.WhisperHistoryArchive,
+    // Multi-account quick-switcher (Keystore-wrapped Supabase sessions, max 5).
+    private val accountStore: com.frerox.toolz.data.whisper.WhisperAccountStore,
     // DEV-SPOOF: gates auto-auth + full local fixture mode for Whisper.
     private val gate: com.frerox.toolz.data.developer.SpoofGate,
 ) : ViewModel() {
@@ -103,6 +105,12 @@ class WhisperViewModel @Inject constructor(
 
     val onboardingShown: StateFlow<Boolean?> = settingsRepository.whisperOnboardingShown
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val savedAccounts: StateFlow<List<com.frerox.toolz.data.whisper.WhisperAccountStore.SavedAccount>> =
+        accountStore.accounts
+
+    private val _switchingAccountId = MutableStateFlow<String?>(null)
+    val switchingAccountId: StateFlow<String?> = _switchingAccountId.asStateFlow()
 
     val screenshotBypassEnabled: StateFlow<Boolean> = settingsRepository.whisperScreenshotBypass
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
@@ -429,7 +437,10 @@ class WhisperViewModel @Inject constructor(
                 coroutineScope {
                     val profileDeferred = async {
                         repository.getMyProfile(forceRefresh = isRefresh)
-                            .onSuccess { profile -> _uiState.update { it.copy(currentProfile = profile) } }
+                            .onSuccess { profile ->
+                                _uiState.update { it.copy(currentProfile = profile) }
+                                snapshotActiveAccount(profile)
+                            }
                             .onFailure { err -> handleError(err, "getMyProfile") }
                     }
                     val convosDeferred = async { loadConversationsInternal(forceRefresh = isRefresh) }
@@ -978,6 +989,7 @@ class WhisperViewModel @Inject constructor(
             val currentUserId = authManager.currentUserId
             if (!currentUserId.isNullOrBlank()) {
                 runCatching { pushTokenStore.clear(currentUserId) }
+                accountStore.removeAccount(currentUserId)
             }
             authManager.signOut()
                 .onFailure { err -> android.util.Log.w("WhisperVM", "signOut failed: ${err.message}", err) }
@@ -1000,6 +1012,207 @@ class WhisperViewModel @Inject constructor(
     /** V2-FIX L-?: clears the dedicated success/info message (see [WhisperUiState.infoMessage]). */
     fun clearInfo() {
         _uiState.update { it.copy(infoMessage = null) }
+    }
+
+    private fun snapshotActiveAccount(profile: WhisperProfile) {
+        if (whisperSandboxActive) return
+        val session = authManager.currentSession() ?: return
+        accountStore.saveAccount(
+            userId = profile.id,
+            username = profile.effectiveUsername,
+            displayName = profile.effectiveName,
+            avatarUrl = profile.avatarUrl,
+            isTokenAccount = authManager.isAnonymousTokenUser,
+            session = session,
+            touchActiveTime = true,
+        )
+    }
+
+    private suspend fun teardownActiveSessionCaches() {
+        stopHeartbeat()
+        messagesJob?.cancel()
+        friendsJob?.cancel()
+        loadAllJob?.cancel()
+        droppedCollectorJob?.cancel()
+        repository.clearSessionScopedCaches()
+        hiddenChatsStore.clearAll()
+        runCatching { mutePrefs.clearAll() }
+        runCatching { undoBufferStore.clear() }
+        droppedNotifiedClientIds.clear()
+        cachedMyFingerprint = null
+        isMyFingerprintComputed = false
+    }
+
+    private fun bootstrapSwitchedAccount() {
+        val uid = authManager.currentUserId ?: return
+        repository.dailyUpsPrefs.bindCurrentAccount()
+        viewModelScope.launch { runCatching { repository.pullRemoteTombstones() } }
+        viewModelScope.launch { prekeyManager.ensurePublished(uid) }
+        viewModelScope.launch {
+            runCatching {
+                repository.getMyProfile().onSuccess {
+                    repository.republishLocalKeyIfStale()
+                }
+            }.onFailure { WhisperErrorMapper.log(it, "switchRepublish") }
+        }
+        loadAll()
+        subscribeToMessages()
+        subscribeToFriends()
+        startHeartbeat()
+        startDroppedCollector()
+        viewModelScope.launch {
+            runCatching { deviceManager.register() }
+                .onFailure { WhisperErrorMapper.log(it, "deviceRegister") }
+            refreshDevices()
+        }
+        viewModelScope.launch {
+            runCatching { pushRegistrar.ensureRegistered() }
+            runCatching { pushTokenStore.retryPendingIfAny() }
+        }
+    }
+
+    fun switchToAccount(
+        targetUserId: String,
+        onComplete: (String) -> Unit = {},
+        onError: (String) -> Unit = {},
+        onNeedsReauth: (com.frerox.toolz.data.whisper.WhisperAccountStore.SavedAccount) -> Unit = {},
+    ) {
+        if (whisperSandboxActive) return
+        val currentId = authManager.currentUserId
+        if (targetUserId.isBlank() || targetUserId == currentId || _switchingAccountId.value != null) return
+        val targetRecord = accountStore.accounts.value.firstOrNull { it.userId == targetUserId } ?: return
+        if (targetRecord.needsReauth) {
+            onNeedsReauth(targetRecord)
+            return
+        }
+        val targetSession = accountStore.loadSession(targetUserId)
+        if (targetSession == null) {
+            accountStore.markNeedsReauth(targetUserId)
+            onNeedsReauth(targetRecord.copy(needsReauth = true))
+            return
+        }
+        val prevProfile = _uiState.value.currentProfile
+        val prevSession = authManager.currentSession()
+        if (prevProfile != null && prevSession != null) {
+            snapshotActiveAccount(prevProfile)
+        }
+        _switchingAccountId.value = targetUserId
+        viewModelScope.launch {
+            try {
+                if (!currentId.isNullOrBlank()) {
+                    runCatching { pushTokenStore.clear(currentId) }
+                }
+                teardownActiveSessionCaches()
+                val restored = authManager.importAndRefreshSession(targetSession)
+                restored.onSuccess { freshSession ->
+                    accountStore.saveAccount(
+                        userId = targetRecord.userId,
+                        username = targetRecord.username,
+                        displayName = targetRecord.displayName,
+                        avatarUrl = targetRecord.avatarUrl,
+                        isTokenAccount = targetRecord.isTokenAccount,
+                        session = freshSession,
+                        touchActiveTime = true,
+                    )
+                    _uiState.update { WhisperUiState() }
+                    bootstrapSwitchedAccount()
+                    onComplete("@${targetRecord.username}")
+                }.onFailure {
+                    accountStore.markNeedsReauth(targetUserId)
+                    if (prevSession != null) {
+                        runCatching { authManager.importAndRefreshSession(prevSession) }
+                        _uiState.update { WhisperUiState() }
+                        bootstrapSwitchedAccount()
+                    }
+                    onNeedsReauth(targetRecord.copy(needsReauth = true))
+                }
+            } catch (e: Exception) {
+                onError(e.message ?: "Failed to switch account.")
+            } finally {
+                _switchingAccountId.value = null
+            }
+        }
+    }
+
+    fun connectAndSwitchAccount(
+        usernameOrToken: String,
+        password: String?,
+        isTokenMode: Boolean,
+        onSuccess: (String) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        if (whisperSandboxActive) return
+        if (_switchingAccountId.value != null) return
+        val currentId = authManager.currentUserId
+        val prevProfile = _uiState.value.currentProfile
+        val prevSession = authManager.currentSession()
+        if (prevProfile != null && prevSession != null) {
+            snapshotActiveAccount(prevProfile)
+        }
+        _switchingAccountId.value = "__connecting__"
+        viewModelScope.launch {
+            try {
+                val loginResult = if (isTokenMode) {
+                    authManager.loginWithToken(usernameOrToken)
+                } else {
+                    authManager.loginWithUsername(usernameOrToken, password.orEmpty())
+                }
+                if (loginResult.isFailure) {
+                    if (prevSession != null) {
+                        runCatching { authManager.importAndRefreshSession(prevSession) }
+                    }
+                    val err = loginResult.exceptionOrNull()
+                    onError(err?.message ?: "Sign-in failed.")
+                    return@launch
+                }
+                val newId = authManager.currentUserId.orEmpty()
+                val newSession = authManager.currentSession()
+                if (newId.isBlank() || newSession == null) {
+                    if (prevSession != null) {
+                        runCatching { authManager.importAndRefreshSession(prevSession) }
+                    }
+                    onError("Could not establish session.")
+                    return@launch
+                }
+                if (!accountStore.canAddAccount(newId)) {
+                    if (prevSession != null) {
+                        runCatching { authManager.importAndRefreshSession(prevSession) }
+                    }
+                    onError("Account limit reached (max ${com.frerox.toolz.data.whisper.WhisperAccountStore.MAX_ACCOUNTS}).")
+                    return@launch
+                }
+                if (!currentId.isNullOrBlank() && currentId != newId) {
+                    runCatching { pushTokenStore.clear(currentId) }
+                }
+                teardownActiveSessionCaches()
+                val newProfile = repository.getMyProfile().getOrNull()
+                val handle = newProfile?.effectiveUsername ?: usernameOrToken.trim().lowercase()
+                accountStore.saveAccount(
+                    userId = newId,
+                    username = handle,
+                    displayName = newProfile?.effectiveName ?: handle,
+                    avatarUrl = newProfile?.avatarUrl,
+                    isTokenAccount = authManager.isAnonymousTokenUser,
+                    session = newSession,
+                    touchActiveTime = true,
+                )
+                _uiState.update { WhisperUiState() }
+                bootstrapSwitchedAccount()
+                onSuccess("@$handle")
+            } catch (e: Exception) {
+                if (prevSession != null) {
+                    runCatching { authManager.importAndRefreshSession(prevSession) }
+                }
+                onError(e.message ?: "Failed to connect account.")
+            } finally {
+                _switchingAccountId.value = null
+            }
+        }
+    }
+
+    fun removeSavedAccount(userId: String) {
+        if (userId == authManager.currentUserId) return
+        accountStore.removeAccount(userId)
     }
 
     // V2-FIX H-?: the fingerprint used to be `by lazy`, i.e. cached for the VM's lifetime —
