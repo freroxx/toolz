@@ -132,10 +132,13 @@ object WhisperV3Codec {
     }
 
     fun x3dhFromJson(obj: JsonObject): WhisperSessionFactory.X3dhHeader? = runCatching {
+        val ik = obj["ik"]?.jsonPrimitive?.content ?: return null
+        val ek = obj["ek"]?.jsonPrimitive?.content ?: return null
+        val spk = obj["spk"]?.jsonPrimitive?.content ?: return null
         WhisperSessionFactory.X3dhHeader(
-            ikPubB64 = obj["ik"]!!.jsonPrimitive.content,
-            ekPubB64 = obj["ek"]!!.jsonPrimitive.content,
-            spkKid = obj["spk"]!!.jsonPrimitive.content,
+            ikPubB64 = ik,
+            ekPubB64 = ek,
+            spkKid = spk,
             opkKid = obj["opk"]?.jsonPrimitive?.content,
             createdMs = obj["ts"]?.jsonPrimitive?.longOrNull ?: 0L,
         )

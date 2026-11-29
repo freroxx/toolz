@@ -2994,9 +2994,18 @@ alter table public.whisper_group_typing replica identity full;
 -- change. Ownership transfer needs no schema: promote + UPDATE
 -- whisper_groups.created_by (the admin UPDATE policy already covers it).
 alter table public.whisper_group_events drop constraint if exists whisper_group_events_type_check;
-alter table public.whisper_group_events add constraint whisper_group_events_type_check
-    check (type in ('create', 'remove', 'leave', 'rename', 'promote', 'demote',
-                    'settings', 'invite', 'join', 'decline', 'cancel', 'picture'));
+do $$
+begin
+  if not exists (
+    select 1 from public.whisper_group_events
+    where type not in ('create', 'remove', 'leave', 'rename', 'promote', 'demote',
+                       'settings', 'invite', 'join', 'decline', 'cancel', 'picture')
+  ) then
+    alter table public.whisper_group_events add constraint whisper_group_events_type_check
+        check (type in ('create', 'remove', 'leave', 'rename', 'promote', 'demote',
+                        'settings', 'invite', 'join', 'decline', 'cancel', 'picture'));
+  end if;
+end $$;
 
 -- ═══════════════ 20261011_whisper_groups_adminsend_guard.sql ═
 -- Server enforcement for admin-only send mode. The mode itself lives in the
@@ -5084,3 +5093,106 @@ create policy "whisper_story_cleanup_service_role_only"
   with check (true);
 
 -- ═══════════════ end 20261114_whisper_dailyups_security_hardening.sql ═══════════════
+
+-- ═══════════════ 20261129_whisper_security_performance_hardening.sql ═══════════════
+-- Production audit hardening:
+--   1. Revoke anon EXECUTE on whisper_discover_profiles (authenticated-only).
+--   2. Add covering indexes for the 6 unindexed foreign keys flagged by advisors.
+--   3. Drop legacy duplicate/over-permissive RLS policies on profiles, friends,
+--      messages, message_reactions, and whisper_blocks, replacing them with
+--      single TO authenticated policies using (select auth.uid()) and fixing the
+--      message_reactions insert IDOR + friends self-friend/pre-accepted bypass.
+
+revoke all on function public.whisper_discover_profiles(integer, integer) from anon, public;
+grant execute on function public.whisper_discover_profiles(integer, integer) to authenticated;
+
+create index if not exists idx_message_reactions_user_id on public.message_reactions(user_id);
+create index if not exists idx_whisper_blocks_blocked_id on public.whisper_blocks(blocked_id);
+create index if not exists idx_whisper_image_ownership_user_id on public.whisper_image_ownership(user_id);
+create index if not exists idx_whisper_story_reactions_user_id on public.whisper_story_reactions(user_id);
+create index if not exists idx_whisper_story_views_viewer_id on public.whisper_story_views(viewer_id);
+create index if not exists idx_whisper_typing_signals_receiver_id on public.whisper_typing_signals(receiver_id);
+
+drop policy if exists "Public profiles are viewable by everyone" on public.profiles;
+drop policy if exists "Users can insert own profile" on public.profiles;
+drop policy if exists "Users can update own profile" on public.profiles;
+drop policy if exists "profiles_public_read" on public.profiles;
+drop policy if exists "profiles_own_read" on public.profiles;
+drop policy if exists "profiles_friend_read" on public.profiles;
+drop policy if exists "profiles_own_insert" on public.profiles;
+drop policy if exists "profiles_own_update" on public.profiles;
+drop policy if exists "profiles_insert_own" on public.profiles;
+create policy "profiles_insert_own" on public.profiles for insert to authenticated with check (id = (select auth.uid()));
+drop policy if exists "profiles_update_own" on public.profiles;
+create policy "profiles_update_own" on public.profiles for update to authenticated using (id = (select auth.uid())) with check (id = (select auth.uid()));
+
+drop policy if exists "Users can insert friendships" on public.friends;
+drop policy if exists "Users can update their own friendships" on public.friends;
+drop policy if exists "Users can view their own friendships" on public.friends;
+drop policy if exists "friends_send_request" on public.friends;
+drop policy if exists "friends_participant_read" on public.friends;
+drop policy if exists "friends_respond_or_cancel" on public.friends;
+drop policy if exists "friends_delete_own" on public.friends;
+drop policy if exists "friends_select_participants" on public.friends;
+create policy "friends_select_participants" on public.friends for select to authenticated using (user_a = (select auth.uid()) or user_b = (select auth.uid()));
+drop policy if exists "friends_insert_requester" on public.friends;
+create policy "friends_insert_requester" on public.friends for insert to authenticated with check (user_a = (select auth.uid()) and user_a <> user_b and status = 'pending');
+drop policy if exists "friends_update_participants" on public.friends;
+create policy "friends_update_participants" on public.friends for update to authenticated using (user_a = (select auth.uid()) or user_b = (select auth.uid())) with check (user_a = (select auth.uid()) or user_b = (select auth.uid()));
+drop policy if exists "friends_delete_participants" on public.friends;
+create policy "friends_delete_participants" on public.friends for delete to authenticated using (user_a = (select auth.uid()) or user_b = (select auth.uid()));
+
+drop policy if exists "Users can delete their own messages" on public.messages;
+drop policy if exists "Users can insert their own messages" on public.messages;
+drop policy if exists "Users can update read status" on public.messages;
+drop policy if exists "Users can view their own messages" on public.messages;
+drop policy if exists "messages_delete_own" on public.messages;
+drop policy if exists "messages_send_own" on public.messages;
+drop policy if exists "messages_participant_read" on public.messages;
+drop policy if exists "messages_mark_read" on public.messages;
+drop policy if exists "messages_select_participants" on public.messages;
+create policy "messages_select_participants" on public.messages for select to authenticated using (sender_id = (select auth.uid()) or receiver_id = (select auth.uid()));
+drop policy if exists "messages_insert_sender" on public.messages;
+create policy "messages_insert_sender" on public.messages for insert to authenticated with check (sender_id = (select auth.uid()));
+drop policy if exists "messages_update_participants" on public.messages;
+create policy "messages_update_participants" on public.messages for update to authenticated using (sender_id = (select auth.uid()) or receiver_id = (select auth.uid())) with check (sender_id = (select auth.uid()) or receiver_id = (select auth.uid()));
+drop policy if exists "messages_delete_sender" on public.messages;
+create policy "messages_delete_sender" on public.messages for delete to authenticated using (sender_id = (select auth.uid()));
+
+drop policy if exists "Users can manage their own reactions" on public.message_reactions;
+drop policy if exists "Users can delete their own reactions" on public.message_reactions;
+drop policy if exists "Users can insert reactions on their conversations" on public.message_reactions;
+drop policy if exists "Reactions viewable by chat participants" on public.message_reactions;
+drop policy if exists "Users can view reactions on their conversations" on public.message_reactions;
+drop policy if exists "message_reactions_select_participants" on public.message_reactions;
+create policy "message_reactions_select_participants" on public.message_reactions for select to authenticated using (
+    user_id = (select auth.uid())
+    or exists (
+        select 1 from public.messages m
+        where m.id = message_id
+          and (m.sender_id = (select auth.uid()) or m.receiver_id = (select auth.uid()))
+    )
+);
+drop policy if exists "message_reactions_insert_own" on public.message_reactions;
+create policy "message_reactions_insert_own" on public.message_reactions for insert to authenticated with check (
+    user_id = (select auth.uid())
+    and exists (
+        select 1 from public.messages m
+        where m.id = message_id
+          and (m.sender_id = (select auth.uid()) or m.receiver_id = (select auth.uid()))
+    )
+);
+drop policy if exists "message_reactions_update_own" on public.message_reactions;
+create policy "message_reactions_update_own" on public.message_reactions for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+drop policy if exists "message_reactions_delete_own" on public.message_reactions;
+create policy "message_reactions_delete_own" on public.message_reactions for delete to authenticated using (user_id = (select auth.uid()));
+
+drop policy if exists "Users can manage their blocks" on public.whisper_blocks;
+drop policy if exists "whisper_blocks_select_participant" on public.whisper_blocks;
+create policy "whisper_blocks_select_participant" on public.whisper_blocks for select to authenticated using (blocker_id = (select auth.uid()) or blocked_id = (select auth.uid()));
+drop policy if exists "whisper_blocks_insert_blocker" on public.whisper_blocks;
+create policy "whisper_blocks_insert_blocker" on public.whisper_blocks for insert to authenticated with check (blocker_id = (select auth.uid()) and blocker_id <> blocked_id);
+drop policy if exists "whisper_blocks_delete_blocker" on public.whisper_blocks;
+create policy "whisper_blocks_delete_blocker" on public.whisper_blocks for delete to authenticated using (blocker_id = (select auth.uid()));
+
+-- ═══════════════ end 20261129_whisper_security_performance_hardening.sql ═══════════════
