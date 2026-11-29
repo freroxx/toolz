@@ -2595,7 +2595,7 @@ suspend fun WhisperRepository.toggleGroupReaction(
     requireGroupsEnabled()
     val me = requireMe()
     require(groupId.isNotBlank() && messageClientId.isNotBlank()) { "Nothing to react to." }
-    require(emoji in GROUP_REACTION_EMOJI) { "That reaction isn't supported." }
+    require(emoji.isNotBlank() && emoji.length <= 16) { "That reaction isn't supported." }
     val m = syncGroup(groupId).getOrThrow()
     require(m.isMember(me)) { "You are no longer a member of this group." }
     val existing = runCatching {
@@ -3050,6 +3050,9 @@ private suspend fun WhisperRepository.openGroupPictureInner(
     // be opened and displayed. The membership's picture is the latest VERIFIED
     // PICTURE event; resolve its cached row (frames + actor) by URL+epoch.
     val verifiedPicture = m.picture ?: return@runCatching null
+    val picCacheId = "gpic:$groupId"
+    val picFp = "${verifiedPicture.epoch}:${verifiedPicture.url.hashCode()}"
+    imageDiskCache.get(picCacheId, picFp)?.let { return@runCatching it }
     val latest = groupDao.events(groupId)
         .asSequence()
         .filter { it.type == WhisperGroupEventType.PICTURE.wire }
@@ -3061,18 +3064,27 @@ private suspend fun WhisperRepository.openGroupPictureInner(
         ?: return@runCatching null
     val (url, frames) = parseGroupPicturePayload(latest.payload) ?: error("Bad picture data.")
     val frame = frames[me] ?: return@runCatching null
+    val keyVaultId = "gpic_key:$groupId:${latest.id}"
     // A picture set by me opens my self-leg frame (no ratchet session with self).
-    val inner = (if (latest.actor == me) openGroupSelfFrame(me, frame)
-    else openV3Frame(frame, latest.actor, latest.actor, me, latest.createdAtMs))
+    val openedInner = if (latest.actor == me) {
+        openGroupSelfFrame(me, frame)
+    } else {
+        openV3Frame(frame, latest.actor, latest.actor, me, latest.createdAtMs)
+    }
+    val keyB64 = openedInner
+        ?.let { openGroupFrameBody(groupId, latest.epoch, it) }
+        ?.also { runCatching { plaintextVault.remember(me, keyVaultId, it, frame) } }
+        ?: runCatching { plaintextVault.recall(me, keyVaultId) }.getOrNull()
         ?: error("Could not open the picture key.")
-    val keyB64 = openGroupFrameBody(groupId, latest.epoch, inner) ?: error("Could not open the picture key.")
     val key = runCatching { java.util.Base64.getDecoder().decode(keyB64) }.getOrNull()
         ?: error("Bad picture key.")
     require(key.size == 32) { "Bad picture key." }
     val png = encryptedImageHost.download(url).getOrThrow()
     withContext(Dispatchers.Default) {
         val sealed = WhisperImageCipherTransport.decode(png) ?: error("Bad picture data.")
-        openGroupPictureBytes(sealed, key) ?: error("Could not decrypt the picture.")
+        val plain = openGroupPictureBytes(sealed, key) ?: error("Could not decrypt the picture.")
+        runCatching { imageDiskCache.put(picCacheId, picFp, plain) }
+        plain
     }
 }
 
@@ -3111,6 +3123,7 @@ suspend fun WhisperRepository.flushGroupOutbox(): Int {
         kotlinx.coroutines.withTimeout(WhisperGroupsConfig.OP_TIMEOUT_MS + 15_000L) {
         var delivered = 0
         outgoingQueue.entries().filter { it.senderId == myId && it.groupId != null }.forEach { queued ->
+            val gid = queued.groupId ?: return@forEach
             if (queued.attempts >= 8) {
                 android.util.Log.w("WhisperGroups", "Dropping undeliverable queued group row after ${queued.attempts} attempts")
                 outgoingQueue.remove(queued.clientId)
@@ -3119,13 +3132,13 @@ suspend fun WhisperRepository.flushGroupOutbox(): Int {
             }
             val result = runCatching {
                 if (queued.contentIv == GROUP_PICTURE_OUTBOX_IV) {
-                    drainGroupPicture(queued.groupId!!, queued.encryptedContent).getOrThrow()
+                    drainGroupPicture(gid, queued.encryptedContent).getOrThrow()
                 } else {
                     val epoch = groupMessageIvEpoch(queued.contentIv)
                         ?: error("Bad queued group row.")
                     db.from("whisper_group_messages").insert(
                         GroupMessageInsert(
-                            groupId = queued.groupId!!,
+                            groupId = gid,
                             senderId = queued.senderId,
                             clientId = queued.clientId,
                             content = queued.encryptedContent,
@@ -3444,3 +3457,45 @@ fun WhisperRepository.observeGroupMessageDeletes(groupId: String): kotlinx.corou
             appScope.launch { leaveGroupChannel(channelName, channel) }
         }
     }
+
+data class GroupMessageNotifEvent(
+    val groupId: String,
+    val messageId: String,
+    val senderId: String,
+)
+
+/** App-scoped live listener for incoming group messages (notifications). */
+fun WhisperRepository.subscribeToGroupMessageNotifications(
+    userId: String,
+): kotlinx.coroutines.flow.Flow<GroupMessageNotifEvent> = kotlinx.coroutines.flow.callbackFlow {
+    if (!WhisperGroupsConfig.ENABLED || userId.isBlank()) {
+        close()
+        return@callbackFlow
+    }
+    val channelName = "grouppg_notif_all_$userId"
+    val channel = groupChannel(channelName)
+    val changes = channel.postgresChangeFlow<io.github.jan.supabase.realtime.PostgresAction>(schema = "public") {
+        table = "whisper_group_messages"
+    }
+    val job = launch {
+        changes.collect { action ->
+            if (action is io.github.jan.supabase.realtime.PostgresAction.Insert) {
+                val row = runCatching { action.decodeRecord<GroupMessageRow>() }.getOrNull()
+                if (row != null && row.senderId != userId && row.groupId.isNotBlank()) {
+                    trySend(
+                        GroupMessageNotifEvent(
+                            groupId = row.groupId,
+                            messageId = row.clientId.ifBlank { row.id },
+                            senderId = row.senderId,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+    joinGroupChannel(channelName, channel)
+    awaitClose {
+        job.cancel()
+        appScope.launch { leaveGroupChannel(channelName, channel) }
+    }
+}

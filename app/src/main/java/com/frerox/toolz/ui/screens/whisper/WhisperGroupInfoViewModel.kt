@@ -67,6 +67,7 @@ class WhisperGroupInfoViewModel @Inject constructor(
         val name: String,
         val role: String,
         val isMe: Boolean,
+        val profile: com.frerox.toolz.data.whisper.WhisperProfile? = null,
     )
 
     data class UiState(
@@ -198,6 +199,22 @@ class WhisperGroupInfoViewModel @Inject constructor(
                 }
                 loadPicture(m)
                 loadRequests()
+                launch {
+                    val allIds = (m.members.keys + m.pendingInvites).distinct()
+                    if (allIds.isNotEmpty()) {
+                        runCatching { repository.batchProfilesById(allIds) }
+                            .onSuccess { (_, fetched) ->
+                                if (fetched.isNotEmpty()) {
+                                    _uiState.update { st ->
+                                        st.copy(
+                                            members = st.members.map { it.copy(profile = fetched[it.userId] ?: it.profile) },
+                                            pending = st.pending.map { it.copy(profile = fetched[it.userId] ?: it.profile) },
+                                        )
+                                    }
+                                }
+                            }
+                    }
+                }
             }.onFailure { e ->
                 _uiState.update {
                     it.copy(

@@ -298,6 +298,7 @@ fun WhisperGroupChatScreen(
             GroupChatTopBar(
                 groupId = viewModel.groupId,
                 title = membership?.name?.ifBlank { defaultGroupName } ?: defaultGroupName,
+                picture = state.groupPicture,
                 subtitle = memberLabel,
                 typing = typing,
                 searching = searching,
@@ -351,7 +352,7 @@ fun WhisperGroupChatScreen(
             }
             when {
                 state.isLoading && feed.isEmpty() -> {
-                    GroupUiCenterLoading(modifier = Modifier.fillMaxSize())
+                    ChatMessageSkeletonList(modifier = Modifier.fillMaxSize())
                 }
                 !state.isLoading && membership == null -> {
                     GroupUiDeadEnd(
@@ -415,6 +416,7 @@ fun WhisperGroupChatScreen(
                                             reactions = state.reactions[msg.clientId].orEmpty(),
                                             myId = myId,
                                             memberNames = state.memberNames,
+                                            senderProfile = state.memberProfiles[msg.senderId],
                                             highlighted = flashId == msg.id,
                                             onRequestImage = { viewModel.loadImage(msg) },
                                             onRetryImage = { viewModel.retryImage(msg) },
@@ -425,6 +427,7 @@ fun WhisperGroupChatScreen(
                                             onVote = { opt -> msg.poll?.let { viewModel.vote(it.id, opt) } },
                                             onClosePoll = { if (msg.poll != null) confirmClosePoll = msg },
                                             onReact = { emoji -> viewModel.toggleReaction(msg, emoji) },
+                                            onDoubleTap = { viewModel.toggleReaction(msg, "❤️") },
                                         )
                                     }
                                 }

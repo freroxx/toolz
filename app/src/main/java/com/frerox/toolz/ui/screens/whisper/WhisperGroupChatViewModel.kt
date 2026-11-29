@@ -35,6 +35,7 @@ import com.frerox.toolz.data.whisper.GroupMessageRow
 import com.frerox.toolz.data.whisper.observeGroupReceiptEvents
 import com.frerox.toolz.data.whisper.observeGroupTyping
 import com.frerox.toolz.data.whisper.openGroupImage
+import com.frerox.toolz.data.whisper.openGroupPicture
 import com.frerox.toolz.data.whisper.openGroupRowToMessage
 import com.frerox.toolz.data.whisper.GroupPoll
 import com.frerox.toolz.data.whisper.GroupReplyRef
@@ -99,6 +100,7 @@ class WhisperGroupChatViewModel @Inject constructor(
 
     data class UiState(
         val membership: WhisperGroupMembership? = null,
+        val groupPicture: ByteArray? = null,
         val messages: List<WhisperGroupChatMessage> = emptyList(),
         val isLoading: Boolean = true,
         val loadingMore: Boolean = false,
@@ -114,6 +116,7 @@ class WhisperGroupChatViewModel @Inject constructor(
         /** Seen-by user ids by message client_id (my messages only matter). */
         val receipts: Map<String, List<String>> = emptyMap(),
         val memberNames: Map<String, String> = emptyMap(),
+        val memberProfiles: Map<String, com.frerox.toolz.data.whisper.WhisperProfile> = emptyMap(),
         /** Poll tallies by poll id (latest vote per sender wins). */
         val pollTallies: Map<String, PollTally> = emptyMap(),
         /** Closed poll ids (admin froze the tally; voting disabled). */
@@ -181,11 +184,18 @@ class WhisperGroupChatViewModel @Inject constructor(
      */
     @Volatile private var isChatVisible = false
 
+    private var initialVisibilityHandled = false
+
     /** Wired from the Screen's ON_START/ON_STOP. */
     fun onChatVisibilityChanged(visible: Boolean) {
         val becameVisible = visible && !isChatVisible
         isChatVisible = visible
         if (!becameVisible) return
+        if (initialVisibilityHandled) {
+            // Returning from Info/Permissions: re-sync membership & policy cleanly.
+            load()
+        }
+        initialVisibilityHandled = true
         // Catch up: rows that arrived while backgrounded were never marked.
         val list = _uiState.value.messages
         if (list.isNotEmpty()) markSeenAndRead(list)
@@ -382,6 +392,26 @@ class WhisperGroupChatViewModel @Inject constructor(
         val markBefore = readStore.readAt(groupId)
         val membership = repository.syncGroup(groupId)
         membership.onSuccess { m ->
+            if (m.picture == null) {
+                if (_uiState.value.groupPicture != null) {
+                    _uiState.update { it.copy(groupPicture = null) }
+                }
+            } else {
+                viewModelScope.launch {
+                    val pic = repository.openGroupPicture(groupId, m).getOrNull()
+                    if (pic != null) _uiState.update { it.copy(groupPicture = pic) }
+                }
+                if (_uiState.value.memberProfiles.isEmpty() && m.members.isNotEmpty()) {
+                    viewModelScope.launch {
+                        runCatching { repository.batchProfilesById(m.members.keys.toList()) }
+                            .onSuccess { (_, fetched) ->
+                                if (fetched.isNotEmpty()) {
+                                    _uiState.update { it.copy(memberProfiles = fetched) }
+                                }
+                            }
+                    }
+                }
+            }
             // Pass the membership we just verified: without it this fetch
             // re-fetches AND re-verifies the whole signed event log a second
             // time on every single load/realtime trigger.
@@ -702,7 +732,7 @@ class WhisperGroupChatViewModel @Inject constructor(
 
     /** Emoji tap: same emoji removes, anything else replaces. */
     fun toggleReaction(msg: WhisperGroupChatMessage, emoji: String) {
-        if (emoji !in GROUP_REACTION_EMOJI || msg.clientId.isBlank()) return
+        if (emoji.isBlank() || emoji.length > 16 || msg.clientId.isBlank()) return
         val me = repository.myId
         // Optimistic flip first — the chip reacts instantly, the realtime
         // channel confirms with the authoritative event; failures roll the

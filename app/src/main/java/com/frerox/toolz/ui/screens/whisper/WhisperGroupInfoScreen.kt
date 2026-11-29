@@ -157,7 +157,7 @@ fun WhisperGroupInfoScreen(
         },
     ) { padding ->
         if (state.isLoading && membership == null) {
-            GroupUiCenterLoading(modifier = Modifier.fillMaxSize().padding(padding))
+            WhisperGroupSettingsSkeleton(modifier = Modifier.fillMaxSize().padding(padding))
             return@Scaffold
         }
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {

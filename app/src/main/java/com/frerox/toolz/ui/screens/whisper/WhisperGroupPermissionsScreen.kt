@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -36,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +55,8 @@ import com.frerox.toolz.data.whisper.WhisperGroupCapability
 import com.frerox.toolz.data.whisper.groupsEnabled
 import com.frerox.toolz.ui.components.ExpressiveLinearProgressIndicator
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
+import com.frerox.toolz.ui.components.ToolzExpressiveButton
+import com.frerox.toolz.ui.components.ToolzLoadingIndicator
 import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -96,11 +102,13 @@ fun WhisperGroupPermissionsScreen(
     val snackbar = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
 
+    val savedMsg = stringResource(R.string.st_Whisper_Groups_PermissionsSaved)
     // A successful save lands (event verified and re-synced) — show it, then
     // hand the user back to the info sheet where the boundaries now apply.
     LaunchedEffect(state.saved) {
         if (state.saved) {
-            delay(1_200)
+            snackbar.showGroupNotice(savedMsg)
+            delay(600)
             onNavigateBack()
         }
     }
@@ -118,9 +126,47 @@ fun WhisperGroupPermissionsScreen(
                 },
             )
         },
+        bottomBar = {
+            if (state.membership != null) {
+                val changed = viewModel.changedCount()
+                androidx.compose.material3.Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        ToolzExpressiveButton(
+                            onClick = { viewModel.save() },
+                            enabled = !state.isWorking && changed > 0,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (state.isWorking) {
+                                ToolzLoadingIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(
+                                text = if (changed > 0) {
+                                    "${stringResource(R.string.st_Whisper_Groups_PermissionsSave)} ($changed)"
+                                } else {
+                                    stringResource(R.string.st_Whisper_Groups_PermissionsSaved)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        },
     ) { padding ->
         if (state.isLoading && state.membership == null) {
-            GroupUiCenterLoading(modifier = Modifier.fillMaxSize().padding(padding))
+            WhisperGroupSettingsSkeleton(modifier = Modifier.fillMaxSize().padding(padding))
             return@Scaffold
         }
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -191,25 +237,6 @@ fun WhisperGroupPermissionsScreen(
                     )
                 }
                 item(key = "save_gap") { Spacer(Modifier.height(14.dp)) }
-                item(key = "save") {
-                    val changed = viewModel.changedCount()
-                    GroupListRow(
-                        shape = segmentShape(0, 1),
-                        onClick = { if (!state.isWorking && changed > 0) viewModel.save() },
-                        containerColor = if (changed > 0) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerLow,
-                        leading = {
-                            Icon(
-                                Icons.Rounded.AdminPanelSettings, contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        },
-                        title = stringResource(R.string.st_Whisper_Groups_PermissionsSave),
-                        titleColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        supporting = if (changed > 0) null
-                        else stringResource(R.string.st_Whisper_Groups_PermissionsSaved),
-                    )
-                }
             }
         }
     }

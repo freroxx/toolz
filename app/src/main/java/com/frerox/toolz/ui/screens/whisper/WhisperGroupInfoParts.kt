@@ -403,7 +403,14 @@ internal fun MemberRow(
     GroupListRow(
         shape = shape,
         onClick = onClick,
-        leading = { GroupAvatar(name = member.name, groupId = member.userId, size = 44.dp) },
+        leading = {
+            val profile = member.profile
+            if (profile != null) {
+                WhisperAvatar(profile = profile, size = 44.dp)
+            } else {
+                GroupAvatar(name = member.name, groupId = member.userId, size = 44.dp)
+            }
+        },
         title = member.name,
         trailing = if (member.role == "admin") ({ AdminBadge() }) else null,
     )
@@ -474,7 +481,12 @@ internal fun MemberActionsSheet(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GroupAvatar(name = member.name, groupId = member.userId, size = 52.dp)
+            val profile = member.profile
+            if (profile != null) {
+                WhisperAvatar(profile = profile, size = 52.dp)
+            } else {
+                GroupAvatar(name = member.name, groupId = member.userId, size = 52.dp)
+            }
             Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
