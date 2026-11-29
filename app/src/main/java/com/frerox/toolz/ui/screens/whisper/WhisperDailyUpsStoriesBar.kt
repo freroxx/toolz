@@ -296,34 +296,44 @@ private fun StoryBubble(
 ) {
     Box(
         modifier = Modifier
-            .size(58.dp)
-            .border(ringWidth, ringBrush, CircleShape)
-            .padding(3.5.dp)
+            .size(62.dp)
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
-        if (profile != null) {
-            // Same decrypt/cache path as chat rows, so the strip shows the
-            // friend's real picture instead of initials.
-            WhisperAvatar(
-                profile = profile,
-                size = 48.dp,
-                modifier = Modifier.clearAndSetSemantics {},
-            )
-        } else {
-            GroupAvatar(
-                name = name,
-                groupId = ownerId,
-                size = 48.dp,
-            )
+        Box(
+            modifier = Modifier
+                .size(58.dp)
+                .border(ringWidth, ringBrush, CircleShape)
+                .padding(3.5.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (profile != null) {
+                // Same decrypt/cache path as chat rows, so the strip shows the
+                // friend's real picture instead of initials.
+                WhisperAvatar(
+                    profile = profile,
+                    size = 48.dp,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            } else {
+                GroupAvatar(
+                    name = name,
+                    groupId = ownerId,
+                    size = 48.dp,
+                )
+            }
         }
         if (plusBadge) {
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
+                border = androidx.compose.foundation.BorderStroke(
+                    2.dp,
+                    MaterialTheme.colorScheme.background,
+                ),
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(22.dp)
                     .align(Alignment.BottomEnd)
                     .then(
                         if (onPlusClick != null) {
@@ -338,7 +348,7 @@ private fun StoryBubble(
                         Icons.Rounded.Add,
                         contentDescription = stringResource(R.string.st_Whisper_DailyUp_AddCd),
                         tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(13.dp),
                     )
                 }
             }
@@ -348,8 +358,12 @@ private fun StoryBubble(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
+                border = androidx.compose.foundation.BorderStroke(
+                    2.dp,
+                    MaterialTheme.colorScheme.background,
+                ),
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(22.dp)
                     .align(Alignment.TopEnd),
             ) {
                 Box(contentAlignment = Alignment.Center) {

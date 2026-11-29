@@ -1655,9 +1655,8 @@ private fun CustomAudienceSheet(
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                GroupAvatar(
-                                    name = friend.effectiveName,
-                                    groupId = friend.id,
+                                WhisperAvatar(
+                                    profile = friend,
                                     size = 40.dp,
                                 )
                                 Text(
@@ -1805,9 +1804,8 @@ private fun CloseFriendsSheet(
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                GroupAvatar(
-                                    name = friend.effectiveName,
-                                    groupId = friend.id,
+                                WhisperAvatar(
+                                    profile = friend,
                                     size = 40.dp,
                                 )
                                 Text(

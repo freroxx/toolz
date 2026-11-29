@@ -183,6 +183,7 @@ class WhisperRepository @Inject constructor(
     internal val store get() = supabase.storage
     internal val realtime get() = supabase.realtime
     val myId get() = supabase.auth.currentUserOrNull()?.id ?: ""
+    internal val sessionStatus get() = supabase.auth.sessionStatus
 
     // V2-FIX (reviewwhisper.md) L-13: runCatching that never swallows coroutine
     // cancellation — plain runCatching around suspend calls converts a cancelled job
@@ -3035,8 +3036,13 @@ class WhisperRepository @Inject constructor(
                         // everything seen, dropping messages that arrived between flow
                         // start and the first tick. Emit rows newer than flowStartMs.
                         if (!inboxSeeded && prev == null) {
+                            val graceStartMs = if (!msg.isRead && msg.receiverId == userId) {
+                                inboxFlowStartMs - 120_000L
+                            } else {
+                                inboxFlowStartMs
+                            }
                             val arrivedAfterOpen = runCatching {
-                                WhisperMessageEntity.parseSortEpoch(msg.createdAt) > inboxFlowStartMs
+                                WhisperMessageEntity.parseSortEpoch(msg.createdAt) > graceStartMs
                             }.getOrDefault(false)
                             if (!arrivedAfterOpen) continue
                         }
@@ -3896,6 +3902,7 @@ class WhisperRepository @Inject constructor(
         // H-2: channels are torn down asynchronously on the app scope — sign-out must
         // not block on network I/O, but the stale channels must not survive either.
         appScope.launch { removeAllCachedChannels() }
+        appScope.launch { runCatchingCE { storyLocalDao.clearActive() } }
     }
 
     /**

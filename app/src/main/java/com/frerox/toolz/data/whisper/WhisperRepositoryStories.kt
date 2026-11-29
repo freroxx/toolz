@@ -8,12 +8,26 @@ package com.frerox.toolz.data.whisper
 import androidx.compose.runtime.Immutable
 import com.frerox.toolz.BuildConfig
 import com.frerox.toolz.R
+import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import io.github.jan.supabase.postgrest.rpc
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.SerialName
@@ -22,6 +36,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.time.Instant
 import java.time.LocalDate
@@ -183,7 +198,7 @@ private data class StoryRecipientJoinedRow(
 
 @Serializable
 private data class StoryServerRow(
-    val id: String,
+    val id: String = "",
     @SerialName("poster_id") val posterId: String,
     val state: String,
     @SerialName("receipts_enabled") val receiptsEnabled: Boolean = false,
@@ -217,9 +232,16 @@ private data class StoryQuotaRow(
 fun WhisperRepository.observeFriendDailyUps(nowMs: Long = System.currentTimeMillis()): Flow<List<WhisperStoryLocalEntity>> =
     storyLocalDao.observeActive(nowMs)
 
-/** My own live stories (the My Ups strip). */
+/** My own live stories (the My Ups strip), scoped to the active account. */
+@OptIn(ExperimentalCoroutinesApi::class)
 fun WhisperRepository.observeMyDailyUps(nowMs: Long = System.currentTimeMillis()): Flow<List<WhisperStoryLocalEntity>> =
-    storyLocalDao.observeOwn(nowMs)
+    sessionStatus
+        .map { (it as? SessionStatus.Authenticated)?.session?.user?.id.orEmpty() }
+        .distinctUntilChanged()
+        .flatMapLatest { uid ->
+            if (uid.isBlank()) flowOf(emptyList())
+            else storyLocalDao.observeOwn(nowMs, uid)
+        }
 
 // ────────────────────────────────────────────────────────────────────────────
 // Publish
@@ -335,6 +357,12 @@ suspend fun WhisperRepository.publishDailyUp(
         // invite a retry that posts a SECOND live story and burns another
         // quota slot; the audience copy is what matters and it exists.
         runCatching {
+            plaintextVault.remember(
+                ownerId = me,
+                messageId = "own_story_desc:${published.id}",
+                plaintext = selfDescriptor,
+                ciphertext = "",
+            )
             storyLocalDao.upsert(
                 WhisperStoryLocalEntity(
                     storyId = published.id,
@@ -394,10 +422,13 @@ private fun rejectionMessage(reason: DailyUpPhotoRejection): String = when (reas
  * The opportunistic sweep ping piggybacks HERE (not only on publish) so a
  * hub open converges any leftover hosted copies without a worker.
  */
-suspend fun WhisperRepository.syncDailyUps(): Result<Unit> = runCatching {
-    requireDailyUpsEnabled()
-    val me = requireStoryMe()
-    storyIo(WhisperDailyUpsConfig.SYNC_TIMEOUT_MS) {
+private val storySyncMutex = Mutex()
+
+suspend fun WhisperRepository.syncDailyUps(): Result<Unit> = storySyncMutex.withLock {
+    runCatching {
+        requireDailyUpsEnabled()
+        val me = requireStoryMe()
+        storyIo(WhisperDailyUpsConfig.SYNC_TIMEOUT_MS) {
         val nowMs = System.currentTimeMillis()
         val isoNow = Instant.ofEpochMilli(nowMs).toString()
 
@@ -427,7 +458,7 @@ suspend fun WhisperRepository.syncDailyUps(): Result<Unit> = runCatching {
         val maxRows = (WhisperDailyUpsConfig.SYNC_PAGE * WhisperDailyUpsConfig.SYNC_MAX_PAGES).toLong()
         while (offset < maxRows) {
             val page = db.from("whisper_story_recipients").select(
-                Columns.raw("story_id,sealed_descriptor,story:whisper_stories!inner(poster_id,state,receipts_enabled,audience_kind,expires_at)"),
+                Columns.raw("story_id,sealed_descriptor,story:whisper_stories!inner(id,poster_id,state,receipts_enabled,audience_kind,expires_at)"),
             ) {
                 filter { eq("recipient_id", me) }
                 order("created_at", Order.DESCENDING)
@@ -461,13 +492,29 @@ suspend fun WhisperRepository.syncDailyUps(): Result<Unit> = runCatching {
         }
 
         // ── own rows: refresh server-authoritative expiry; NEVER clobber the
-        // self-sealed descriptor (it is publish-time-only state).
+        // self-sealed descriptor (it is publish-time-only state). If a secondary
+        // account on this device overwrote the storyId row with state='active'
+        // and clearActive() dropped it on switch-back, restore from plaintextVault.
         for (row in ownRows) {
             val serverExpiry = runCatching { Instant.parse(row.expiresAt).toEpochMilli() }
                 .getOrElse { continue }
-            val local = storyLocalDao.byId(row.id) ?: continue // reinstalled → keyless; skip
             val audienceKind = WhisperStoryAudience.fromWire(row.audienceKind).wire
-            if (local.expiresAtMs != serverExpiry || local.audienceKind != audienceKind) {
+            val local = storyLocalDao.byId(row.id)
+            if (local == null || local.state != STORY_STATE_OWN || local.ownerId != me) {
+                val restoredDesc = plaintextVault.recall(me, "own_story_desc:${row.id}") ?: continue
+                storyLocalDao.upsert(
+                    WhisperStoryLocalEntity(
+                        storyId = row.id,
+                        ownerId = me,
+                        sealedDescriptor = restoredDesc,
+                        expiresAtMs = serverExpiry,
+                        receiptsEnabled = row.receiptsEnabled,
+                        state = STORY_STATE_OWN,
+                        updatedAtMs = nowMs,
+                        audienceKind = audienceKind,
+                    ),
+                )
+            } else if (local.expiresAtMs != serverExpiry || local.audienceKind != audienceKind) {
                 storyLocalDao.upsert(
                     local.copy(
                         expiresAtMs = serverExpiry,
@@ -489,13 +536,14 @@ suspend fun WhisperRepository.syncDailyUps(): Result<Unit> = runCatching {
         }
         if (ownRows.size < WhisperDailyUpsConfig.SYNC_PAGE) {
             val ownIds = ownRows.map { it.id }.toSet()
-            for (stale in storyLocalDao.listOwn(nowMs)) {
+            for (stale in storyLocalDao.listOwn(nowMs, me)) {
                 if (stale.storyId !in ownIds) storyLocalDao.delete(stale.storyId)
             }
         }
         storyLocalDao.deleteDue(nowMs, 50)
 
         kickDailyUpSweep()
+        }
     }
 }
 
@@ -725,6 +773,7 @@ suspend fun WhisperRepository.deleteDailyUp(storyId: String): Result<Unit> = run
     // Local row dies regardless: the server row is now delete_pending and any
     // later sync would prune it anyway.
     storyLocalDao.delete(storyId)
+    runCatching { plaintextVault.forget("own_story_desc:$storyId") }
     runCatching {
         val local = ownCopy ?: return@runCatching
         storyIo(WhisperDailyUpsConfig.IMAGE_TIMEOUT_MS) {
@@ -868,4 +917,111 @@ fun dailyUpErrorText(context: android.content.Context, e: Throwable?): String {
     val res = mapDailyUpError(raw)
     return if (res != null) context.getString(res) else raw
         ?: context.getString(R.string.st_Whisper_DailyUp_ErrSync)
+}
+
+/** Live Supabase Realtime events for Daily Ups (new friend ups, deletions, reactions). */
+sealed interface DailyUpRealtimeEvent {
+    data class NewStory(val storyId: String, val posterId: String) : DailyUpRealtimeEvent
+    data class StoryRemoved(val storyId: String) : DailyUpRealtimeEvent
+    data class Reaction(val storyId: String, val reactorId: String, val emoji: String) : DailyUpRealtimeEvent
+}
+
+/**
+ * Subscribes to live Daily Up updates via Supabase Realtime for [userId].
+ * Reconciles the local Room cache via [syncDailyUps] on story inserts/deletes
+ * so story rings appear and disappear immediately without polling.
+ */
+fun WhisperRepository.subscribeToDailyUpEvents(userId: String): Flow<DailyUpRealtimeEvent> = callbackFlow {
+    if (!WhisperDailyUpsConfig.ENABLED || userId.isBlank()) {
+        close()
+        return@callbackFlow
+    }
+    val channelName = "whisper_stories_$userId"
+    runCatchingCE {
+        realtime.subscriptions[channelName]?.let { realtime.removeChannel(it) }
+    }
+    val ch = realtime.channel(channelName)
+    val recipientChanges = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
+        table = "whisper_story_recipients"
+        filter("recipient_id", FilterOperator.EQ, userId)
+    }
+    val storyChanges = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
+        table = "whisper_stories"
+    }
+    val reactionChanges = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
+        table = "whisper_story_reactions"
+    }
+
+    val recipientJob = launch {
+        recipientChanges.collect { action ->
+            if (action is PostgresAction.Insert) {
+                val storyId = runCatching {
+                    action.record["story_id"]?.jsonPrimitive?.content.orEmpty()
+                }.getOrDefault("")
+                if (storyId.isNotBlank()) {
+                    runCatchingCE { syncDailyUps() }
+                    val local = runCatchingCE { storyLocalDao.byId(storyId) }.getOrNull()
+                    val posterId = local?.ownerId.orEmpty()
+                    if (posterId.isNotBlank() && posterId != userId) {
+                        trySend(DailyUpRealtimeEvent.NewStory(storyId, posterId))
+                    }
+                }
+            }
+        }
+    }
+
+    val storyJob = launch {
+        storyChanges.collect { action ->
+            when (action) {
+                is PostgresAction.Delete -> {
+                    val storyId = runCatching {
+                        action.oldRecord["id"]?.jsonPrimitive?.content.orEmpty()
+                    }.getOrDefault("")
+                    runCatchingCE { syncDailyUps() }
+                    if (storyId.isNotBlank()) trySend(DailyUpRealtimeEvent.StoryRemoved(storyId))
+                }
+                is PostgresAction.Update -> {
+                    val state = runCatching {
+                        action.record["state"]?.jsonPrimitive?.content.orEmpty()
+                    }.getOrDefault("")
+                    if (state != "published") {
+                        val storyId = runCatching {
+                            action.record["id"]?.jsonPrimitive?.content.orEmpty()
+                        }.getOrDefault("")
+                        runCatchingCE { syncDailyUps() }
+                        if (storyId.isNotBlank()) trySend(DailyUpRealtimeEvent.StoryRemoved(storyId))
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    val reactionJob = launch {
+        reactionChanges.collect { action ->
+            val rec = when (action) {
+                is PostgresAction.Insert -> action.record
+                is PostgresAction.Update -> action.record
+                else -> null
+            } ?: return@collect
+            val storyId = runCatching { rec["story_id"]?.jsonPrimitive?.content.orEmpty() }.getOrDefault("")
+            val reactorId = runCatching { rec["user_id"]?.jsonPrimitive?.content.orEmpty() }.getOrDefault("")
+            val emoji = runCatching { rec["emoji"]?.jsonPrimitive?.content.orEmpty() }.getOrDefault("")
+            if (storyId.isNotBlank() && reactorId.isNotBlank() && reactorId != userId && emoji.isNotBlank()) {
+                val local = runCatchingCE { storyLocalDao.byId(storyId) }.getOrNull()
+                if (local?.state == STORY_STATE_OWN && local.ownerId == userId) {
+                    trySend(DailyUpRealtimeEvent.Reaction(storyId, reactorId, emoji))
+                }
+            }
+        }
+    }
+
+    ch.subscribe(blockUntilSubscribed = true)
+
+    awaitClose {
+        recipientJob.cancel()
+        storyJob.cancel()
+        reactionJob.cancel()
+        appScope.launch { runCatchingCE { realtime.removeChannel(ch) } }
+    }
 }

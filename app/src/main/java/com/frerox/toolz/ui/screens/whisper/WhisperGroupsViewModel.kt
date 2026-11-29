@@ -285,6 +285,7 @@ class WhisperGroupsViewModel @Inject constructor(
 
     /** [SystemClock.elapsedRealtime] anchor for [syncDailyUpsThrottled]; 0 = never. */
     private var lastDailyUpsSyncAtMs = 0L
+    private var lastDailyUpsAccountId: String? = null
 
     /** Runs only while the Chats tab is composed (see [setHubVisible]). */
     private var dailyUpsTickerJob: Job? = null
@@ -405,6 +406,11 @@ class WhisperGroupsViewModel @Inject constructor(
      */
     private fun syncDailyUpsThrottled() {
         if (!WhisperDailyUpsConfig.ENABLED) return
+        val currentAccount = repository.myId
+        if (currentAccount != lastDailyUpsAccountId) {
+            lastDailyUpsAccountId = currentAccount
+            lastDailyUpsSyncAtMs = 0L
+        }
         val now = SystemClock.elapsedRealtime()
         // 0 means "never synced this process" — don't let a freshly booted
         // device's small uptime suppress the first reconcile (see the pure

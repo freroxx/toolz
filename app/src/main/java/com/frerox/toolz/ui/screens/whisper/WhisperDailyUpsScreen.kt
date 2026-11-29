@@ -340,11 +340,7 @@ fun WhisperDailyUpsScreen(
                 when {
                     state.loading && !hasData -> {
                         item(key = "loading") {
-                            GroupUiCenterLoading(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 48.dp),
-                            )
+                            WhisperDailyUpsSkeleton(modifier = Modifier.fillMaxWidth())
                         }
                     }
                     state.error != null && !hasData -> {
@@ -759,7 +755,8 @@ private fun FriendStoryCard(
             haptic.click()
             onClick()
         },
-        shape = RoundedCornerShape(24.dp),
+        shape = WhisperTokens.ShapeCard,
+        compactGlass = true,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
