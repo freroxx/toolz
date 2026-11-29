@@ -3,13 +3,14 @@
  * GPL-3.0 License
  */
 
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 
 package com.frerox.toolz.ui.screens.whisper
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -20,6 +21,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -29,6 +31,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -181,6 +185,7 @@ internal fun FeedItem.feedKey(): String = when (this) {
 internal fun GroupChatTopBar(
     groupId: String,
     title: String,
+    picture: ByteArray? = null,
     subtitle: String?,
     typing: String?,
     searching: Boolean,
@@ -264,7 +269,7 @@ internal fun GroupChatTopBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        GroupAvatar(name = title, groupId = groupId, size = 38.dp)
+                        GroupAvatar(name = title, groupId = groupId, size = 38.dp, picture = picture)
                         Column {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -438,6 +443,7 @@ internal fun GroupMessageItem(
     reactions: Map<String, List<String>>,
     myId: String,
     memberNames: Map<String, String>,
+    senderProfile: com.frerox.toolz.data.whisper.WhisperProfile? = null,
     highlighted: Boolean,
     onRequestImage: () -> Unit,
     onRetryImage: () -> Unit,
@@ -448,6 +454,7 @@ internal fun GroupMessageItem(
     onVote: (Int) -> Unit,
     onClosePoll: () -> Unit,
     onReact: (String) -> Unit,
+    onDoubleTap: () -> Unit = {},
 ) {
     val msg = item.msg
     if (msg.image != null) {
@@ -462,7 +469,11 @@ internal fun GroupMessageItem(
             if (!msg.mine) {
                 Box(modifier = Modifier.width(34.dp)) {
                     if (item.last) {
-                        GroupAvatar(name = msg.senderName, groupId = msg.senderId, size = 30.dp)
+                        if (senderProfile != null) {
+                            WhisperAvatar(profile = senderProfile, size = 30.dp)
+                        } else {
+                            GroupAvatar(name = msg.senderName, groupId = msg.senderId, size = 30.dp)
+                        }
                     }
                 }
                 Spacer(Modifier.width(6.dp))
@@ -491,6 +502,7 @@ internal fun GroupMessageItem(
                     onQuoteClick = onQuoteClick,
                     onVote = onVote,
                     onClosePoll = onClosePoll,
+                    onDoubleTap = onDoubleTap,
                 )
                 if (reactions.values.any { it.isNotEmpty() }) {
                     ReactionRow(reactions = reactions, myId = myId, onReact = onReact)
@@ -559,6 +571,7 @@ private fun MessageBubble(
     pollCanClose: Boolean,
     myId: String,
     memberNames: Map<String, String>,
+    senderProfile: com.frerox.toolz.data.whisper.WhisperProfile? = null,
     highlighted: Boolean,
     onImageClick: (ByteArray) -> Unit,
     onRetryImage: () -> Unit,
@@ -566,6 +579,7 @@ private fun MessageBubble(
     onQuoteClick: (String) -> Unit,
     onVote: (Int) -> Unit,
     onClosePoll: () -> Unit,
+    onDoubleTap: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     val mine = msg.mine
@@ -594,11 +608,7 @@ private fun MessageBubble(
     // 1:1 bubble anatomy (WhisperChatScreen#MessageBubble): the silhouette is
     // fixed per side — a 4dp notch on the outer top corner, everything else
     // 20dp. No stacked-corner variants; group rows gate avatars instead.
-    val shape = if (mine) {
-        RoundedCornerShape(20.dp, 4.dp, 20.dp, 20.dp)
-    } else {
-        RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
-    }
+    val shape = if (mine) WhisperTokens.ShapeBubbleMine else WhisperTokens.ShapeBubbleOther
     val hasImage = msg.image != null
     val poll = msg.poll
     val hasPoll = poll != null
@@ -606,12 +616,33 @@ private fun MessageBubble(
     val inset = if (hasImage) Modifier.padding(horizontal = 8.dp, vertical = 2.dp) else Modifier
     val timeText = remember(msg.createdAt) { formatGroupClock(msg.createdAt) }
     val showName = !mine && first
+    val bubbleHaptic = rememberToolzHapticFeedback()
+    var showDoubleTapBurst by remember { mutableStateOf(false) }
+    LaunchedEffect(showDoubleTapBurst) {
+        if (showDoubleTapBurst) {
+            kotlinx.coroutines.delay(550)
+            showDoubleTapBurst = false
+        }
+    }
 
+    Box {
     Column(
         modifier = (if (wide) Modifier.width(IntrinsicSize.Max) else Modifier)
             .clip(shape)
             .background(bg)
-            .combinedClickable(onClick = {}, onLongClick = onLongPress)
+            .whisperGlassTile(shape = shape, tint = bg, alpha = 0.86f)
+            .animateContentSize(
+                animationSpec = spring(dampingRatio = 0.8f, stiffness = 400f),
+            )
+            .combinedClickable(
+                onClick = {},
+                onDoubleClick = {
+                    bubbleHaptic.tick()
+                    showDoubleTapBurst = true
+                    onDoubleTap()
+                },
+                onLongClick = onLongPress,
+            )
             .padding(if (hasImage) PaddingValues(4.dp) else PaddingValues(12.dp)),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -669,15 +700,18 @@ private fun MessageBubble(
                 )
             }
             if (msg.body.isNotBlank()) {
-                BodyWithMeta(
-                    body = msg.body,
-                    memberNames = memberNames,
-                    fg = fg,
-                    time = timeText,
-                    mine = mine,
-                    seenCount = seenCount,
-                    fillWidth = wide,
+                val annotated = remember(msg.body, memberNames, scheme.primary) {
+                    mentionAnnotated(msg.body, memberNames, scheme.primary)
+                }
+                Text(
+                    text = annotated,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = fg,
                     modifier = inset,
+                )
+                GroupMeta(
+                    time = timeText, mine = mine, seenCount = seenCount, color = fg,
+                    tick = scheme.primary, modifier = Modifier.align(Alignment.End).then(inset),
                 )
             } else if (!hasImage || imageExpired) {
                 GroupMeta(
@@ -686,6 +720,21 @@ private fun MessageBubble(
                 )
             }
         }
+    }
+    AnimatedVisibility(
+        visible = showDoubleTapBurst,
+        enter = scaleIn(spring(dampingRatio = 0.45f, stiffness = 500f)) + fadeIn(),
+        exit = scaleOut(targetScale = 1.35f) + fadeOut(),
+        modifier = Modifier.align(Alignment.Center),
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            shadowElevation = 6.dp,
+        ) {
+            Text("❤️", fontSize = 28.sp, modifier = Modifier.padding(10.dp))
+        }
+    }
     }
 }
 
@@ -704,13 +753,19 @@ private fun GroupMeta(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
+        Icon(
+            imageVector = Icons.Rounded.Lock,
+            contentDescription = null,
+            modifier = Modifier.size(11.dp),
+            tint = color.copy(alpha = 0.55f),
+        )
+        Text(time, style = MaterialTheme.typography.labelSmall, color = color.copy(alpha = 0.6f))
         if (mine && seenCount > 0) {
             Icon(Icons.Rounded.DoneAll, contentDescription = null, tint = tick, modifier = Modifier.size(14.dp))
             if (seenCount > 1) {
                 Text("$seenCount", style = MaterialTheme.typography.labelSmall, color = color.copy(alpha = 0.75f))
             }
         }
-        Text(time, style = MaterialTheme.typography.labelSmall, color = color.copy(alpha = 0.7f))
     }
 }
 
@@ -917,25 +972,52 @@ private fun ReactionRow(
     myId: String,
     onReact: (String) -> Unit,
 ) {
-    // 1:1 parity (WhisperChatScreen): circular mini-pills with "emoji + count"
-    // text only — no "mine" styling, no borders, tap toggles the emoji.
-    Row(
-        modifier = Modifier.padding(top = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val activeReactions = reactions.entries
+        .filter { it.value.isNotEmpty() }
+        .sortedByDescending { it.value.size }
+        .take(6)
+    FlowRow(
+        modifier = Modifier.padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        reactions.entries.filter { it.value.isNotEmpty() }.sortedBy { it.key }.take(6).forEach { (emoji, users) ->
+        activeReactions.forEach { (emoji, users) ->
+            val isMine = myId in users
+            val containerColor by animateColorAsState(
+                targetValue = if (isMine) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                label = "group_reaction_bg",
+            )
+            val borderColor by animateColorAsState(
+                targetValue = if (isMine) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                label = "group_reaction_border",
+            )
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                modifier = Modifier.clickable { onReact(emoji) },
+                color = containerColor,
+                border = BorderStroke(1.dp, borderColor),
+                shadowElevation = 1.dp,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { onReact(emoji) },
             ) {
-                Text(
-                    "$emoji ${if (users.size > 1) users.size else ""}",
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontSize = 10.sp,
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(emoji, fontSize = 13.sp)
+                    if (users.size > 1) {
+                        Text(
+                            users.size.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isMine) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }
@@ -1363,11 +1445,14 @@ internal fun GroupComposer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // 1. Main pill container (attachment + text input).
+                val isGlassInput = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
                 Surface(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .whisperGlassChrome(shape = RoundedCornerShape(26.dp)),
                     shape = RoundedCornerShape(26.dp),
-                    color = scheme.surfaceContainerHigh,
-                    tonalElevation = 2.dp,
+                    color = if (isGlassInput) Color.Transparent else scheme.surfaceContainerHigh,
+                    tonalElevation = if (isGlassInput) 0.dp else 2.dp,
                     shadowElevation = 0.dp,
                 ) {
                     Column {
@@ -1407,7 +1492,7 @@ internal fun GroupComposer(
                                     .padding(horizontal = 6.dp, vertical = 10.dp),
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
                                 cursorBrush = SolidColor(scheme.primary),
-                                maxLines = 6,
+                                maxLines = 5,
                                 // Keyboard Send key submits (1:1 parity).
                                 keyboardOptions = KeyboardOptions(
                                     capitalization = KeyboardCapitalization.Sentences,
@@ -1416,7 +1501,6 @@ internal fun GroupComposer(
                                 keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
                                 decorationBox = { inner ->
                                     Box(
-                                        modifier = Modifier.heightIn(min = 40.dp),
                                         contentAlignment = Alignment.CenterStart,
                                     ) {
                                         if (draft.isEmpty()) {
@@ -1663,24 +1747,73 @@ internal fun MessageActionsSheet(
         )
         // Quick Emoji Reaction Bar — 1:1 parity (the 1:1 DeleteMessageSheet):
         // a rounded surfaceContainerHigh bar with circular transparent taps.
-        Row(
+        var showMoreReactions by remember { mutableStateOf(false) }
+        if (showMoreReactions) {
+            val activeEmojis = remember(reactions, myId) {
+                reactions.filterValues { myId in it }.keys
+            }
+            WhisperEmojiPickerSheet(
+                activeEmojis = activeEmojis,
+                onDismiss = { showMoreReactions = false },
+                onEmojiSelected = { emoji ->
+                    showMoreReactions = false
+                    onReact(emoji)
+                    close()
+                },
+            )
+        }
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         ) {
-            GROUP_REACTION_EMOJI.forEach { emoji ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GROUP_REACTION_EMOJI.forEach { emoji ->
+                    val isSelected = myId in reactions[emoji].orEmpty()
+                    val scale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.12f else 1f,
+                        animationSpec = spring(dampingRatio = 0.55f, stiffness = 450f),
+                        label = "group_quick_react_scale",
+                    )
+                    Surface(
+                        onClick = { onReact(emoji); close() },
+                        shape = CircleShape,
+                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(emoji, fontSize = 22.sp)
+                        }
+                    }
+                }
                 Surface(
-                    onClick = { onReact(emoji); close() },
+                    onClick = { showMoreReactions = true },
                     shape = CircleShape,
-                    color = Color.Transparent,
-                    modifier = Modifier.size(42.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.size(36.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text(emoji, fontSize = 24.sp)
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = "More reactions",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }

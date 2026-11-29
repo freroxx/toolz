@@ -12,7 +12,12 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
+import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -50,6 +55,53 @@ import kotlinx.coroutines.withContext
 
 /** L-15 FIX (reviewwhisper.md): single online-indicator color instead of three literals. */
 internal val WhisperOnlineGreen = Color(0xFF4CAF50)
+
+/**
+ * Canonical Material 3 Expressive + Liquid Glass design tokens for Whisper.
+ * Keeps corner radii, glass refraction, and elevation consistent across every surface.
+ */
+internal object WhisperTokens {
+    val ShapeHero: CornerBasedShape = RoundedCornerShape(28.dp)
+    val ShapeCard: CornerBasedShape = RoundedCornerShape(24.dp)
+    val ShapeInner: CornerBasedShape = RoundedCornerShape(16.dp)
+    val ShapeSheet: CornerBasedShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val ShapePill: CornerBasedShape = CircleShape
+    val ShapeBubbleMine: CornerBasedShape = RoundedCornerShape(20.dp, 4.dp, 20.dp, 20.dp)
+    val ShapeBubbleOther: CornerBasedShape = RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
+}
+
+/**
+ * Applies Toolz's lightweight single-pass Liquid Glass tile styling when Liquid Glass
+ * is active, preserving crisp Material 3 Expressive surfaces when it is off.
+ */
+@Composable
+internal fun Modifier.whisperGlassTile(
+    shape: CornerBasedShape = WhisperTokens.ShapeCard,
+    tint: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    alpha: Float = 0.72f,
+): Modifier {
+    if (!LocalLiquidGlassEnabled.current) return this
+    return this.liquidGlassTile(
+        shape = shape,
+        tint = tint.copy(alpha = alpha),
+    )
+}
+
+/**
+ * Applies full backdrop-refracted Liquid Glass for floating Whisper chrome
+ * (input bars, floating reaction pills, toasts) when Liquid Glass is active.
+ */
+@Composable
+internal fun Modifier.whisperGlassChrome(
+    shape: CornerBasedShape = WhisperTokens.ShapeHero,
+    tint: Color = Color.Unspecified,
+): Modifier {
+    if (!LocalLiquidGlassEnabled.current || LocalLiquidGlassBackdrop.current == null) return this
+    return this.liquidGlassEffect(
+        shape = shape,
+        tint = tint,
+    )
+}
 
 /**
  * V3-FIX (item 8a): localized presence labels replacing the hardcoded English
@@ -287,6 +339,125 @@ fun DiscoverSkeleton() {
                 Box(modifier = Modifier.weight(1f).height(36.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)))
                 Box(modifier = Modifier.weight(1f).height(36.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)))
             }
+        }
+    }
+}
+
+@Composable
+fun ChatMessageSkeletonList(modifier: Modifier = Modifier) {
+    val infiniteTransition = rememberInfiniteTransition(label = "chatShimmer")
+    val shimmerAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 0.7f,
+        animationSpec = infiniteRepeatable(animation = tween(900, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+        label = "chatShimmerAlpha",
+    )
+    val bubbles = remember {
+        listOf(false to 0.58f, true to 0.45f, false to 0.72f, false to 0.40f, true to 0.65f, true to 0.35f, false to 0.52f)
+    }
+    Column(
+        modifier = modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
+    ) {
+        bubbles.forEach { (mine, widthFraction) ->
+            val shape = if (mine) RoundedCornerShape(20.dp, 4.dp, 20.dp, 20.dp)
+            else RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(widthFraction)
+                        .height(44.dp)
+                        .clip(shape)
+                        .background(
+                            (if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .copy(alpha = shimmerAlpha),
+                        ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun WhisperProfileSkeleton(modifier: Modifier = Modifier) {
+    val infiniteTransition = rememberInfiniteTransition(label = "profileShimmer")
+    val shimmerAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 0.7f,
+        animationSpec = infiniteRepeatable(animation = tween(900, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+        label = "profileShimmerAlpha",
+    )
+    Column(
+        modifier = modifier.fillMaxSize().padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Spacer(Modifier.height(12.dp))
+        Box(modifier = Modifier.size(92.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outline.copy(alpha = shimmerAlpha * 0.45f)))
+        Box(modifier = Modifier.width(150.dp).height(18.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.outline.copy(alpha = shimmerAlpha * 0.45f)))
+        Box(modifier = Modifier.width(100.dp).height(12.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.outline.copy(alpha = shimmerAlpha * 0.3f)))
+        Spacer(Modifier.height(8.dp))
+        repeat(4) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().height(64.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = shimmerAlpha),
+            ) {}
+        }
+    }
+}
+
+@Composable
+fun WhisperGroupSettingsSkeleton(modifier: Modifier = Modifier) {
+    val infiniteTransition = rememberInfiniteTransition(label = "groupSettingsShimmer")
+    val shimmerAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 0.7f,
+        animationSpec = infiniteRepeatable(animation = tween(900, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+        label = "groupSettingsShimmerAlpha",
+    )
+    Column(
+        modifier = modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().height(110.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = shimmerAlpha),
+        ) {}
+        repeat(5) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().height(68.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = shimmerAlpha),
+            ) {}
+        }
+    }
+}
+
+@Composable
+fun WhisperDailyUpsSkeleton(modifier: Modifier = Modifier) {
+    val infiniteTransition = rememberInfiniteTransition(label = "dailyUpsShimmer")
+    val shimmerAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 0.7f,
+        animationSpec = infiniteRepeatable(animation = tween(900, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+        label = "dailyUpsShimmerAlpha",
+    )
+    Column(
+        modifier = modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().height(148.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = shimmerAlpha),
+        ) {}
+        repeat(3) {
+            ConversationSkeleton()
         }
     }
 }

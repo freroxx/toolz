@@ -223,15 +223,22 @@ fun WhisperGroupsSection(
                 maxLines = 1,
             )
             // Primary action sits last (rightmost), the platform convention.
-            FilledTonalIconButton(
-                onClick = { showCreate = true },
-                modifier = Modifier.size(48.dp),
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable { showCreate = true },
             ) {
-                Icon(
-                    Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.st_Whisper_Groups_New),
-                    modifier = Modifier.size(22.dp),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.st_Whisper_Groups_New),
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
         GroupUiBanner(
@@ -254,8 +261,9 @@ fun WhisperGroupsSection(
                 placeholder = stringResource(R.string.st_Whisper_Groups_SearchGroupsHint),
             )
         }
-        if (state.isLoading && state.groups.isEmpty()) {
+        if (state.isLoading) {
             repeat(2) { ConversationSkeleton() }
+            return
         }
         if (!state.isLoading && state.groups.isEmpty() && state.invites.isEmpty() && state.error == null) {
             GroupEmptyPanel(
@@ -475,7 +483,8 @@ private fun GroupRowCard(
             onOpen()
         },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = WhisperTokens.ShapeCard,
+        compactGlass = true,
         // Same unread tint as the 1:1 conversation rows so the two lists
         // read as one Chats surface.
         containerColor = if (hasUnread) {

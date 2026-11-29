@@ -868,7 +868,7 @@ private fun MergedChatsAndFriendsTab(
     // "duplicate key". (WhisperConversation exposes no conversationId to fall back to.)
     val conversations = remember(uiState.conversations) { uiState.conversations.distinctBy { it.otherUser.id } }
 
-    if (uiState.isLoading && uiState.conversations.isEmpty() && uiState.friends.isEmpty()) {
+    if (uiState.isLoading) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
@@ -1104,6 +1104,8 @@ private fun ConversationCard(
         onClick = onClick,
         onLongClick = onLongClick,
         modifier = Modifier.fillMaxWidth(),
+        shape = WhisperTokens.ShapeCard,
+        compactGlass = true,
         containerColor = if (unread)
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
         else
@@ -1257,7 +1259,12 @@ private fun FriendRequestCard(
     val profile = reqItem.senderProfile
     val friendship = reqItem.friendship
 
-    ExpressiveCard(onClick = onOpenProfile, modifier = Modifier.fillMaxWidth()) {
+    ExpressiveCard(
+        onClick = onOpenProfile,
+        modifier = Modifier.fillMaxWidth(),
+        shape = WhisperTokens.ShapeCard,
+        compactGlass = true,
+    ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1541,7 +1548,12 @@ private fun DiscoverUserCard(
 ) {
     // V2-FIX L14: the card itself now opens the profile instead of being an inert
     // clickable wrapper around its own buttons.
-    ExpressiveCard(onClick = onViewProfile, modifier = Modifier.fillMaxWidth()) {
+    ExpressiveCard(
+        onClick = onViewProfile,
+        modifier = Modifier.fillMaxWidth(),
+        shape = WhisperTokens.ShapeCard,
+        compactGlass = true,
+    ) {
         Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,

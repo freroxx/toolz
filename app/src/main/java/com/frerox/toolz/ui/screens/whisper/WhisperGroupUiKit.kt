@@ -148,13 +148,16 @@ fun GroupUiBanner(
         exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top),
         modifier = modifier,
     ) {
+        val bannerBg = if (isError) MaterialTheme.colorScheme.errorContainer
+        else MaterialTheme.colorScheme.secondaryContainer
         Surface(
-            color = if (isError) MaterialTheme.colorScheme.errorContainer
-            else MaterialTheme.colorScheme.secondaryContainer,
+            color = bannerBg,
             contentColor = if (isError) MaterialTheme.colorScheme.onErrorContainer
             else MaterialTheme.colorScheme.onSecondaryContainer,
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth(),
+            shape = WhisperTokens.ShapeInner,
+            modifier = Modifier
+                .fillMaxWidth()
+                .whisperGlassTile(shape = WhisperTokens.ShapeInner, tint = bannerBg, alpha = 0.85f),
         ) {
             Row(
                 modifier = Modifier
@@ -195,11 +198,14 @@ fun GroupUiBanner(
 /** Shared degraded-log banner: the event log carries an unverifiable event. */
 @Composable
 fun GroupDegradedBanner() {
+    val degradedBg = MaterialTheme.colorScheme.tertiaryContainer
     Surface(
-        color = MaterialTheme.colorScheme.tertiaryContainer,
+        color = degradedBg,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth(),
+        shape = WhisperTokens.ShapeInner,
+        modifier = Modifier
+            .fillMaxWidth()
+            .whisperGlassTile(shape = WhisperTokens.ShapeInner, tint = degradedBg, alpha = 0.85f),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

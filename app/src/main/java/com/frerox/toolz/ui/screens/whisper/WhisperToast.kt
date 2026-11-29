@@ -170,15 +170,17 @@ private fun WhisperToastItem(
         )
     }
 
+    val isGlass = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     Surface(
-        color = containerColor,
+        color = if (isGlass) Color.Transparent else containerColor,
         contentColor = contentColor,
-        shape = RoundedCornerShape(24.dp),
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp,
+        shape = WhisperTokens.ShapeCard,
+        tonalElevation = if (isGlass) 0.dp else 6.dp,
+        shadowElevation = if (isGlass) 0.dp else 8.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
+            .whisperGlassChrome(shape = WhisperTokens.ShapeCard, tint = containerColor.copy(alpha = 0.72f)),
     ) {
         Row(
             modifier = Modifier

@@ -180,9 +180,7 @@ fun WhisperUserProfileScreen(
             modifier = Modifier.toolzBackground(),
         ) { paddingValues ->
             if (uiState.isLoading && uiState.profile == null) {
-                Box(Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
-                    ToolzLoadingIndicator()
-                }
+                WhisperProfileSkeleton(modifier = Modifier.fillMaxSize().padding(paddingValues))
             } else {
                 val profile = uiState.profile
                 if (profile == null) {

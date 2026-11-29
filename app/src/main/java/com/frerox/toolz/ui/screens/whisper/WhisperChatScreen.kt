@@ -584,7 +584,7 @@ fun WhisperChatScreen(
                 // Messages list
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     if (uiState.isLoading && messages.isEmpty()) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ToolzLoadingIndicator() }
+                        ChatMessageSkeletonList(modifier = Modifier.fillMaxSize())
                     } else {
                         LazyColumn(
                             state = listState,
@@ -650,6 +650,7 @@ fun WhisperChatScreen(
                                     MessageBubble(
                                         message = message,
                                         isMine = isMine,
+                                        myId = viewModel.myUserId,
                                         isPending = isPending,
                                         isHighlighted = uiState.matchingMessageIds.contains(message.id),
                                         partnerName = partnerLabel,
@@ -835,6 +836,7 @@ fun WhisperChatScreen(
                 }
             } else null,
             onDismiss = { selectedMessageForDelete = null },
+            myId = viewModel.myUserId,
             onReply = { selectedMessageForDelete = null; viewModel.setReplyTarget(msg) },
             onReact = { emoji -> selectedMessageForDelete = null; viewModel.toggleReaction(msg, emoji) },
             onDeleteForEveryone = { selectedMessageForDelete = null; pendingDeleteForEveryone = msg },
@@ -916,7 +918,14 @@ fun WhisperChatScreen(
     }
     
     quickReactionTargetMessage?.let { targetMsg ->
-        QuickReactionDialog(onDismiss = { quickReactionTargetMessage = null }, onEmojiSelected = { quickReactionTargetMessage = null; viewModel.toggleReaction(targetMsg, it) })
+        val activeEmojis = remember(targetMsg.reactions, viewModel.myUserId) {
+            targetMsg.reactions.filter { viewModel.myUserId in it.userIds }.map { it.emoji }.toSet()
+        }
+        QuickReactionDialog(
+            activeEmojis = activeEmojis,
+            onDismiss = { quickReactionTargetMessage = null },
+            onEmojiSelected = { quickReactionTargetMessage = null; viewModel.toggleReaction(targetMsg, it) },
+        )
     }
 
     fullScreenImageBytes?.let { bytes ->
@@ -1071,11 +1080,104 @@ private fun ReplyPreviewBar(
 
 
 @Composable
-private fun QuickReactionDialog(onDismiss: () -> Unit, onEmojiSelected: (String) -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, shape = RoundedCornerShape(28.dp), title = { Text(stringResource(R.string.st_Whisper_React)) },
-        text = { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            WHISPER_QUICK_REACTIONS.forEach { Text(it, fontSize = 24.sp, modifier = Modifier.clickable { onEmojiSelected(it) }) }
-        }}, confirmButton = {}, dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.st_Whisper_Cancel)) } })
+private fun QuickReactionDialog(
+    activeEmojis: Set<String> = emptySet(),
+    onDismiss: () -> Unit,
+    onEmojiSelected: (String) -> Unit,
+) {
+    val haptic = rememberToolzHapticFeedback()
+    var showMoreEmojis by remember { mutableStateOf(false) }
+    if (showMoreEmojis) {
+        WhisperEmojiPickerSheet(
+            activeEmojis = activeEmojis,
+            onDismiss = { showMoreEmojis = false },
+            onEmojiSelected = { emoji ->
+                showMoreEmojis = false
+                onEmojiSelected(emoji)
+            },
+        )
+        return
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        val isGlass = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
+        Surface(
+            shape = CircleShape,
+            color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = if (isGlass) 0.dp else 8.dp,
+            tonalElevation = if (isGlass) 0.dp else 4.dp,
+            border = if (isGlass) null else androidx.compose.foundation.BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            ),
+            modifier = Modifier.whisperGlassChrome(shape = CircleShape),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WHISPER_QUICK_REACTIONS.forEach { emoji ->
+                    val active = emoji in activeEmojis
+                    val scale by animateFloatAsState(
+                        targetValue = if (active) 1.15f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                        label = "quick-react-$emoji",
+                    )
+                    Surface(
+                        onClick = {
+                            haptic.tick()
+                            onEmojiSelected(emoji)
+                        },
+                        shape = CircleShape,
+                        color = if (active) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            Color.Transparent
+                        },
+                        border = if (active) {
+                            androidx.compose.foundation.BorderStroke(
+                                1.5.dp,
+                                MaterialTheme.colorScheme.primary,
+                            )
+                        } else {
+                            null
+                        },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(emoji, fontSize = 22.sp)
+                        }
+                    }
+                }
+                Surface(
+                    onClick = {
+                        haptic.click()
+                        showMoreEmojis = true
+                    },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = "More reactions",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1180,6 +1282,7 @@ private data class MessageStatusLine(val icon: androidx.compose.ui.graphics.vect
 private fun DeleteMessageSheet(
     message: WhisperMessage,
     isMine: Boolean,
+    myId: String,
     statusLine: MessageStatusLine?,
     onDismiss: () -> Unit,
     onReply: () -> Unit,
@@ -1233,25 +1336,64 @@ private fun DeleteMessageSheet(
                 }
             }
             // Quick Emoji Reaction Bar (Expressive circular pills)
+            var showMoreReactions by remember { mutableStateOf(false) }
+            if (showMoreReactions) {
+                WhisperEmojiPickerSheet(
+                    activeEmojis = message.reactions.filter { myId in it.userIds }.map { it.emoji }.toSet(),
+                    onDismiss = { showMoreReactions = false },
+                    onEmojiSelected = { emoji ->
+                        showMoreReactions = false
+                        onReact(emoji)
+                    },
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(24.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 WHISPER_QUICK_REACTIONS.forEach { emoji ->
+                    val active = message.reactions.any { it.emoji == emoji && myId in it.userIds }
                     Surface(
                         onClick = { onReact(emoji) },
                         shape = CircleShape,
-                        color = Color.Transparent,
-                        modifier = Modifier.size(42.dp)
+                        color = if (active) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            Color.Transparent
+                        },
+                        border = if (active) {
+                            androidx.compose.foundation.BorderStroke(
+                                1.5.dp,
+                                MaterialTheme.colorScheme.primary,
+                            )
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(emoji, fontSize = 24.sp)
+                            Text(emoji, fontSize = 22.sp)
                         }
+                    }
+                }
+                Surface(
+                    onClick = { showMoreReactions = true },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = "More reactions",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }
@@ -1603,6 +1745,7 @@ private fun DateSeparator(isoTimestamp: String) {
 private fun MessageBubble(
     message: WhisperMessage,
     isMine: Boolean,
+    myId: String = "",
     isPending: Boolean,
     isHighlighted: Boolean,
     partnerName: String,
@@ -1678,6 +1821,15 @@ private fun MessageBubble(
                 )
             }
 
+            val bubbleHaptic = rememberToolzHapticFeedback()
+            var showDoubleTapBurst by remember { mutableStateOf(false) }
+            LaunchedEffect(showDoubleTapBurst) {
+                if (showDoubleTapBurst) {
+                    delay(550)
+                    showDoubleTapBurst = false
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .offset { IntOffset(animatedOffsetX.roundToInt(), 0) }
@@ -1688,10 +1840,18 @@ private fun MessageBubble(
                     .widthIn(max = 320.dp)
                     .clip(bubbleShape)
                     .background(bubbleContainer)
+                    .whisperGlassTile(shape = bubbleShape, tint = bubbleContainer, alpha = 0.86f)
                     .alpha(bubbleAlpha)
+                    .animateContentSize(
+                        animationSpec = spring(dampingRatio = 0.8f, stiffness = 400f),
+                    )
                     .combinedClickable(
                         onClick = { }, // Click no longer replies to allow for slide
-                        onDoubleClick = onDoubleTap,
+                        onDoubleClick = {
+                            bubbleHaptic.tick()
+                            showDoubleTapBurst = true
+                            onDoubleTap()
+                        },
                         onLongClick = onLongClick
                     )
                     // Surface the swipe/double-tap gestures to screen readers.
@@ -1948,15 +2108,83 @@ private fun MessageBubble(
                     }
                 }
                 }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showDoubleTapBurst,
+                    enter = androidx.compose.animation.scaleIn(
+                        spring(dampingRatio = 0.45f, stiffness = 500f),
+                    ) + fadeIn(),
+                    exit = androidx.compose.animation.scaleOut(targetScale = 1.35f) + fadeOut(),
+                    modifier = Modifier.align(Alignment.Center),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                        shadowElevation = 6.dp,
+                    ) {
+                        Text("❤️", fontSize = 28.sp, modifier = Modifier.padding(10.dp))
+                    }
+                }
             }
         }
         if (message.reactions.isNotEmpty()) {
-            Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 message.reactions.forEach { r ->
-                    // Low FIX: the AnimatedVisibility here was a no-op (visible = true
-                    // constant) that still allocated animation state per pill.
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.clickable { onReactionClick(r.emoji) }) {
-                        Text("${r.emoji} ${if (r.count > 1) r.count else ""}", Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 10.sp)
+                    val isMineReaction = myId.isNotBlank() && myId in r.userIds
+                    val scale by animateFloatAsState(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                        label = "bubble-react-${r.emoji}",
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isMineReaction) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (isMineReaction) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                            },
+                        ),
+                        shadowElevation = 1.dp,
+                        modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .clip(CircleShape)
+                            .clickable { onReactionClick(r.emoji) },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(r.emoji, fontSize = 13.sp)
+                            if (r.count > 1) {
+                                Text(
+                                    text = r.count.toString(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isMineReaction) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -2085,11 +2313,14 @@ private fun MessageInputBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // 1. Main Pill Container (Attachment + Text input)
+        val isGlassInput = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
         Surface(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .whisperGlassChrome(shape = RoundedCornerShape(26.dp)),
             shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 2.dp,
+            color = if (isGlassInput) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = if (isGlassInput) 0.dp else 2.dp,
             shadowElevation = 0.dp,
         ) {
             Row(
@@ -2214,6 +2445,85 @@ fun String.extractDate(): String = if (length >= 10) take(10) else ""
 // Low FIX: one shared quick-reaction palette for QuickReactionDialog AND DeleteMessageSheet
 // (the lists used to be duplicated literals that could drift apart).
 private val WHISPER_QUICK_REACTIONS = listOf("❤️", "😂", "👍", "😮", "😢", "🔥")
+
+internal val WHISPER_EXTENDED_REACTIONS = listOf(
+    "❤️", "😂", "👍", "😮", "😢", "🔥",
+    "😍", "🥳", "👏", "🙌", "🙏", "💯",
+    "🤣", "😭", "😡", "🤯", "🥺", "😎",
+    "🤔", "🫡", "💀", "👀", "✨", "🎉",
+    "🫶", "💔", "💖", "😘", "🤗", "😴",
+    "🤮", "🤡", "💩", "👻", "⚡", "🌟",
+    "🤝", "✌️", "🤞", "💪", "👎", "🤦",
+    "🤷", "🙈", "☕", "🍕", "🎧", "🚀",
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun WhisperEmojiPickerSheet(
+    activeEmojis: Set<String> = emptySet(),
+    onDismiss: () -> Unit,
+    onEmojiSelected: (String) -> Unit,
+) {
+    val haptic = rememberToolzHapticFeedback()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 6.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Reactions",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+            WHISPER_EXTENDED_REACTIONS.chunked(6).forEach { rowEmojis ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    rowEmojis.forEach { emoji ->
+                        val active = emoji in activeEmojis
+                        Surface(
+                            onClick = {
+                                haptic.tick()
+                                onEmojiSelected(emoji)
+                            },
+                            shape = CircleShape,
+                            color = if (active) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            border = if (active) {
+                                androidx.compose.foundation.BorderStroke(
+                                    1.5.dp,
+                                    MaterialTheme.colorScheme.primary,
+                                )
+                            } else {
+                                null
+                            },
+                            modifier = Modifier.size(46.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(emoji, fontSize = 24.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 // S-4 FIX (reviewwhisper.md): density-stable reply-swipe thresholds. The old raw pixel
 // values (45px/80px) equalled ~15dp/27dp on a 3x device and were far too twitchy/lax
