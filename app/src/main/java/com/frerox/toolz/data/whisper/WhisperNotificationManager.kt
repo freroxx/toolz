@@ -56,6 +56,7 @@ class WhisperNotificationManager @Inject constructor(
         // Channel names/descriptions resolve from string resources at runtime so they
         // follow the device locale (see createChannel()).
         const val SUMMARY_CHANNEL_ID = "whisper_message_summary"
+        const val SECONDARY_CHANNEL_ID = "whisper_secondary_accounts"
         private const val TAG = "WhisperNotifMgr"
         private const val GROUP_KEY = "com.frerox.toolz.WHISPER_MESSAGES"
         private const val REQUEST_CODE_BASE = 9000
@@ -81,6 +82,11 @@ class WhisperNotificationManager @Inject constructor(
          */
         private const val GROUP_NOTIF_ID_BASE = 3_000_000
         private const val GROUP_NOTIF_ID_SPAN = 100_000
+
+        /** Dedicated ID band for secondary connected accounts. */
+        private const val SECONDARY_NOTIF_ID_BASE = 4_000_000
+        private const val SECONDARY_NOTIF_ID_SPAN = 100_000
+        private const val AMBIENT_BATCH_THRESHOLD = 3
     }
 
     private val notifManager = NotificationManagerCompat.from(context)
@@ -96,6 +102,8 @@ class WhisperNotificationManager @Inject constructor(
     private var nextMessageId = FIRST_MESSAGE_NOTIF_ID
     @Volatile private var isInForeground = false
     @Volatile var currentChatId: String? = null
+    /** Active signed-in account id so notification taps can switch back to the right account. */
+    @Volatile var activeAccountId: String? = null
     /** Poster whose Daily Up ring is on screen right now (viewer open). */
     @Volatile var currentDailyUpOwnerId: String? = null
     @Volatile var isViewingFriendRequests: Boolean = false
@@ -112,6 +120,7 @@ class WhisperNotificationManager @Inject constructor(
     // it lingers as "Whisper / New message" after the last message is gone.
     private val dailyUpNotifIds: MutableSet<Int> =
         java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val pendingAmbientByAccount = ConcurrentHashMap<String, MutableSet<String>>()
     private val NOTIF_DEDUPE_TTL_MS = 30_000L
     private val MAX_RECENT_NOTIF_IDS = 1_024
     private val FRIEND_REQUEST_DEDUPE_TTL_MS = 3 * 60_000L
@@ -202,13 +211,24 @@ class WhisperNotificationManager @Inject constructor(
             description = context.getString(R.string.st_Whisper_Notification_ChannelSummaryDesc)
         }
         notifManager.createNotificationChannel(summaryChannel)
+        val secondaryChannel = NotificationChannel(
+            SECONDARY_CHANNEL_ID,
+            context.getString(R.string.st_Whisper_Secondary_ChannelName),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = context.getString(R.string.st_Whisper_Secondary_ChannelDesc)
+        }
+        notifManager.createNotificationChannel(secondaryChannel)
     }
 
     private fun observeAppLifecycle() {
-        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) { isInForeground = true }
-            override fun onStop(owner: LifecycleOwner) { isInForeground = false }
-        })
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        mainHandler.post {
+            ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+                override fun onStart(owner: LifecycleOwner) { isInForeground = true }
+                override fun onStop(owner: LifecycleOwner) { isInForeground = false }
+            })
+        }
     }
 
     /**
@@ -481,6 +501,7 @@ class WhisperNotificationManager @Inject constructor(
     private fun whisperNotificationIntent(
         action: String,
         identity: String,
+        targetAccountId: String? = activeAccountId,
         configure: Intent.() -> Unit = {},
     ): Intent = Intent(context, MainActivity::class.java).apply {
         this.action = action
@@ -490,6 +511,9 @@ class WhisperNotificationManager @Inject constructor(
             .appendPath(action.substringAfterLast('.'))
             .appendPath(identity)
             .build()
+        if (!targetAccountId.isNullOrBlank()) {
+            putExtra("targetAccountId", targetAccountId)
+        }
         configure()
     }
 
@@ -667,5 +691,186 @@ class WhisperNotificationManager @Inject constructor(
         idPrefs.edit().putInt("id_$senderId", id).putInt("next", nextMessageId).apply()
         senderNotifIds[senderId] = id
         id
+    }
+
+    /** Live notification when someone reacts to your Daily Up. */
+    fun showDailyUpReactionNotification(
+        storyId: String,
+        reactorId: String,
+        reactorName: String,
+        emoji: String,
+    ) {
+        if (!whisperNotificationsEnabled || !WhisperDailyUpsConfig.ENABLED) return
+        if (storyId.isBlank() || reactorId.isBlank()) return
+        if (!shouldNotifyForMessage("du_react:$storyId:$reactorId:$emoji")) return
+        if (mutePrefs.isMuted(reactorId)) return
+        val notifId = senderNotifId("dailyup_react:$storyId:$reactorId")
+        dailyUpNotifIds += notifId
+        val deepLinkIntent = whisperNotificationIntent(
+            action = "com.frerox.toolz.OPEN_WHISPER_DAILY_UPS",
+            identity = "dailyup_react:$storyId",
+        ) {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            REQUEST_CODE_BASE + (notifId % 900),
+            deepLinkIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_whisper_notif)
+            .setColor(com.frerox.toolz.util.NotificationHelper.ACCENT_COLOR)
+            .setLargeIcon(com.frerox.toolz.util.NotificationHelper.toolzLargeIcon(context))
+            .setContentTitle(context.getString(R.string.st_Whisper_DailyUp_ReactNotifTitle))
+            .setContentText(context.getString(R.string.st_Whisper_DailyUp_ReactNotifText, reactorName, emoji))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+        runCatching { notifManager.notify(notifId, notification) }
+    }
+
+    /** Live notification when a friend request you sent is accepted. */
+    fun showFriendAcceptedNotification(
+        friendId: String,
+        friendName: String,
+        friendshipId: String,
+    ) {
+        if (!whisperNotificationsEnabled) return
+        if (friendId.isBlank() || friendshipId.isBlank()) return
+        if (!shouldNotifyForMessage("friend_accept:$friendshipId")) return
+        val notifId = FRIEND_REQUEST_NOTIF_ID_BASE +
+            (("accept:$friendshipId".hashCode() and 0x7FFFFFFF) % FRIEND_REQUEST_NOTIF_ID_SPAN)
+        val deepLinkIntent = whisperNotificationIntent(
+            action = "com.frerox.toolz.OPEN_WHISPER_HUB",
+            identity = "friend_accept:$friendId",
+        ) {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            REQUEST_CODE_BASE + (notifId % 900),
+            deepLinkIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_whisper_notif)
+            .setColor(com.frerox.toolz.util.NotificationHelper.ACCENT_COLOR)
+            .setLargeIcon(com.frerox.toolz.util.NotificationHelper.toolzLargeIcon(context))
+            .setContentTitle(context.getString(R.string.st_Whisper_FriendAccepted_NotifTitle))
+            .setContentText(context.getString(R.string.st_Whisper_FriendAccepted_NotifText, friendName))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+        runCatching { notifManager.notify(notifId, notification) }
+    }
+
+    /**
+     * Posts an important notification (message / friend request) for a connected
+     * secondary account with lower priority and `"<DisplayName> : ..."` prefix.
+     */
+    fun showSecondaryImportantNotification(
+        accountId: String,
+        accountDisplayName: String,
+        text: String,
+        dedupeKey: String,
+        action: String = "com.frerox.toolz.OPEN_WHISPER_HUB",
+        configureIntent: Intent.() -> Unit = {},
+    ) {
+        if (!whisperNotificationsEnabled) return
+        if (accountId.isBlank() || dedupeKey.isBlank()) return
+        if (!shouldNotifyForMessage("sec:$accountId:$dedupeKey")) return
+        val notifId = SECONDARY_NOTIF_ID_BASE +
+            (("$accountId:$dedupeKey".hashCode() and 0x7FFFFFFF) % SECONDARY_NOTIF_ID_SPAN)
+        val deepLinkIntent = whisperNotificationIntent(
+            action = action,
+            identity = "sec:$accountId:$dedupeKey",
+            targetAccountId = accountId,
+        ) {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            configureIntent()
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            REQUEST_CODE_BASE + (notifId % 900),
+            deepLinkIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val formatted = context.getString(R.string.st_Whisper_Secondary_Prefix, accountDisplayName, text)
+        val notification = NotificationCompat.Builder(context, SECONDARY_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_whisper_notif)
+            .setColor(com.frerox.toolz.util.NotificationHelper.ACCENT_COLOR)
+            .setContentTitle(accountDisplayName)
+            .setContentText(formatted)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+        runCatching { notifManager.notify(notifId, notification) }
+    }
+
+    /**
+     * Collects non-important notifications for a secondary account and posts a
+     * single batched summary once at least [AMBIENT_BATCH_THRESHOLD] accumulate.
+     */
+    fun recordSecondaryAmbientNotification(
+        accountId: String,
+        accountDisplayName: String,
+        dedupeKey: String,
+    ) {
+        if (!whisperNotificationsEnabled) return
+        if (accountId.isBlank() || dedupeKey.isBlank()) return
+        val bucket = pendingAmbientByAccount.computeIfAbsent(accountId) {
+            java.util.concurrent.ConcurrentHashMap.newKeySet()
+        }
+        if (!bucket.add(dedupeKey)) return
+        val count = bucket.size
+        if (count < AMBIENT_BATCH_THRESHOLD) return
+        val notifId = SECONDARY_NOTIF_ID_BASE +
+            (("ambient:$accountId".hashCode() and 0x7FFFFFFF) % SECONDARY_NOTIF_ID_SPAN)
+        val deepLinkIntent = whisperNotificationIntent(
+            action = "com.frerox.toolz.OPEN_WHISPER_HUB",
+            identity = "sec_ambient:$accountId",
+            targetAccountId = accountId,
+        ) {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            REQUEST_CODE_BASE + (notifId % 900),
+            deepLinkIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val summaryText = context.getString(
+            R.string.st_Whisper_Secondary_PendingNotif,
+            accountDisplayName,
+            count,
+        )
+        val notification = NotificationCompat.Builder(context, SUMMARY_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_whisper_notif)
+            .setColor(com.frerox.toolz.util.NotificationHelper.ACCENT_COLOR)
+            .setContentTitle(accountDisplayName)
+            .setContentText(summaryText)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+        runCatching { notifManager.notify(notifId, notification) }
+    }
+
+    /** Clears collected secondary ambient notifications when switching to [accountId]. */
+    fun clearSecondaryAccountNotifications(accountId: String) {
+        if (accountId.isBlank()) return
+        pendingAmbientByAccount.remove(accountId)
+        val notifId = SECONDARY_NOTIF_ID_BASE +
+            (("ambient:$accountId".hashCode() and 0x7FFFFFFF) % SECONDARY_NOTIF_ID_SPAN)
+        runCatching { notifManager.cancel(notifId) }
     }
 }

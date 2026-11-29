@@ -4114,6 +4114,14 @@
     <string name="st_Whisper_DailyUp_SectionTitle">Friends</string>
     <string name="st_Whisper_DailyUp_NotifTitle">New Daily Up</string>
     <string name="st_Whisper_DailyUp_NotifText">%1$s shared a Daily Up</string>
+    <string name="st_Whisper_DailyUp_ReactNotifTitle">Daily Up reaction</string>
+    <string name="st_Whisper_DailyUp_ReactNotifText">%1$s reacted %2$s to your Daily Up</string>
+    <string name="st_Whisper_FriendAccepted_NotifTitle">Friend request accepted</string>
+    <string name="st_Whisper_FriendAccepted_NotifText">%1$s accepted your friend request</string>
+    <string name="st_Whisper_Secondary_ChannelName">Other Whisper accounts</string>
+    <string name="st_Whisper_Secondary_ChannelDesc">Important notifications from connected secondary Whisper accounts</string>
+    <string name="st_Whisper_Secondary_Prefix">%1$s : %2$s</string>
+    <string name="st_Whisper_Secondary_PendingNotif">%1$s : you have %2$d pending notifications…</string>
     <string name="st_Whisper_DailyUp_Mine">Mine</string>
     <string name="st_Whisper_DailyUp_NewUp">New up</string>
     <string name="st_Whisper_DailyUp_AddCd">Share a Daily Up</string>

@@ -201,6 +201,40 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
     lateinit var whisperAvatarLoader: com.frerox.toolz.data.whisper.WhisperAvatarLoader
 
     @Inject
+    lateinit var whisperAuthManager: com.frerox.toolz.data.whisper.WhisperAuthManager
+
+    @Inject
+    lateinit var whisperAccountStore: com.frerox.toolz.data.whisper.WhisperAccountStore
+
+    @Inject
+    lateinit var whisperRepository: com.frerox.toolz.data.whisper.WhisperRepository
+
+    @Inject
+    lateinit var whisperNotificationManager: com.frerox.toolz.data.whisper.WhisperNotificationManager
+
+    private suspend fun switchWhisperAccountFromIntent(targetAccountId: String) {
+        if (targetAccountId.isBlank() || targetAccountId == whisperAuthManager.currentUserId) return
+        val targetSession = whisperAccountStore.loadSession(targetAccountId) ?: return
+        whisperRepository.clearSessionScopedCaches()
+        whisperAuthManager.importAndRefreshSession(targetSession).onSuccess { fresh ->
+            val rec = whisperAccountStore.accounts.value.firstOrNull { it.userId == targetAccountId }
+            if (rec != null) {
+                whisperAccountStore.saveAccount(
+                    userId = rec.userId,
+                    username = rec.username,
+                    displayName = rec.displayName,
+                    avatarUrl = rec.avatarUrl,
+                    isTokenAccount = rec.isTokenAccount,
+                    session = fresh,
+                    touchActiveTime = true,
+                )
+            }
+            whisperRepository.dailyUpsPrefs.bindCurrentAccount()
+            whisperNotificationManager.clearSecondaryAccountNotifications(targetAccountId)
+        }
+    }
+
+    @Inject
     lateinit var updateManager: com.frerox.toolz.data.update.UpdateManager
 
     private val currentIntentState = mutableStateOf<Intent?>(null)
@@ -518,7 +552,8 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
                                     backgroundGradientEnabled = backgroundGradientEnabled,
                                     incomingIntent = incomingIntent,
                                     incomingIntentVersion = incomingIntentVersion,
-                                    onboardingCompleted = onboarded
+                                    onboardingCompleted = onboarded,
+                                    onSwitchWhisperAccount = ::switchWhisperAccountFromIntent,
                                 )
                             }
 
@@ -1163,6 +1198,7 @@ fun ToolzNavHost(
     incomingIntent: Intent?,
     incomingIntentVersion: Long,
     onboardingCompleted: Boolean,
+    onSwitchWhisperAccount: suspend (String) -> Unit = {},
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -1200,6 +1236,23 @@ fun ToolzNavHost(
         
         // 1. Resolve route first (handles aliases specifically)
         val resolvedRoute = resolveExternalNavigationRoute(latestIntent)
+
+        // 1b. Switch active Whisper account if the notification targeted a different account
+        val isWhisperNotifAction = latestIntent.action?.startsWith("com.frerox.toolz.OPEN_WHISPER") == true ||
+            latestIntent.getBooleanExtra("open_friend_requests", false)
+        if (isWhisperNotifAction) {
+            val targetAccountId = latestIntent.getStringExtra("targetAccountId")?.trim()
+            if (!targetAccountId.isNullOrBlank()) {
+                onSwitchWhisperAccount(targetAccountId)
+            }
+        }
+
+        if (latestIntent.action == "com.frerox.toolz.OPEN_WHISPER_HUB") {
+            navController.navigate(Screen.Whisper.route) {
+                launchSingleTop = true
+            }
+            return@LaunchedEffect
+        }
         
         // 2. Handle Whisper Chat Deep Link — P1-18 FIX: validate non-empty, not self, UUID/valid id shape.
         if (latestIntent.action == "com.frerox.toolz.OPEN_WHISPER_CHAT") {

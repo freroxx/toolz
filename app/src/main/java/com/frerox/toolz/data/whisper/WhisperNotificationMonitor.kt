@@ -6,6 +6,7 @@
 package com.frerox.toolz.data.whisper
 
 import android.content.Context
+import com.frerox.toolz.BuildConfig
 import com.frerox.toolz.R
 import com.frerox.toolz.data.developer.DevToolId
 import com.frerox.toolz.data.developer.SpoofGate
@@ -16,6 +17,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
@@ -30,6 +32,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.random.Random
 
 /**
@@ -58,6 +67,8 @@ class WhisperNotificationMonitor @Inject constructor(
     private val repository: WhisperRepository,
     private val notificationManager: WhisperNotificationManager,
     private val mutePrefs: WhisperMutePreferences,
+    private val accountStore: WhisperAccountStore,
+    private val okHttpClient: OkHttpClient,
     private val gate: SpoofGate,
     @ApplicationScope private val appScope: CoroutineScope,
 ) {
@@ -65,6 +76,7 @@ class WhisperNotificationMonitor @Inject constructor(
         const val TAG = "WhisperNotifMonitor"
         const val MAX_JITTER_MS = 1_000L
         const val LOG_EVERY_N_ATTEMPTS = 4
+        const val SECONDARY_POLL_MS = 45_000L
     }
 
     private val _messageEvents = MutableSharedFlow<WhisperMessage>(
@@ -102,6 +114,7 @@ class WhisperNotificationMonitor @Inject constructor(
             .distinctUntilChanged()
             .collect { userId ->
                 if (userId == null) {
+                    notificationManager.activeAccountId = null
                     collectors?.cancel()
                     collectors = null
                     currentUserId = null
@@ -115,10 +128,15 @@ class WhisperNotificationMonitor @Inject constructor(
     }
 
     private suspend fun collectFor(userId: String) = coroutineScope {
+        notificationManager.activeAccountId = userId
+        notificationManager.clearSecondaryAccountNotifications(userId)
         // Structured concurrency: cancelling the session job (sign-out / account
-        // switch / sandbox) cancels BOTH lanes; neither can outlive the other.
+        // switch / sandbox) cancels ALL lanes; neither can outlive the other.
         launch { collectMessages(userId) }
         launch { collectFriendships(userId) }
+        launch { collectDailyUps(userId) }
+        launch { collectGroupMessages(userId) }
+        launch { collectSecondaryAccounts(userId) }
     }
 
     private suspend fun collectMessages(userId: String) {
@@ -157,20 +175,245 @@ class WhisperNotificationMonitor @Inject constructor(
 
             val incomingPending =
                 friendship.userB == userId && friendship.status == "pending"
-            if (!incomingPending) return@collectWithReconnect
-            if (mutePrefs.isMuted(friendship.userA)) return@collectWithReconnect
+            val outgoingAccepted =
+                friendship.userA == userId && friendship.status == "accepted"
+            if (!incomingPending && !outgoingAccepted) return@collectWithReconnect
+            val otherId = if (incomingPending) friendship.userA else friendship.userB
+            if (mutePrefs.isMuted(otherId)) return@collectWithReconnect
 
             // The notification manager dedupes per sender/friendship id, so
             // FCM + realtime (and poll seeds) can never double-post.
-            val senderName = repository.getProfile(friendship.userA)
+            val senderName = repository.getProfile(otherId)
                 .getOrNull()
                 ?.effectiveName
                 ?: context.getString(R.string.st_Whisper_SomeoneDefault)
 
-            notificationManager.showFriendRequestNotification(
-                fromId = friendship.userA,
-                fromName = senderName,
-                friendshipId = friendship.id,
+            if (incomingPending) {
+                notificationManager.showFriendRequestNotification(
+                    fromId = friendship.userA,
+                    fromName = senderName,
+                    friendshipId = friendship.id,
+                )
+            } else {
+                notificationManager.showFriendAcceptedNotification(
+                    friendId = friendship.userB,
+                    friendName = senderName,
+                    friendshipId = friendship.id,
+                )
+            }
+        }
+    }
+
+    private suspend fun collectDailyUps(userId: String) {
+        collectWithReconnect(
+            userId = userId,
+            lane = "dailyups",
+            source = { repository.subscribeToDailyUpEvents(userId) },
+        ) { event ->
+            when (event) {
+                is DailyUpRealtimeEvent.NewStory -> {
+                    if (mutePrefs.isMuted(event.posterId)) return@collectWithReconnect
+                    val posterName = repository.getProfile(event.posterId)
+                        .getOrNull()
+                        ?.effectiveName
+                        ?: context.getString(R.string.st_Whisper_SomeoneDefault)
+                    notificationManager.showDailyUpNotification(
+                        posterId = event.posterId,
+                        posterName = posterName,
+                        storyId = event.storyId,
+                    )
+                }
+                is DailyUpRealtimeEvent.Reaction -> {
+                    if (mutePrefs.isMuted(event.reactorId)) return@collectWithReconnect
+                    val reactorName = repository.getProfile(event.reactorId)
+                        .getOrNull()
+                        ?.effectiveName
+                        ?: context.getString(R.string.st_Whisper_SomeoneDefault)
+                    notificationManager.showDailyUpReactionNotification(
+                        storyId = event.storyId,
+                        reactorId = event.reactorId,
+                        reactorName = reactorName,
+                        emoji = event.emoji,
+                    )
+                }
+                is DailyUpRealtimeEvent.StoryRemoved -> Unit
+            }
+        }
+    }
+
+    private suspend fun collectSecondaryAccounts(activeUserId: String) {
+        val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
+        val anonKey = BuildConfig.SUPABASE_ANON_KEY
+        if (baseUrl.isBlank() || anonKey.isBlank()) return
+
+        // Track baseline story ids per secondary account so already-existing
+        // stories on app start don't trigger a burst of ambient notifications.
+        val seenStoryBaseline = HashMap<String, MutableSet<String>>()
+        while (currentCoroutineContext().isActive) {
+            val secondaries = accountStore.accounts.value
+                .filter { it.userId != activeUserId && !it.needsReauth }
+            for (account in secondaries) {
+                if (!currentCoroutineContext().isActive) break
+                pollSecondaryAccount(account, baseUrl, anonKey, seenStoryBaseline)
+            }
+            delay(SECONDARY_POLL_MS)
+        }
+    }
+
+    private suspend fun pollSecondaryAccount(
+        account: WhisperAccountStore.SavedAccount,
+        baseUrl: String,
+        anonKey: String,
+        seenStoryBaseline: MutableMap<String, MutableSet<String>>,
+    ) = withContext(Dispatchers.IO) {
+        val session = accountStore.loadSession(account.userId) ?: return@withContext
+        var token = session.accessToken
+
+        suspend fun queryArray(pathAndQuery: String): JSONArray? {
+            val req = Request.Builder()
+                .url("$baseUrl/rest/v1/$pathAndQuery")
+                .header("apikey", anonKey)
+                .header("Authorization", "Bearer $token")
+                .build()
+            val resp = runCatching { okHttpClient.newCall(req).execute() }.getOrNull() ?: return null
+            resp.use { r ->
+                if (r.code == 401 && session.refreshToken.isNotBlank()) {
+                    val refreshed = refreshSecondaryToken(baseUrl, anonKey, session.refreshToken)
+                    if (refreshed != null) {
+                        token = refreshed.first
+                        val nextSession = session.copy(
+                            accessToken = refreshed.first,
+                            refreshToken = refreshed.second ?: session.refreshToken,
+                        )
+                        accountStore.saveAccount(
+                            userId = account.userId,
+                            username = account.username,
+                            displayName = account.displayName,
+                            avatarUrl = account.avatarUrl,
+                            isTokenAccount = account.isTokenAccount,
+                            session = nextSession,
+                            touchActiveTime = false,
+                        )
+                        val retry = Request.Builder()
+                            .url("$baseUrl/rest/v1/$pathAndQuery")
+                            .header("apikey", anonKey)
+                            .header("Authorization", "Bearer $token")
+                            .build()
+                        return runCatching {
+                            okHttpClient.newCall(retry).execute().use { rr ->
+                                if (rr.isSuccessful) JSONArray(rr.body?.string().orEmpty()) else null
+                            }
+                        }.getOrNull()
+                    }
+                    return null
+                }
+                if (!r.isSuccessful) return null
+                return runCatching { JSONArray(r.body?.string().orEmpty()) }.getOrNull()
+            }
+        }
+
+        val displayName = account.effectiveName
+
+        // 1. Important: unread incoming 1:1 messages
+        val unreadMsgs = queryArray(
+            "messages?receiver_id=eq.${account.userId}&is_read=eq.false&select=id,sender_id&order=created_at.desc&limit=10",
+        )
+        if (unreadMsgs != null) {
+            for (i in 0 until unreadMsgs.length()) {
+                val obj = unreadMsgs.optJSONObject(i) ?: continue
+                val msgId = obj.optString("id")
+                val senderId = obj.optString("sender_id")
+                if (msgId.isNotBlank() && senderId != account.userId) {
+                    notificationManager.showSecondaryImportantNotification(
+                        accountId = account.userId,
+                        accountDisplayName = displayName,
+                        text = context.getString(R.string.st_Whisper_Notif_NewMessage),
+                        dedupeKey = "msg:$msgId",
+                        action = if (senderId.isNotBlank()) "com.frerox.toolz.OPEN_WHISPER_CHAT" else "com.frerox.toolz.OPEN_WHISPER_HUB",
+                        configureIntent = {
+                            if (senderId.isNotBlank()) putExtra("otherUserId", senderId)
+                        },
+                    )
+                }
+            }
+        }
+
+        // 2. Important: pending incoming friend requests
+        val pendingFr = queryArray(
+            "friends?user_b=eq.${account.userId}&status=eq.pending&select=id,user_a&limit=10",
+        )
+        if (pendingFr != null) {
+            for (i in 0 until pendingFr.length()) {
+                val obj = pendingFr.optJSONObject(i) ?: continue
+                val frId = obj.optString("id")
+                if (frId.isNotBlank()) {
+                    notificationManager.showSecondaryImportantNotification(
+                        accountId = account.userId,
+                        accountDisplayName = displayName,
+                        text = context.getString(R.string.st_Whisper_FriendRequestReceived),
+                        dedupeKey = "fr:$frId",
+                    )
+                }
+            }
+        }
+
+        // 3. Ambient (batched): new Daily Ups addressed to this secondary account
+        val stories = queryArray(
+            "whisper_story_recipients?recipient_id=eq.${account.userId}&select=story_id&order=created_at.desc&limit=10",
+        )
+        if (stories != null) {
+            val isFirstSeed = account.userId !in seenStoryBaseline
+            val baseline = seenStoryBaseline.getOrPut(account.userId) { mutableSetOf() }
+            for (i in 0 until stories.length()) {
+                val storyId = stories.optJSONObject(i)?.optString("story_id").orEmpty()
+                if (storyId.isNotBlank() && baseline.add(storyId) && !isFirstSeed) {
+                    notificationManager.recordSecondaryAmbientNotification(
+                        accountId = account.userId,
+                        accountDisplayName = displayName,
+                        dedupeKey = "story:$storyId",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun refreshSecondaryToken(
+        baseUrl: String,
+        anonKey: String,
+        refreshToken: String,
+    ): Pair<String, String?>? = runCatching {
+        val body = JSONObject().put("refresh_token", refreshToken).toString()
+            .toRequestBody("application/json".toMediaType())
+        val req = Request.Builder()
+            .url("$baseUrl/auth/v1/token?grant_type=refresh_token")
+            .header("apikey", anonKey)
+            .post(body)
+            .build()
+        okHttpClient.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) return@runCatching null
+            val obj = JSONObject(r.body?.string().orEmpty())
+            val access = obj.optString("access_token")
+            val refresh = obj.optString("refresh_token").takeIf { it.isNotBlank() }
+            if (access.isNotBlank()) access to refresh else null
+        }
+    }.getOrNull()
+
+    private suspend fun collectGroupMessages(userId: String) {
+        if (!WhisperGroupsConfig.ENABLED) return
+        collectWithReconnect(
+            userId = userId,
+            lane = "group_messages",
+            source = { repository.subscribeToGroupMessageNotifications(userId) },
+        ) { evt ->
+            if (evt.senderId == userId || mutePrefs.isMuted(evt.senderId)) return@collectWithReconnect
+            val groupName = repository.groupDao.group(evt.groupId)?.name
+                ?.takeIf { it.isNotBlank() }
+                ?: context.getString(R.string.st_Whisper_Groups_Title)
+            notificationManager.showGroupEventNotification(
+                groupId = evt.groupId,
+                title = groupName,
+                text = context.getString(R.string.st_Whisper_Notif_NewMessage),
+                dedupeKey = "gmsg:${evt.messageId}",
             )
         }
     }
