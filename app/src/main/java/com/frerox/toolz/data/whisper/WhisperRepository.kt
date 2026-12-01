@@ -2950,6 +2950,10 @@ class WhisperRepository @Inject constructor(
         // Channel status alone lies when the socket is half-dead; polling is
         // suppressed only while real events are actually landing.
         val lastRealtimeEventAtMs = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
+        // Shared seen-state across realtime dbJob and inboxPollJob so an Insert
+        // delivered over the socket is never re-emitted 30s later by the REST poller
+        // as a duplicate ghost notification once shouldEmitMessage()'s short TTL expires.
+        val inboxSeen = java.util.concurrent.ConcurrentHashMap<String, Boolean>() // id -> isRead
         val dbJob = launch {
             merge(asReceiverChanges, asSenderChanges).collect { action ->
                 try {
@@ -2964,14 +2968,25 @@ class WhisperRepository @Inject constructor(
                         // Never surface or re-notify a message the user deleted for themselves.
                         if (deletedStore.isMessageDeleted(msg.id)) return@collect
 
+                        val prevRead = inboxSeen.put(msg.id, msg.isRead)
+                        if (action is PostgresAction.Update) {
+                            val isMeaningfulUpdate = prevRead != msg.isRead || msg.isDeletedForEveryone
+                            if (!isMeaningfulUpdate) return@collect
+                        }
+
                         val otherId = if (msg.senderId == userId) msg.receiverId else msg.senderId
 
                         // Decrypt with the trusted key only (TOFU); first contact fetches
                         // the fresh key once, otherwise the placeholder is shown.
                         val decrypted = decryptRealtimeMessage(msg, otherId)
 
-                        // V2-FIX (reviewwhisper.md) R-M4: log failed deliveries instead of dropping silently.
-                        if (shouldEmitMessage(msg.id)) {
+                        if (action is PostgresAction.Update) {
+                            recentlyEmittedMessageIds[msg.id] = System.currentTimeMillis()
+                            if (trySend(msg.copy(content = decrypted)).isFailure) {
+                                android.util.Log.w("WhisperRepo", "Incoming message update dropped (collector slow or closed)")
+                            }
+                        } else if (shouldEmitMessage(msg.id)) {
+                            // V2-FIX (reviewwhisper.md) R-M4: log failed deliveries instead of dropping silently.
                             if (trySend(msg.copy(content = decrypted)).isFailure) {
                                 android.util.Log.w("WhisperRepo", "Incoming message event dropped (collector slow or closed)")
                             }
@@ -2996,7 +3011,6 @@ class WhisperRepository @Inject constructor(
         // and emit anything NEW through this flow — the collector above applies its
         // existing notification rules (mute/hidden/current-chat) unchanged.
         var lastInboxStatusSubscribed = false
-        val inboxSeen = java.util.concurrent.ConcurrentHashMap<String, Boolean>() // id -> isRead
         var inboxSeeded = false
         val inboxFlowStartMs = System.currentTimeMillis()
         // FIX: faster fallback for notifications (was 8s, now 3s base) — delayed
@@ -3037,7 +3051,7 @@ class WhisperRepository @Inject constructor(
                         // start and the first tick. Emit rows newer than flowStartMs.
                         if (!inboxSeeded && prev == null) {
                             val graceStartMs = if (!msg.isRead && msg.receiverId == userId) {
-                                inboxFlowStartMs - 120_000L
+                                inboxFlowStartMs - 15_000L
                             } else {
                                 inboxFlowStartMs
                             }

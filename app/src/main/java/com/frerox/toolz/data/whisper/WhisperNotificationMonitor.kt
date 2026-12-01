@@ -246,15 +246,24 @@ class WhisperNotificationMonitor @Inject constructor(
         val anonKey = BuildConfig.SUPABASE_ANON_KEY
         if (baseUrl.isBlank() || anonKey.isBlank()) return
 
-        // Track baseline story ids per secondary account so already-existing
-        // stories on app start don't trigger a burst of ambient notifications.
+        // Track baseline story ids and notified secondary items per account so
+        // already-notified items never fire repeated ghost notifications.
         val seenStoryBaseline = HashMap<String, MutableSet<String>>()
+        val seededSecondaryAccounts = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val notifiedSecondaryKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         while (currentCoroutineContext().isActive) {
             val secondaries = accountStore.accounts.value
                 .filter { it.userId != activeUserId && !it.needsReauth }
             for (account in secondaries) {
                 if (!currentCoroutineContext().isActive) break
-                pollSecondaryAccount(account, baseUrl, anonKey, seenStoryBaseline)
+                pollSecondaryAccount(
+                    account = account,
+                    baseUrl = baseUrl,
+                    anonKey = anonKey,
+                    seenStoryBaseline = seenStoryBaseline,
+                    seededSecondaryAccounts = seededSecondaryAccounts,
+                    notifiedSecondaryKeys = notifiedSecondaryKeys,
+                )
             }
             delay(SECONDARY_POLL_MS)
         }
@@ -265,9 +274,11 @@ class WhisperNotificationMonitor @Inject constructor(
         baseUrl: String,
         anonKey: String,
         seenStoryBaseline: MutableMap<String, MutableSet<String>>,
+        seededSecondaryAccounts: MutableSet<String>,
+        notifiedSecondaryKeys: MutableSet<String>,
     ) = withContext(Dispatchers.IO) {
-        val session = accountStore.loadSession(account.userId) ?: return@withContext
-        var token = session.accessToken
+        var currentSession = accountStore.loadSession(account.userId) ?: return@withContext
+        var token = currentSession.accessToken
 
         suspend fun queryArray(pathAndQuery: String): JSONArray? {
             val req = Request.Builder()
@@ -277,14 +288,15 @@ class WhisperNotificationMonitor @Inject constructor(
                 .build()
             val resp = runCatching { okHttpClient.newCall(req).execute() }.getOrNull() ?: return null
             resp.use { r ->
-                if (r.code == 401 && session.refreshToken.isNotBlank()) {
-                    val refreshed = refreshSecondaryToken(baseUrl, anonKey, session.refreshToken)
+                if (r.code == 401 && currentSession.refreshToken.isNotBlank()) {
+                    val refreshed = refreshSecondaryToken(baseUrl, anonKey, currentSession.refreshToken)
                     if (refreshed != null) {
                         token = refreshed.first
-                        val nextSession = session.copy(
+                        val nextSession = currentSession.copy(
                             accessToken = refreshed.first,
-                            refreshToken = refreshed.second ?: session.refreshToken,
+                            refreshToken = refreshed.second ?: currentSession.refreshToken,
                         )
+                        currentSession = nextSession
                         accountStore.saveAccount(
                             userId = account.userId,
                             username = account.username,
@@ -313,6 +325,7 @@ class WhisperNotificationMonitor @Inject constructor(
         }
 
         val displayName = account.effectiveName
+        val isFirstPoll = seededSecondaryAccounts.add(account.userId)
 
         // 1. Important: unread incoming 1:1 messages
         val unreadMsgs = queryArray(
@@ -323,7 +336,8 @@ class WhisperNotificationMonitor @Inject constructor(
                 val obj = unreadMsgs.optJSONObject(i) ?: continue
                 val msgId = obj.optString("id")
                 val senderId = obj.optString("sender_id")
-                if (msgId.isNotBlank() && senderId != account.userId) {
+                if (msgId.isNotBlank() && senderId != account.userId && notifiedSecondaryKeys.add("msg:${account.userId}:$msgId")) {
+                    if (isFirstPoll) continue
                     notificationManager.showSecondaryImportantNotification(
                         accountId = account.userId,
                         accountDisplayName = displayName,
@@ -346,7 +360,8 @@ class WhisperNotificationMonitor @Inject constructor(
             for (i in 0 until pendingFr.length()) {
                 val obj = pendingFr.optJSONObject(i) ?: continue
                 val frId = obj.optString("id")
-                if (frId.isNotBlank()) {
+                if (frId.isNotBlank() && notifiedSecondaryKeys.add("fr:${account.userId}:$frId")) {
+                    if (isFirstPoll) continue
                     notificationManager.showSecondaryImportantNotification(
                         accountId = account.userId,
                         accountDisplayName = displayName,

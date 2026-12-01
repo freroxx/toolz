@@ -18,6 +18,7 @@
 package com.frerox.toolz.data.whisper
 
 import android.app.NotificationChannel
+import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -98,6 +99,7 @@ class WhisperNotificationManager @Inject constructor(
     // conversation's notification with another's. Allocation is persisted so IDs survive
     // process death and remain unique until the (practically unreachable) band exhausts.
     private val idPrefs = context.getSharedPreferences("whisper_notif_ids", Context.MODE_PRIVATE)
+    private val notifiedPrefs = context.getSharedPreferences("whisper_notified_msg_ids", Context.MODE_PRIVATE)
     private val senderNotifIds = HashMap<String, Int>()
     private var nextMessageId = FIRST_MESSAGE_NOTIF_ID
     @Volatile private var isInForeground = false
@@ -121,8 +123,8 @@ class WhisperNotificationManager @Inject constructor(
     private val dailyUpNotifIds: MutableSet<Int> =
         java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val pendingAmbientByAccount = ConcurrentHashMap<String, MutableSet<String>>()
-    private val NOTIF_DEDUPE_TTL_MS = 30_000L
-    private val MAX_RECENT_NOTIF_IDS = 1_024
+    private val NOTIF_DEDUPE_TTL_MS = 24 * 60 * 60_000L
+    private val MAX_RECENT_NOTIF_IDS = 2_048
     private val FRIEND_REQUEST_DEDUPE_TTL_MS = 3 * 60_000L
     private val MAX_RECENT_FRIEND_REQUEST_KEYS = 256
 
@@ -172,6 +174,23 @@ class WhisperNotificationManager @Inject constructor(
                 nextMessageId = FIRST_MESSAGE_NOTIF_ID
             }
         }
+        // Hydrate persisted notified-message IDs so app restarts / monitor reconnects
+        // never re-fire ghost notifications for already-delivered messages.
+        val nowMs = System.currentTimeMillis()
+        val staleKeys = mutableListOf<String>()
+        for ((key, value) in notifiedPrefs.all) {
+            val ts = value as? Long ?: continue
+            if (nowMs - ts <= NOTIF_DEDUPE_TTL_MS) {
+                recentlyNotifiedMessageIds[key] = ts
+            } else {
+                staleKeys += key
+            }
+        }
+        if (staleKeys.isNotEmpty()) {
+            notifiedPrefs.edit().apply {
+                staleKeys.forEach { remove(it) }
+            }.apply()
+        }
     }
 
     /**
@@ -193,12 +212,17 @@ class WhisperNotificationManager @Inject constructor(
     }
 
     private fun createChannel() {
+        val channelGroupId = "whisper_channel_group"
+        notifManager.createNotificationChannelGroup(
+            NotificationChannelGroup(channelGroupId, "Whisper")
+        )
         val channel = NotificationChannel(
             CHANNEL_ID,
             context.getString(R.string.st_Whisper_Notification_ChannelName),
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
             description = context.getString(R.string.st_Whisper_Notification_ChannelDesc)
+            group = channelGroupId
             enableVibration(true)
         }
         notifManager.createNotificationChannel(channel)
@@ -209,6 +233,7 @@ class WhisperNotificationManager @Inject constructor(
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
             description = context.getString(R.string.st_Whisper_Notification_ChannelSummaryDesc)
+            group = channelGroupId
         }
         notifManager.createNotificationChannel(summaryChannel)
         val secondaryChannel = NotificationChannel(
@@ -217,6 +242,7 @@ class WhisperNotificationManager @Inject constructor(
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
             description = context.getString(R.string.st_Whisper_Secondary_ChannelDesc)
+            group = channelGroupId
         }
         notifManager.createNotificationChannel(secondaryChannel)
     }
@@ -302,6 +328,7 @@ class WhisperNotificationManager @Inject constructor(
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setGroup(GROUP_KEY)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
@@ -314,6 +341,7 @@ class WhisperNotificationManager @Inject constructor(
             .setContentText(context.getString(R.string.st_Whisper_Notif_SummaryText))
             .setGroup(GROUP_KEY)
             .setGroupSummary(true)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -367,11 +395,13 @@ class WhisperNotificationManager @Inject constructor(
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setGroup(GROUP_KEY)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
         try {
             notifManager.notify(notifId, notification)
+            postWhisperGroupSummary()
         } catch (e: SecurityException) {
             Log.e(TAG, "Notification permission not granted: ${e.message}")
         } catch (e: Exception) {
@@ -433,21 +463,38 @@ class WhisperNotificationManager @Inject constructor(
         }
     }
 
-    /** Dedupe same messageId from FCM + realtime within TTL. */
+    /** Dedupe same messageId from FCM + realtime within TTL (persisted across restarts). */
     private fun shouldNotifyForMessage(messageId: String): Boolean {
         if (messageId.isBlank()) return true
         val now = System.currentTimeMillis()
         val prev = recentlyNotifiedMessageIds.putIfAbsent(messageId, now)
         if (recentlyNotifiedMessageIds.size > MAX_RECENT_NOTIF_IDS) {
-            recentlyNotifiedMessageIds.entries.removeIf { (_, ts) -> now - ts > NOTIF_DEDUPE_TTL_MS }
+            val removedKeys = mutableListOf<String>()
+            recentlyNotifiedMessageIds.entries.removeIf { (k, ts) ->
+                val expired = now - ts > NOTIF_DEDUPE_TTL_MS
+                if (expired) removedKeys += k
+                expired
+            }
             if (recentlyNotifiedMessageIds.size > MAX_RECENT_NOTIF_IDS) {
                 val byAge = recentlyNotifiedMessageIds.entries.sortedBy { it.value }
-                byAge.take(byAge.size / 3).forEach { recentlyNotifiedMessageIds.remove(it.key) }
+                byAge.take(byAge.size / 3).forEach {
+                    recentlyNotifiedMessageIds.remove(it.key)
+                    removedKeys += it.key
+                }
+            }
+            if (removedKeys.isNotEmpty()) {
+                notifiedPrefs.edit().apply {
+                    removedKeys.forEach { remove(it) }
+                }.apply()
             }
         }
-        if (prev == null) return true
+        if (prev == null) {
+            notifiedPrefs.edit().putLong(messageId, now).apply()
+            return true
+        }
         if (now - prev <= NOTIF_DEDUPE_TTL_MS) return false
         recentlyNotifiedMessageIds[messageId] = now
+        notifiedPrefs.edit().putLong(messageId, now).apply()
         return true
     }
 
@@ -554,11 +601,13 @@ class WhisperNotificationManager @Inject constructor(
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setGroup(GROUP_KEY)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
         try {
             notifManager.notify(notifId, notification)
+            postWhisperGroupSummary()
         } catch (e: SecurityException) {
             Log.e(TAG, "Notification permission not granted: ${e.message}")
         } catch (e: Exception) {
@@ -616,11 +665,13 @@ class WhisperNotificationManager @Inject constructor(
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setGroup(GROUP_KEY)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
         try {
             notifManager.notify(notifId, notification)
+            postWhisperGroupSummary()
         } catch (e: SecurityException) {
             Log.e(TAG, "Notification permission not granted: ${e.message}")
         } catch (e: Exception) {
@@ -666,11 +717,13 @@ class WhisperNotificationManager @Inject constructor(
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setGroup(GROUP_KEY)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
         try {
             notifManager.notify(notifId, notification)
+            postWhisperGroupSummary()
         } catch (e: SecurityException) {
             Log.e(TAG, "Notification permission not granted: ${e.message}")
         } catch (e: Exception) {
@@ -725,11 +778,16 @@ class WhisperNotificationManager @Inject constructor(
             .setContentTitle(context.getString(R.string.st_Whisper_DailyUp_ReactNotifTitle))
             .setContentText(context.getString(R.string.st_Whisper_DailyUp_ReactNotifText, reactorName, emoji))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setGroup(GROUP_KEY)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
-        runCatching { notifManager.notify(notifId, notification) }
+        runCatching {
+            notifManager.notify(notifId, notification)
+            postWhisperGroupSummary()
+        }
     }
 
     /** Live notification when a friend request you sent is accepted. */
@@ -762,11 +820,16 @@ class WhisperNotificationManager @Inject constructor(
             .setContentTitle(context.getString(R.string.st_Whisper_FriendAccepted_NotifTitle))
             .setContentText(context.getString(R.string.st_Whisper_FriendAccepted_NotifText, friendName))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setGroup(GROUP_KEY)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
-        runCatching { notifManager.notify(notifId, notification) }
+        runCatching {
+            notifManager.notify(notifId, notification)
+            postWhisperGroupSummary()
+        }
     }
 
     /**
@@ -807,11 +870,16 @@ class WhisperNotificationManager @Inject constructor(
             .setContentTitle(accountDisplayName)
             .setContentText(formatted)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setGroup(GROUP_KEY)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
-        runCatching { notifManager.notify(notifId, notification) }
+        runCatching {
+            notifManager.notify(notifId, notification)
+            postWhisperGroupSummary()
+        }
     }
 
     /**
@@ -857,12 +925,33 @@ class WhisperNotificationManager @Inject constructor(
             .setContentTitle(accountDisplayName)
             .setContentText(summaryText)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setGroup(GROUP_KEY)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
-        runCatching { notifManager.notify(notifId, notification) }
+        runCatching {
+            notifManager.notify(notifId, notification)
+            postWhisperGroupSummary()
+        }
+    }
+
+    private fun postWhisperGroupSummary() {
+        val summaryNotification = NotificationCompat.Builder(context, SUMMARY_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_whisper_notif)
+            .setColor(com.frerox.toolz.util.NotificationHelper.ACCENT_COLOR)
+            .setLargeIcon(com.frerox.toolz.util.NotificationHelper.toolzLargeIcon(context))
+            .setContentTitle(context.getString(R.string.st_Whisper_Notification_SummaryTitle))
+            .setContentText(context.getString(R.string.st_Whisper_Notif_SummaryText))
+            .setGroup(GROUP_KEY)
+            .setGroupSummary(true)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+        runCatching { notifManager.notify(SUMMARY_NOTIF_ID, summaryNotification) }
     }
 
     /** Clears collected secondary ambient notifications when switching to [accountId]. */
