@@ -191,6 +191,10 @@ class BackupRestoreViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(pendingEncryptedRestore = null)
     }
 
+    fun clearError() {
+        _uiState.value = _uiState.value.copy(error = null)
+    }
+
     fun restoreBackup(uri: Uri, secret: String? = null) = viewModelScope.launch {
         if (_uiState.value.selectedItems.isEmpty()) {
             withContext(Dispatchers.Main) {
@@ -224,7 +228,11 @@ class BackupRestoreViewModel @Inject constructor(
                 is BackupPasswordRequiredException -> context.getString(R.string.st_Backup_Unlock_Required)
                 else -> e.localizedMessage
             }
-            _uiState.value = _uiState.value.copy(isImporting = false, error = message)
+            _uiState.value = _uiState.value.copy(
+                isImporting = false,
+                error = message,
+                pendingEncryptedRestore = if (e is BackupWrongPasswordException) uri else null,
+            )
             vibrationManager.vibrateError()
             NotificationHelper.showRestoreFailure(context, message)
         }
