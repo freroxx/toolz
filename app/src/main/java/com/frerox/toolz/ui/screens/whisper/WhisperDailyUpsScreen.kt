@@ -93,6 +93,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.frerox.toolz.ui.components.fadingEdges
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -334,7 +335,9 @@ fun WhisperDailyUpsScreen(
                     .coerceAtLeast(0)
 
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .fadingEdges(top = 12.dp, bottom = 28.dp),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
             ) {
                 when {

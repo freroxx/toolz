@@ -313,10 +313,16 @@ fun WhisperMainScreen(
                 // Floating-friendly rounded sheet: the nav bar itself stays
                 // transparent so only this top-rounded surface paints. Its default
                 // window insets remain, extending the sheet behind the system bar.
+                val navShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    color = if (com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current) {
+                        Color.Transparent
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLowest
+                    },
+                    shape = navShape,
                     tonalElevation = 0.dp,
+                    modifier = Modifier.whisperGlassChrome(shape = navShape),
                 ) {
                     ExpressiveNavigationBar(containerColor = Color.Transparent) {
                         tabs.forEachIndexed { index, (label, icon, selectedIcon) ->
@@ -360,6 +366,7 @@ fun WhisperMainScreen(
             ) {
                 HorizontalPager(
                     state = pagerState,
+                    beyondViewportPageCount = 2,
                     modifier = Modifier.fillMaxSize(),
                     userScrollEnabled = pagerState.currentPage != 2 || !hasUnsavedProfileChanges,
                 ) { page ->
@@ -868,7 +875,7 @@ private fun MergedChatsAndFriendsTab(
     // "duplicate key". (WhisperConversation exposes no conversationId to fall back to.)
     val conversations = remember(uiState.conversations) { uiState.conversations.distinctBy { it.otherUser.id } }
 
-    if (uiState.isLoading) {
+    if (uiState.isLoading && uiState.conversations.isEmpty() && uiState.friends.isEmpty()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
@@ -925,21 +932,16 @@ private fun MergedChatsAndFriendsTab(
                 )
             }
         }
-        // Phase-2 groups: section lives at the top of Chats. It renders nothing
-        // while the kill switch is off, so 1:1 layout stays byte-identical.
-        if (com.frerox.toolz.data.whisper.groupsEnabled()) {
-            item {
-                WhisperGroupsSection(
-                    onNavigateToGroup = onNavigateToGroup,
-                    onNavigateToDailyUps = onNavigateToDailyUps,
-                    onNavigateToDailyUpsCompose = onNavigateToDailyUpsCompose,
+        // 1. Daily Ups stories bar at the very top
+        if (com.frerox.toolz.data.whisper.WhisperDailyUpsConfig.ENABLED) {
+            item(key = "daily_ups_bar") {
+                DailyUpsStoriesBar(
+                    onCompose = { onNavigateToDailyUpsCompose() },
+                    onOpenPoster = { ownerId -> onNavigateToDailyUps(ownerId) },
                 )
             }
         }
-        // Daily Ups entry lives on the compose screen now (above "choose a
-        // photo") — no separate row below the groups section.
-        // Incoming Friend Requests Banner — pendingIncomingRequests is the single source
-        // of truth (L-2: duplicate mirror list removed).
+        // 2. Incoming Friend Requests Banner
         if (uiState.pendingIncomingRequests.isNotEmpty()) {
             item {
                 SectionHeader(stringResource(R.string.st_Whisper_FriendRequestsCount, uiState.pendingIncomingRequests.size))
@@ -955,7 +957,7 @@ private fun MergedChatsAndFriendsTab(
             }
         }
 
-        // Friends Quick Bar
+        // 3. Friends Quick Bar
         if (uiState.friends.isNotEmpty()) {
             item {
                 SectionHeader(stringResource(R.string.st_Whisper_FriendsCount, uiState.friends.size))
@@ -1015,6 +1017,18 @@ private fun MergedChatsAndFriendsTab(
                         }
                     }
                 }
+            }
+        }
+
+        // 4. Groups section below Friends (daily-ups > friends > groups > messages)
+        if (com.frerox.toolz.data.whisper.groupsEnabled()) {
+            item {
+                WhisperGroupsSection(
+                    onNavigateToGroup = onNavigateToGroup,
+                    onNavigateToDailyUps = onNavigateToDailyUps,
+                    onNavigateToDailyUpsCompose = onNavigateToDailyUpsCompose,
+                    showDailyUpsBar = false,
+                )
             }
         }
 
@@ -1369,6 +1383,7 @@ private fun DiscoverTab(
                 LazyColumn(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fadingEdges(top = 8.dp, bottom = 24.dp),
                 ) {
                     items(5) { DiscoverSkeleton() }
                 }
@@ -1406,6 +1421,7 @@ private fun DiscoverTab(
                 LazyColumn(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fadingEdges(top = 8.dp, bottom = 24.dp),
                 ) {
                     item { SectionHeader(stringResource(R.string.st_Whisper_SuggestedForYou)) }
                     items(3) { DiscoverSkeleton() }

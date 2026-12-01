@@ -9,19 +9,24 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -100,7 +105,16 @@ internal fun ProfileTab(
     onShowAvatarOptions: () -> Unit,
     onViewAvatarFull: (WhisperProfile) -> Unit,
 ) {
-    val profile = uiState.currentProfile ?: return
+    val profile = uiState.currentProfile
+    if (profile == null) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            ToolzLoadingIndicator()
+        }
+        return
+    }
     val haptic = rememberToolzHapticFeedback()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -261,312 +275,255 @@ internal fun ProfileTab(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .fadingEdges(top = 20.dp, bottom = 32.dp)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        // Hero Avatar Section
-        Box(contentAlignment = Alignment.BottomEnd) {
-            Box(contentAlignment = Alignment.Center) {
-                WhisperAvatar(
-                    profile = profile,
-                    size = 104.dp,
-                    onClick = onShowAvatarOptions,
-                    onLongClick = { onViewAvatarFull(profile) },
-                    bustCache = true, // L-16: bust right after a self-upload/edit
-                )
-                if (uiState.isUploadingAvatar) {
-                    // M3 Expressive contained loading overlays the avatar circle
-                    // while the encrypted upload (downscale → seal → host wrap)
-                    // is in flight.
-                    Box(
-                        modifier = Modifier
-                            .size(104.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.32f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ExpressiveContainedLoadingIndicator()
-                    }
-                }
-            }
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                tonalElevation = 4.dp,
-                shadowElevation = 3.dp,
-                modifier = Modifier
-                    .size(36.dp)
-                    .bouncyClick(onClick = onShowAvatarOptions)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Rounded.CameraAlt,
-                        stringResource(R.string.cd_ChangePhoto),
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-
-        // Header Title & Username
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .fadingEdges(top = 20.dp, bottom = 32.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                profile.effectiveName,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Black,
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.clickable {
-                        haptic.click()
-                        com.frerox.toolz.util.SensitiveClipboard.copy(context, "@${profile.effectiveUsername}")
-                        // V2-FIX M-M8: copy now confirms with haptic (click above) + toast.
-                        toastState.show(credentialCopiedMsg, WhisperToastType.SUCCESS)
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            "@${profile.effectiveUsername}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.cd_Whisper_CopyUsername), modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.clickable {
-                        haptic.click()
-                        showAccountSwitcher = true
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            Icons.Rounded.SwapHoriz,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                        Text(
-                            text = if (savedAccounts.size > 1) {
-                                "${savedAccounts.size}/${com.frerox.toolz.data.whisper.WhisperAccountStore.MAX_ACCOUNTS}"
-                            } else {
-                                "Switch"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                        Icon(
-                            Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Status Badges
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            // ═══ IDENTITY HEADER ═══
+            ExpressiveCard(
+                shape = WhisperTokens.ShapeHero,
+                compactGlass = true,
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Icon(
-                        if (isPrivate) Icons.Rounded.Lock else Icons.Rounded.Public,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        if (isPrivate) stringResource(R.string.st_Whisper_Private) else stringResource(R.string.st_Whisper_Public),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = if (profile.publicKey != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.Key,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = if (profile.publicKey != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        // V6-R2 (review): was a hardcoded English "E2EE (P-256)" literal.
-                        // Now localized and architecture-aware: forward secrecy is the
-                        // headline guarantee since the Double Ratchet went live.
-                        when {
-                            profile.publicKey != null && com.frerox.toolz.data.whisper.WhisperProtocolConfig.ratchetEnabled ->
-                                stringResource(R.string.st_Whisper_Badge_Fs)
-                            profile.publicKey != null -> stringResource(R.string.st_Whisper_Profile_E2EEBadge)
-                            else -> stringResource(R.string.st_Whisper_Profile_StandardAuth)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (profile.publicKey != null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        // ── V6-R3 REDESIGN: clear top-to-bottom hierarchy ──
-        // 1 Account (fields + save together) → 2 Privacy & discovery →
-        // 3 Security → 4 Backup → 5 Danger zone. Same state and handlers as
-        // before; only grouping/order/containers changed.
-
-        // ═══ 1. ACCOUNT — display name, bio, save action in ONE card ═══
-        SectionHeader(stringResource(R.string.st_Whisper_Section_Account))
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                OutlinedTextField(
-                    value = displayName,
-                    onValueChange = { displayName = it },
-                    label = { Text(stringResource(R.string.st_Whisper_Profile_DisplayName)) },
-                    leadingIcon = { Icon(Icons.Rounded.Badge, null) },
-                    singleLine = true,
-                    shape = MediumExpressiveShape,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = bio,
-                    onValueChange = { if (it.length <= 160) bio = it },
-                    label = { Text(stringResource(R.string.st_Whisper_Profile_Bio)) },
-                    leadingIcon = { Icon(Icons.Rounded.Info, null) },
-                    minLines = 2,
-                    maxLines = 4,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    shape = MediumExpressiveShape,
-                    supportingText = { Text("${bio.length}/160") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                // Save lives with the fields it saves (was stranded at page bottom).
-                val saveButtonAnim by animateFloatAsState(
-                    targetValue = if (hasUnsaved) 1f else 0.7f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
-                )
-                ToolzExpressiveButton(
-                    onClick = {
-                        haptic.success()
-                        doSave()
-                    },
-                    modifier = Modifier.fillMaxWidth().height(54.dp).graphicsLayer { alpha = saveButtonAnim },
-                    enabled = hasUnsaved,
-                ) {
-                    Icon(Icons.Rounded.Save, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (hasUnsaved) stringResource(R.string.st_Whisper_Profile_SaveChanges) else stringResource(R.string.st_Whisper_Profile_NoChanges),
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        // ═══ 2. PRIVACY & DISCOVERY ═══
-        SectionHeader(stringResource(R.string.st_Whisper_Section_PrivacyDiscovery))
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                // Profile Visibility: Public vs Private
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.st_Whisper_ProfileVisibility), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                    ToolzConnectedButtonGroup(
-                        selectedIndex = if (isPrivate) 1 else 0,
-                        options = listOf(stringResource(R.string.st_Whisper_Public), stringResource(R.string.st_Whisper_Private)),
-                        onOptionSelected = { isPrivate = it == 1 },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        if (isPrivate) stringResource(R.string.st_Whisper_Profile_PrivateDesc) else stringResource(R.string.st_Whisper_Profile_PublicDesc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                }
-
-                // Hide from Discover Toggle
-                ExpressiveCard(
-                    onClick = {
-                        if (!isHidden) {
-                            showDiscoveryWarningDialog = true
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                        WhisperAvatar(
+                            profile = profile,
+                            size = 68.dp,
+                            onClick = onShowAvatarOptions,
+                            onLongClick = { onViewAvatarFull(profile) },
+                            bustCache = true,
+                        )
+                        if (uiState.isUploadingAvatar) {
+                            Box(
+                                modifier = Modifier
+                                    .size(68.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.42f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ToolzLoadingIndicator(modifier = Modifier.size(26.dp))
+                            }
                         } else {
-                            isHidden = false
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary,
+                                shadowElevation = 2.dp,
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .bouncyClick(onClick = onShowAvatarOptions),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Rounded.CameraAlt,
+                                        contentDescription = stringResource(R.string.cd_ChangePhoto),
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                }
+                            }
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth()
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = profile.effectiveName,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    haptic.click()
+                                    com.frerox.toolz.util.SensitiveClipboard.copy(context, "@${profile.effectiveUsername}")
+                                    toastState.show(credentialCopiedMsg, WhisperToastType.SUCCESS)
+                                }
+                                .padding(vertical = 2.dp, horizontal = 2.dp),
+                        ) {
+                            Text(
+                                text = "@${profile.effectiveUsername}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(
+                                Icons.Rounded.ContentCopy,
+                                contentDescription = stringResource(R.string.cd_Whisper_CopyUsername),
+                                modifier = Modifier.size(13.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        if (bio.isNotBlank()) {
+                            Text(
+                                text = bio,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilledTonalIconButton(
+                            onClick = {
+                                haptic.click()
+                                showVerifyQrDialog = true
+                            },
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.QrCode2,
+                                contentDescription = stringResource(R.string.st_Whisper_QrShowButton),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        FilledTonalIconButton(
+                            onClick = {
+                                haptic.click()
+                                showAccountSwitcher = true
+                            },
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            if (switchingAccountId != null) {
+                                ToolzLoadingIndicator(modifier = Modifier.size(18.dp))
+                            } else {
+                                Icon(
+                                    Icons.Rounded.SwapHoriz,
+                                    contentDescription = "Switch account",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ═══ PROFILE DETAILS ═══
+            SectionHeader(stringResource(R.string.st_Whisper_Tab_Profile))
+            ExpressiveCard(
+                shape = WhisperTokens.ShapeCard,
+                compactGlass = true,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    OutlinedTextField(
+                        value = displayName,
+                        onValueChange = { displayName = it },
+                        label = { Text(stringResource(R.string.st_Whisper_Profile_DisplayName)) },
+                        leadingIcon = { Icon(Icons.Rounded.Badge, null) },
+                        singleLine = true,
+                        shape = WhisperTokens.ShapeInner,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = bio,
+                        onValueChange = { if (it.length <= 160) bio = it },
+                        label = { Text(stringResource(R.string.st_Whisper_Profile_Bio)) },
+                        leadingIcon = { Icon(Icons.Rounded.Info, null) },
+                        minLines = 2,
+                        maxLines = 4,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        shape = WhisperTokens.ShapeInner,
+                        supportingText = { Text("${bio.length}/160") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            // ═══ PRIVACY & DISCOVERY ═══
+            SectionHeader(stringResource(R.string.st_Whisper_Section_PrivacyDiscovery))
+            ExpressiveCard(
+                shape = WhisperTokens.ShapeCard,
+                compactGlass = true,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.st_Whisper_ProfileVisibility),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        ToolzConnectedButtonGroup(
+                            selectedIndex = if (isPrivate) 1 else 0,
+                            options = listOf(
+                                stringResource(R.string.st_Whisper_Public),
+                                stringResource(R.string.st_Whisper_Private),
+                            ),
+                            onOptionSelected = { isPrivate = it == 1 },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            if (isPrivate) {
+                                stringResource(R.string.st_Whisper_Profile_PrivateDesc)
+                            } else {
+                                stringResource(R.string.st_Whisper_Profile_PublicDesc)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+
                     Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                haptic.click()
+                                if (!isHidden) {
+                                    showDiscoveryWarningDialog = true
+                                } else {
+                                    isHidden = false
+                                }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         Icon(
                             if (isHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.PersonSearch,
-                            null,
+                            contentDescription = null,
                             tint = if (isHidden) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(stringResource(R.string.st_Whisper_HideFromDiscover), fontWeight = FontWeight.Bold)
-                            // V2-FIX M-H2: reuse the identical existing copy from the
-                            // hide-from-discover confirm dialog instead of a hardcoded literal.
+                            Text(
+                                stringResource(R.string.st_Whisper_HideFromDiscover),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                             Text(
                                 stringResource(R.string.st_Whisper_HideDiscoverConfirmDesc),
                                 style = MaterialTheme.typography.bodySmall,
@@ -583,246 +540,355 @@ internal fun ProfileTab(
                     }
                 }
             }
-        }
 
-        // ═══ 3. SECURITY ═══
-        SectionHeader(stringResource(R.string.st_Whisper_Section_Security))
-        val myFingerprint = viewModel.myFingerprint
-        if (myFingerprint != null) {
-            // V2-FIX L14: the inert ExpressiveCard(onClick = {}) wrapper is gone — a plain
-            // Surface keeps the identical look without dead press feedback; the real
-            // actions stay on the copy button and the rotate button below.
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(32.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            // ═══ SECURITY & ENCRYPTION ═══
+            SectionHeader(stringResource(R.string.st_Whisper_Section_Security))
+            val myFingerprint = viewModel.myFingerprint
+            if (myFingerprint != null) {
+                ExpressiveCard(
+                    shape = WhisperTokens.ShapeCard,
+                    compactGlass = true,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            Icons.Rounded.VerifiedUser,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            stringResource(R.string.st_Whisper_Fingerprint_Title),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Text(
-                        stringResource(R.string.st_Whisper_Fingerprint_Desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                myFingerprint,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f)
+                            Icon(
+                                Icons.Rounded.VerifiedUser,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
                             )
-                            ToolzExpressiveIconButton(onClick = {
-                                haptic.click()
-                                com.frerox.toolz.util.SensitiveClipboard.copy(context, myFingerprint)
-                                // V2-FIX M-M8: copy now confirms with haptic (click above) + toast.
-                                toastState.show(credentialCopiedMsg, WhisperToastType.SUCCESS)
-                            }) {
-                                Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.cd_Whisper_CopyFingerprint), modifier = Modifier.size(16.dp))
+                            Text(
+                                stringResource(R.string.st_Whisper_Fingerprint_Title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = if (profile.publicKey != null) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                },
+                            ) {
+                                Text(
+                                    text = when {
+                                        profile.publicKey != null && com.frerox.toolz.data.whisper.WhisperProtocolConfig.ratchetEnabled ->
+                                            stringResource(R.string.st_Whisper_Badge_Fs)
+                                        profile.publicKey != null -> stringResource(R.string.st_Whisper_Profile_E2EEBadge)
+                                        else -> stringResource(R.string.st_Whisper_Profile_StandardAuth)
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (profile.publicKey != null) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            shape = WhisperTokens.ShapeInner,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(WhisperTokens.ShapeInner)
+                                .clickable {
+                                    haptic.click()
+                                    com.frerox.toolz.util.SensitiveClipboard.copy(context, myFingerprint)
+                                    toastState.show(credentialCopiedMsg, WhisperToastType.SUCCESS)
+                                },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                Text(
+                                    myFingerprint,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    Icons.Rounded.ContentCopy,
+                                    contentDescription = stringResource(R.string.cd_Whisper_CopyFingerprint),
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ToolzTonalExpressiveButton(
+                                onClick = { haptic.click(); showVerifyQrDialog = true },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.st_Whisper_QrShowButton), maxLines = 1)
+                            }
+                            ToolzOutlinedExpressiveButton(
+                                onClick = {
+                                    haptic.click()
+                                    showRotateKeyDialog = true
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Rounded.SyncLock, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.st_Whisper_Fingerprint_RotateButton), maxLines = 1)
+                            }
+                        }
+
+                        if (BuildConfig.DEBUG) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            WhisperOptionsListItem(
+                                leadingIcon = Icons.Rounded.BugReport,
+                                label = stringResource(R.string.st_Whisper_Diag_Title),
+                                onClick = { showProtocolDiagnostics = true },
+                            )
+                            if (showProtocolDiagnostics) {
+                                WhisperDiagnosticsDialog(
+                                    lines = com.frerox.toolz.data.whisper.ProtocolDiagnostics.snapshot(),
+                                    counters = com.frerox.toolz.data.whisper.ProtocolDiagnostics.counters.toMap(),
+                                    onDismiss = { showProtocolDiagnostics = false },
+                                    onCopy = {
+                                        haptic.click()
+                                        com.frerox.toolz.util.SensitiveClipboard.copy(
+                                            context,
+                                            buildString {
+                                                com.frerox.toolz.data.whisper.ProtocolDiagnostics.counters.forEach { (k, v) -> appendLine("$k: $v") }
+                                                appendLine()
+                                                com.frerox.toolz.data.whisper.ProtocolDiagnostics.snapshot().forEach { appendLine(it) }
+                                            },
+                                        )
+                                        toastState.show(context.getString(R.string.st_Whisper_Diag_Copied), WhisperToastType.SUCCESS)
+                                    },
+                                )
                             }
                         }
                     }
-                    // V6-R2 (review): QR path replaces eyeballing the 8 hex groups — partner scans this.
-                    ToolzTonalExpressiveButton(
-                        onClick = { haptic.click(); showVerifyQrDialog = true },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.st_Whisper_QrShowButton), fontWeight = FontWeight.SemiBold)
-                    }
-                    // V6-R2: non-debug encryption status — states the live guarantee
-                    // (per-message forward secrecy) instead of leaving users to infer it
-                    // from a protocol badge. Static copy; no session plumbing needed.
+                }
+            }
+
+            // ═══ BACKUP (AUBUP) ═══
+            SectionHeader(stringResource(R.string.st_Whisper_Section_Backup))
+            ExpressiveCard(
+                onClick = { showCreateAccessFileDialog = true },
+                shape = WhisperTokens.ShapeCard,
+                compactGlass = true,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(
-                            Icons.Rounded.Shield,
+                            Icons.Rounded.EnhancedEncryption,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(20.dp),
                         )
-                        Column {
-                            Text(
-                                stringResource(R.string.st_Whisper_Fs_Title),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                stringResource(R.string.st_Whisper_Fs_Desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Text(
+                            stringResource(R.string.st_Whisper_Aubup_SaveAccessFile),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = {
+                                haptic.click()
+                                showAubupInfoDialog = true
+                            },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Info,
+                                contentDescription = stringResource(R.string.st_Whisper_AccessFileInfo),
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
-                    // PHASE 1 (roadmap §1.3): debug builds expose the protocol event
-                    // ring buffer for field diagnosis — never compiled into release UX.
-                    if (BuildConfig.DEBUG) {
-                        WhisperOptionsListItem(
-                            leadingIcon = Icons.Rounded.BugReport,
-                            label = stringResource(R.string.st_Whisper_Diag_Title),
-                            onClick = { showProtocolDiagnostics = true },
-                        )
-                        if (showProtocolDiagnostics) {
-                            WhisperDiagnosticsDialog(
-                                lines = com.frerox.toolz.data.whisper.ProtocolDiagnostics.snapshot(),
-                                counters = com.frerox.toolz.data.whisper.ProtocolDiagnostics.counters.toMap(),
-                                onDismiss = { showProtocolDiagnostics = false },
-                                onCopy = {
-                                    haptic.click()
-                                    com.frerox.toolz.util.SensitiveClipboard.copy(
-                                        context,
-                                        buildString {
-                                            com.frerox.toolz.data.whisper.ProtocolDiagnostics.counters.forEach { (k, v) -> appendLine("$k: $v") }
-                                            appendLine()
-                                            com.frerox.toolz.data.whisper.ProtocolDiagnostics.snapshot().forEach { appendLine(it) }
-                                        },
-                                    )
-                                    toastState.show(context.getString(R.string.st_Whisper_Diag_Copied), WhisperToastType.SUCCESS)
-                                },
-                            )
-                        }
-                    }
-                    ToolzOutlinedExpressiveButton(
+                    Text(
+                        stringResource(R.string.st_Whisper_Aubup_SaveAccessFileDesc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ToolzTonalExpressiveButton(
                         onClick = {
                             haptic.click()
-                            showRotateKeyDialog = true
+                            showCreateAccessFileDialog = true
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Icon(Icons.Rounded.SyncLock, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.st_Whisper_Fingerprint_RotateButton), fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.st_Whisper_Aubup_CreateBackup), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
-        }
 
-        // ═══ 4. BACKUP (AUBUP) ═══
-        SectionHeader(stringResource(R.string.st_Whisper_Section_Backup))
-        // AUBUP: Auth User Backup Program Card
-        ExpressiveCard(
-            onClick = { showCreateAccessFileDialog = true },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            // ═══ DEVICES ═══
+            DevicesSection(
+                uiState = uiState,
+                viewModel = viewModel,
+                toastState = toastState,
+                isTokenUser = viewModel.isAnonymousTokenUser,
+            )
+
+            // ═══ ACCOUNT ACTIONS ═══
+            SectionHeader(stringResource(R.string.st_Whisper_Section_DangerZone))
+            ExpressiveCard(
+                shape = WhisperTokens.ShapeCard,
+                compactGlass = true,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.EnhancedEncryption,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        stringResource(R.string.st_Whisper_Aubup_SaveAccessFile),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ToolzExpressiveIconButton(onClick = {
-                        haptic.click()
-                        showAubupInfoDialog = true
-                    }) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                haptic.click()
+                                showLogoutDialog = true
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
                         Icon(
-                            Icons.Rounded.Info,
-                            contentDescription = stringResource(R.string.st_Whisper_AccessFileInfo),
-                            modifier = Modifier.size(18.dp),
-                            // V6-R6 FIX: was tinted primary ON a primary-filled button —
-                            // invisible icon inside a plain colored circle.
-                            tint = MaterialTheme.colorScheme.onPrimary
+                            Icons.AutoMirrored.Rounded.Logout,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            stringResource(R.string.st_Whisper_Profile_LogOut),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                haptic.click()
+                                showDeleteAccountDialog = true
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.DeleteForever,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            stringResource(R.string.st_Whisper_DeleteAccount),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f),
                         )
                     }
                 }
-                Text(
-                    stringResource(R.string.st_Whisper_Aubup_SaveAccessFileDesc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                ToolzOutlinedExpressiveButton(
-                    onClick = {
-                        haptic.click()
-                        showCreateAccessFileDialog = true
-                    },
-                    modifier = Modifier.fillMaxWidth()
+            }
+
+            Spacer(Modifier.height(if (hasUnsaved) 84.dp else 24.dp))
+        }
+
+        // Floating sticky Save bar when unsaved changes exist
+        AnimatedVisibility(
+            visible = hasUnsaved,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Surface(
+                shape = WhisperTokens.ShapeHero,
+                color = if (com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current) {
+                    Color.Transparent
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .whisperGlassChrome(shape = WhisperTokens.ShapeHero),
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.st_Whisper_Aubup_CreateBackup), fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Unsaved changes",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = {
+                            haptic.click()
+                            displayName = initialDisplayName
+                            bio = initialBio
+                            isPrivate = initialIsPrivate
+                            isHidden = initialIsHidden
+                        },
+                    ) {
+                        Text("Discard")
+                    }
+                    ToolzExpressiveButton(
+                        onClick = {
+                            haptic.success()
+                            doSave()
+                        },
+                    ) {
+                        Icon(Icons.Rounded.Save, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.st_Whisper_Profile_SaveChanges), fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
-
-        // ═══ 5. DEVICES ═══
-        DevicesSection(
-            uiState = uiState,
-            viewModel = viewModel,
-            toastState = toastState,
-            isTokenUser = viewModel.isAnonymousTokenUser,
-        )
-
-        // ═══ 6. DANGER ZONE — logout (common) first, deletion last ═══
-        SectionHeader(stringResource(R.string.st_Whisper_Section_DangerZone))
-
-        // Logout — plain tap opens the confirmation dialog; the old hidden "hold 3s"
-        // gesture is gone because it silently reset onboarding without signing out.
-        ToolzOutlinedExpressiveButton(
-            onClick = { haptic.click(); showLogoutDialog = true },
-            modifier = Modifier.fillMaxWidth().height(50.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        ) {
-            Icon(Icons.AutoMirrored.Rounded.Logout, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.st_Whisper_Profile_LogOut), fontWeight = FontWeight.Bold)
-        }
-
-        // Delete Account
-        ToolzOutlinedExpressiveButton(
-            onClick = { haptic.click(); showDeleteAccountDialog = true },
-            modifier = Modifier.fillMaxWidth().height(50.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        ) {
-            Icon(Icons.Rounded.DeleteForever, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.st_Whisper_DeleteAccount), fontWeight = FontWeight.Bold)
-        }
-
-        Spacer(Modifier.height(20.dp))
     }
 
     // AUBUP Info Dialog
@@ -1160,6 +1226,21 @@ internal fun ProfileTab(
                     usernameOrToken = usernameOrToken,
                     password = password,
                     isTokenMode = isTokenMode,
+                    onSuccess = { handle ->
+                        onDone(true, null)
+                        showConnectAccount = false
+                        reauthTarget = null
+                        toastState.show("Switched to $handle", WhisperToastType.SUCCESS)
+                    },
+                    onError = { msg ->
+                        onDone(false, msg)
+                    },
+                )
+            },
+            onConnectWithAccessFile = { bytes, code, onDone ->
+                viewModel.connectWithAccessFile(
+                    bytes = bytes,
+                    whisperCode = code,
                     onSuccess = { handle ->
                         onDone(true, null)
                         showConnectAccount = false
@@ -1860,22 +1941,69 @@ private fun AccountSwitcherSheet(
     }
 }
 
+private enum class ConnectAccountMode { USERNAME, TOKEN, ACCESS_FILE }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConnectAccountSheet(
     prefillAccount: com.frerox.toolz.data.whisper.WhisperAccountStore.SavedAccount?,
     onConnect: (usernameOrToken: String, password: String?, isTokenMode: Boolean, onDone: (ok: Boolean, err: String?) -> Unit) -> Unit,
+    onConnectWithAccessFile: (bytes: ByteArray, whisperCode: String, onDone: (ok: Boolean, err: String?) -> Unit) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var isTokenMode by remember { mutableStateOf(prefillAccount?.isTokenAccount == true) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var mode by remember {
+        mutableStateOf(
+            if (prefillAccount?.isTokenAccount == true) ConnectAccountMode.TOKEN else ConnectAccountMode.USERNAME,
+        )
+    }
     var usernameOrToken by remember {
         mutableStateOf(
             if (prefillAccount?.isTokenAccount == false) prefillAccount.username else "",
         )
     }
     var password by remember { mutableStateOf("") }
+    var accessFileBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var accessFileName by remember { mutableStateOf<String?>(null) }
+    var whisperCode by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            val read = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    val bytes = stream.readBytes()
+                    require(bytes.size <= 256 * 1024) { "Access file too large." }
+                    bytes
+                } ?: error("Could not read file.")
+            }
+            val displayName = runCatching {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull() ?: uri.lastPathSegment ?: "access.aubup"
+            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                read.onSuccess { bytes ->
+                    accessFileBytes = bytes
+                    accessFileName = displayName
+                    error = null
+                }.onFailure { err ->
+                    error = err.message ?: "Could not open access file."
+                }
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -1902,43 +2030,88 @@ private fun ConnectAccountSheet(
 
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 SegmentedButton(
-                    selected = !isTokenMode,
-                    onClick = { if (!busy) { isTokenMode = false; error = null } },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    selected = mode == ConnectAccountMode.USERNAME,
+                    onClick = { if (!busy) { mode = ConnectAccountMode.USERNAME; error = null } },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
                 ) {
-                    Text("Username")
+                    Text("Username", maxLines = 1)
                 }
                 SegmentedButton(
-                    selected = isTokenMode,
-                    onClick = { if (!busy) { isTokenMode = true; error = null } },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    selected = mode == ConnectAccountMode.TOKEN,
+                    onClick = { if (!busy) { mode = ConnectAccountMode.TOKEN; error = null } },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
                 ) {
-                    Text("Whisper Token")
+                    Text("Token", maxLines = 1)
+                }
+                SegmentedButton(
+                    selected = mode == ConnectAccountMode.ACCESS_FILE,
+                    onClick = { if (!busy) { mode = ConnectAccountMode.ACCESS_FILE; error = null } },
+                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                ) {
+                    Text("Access File", maxLines = 1)
                 }
             }
 
-            OutlinedTextField(
-                value = usernameOrToken,
-                onValueChange = { usernameOrToken = it; error = null },
-                label = { Text(if (isTokenMode) "Whisper token (64 hex chars)" else "Username") },
-                singleLine = true,
-                enabled = !busy,
-                shape = MediumExpressiveShape,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            if (!isTokenMode) {
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it; error = null },
-                    label = { Text("Password") },
-                    singleLine = true,
-                    enabled = !busy,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    shape = MediumExpressiveShape,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            when (mode) {
+                ConnectAccountMode.USERNAME -> {
+                    OutlinedTextField(
+                        value = usernameOrToken,
+                        onValueChange = { usernameOrToken = it; error = null },
+                        label = { Text("Username") },
+                        singleLine = true,
+                        enabled = !busy,
+                        shape = WhisperTokens.ShapeInner,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it; error = null },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        enabled = !busy,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        shape = WhisperTokens.ShapeInner,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                ConnectAccountMode.TOKEN -> {
+                    OutlinedTextField(
+                        value = usernameOrToken,
+                        onValueChange = { usernameOrToken = it; error = null },
+                        label = { Text("Whisper token (64 hex chars)") },
+                        singleLine = true,
+                        enabled = !busy,
+                        shape = WhisperTokens.ShapeInner,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                ConnectAccountMode.ACCESS_FILE -> {
+                    ToolzOutlinedExpressiveButton(
+                        onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            accessFileName ?: "Choose .aubup access file",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    OutlinedTextField(
+                        value = whisperCode,
+                        onValueChange = { whisperCode = it; error = null },
+                        label = { Text("Whisper recovery code") },
+                        singleLine = true,
+                        enabled = !busy,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        shape = WhisperTokens.ShapeInner,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
 
             error?.let {
@@ -1963,18 +2136,41 @@ private fun ConnectAccountSheet(
                 }
                 ToolzExpressiveButton(
                     onClick = {
-                        busy = true
-                        error = null
-                        onConnect(
-                            usernameOrToken,
-                            if (isTokenMode) null else password,
-                            isTokenMode,
-                        ) { ok, msg ->
-                            busy = false
-                            if (!ok) error = msg
+                        if (mode == ConnectAccountMode.ACCESS_FILE) {
+                            val bytes = accessFileBytes
+                            if (bytes == null) {
+                                error = "Select an access file first."
+                                return@ToolzExpressiveButton
+                            }
+                            if (whisperCode.isBlank()) {
+                                error = "Enter your Whisper recovery code."
+                                return@ToolzExpressiveButton
+                            }
+                            busy = true
+                            error = null
+                            onConnectWithAccessFile(bytes, whisperCode) { ok, msg ->
+                                busy = false
+                                if (!ok) error = msg
+                            }
+                        } else {
+                            val isToken = mode == ConnectAccountMode.TOKEN
+                            busy = true
+                            error = null
+                            onConnect(
+                                usernameOrToken,
+                                if (isToken) null else password,
+                                isToken,
+                            ) { ok, msg ->
+                                busy = false
+                                if (!ok) error = msg
+                            }
                         }
                     },
-                    enabled = !busy && usernameOrToken.isNotBlank() && (isTokenMode || password.isNotBlank()),
+                    enabled = !busy && when (mode) {
+                        ConnectAccountMode.USERNAME -> usernameOrToken.isNotBlank() && password.isNotBlank()
+                        ConnectAccountMode.TOKEN -> usernameOrToken.isNotBlank()
+                        ConnectAccountMode.ACCESS_FILE -> accessFileBytes != null && whisperCode.isNotBlank()
+                    },
                     modifier = Modifier.weight(1f),
                 ) {
                     if (busy) {
