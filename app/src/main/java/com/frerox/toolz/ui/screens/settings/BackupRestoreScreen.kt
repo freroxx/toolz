@@ -39,11 +39,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -55,6 +57,9 @@ import com.frerox.toolz.data.backup.BackupCategory
 import com.frerox.toolz.data.backup.BackupItem
 import com.frerox.toolz.data.backup.BackupProtection
 import com.frerox.toolz.ui.components.*
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
+import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.util.secure.SecureContainer
 
 /**
@@ -94,11 +99,12 @@ fun BackupRestoreScreen(
     val scrollState = rememberScrollState()
 
     LaunchedEffect(initialRestoreUri) {
-        if (!initialRestoreUri.isNullOrEmpty()) {
-            try {
-                viewModel.prepareRestore(android.net.Uri.parse(initialRestoreUri))
-            } catch (e: Exception) {
-                e.printStackTrace()
+        if (!initialRestoreUri.isNullOrBlank() && initialRestoreUri != "{initialUri}") {
+            runCatching {
+                val parsed = android.net.Uri.parse(initialRestoreUri)
+                if (parsed.scheme == "content" || parsed.scheme == "file") {
+                    viewModel.prepareRestore(parsed)
+                }
             }
         }
     }
@@ -116,13 +122,17 @@ fun BackupRestoreScreen(
         uri?.let { viewModel.prepareRestore(it) }
     }
 
+    val liquidGlass = LocalLiquidGlassEnabled.current
+    val topBarShape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)
+
     Scaffold(
         topBar = {
             Surface(
-                shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = topBarShape,
+                color = if (liquidGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 0.dp,
-                shadowElevation = 8.dp
+                shadowElevation = if (liquidGlass) 0.dp else 8.dp,
+                modifier = Modifier.liquidGlassEffect(shape = topBarShape),
             ) {
                 ExpressiveTopAppBar(
                     title = stringResource(R.string.st_Backup_Title),
@@ -139,22 +149,64 @@ fun BackupRestoreScreen(
                 )
             }
         },
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = Color.Transparent,
+        modifier = Modifier.toolzBackground(),
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .fadingEdges(top = 16.dp, bottom = 16.dp)
+                .fadingEdges(top = 16.dp, bottom = 24.dp)
                 .verticalScroll(scrollState)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            AnimatedVisibility(visible = uiState.error != null) {
+                uiState.error?.let { err ->
+                    ExpressiveCard(
+                        onClick = { viewModel.clearError() },
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        compactGlass = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(
+                                onClick = { viewModel.clearError() },
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "Dismiss",
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             StaggeredEntrance(index = 0) {
                 ActionSection(
                     isExporting = uiState.isExporting,
                     isImporting = uiState.isImporting,
                     progress = uiState.progress,
+                    hasError = uiState.error != null,
                     historyDeferred = uiState.importResult?.historyImportDeferred == true,
                     historySkipped = uiState.importResult?.historyImportSkipped == true,
                     onCreateBackup = { showProtectionDialog = true },
@@ -223,6 +275,7 @@ fun BackupRestoreScreen(
 
     uiState.pendingEncryptedRestore?.let { uri ->
         BackupUnlockDialog(
+            errorMessage = uiState.error,
             onDismiss = { viewModel.cancelPendingRestore() },
             onConfirm = { secret -> viewModel.restoreBackup(uri, secret) },
         )
@@ -231,11 +284,12 @@ fun BackupRestoreScreen(
 
 /**
  * Chooses whether the archive is plain or wrapped in an authenticated
- * container. The PIN option stays for parity with Whisper access files but
- * warns about its small search space; a password is the recommended choice.
+ * container. Uses a full-width Material 3 Expressive bottom sheet so option
+ * chips never squash or wrap awkwardly.
  */
 private enum class ProtectionChoice { NONE, PIN, PASSWORD }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BackupProtectionDialog(
     historySelected: Boolean,
@@ -245,6 +299,7 @@ private fun BackupProtectionDialog(
     var choice by remember { mutableStateOf(ProtectionChoice.PASSWORD) }
     var secret by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
+    var showSecret by remember { mutableStateOf(false) }
     val mode = if (choice == ProtectionChoice.PIN) {
         SecureContainer.SecretMode.PIN
     } else {
@@ -255,186 +310,335 @@ private fun BackupProtectionDialog(
     val needsSecret = choice != ProtectionChoice.NONE
     val canSubmit = !needsSecret || (assessment.valid && secret == confirm)
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        icon = { Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text(stringResource(R.string.st_Backup_Protect_Title), fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    stringResource(R.string.st_Backup_Protect_Desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!historySelected) {
-                        FilterChip(
-                            selected = choice == ProtectionChoice.NONE,
-                            onClick = { choice = ProtectionChoice.NONE; secret = ""; confirm = "" },
-                            label = { Text(stringResource(R.string.st_Backup_Protect_NoPassword)) },
-                        )
-                        FilterChip(
-                            selected = choice == ProtectionChoice.PIN,
-                            onClick = { choice = ProtectionChoice.PIN; secret = ""; confirm = "" },
-                            label = { Text(stringResource(R.string.st_Backup_Protect_Pin)) },
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(42.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
-                    FilterChip(
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.st_Backup_Protect_Title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        stringResource(R.string.st_Backup_Protect_Desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (historySelected) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.VerifiedUser,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            stringResource(R.string.st_Backup_History_RequiresPasswordHint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            } else {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = choice == ProtectionChoice.NONE,
+                        onClick = { choice = ProtectionChoice.NONE; secret = ""; confirm = "" },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                    ) {
+                        Text(
+                            stringResource(R.string.st_Backup_Protect_NoPassword),
+                            maxLines = 1,
+                        )
+                    }
+                    SegmentedButton(
+                        selected = choice == ProtectionChoice.PIN,
+                        onClick = { choice = ProtectionChoice.PIN; secret = ""; confirm = "" },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                    ) {
+                        Text(
+                            stringResource(R.string.st_Backup_Protect_Pin),
+                            maxLines = 1,
+                        )
+                    }
+                    SegmentedButton(
                         selected = choice == ProtectionChoice.PASSWORD,
                         onClick = { choice = ProtectionChoice.PASSWORD; secret = ""; confirm = "" },
-                        label = { Text(stringResource(R.string.st_Backup_Protect_Password)) },
-                    )
-                }
-                if (historySelected) {
-                    Text(
-                        stringResource(R.string.st_Backup_History_RequiresPasswordHint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (needsSecret) {
-                    OutlinedTextField(
-                        value = secret,
-                        onValueChange = {
-                            secret = if (choice == ProtectionChoice.PASSWORD) {
-                                it.take(256)
-                            } else {
-                                it.filter(Char::isDigit).take(6)
-                            }
-                        },
-                        label = {
-                            Text(
-                                stringResource(
-                                    if (choice == ProtectionChoice.PASSWORD) {
-                                        R.string.st_Backup_Protect_PasswordLabel
-                                    } else {
-                                        R.string.st_Backup_Protect_PinLabel
-                                    }
-                                )
-                            )
-                        },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = if (choice == ProtectionChoice.PASSWORD) {
-                                KeyboardType.Password
-                            } else {
-                                KeyboardType.NumberPassword
-                            },
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = confirm,
-                        onValueChange = {
-                            confirm = if (choice == ProtectionChoice.PASSWORD) {
-                                it.take(256)
-                            } else {
-                                it.filter(Char::isDigit).take(6)
-                            }
-                        },
-                        label = { Text(stringResource(R.string.st_Backup_Protect_ConfirmLabel)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = if (choice == ProtectionChoice.PASSWORD) {
-                                KeyboardType.Password
-                            } else {
-                                KeyboardType.NumberPassword
-                            },
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                when {
-                    needsSecret && mismatch -> Text(
-                        stringResource(R.string.st_Backup_Protect_Mismatch),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    needsSecret && assessment.warning == SecureContainer.SecretWarning.WEAK_PIN -> Text(
-                        stringResource(R.string.st_Backup_Protect_WeakPin),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    needsSecret && assessment.warning == SecureContainer.SecretWarning.SHORT_PASSWORD -> Text(
-                        stringResource(R.string.st_Backup_Protect_ShortPassword),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    !needsSecret -> Text(
-                        stringResource(R.string.st_Backup_Protect_PlainWarning),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                        shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                    ) {
+                        Text(
+                            stringResource(R.string.st_Backup_Protect_Password),
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
-        },
-        confirmButton = {
-            ToolzExpressiveButton(
-                onClick = {
-                    onConfirm(
-                        if (needsSecret) {
-                            BackupProtection.Secret(value = secret, mode = mode)
-                        } else {
-                            BackupProtection.None
-                        }
-                    )
-                },
-                enabled = canSubmit,
-            ) { Text(stringResource(R.string.st_Backup_Protect_Create), fontWeight = FontWeight.Bold) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.st_Common_Cancel))
-            }
-        },
-    )
-}
 
-@Composable
-private fun BackupUnlockDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
-) {
-    var secret by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        icon = { Icon(Icons.Rounded.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text(stringResource(R.string.st_Backup_Unlock_Title), fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    stringResource(R.string.st_Backup_Unlock_Desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            if (needsSecret) {
                 OutlinedTextField(
                     value = secret,
-                    onValueChange = { secret = it.take(256) },
-                    label = { Text(stringResource(R.string.st_Backup_Unlock_Label)) },
+                    onValueChange = {
+                        secret = if (choice == ProtectionChoice.PASSWORD) {
+                            it.take(256)
+                        } else {
+                            it.filter(Char::isDigit).take(6)
+                        }
+                    },
+                    label = {
+                        Text(
+                            stringResource(
+                                if (choice == ProtectionChoice.PASSWORD) {
+                                    R.string.st_Backup_Protect_PasswordLabel
+                                } else {
+                                    R.string.st_Backup_Protect_PinLabel
+                                }
+                            )
+                        )
+                    },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showSecret = !showSecret }) {
+                            Icon(
+                                if (showSecret) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = null,
+                            )
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (choice == ProtectionChoice.PASSWORD) {
+                            KeyboardType.Password
+                        } else {
+                            KeyboardType.NumberPassword
+                        },
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = confirm,
+                    onValueChange = {
+                        confirm = if (choice == ProtectionChoice.PASSWORD) {
+                            it.take(256)
+                        } else {
+                            it.filter(Char::isDigit).take(6)
+                        }
+                    },
+                    label = { Text(stringResource(R.string.st_Backup_Protect_ConfirmLabel)) },
+                    singleLine = true,
+                    visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (choice == ProtectionChoice.PASSWORD) {
+                            KeyboardType.Password
+                        } else {
+                            KeyboardType.NumberPassword
+                        },
+                    ),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-        },
-        confirmButton = {
-            ToolzExpressiveButton(
-                onClick = { onConfirm(secret) },
-                enabled = secret.isNotBlank(),
-            ) { Text(stringResource(R.string.st_Backup_Unlock_Action), fontWeight = FontWeight.Bold) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.st_Common_Cancel)) }
-        },
-    )
+
+            when {
+                needsSecret && mismatch -> Text(
+                    stringResource(R.string.st_Backup_Protect_Mismatch),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                )
+                needsSecret && assessment.warning == SecureContainer.SecretWarning.WEAK_PIN -> Text(
+                    stringResource(R.string.st_Backup_Protect_WeakPin),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                )
+                needsSecret && assessment.warning == SecureContainer.SecretWarning.SHORT_PASSWORD -> Text(
+                    stringResource(R.string.st_Backup_Protect_ShortPassword),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                !needsSecret -> Text(
+                    stringResource(R.string.st_Backup_Protect_PlainWarning),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ToolzOutlinedExpressiveButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.st_Common_Cancel))
+                }
+                ToolzExpressiveButton(
+                    onClick = {
+                        onConfirm(
+                            if (needsSecret) {
+                                BackupProtection.Secret(value = secret, mode = mode)
+                            } else {
+                                BackupProtection.None
+                            }
+                        )
+                    },
+                    enabled = canSubmit,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.st_Backup_Protect_Create), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BackupUnlockDialog(
+    errorMessage: String? = null,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var secret by remember { mutableStateOf("") }
+    var showSecret by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(42.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.Key,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.st_Backup_Unlock_Title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        stringResource(R.string.st_Backup_Unlock_Desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = secret,
+                onValueChange = { secret = it.take(256) },
+                label = { Text(stringResource(R.string.st_Backup_Unlock_Label)) },
+                singleLine = true,
+                visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { showSecret = !showSecret }) {
+                        Icon(
+                            if (showSecret) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = null,
+                        )
+                    }
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            errorMessage?.let { err ->
+                Text(
+                    text = err,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ToolzOutlinedExpressiveButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.st_Common_Cancel))
+                }
+                ToolzExpressiveButton(
+                    onClick = { onConfirm(secret) },
+                    enabled = secret.isNotBlank(),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.st_Backup_Unlock_Action), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -476,6 +680,7 @@ private fun CategorySelectionCard(
 
     ExpressiveCard(
         onClick = { onToggleCategory(category) },
+        compactGlass = true,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
@@ -523,17 +728,13 @@ private fun CategorySelectionCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                TriStateCheckbox(
+                ExpressiveTriStateCheckbox(
                     state = when {
                         isAllSelected -> ToggleableState.On
                         isPartiallySelected -> ToggleableState.Indeterminate
                         else -> ToggleableState.Off
                     },
                     onClick = { onToggleCategory(category) },
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = MaterialTheme.colorScheme.primary,
-                        uncheckedColor = MaterialTheme.colorScheme.outline
-                    )
                 )
             }
 
@@ -581,6 +782,7 @@ private fun ActionSection(
     isExporting: Boolean,
     isImporting: Boolean,
     progress: String?,
+    hasError: Boolean,
     historyDeferred: Boolean,
     historySkipped: Boolean,
     onCreateBackup: () -> Unit,
@@ -589,18 +791,22 @@ private fun ActionSection(
     val isBusy = isExporting || isImporting
     val context = LocalContext.current
 
-    // Tracks what just finished so we can show real confirmation after the fact,
-    // without depending on backend state we can't see the shape of. Purely local UI
-    // memory for this screen visit.
     var justCompleted by remember { mutableStateOf<String?>(null) }
     var wasBusy by remember { mutableStateOf(false) }
-    LaunchedEffect(isBusy) {
-        if (wasBusy && !isBusy) {
-            justCompleted = when {
-                isExporting -> context.getString(R.string.st_Backup_Section_Action_Completed_Export)
-                historyDeferred -> context.getString(R.string.st_Backup_Section_Action_Completed_ImportDeferred)
-                historySkipped -> context.getString(R.string.st_Backup_Section_Action_Completed_ImportSkipped)
-                else -> context.getString(R.string.st_Backup_Section_Action_Completed_Import)
+    var wasExporting by remember { mutableStateOf(false) }
+    LaunchedEffect(isBusy, isExporting, hasError) {
+        if (isBusy) {
+            wasExporting = isExporting
+        } else if (wasBusy) {
+            justCompleted = if (hasError) {
+                null
+            } else {
+                when {
+                    wasExporting -> context.getString(R.string.st_Backup_Section_Action_Completed_Export)
+                    historyDeferred -> context.getString(R.string.st_Backup_Section_Action_Completed_ImportDeferred)
+                    historySkipped -> context.getString(R.string.st_Backup_Section_Action_Completed_ImportSkipped)
+                    else -> context.getString(R.string.st_Backup_Section_Action_Completed_Import)
+                }
             }
         }
         wasBusy = isBusy
@@ -610,6 +816,7 @@ private fun ActionSection(
         onClick = {},
         modifier = Modifier.fillMaxWidth(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        compactGlass = true,
         elevation = 4.dp
     ) {
         Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -696,6 +903,80 @@ private fun ActionSection(
 }
 
 @Composable
+private fun ExpressiveTriStateCheckbox(
+    state: ToggleableState,
+    onClick: () -> Unit,
+) {
+    val active = state != ToggleableState.Off
+    val containerColor by animateColorAsState(
+        targetValue = when (state) {
+            ToggleableState.On -> MaterialTheme.colorScheme.primary
+            ToggleableState.Indeterminate -> MaterialTheme.colorScheme.secondaryContainer
+            ToggleableState.Off -> Color.Transparent
+        },
+        animationSpec = androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+        label = "tri_bg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when (state) {
+            ToggleableState.On -> MaterialTheme.colorScheme.primary
+            ToggleableState.Indeterminate -> MaterialTheme.colorScheme.secondary
+            ToggleableState.Off -> MaterialTheme.colorScheme.outline
+        },
+        label = "tri_border",
+    )
+    val contentColor = when (state) {
+        ToggleableState.On -> MaterialTheme.colorScheme.onPrimary
+        ToggleableState.Indeterminate -> MaterialTheme.colorScheme.onSecondaryContainer
+        ToggleableState.Off -> Color.Transparent
+    }
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (active) 1f else 0.94f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+        ),
+        label = "tri_scale",
+    )
+
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = containerColor,
+        border = androidx.compose.foundation.BorderStroke(2.dp, borderColor),
+        modifier = Modifier
+            .size(26.dp)
+            .graphicsLayer(scaleX = scale, scaleY = scale),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            AnimatedContent(
+                targetState = state,
+                transitionSpec = {
+                    (scaleIn(initialScale = 0.6f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.6f) + fadeOut())
+                },
+                label = "tri_icon",
+            ) { target ->
+                when (target) {
+                    ToggleableState.On -> Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    ToggleableState.Indeterminate -> Icon(
+                        Icons.Rounded.Remove,
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    ToggleableState.Off -> Spacer(Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SectionHeaderSimple(title: String) {
     Text(
         title,
@@ -721,6 +1002,7 @@ private fun AutoBackupSection(
 
         ExpressiveCard(
             onClick = {},
+            compactGlass = true,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
