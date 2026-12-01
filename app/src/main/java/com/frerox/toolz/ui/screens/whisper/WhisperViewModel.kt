@@ -175,6 +175,28 @@ class WhisperViewModel @Inject constructor(
         observeHiddenChats()
         startDroppedCollector()
 
+        // Keep the active account's stored refresh/access tokens in sync whenever
+        // supabase-kt auto-refreshes in the background so switching out & back never
+        // hits an already-rotated refresh token.
+        viewModelScope.launch {
+            authManager.sessionStatus.collect { status ->
+                if (_switchingAccountId.value != null || whisperSandboxActive) return@collect
+                val session = (status as? io.github.jan.supabase.auth.status.SessionStatus.Authenticated)?.session
+                    ?: return@collect
+                val uid = session.user?.id ?: return@collect
+                val existing = accountStore.accounts.value.firstOrNull { it.userId == uid } ?: return@collect
+                accountStore.saveAccount(
+                    userId = uid,
+                    username = existing.username,
+                    displayName = existing.displayName,
+                    avatarUrl = existing.avatarUrl,
+                    isTokenAccount = existing.isTokenAccount,
+                    session = session,
+                    touchActiveTime = false,
+                )
+            }
+        }
+
         viewModelScope.launch {
             isAuthenticated.collect { auth ->
                 // DEV-SPOOF: sandboxed → fixture session only. Never start the real
@@ -420,13 +442,13 @@ class WhisperViewModel @Inject constructor(
 
     private var loadAllJob: Job? = null
 
-    fun loadAll(isRefresh: Boolean = false) {
+    fun loadAll(isRefresh: Boolean = false, force: Boolean = false) {
         // DEV-SPOOF: sandboxed → fixtures only, no profile RPCs / conversation hubs.
         if (whisperSandboxActive) return
         // Guard against overlapping loads (e.g. refresh + auth-state re-entry)
-        // Refresh must not be dropped if a previous load is still active.
+        // Refresh or explicit account switch must not be dropped if a previous load is still active.
         if (loadAllJob?.isActive == true) {
-            if (!isRefresh) return
+            if (!isRefresh && !force) return
             loadAllJob?.cancel()
         }
         loadAllJob = viewModelScope.launch {
@@ -1034,6 +1056,7 @@ class WhisperViewModel @Inject constructor(
         friendsJob?.cancel()
         loadAllJob?.cancel()
         droppedCollectorJob?.cancel()
+        runCatching { repository.removeAllCachedChannels() }
         repository.clearSessionScopedCaches()
         hiddenChatsStore.clearAll()
         runCatching { mutePrefs.clearAll() }
@@ -1050,12 +1073,12 @@ class WhisperViewModel @Inject constructor(
         viewModelScope.launch { prekeyManager.ensurePublished(uid) }
         viewModelScope.launch {
             runCatching {
-                repository.getMyProfile().onSuccess {
+                repository.getMyProfile(forceRefresh = true).onSuccess {
                     repository.republishLocalKeyIfStale()
                 }
             }.onFailure { WhisperErrorMapper.log(it, "switchRepublish") }
         }
-        loadAll()
+        loadAll(isRefresh = true, force = true)
         subscribeToMessages()
         subscribeToFriends()
         startHeartbeat()
@@ -1206,6 +1229,33 @@ class WhisperViewModel @Inject constructor(
                 onError(e.message ?: "Failed to connect account.")
             } finally {
                 _switchingAccountId.value = null
+            }
+        }
+    }
+
+    fun connectWithAccessFile(
+        bytes: ByteArray,
+        whisperCode: String,
+        onSuccess: (String) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        if (whisperSandboxActive) return
+        if (_switchingAccountId.value != null) return
+        viewModelScope.launch {
+            val decrypted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                aubupManager.decryptAccessBytes(bytes, whisperCode)
+            }
+            decrypted.onSuccess { payload ->
+                val isToken = payload.authType.equals("TOKEN", ignoreCase = true)
+                connectAndSwitchAccount(
+                    usernameOrToken = if (isToken) payload.credential else payload.username,
+                    password = if (isToken) null else payload.credential,
+                    isTokenMode = isToken,
+                    onSuccess = onSuccess,
+                    onError = onError,
+                )
+            }.onFailure { err ->
+                onError(err.message ?: "Could not decrypt Whisper access file.")
             }
         }
     }

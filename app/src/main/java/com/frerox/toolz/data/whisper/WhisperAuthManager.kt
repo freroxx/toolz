@@ -514,14 +514,26 @@ class WhisperAuthManager @Inject constructor(
      * switched-in account has a live access token.
      */
     suspend fun importAndRefreshSession(session: UserSession): Result<UserSession> = runCatching {
-        supabase.auth.importSession(session)
-        runCatching { supabase.auth.refreshCurrentSession() }
-            .onFailure {
-                // If refresh failed, verify whether the current access token is still valid;
-                // if not, this throws so the caller can mark the saved account as needsReauth.
-                supabase.auth.retrieveUserForCurrentSession(updateSession = true)
-            }
-        supabase.auth.currentSessionOrNull() ?: error("Session could not be restored.")
+        supabase.auth.importSession(session, autoRefresh = false)
+        val imported = supabase.auth.currentSessionOrNull()
+        val needsRefresh = imported == null ||
+            imported.expiresAt.toEpochMilliseconds() <= System.currentTimeMillis() + 60_000L
+        if (needsRefresh) {
+            supabase.auth.refreshCurrentSession()
+        } else {
+            runCatching { supabase.auth.retrieveUserForCurrentSession(updateSession = true) }
+                .onFailure { supabase.auth.refreshCurrentSession() }
+        }
+        val active = supabase.auth.currentSessionOrNull()
+            ?: error("Session could not be restored.")
+        val expectedUid = session.user?.id
+        if (!expectedUid.isNullOrBlank() && active.user?.id != expectedUid) {
+            error("Restored session does not match target account.")
+        }
+        // Re-arm supabase-kt's background auto-refresh loop for the switched-in account
+        // and emit an authoritative SessionStatus.Authenticated for listeners (groups, stories, etc.).
+        supabase.auth.importSession(active, autoRefresh = true)
+        supabase.auth.currentSessionOrNull() ?: active
     }
 
     private fun sha256(input: String): String = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8)).toHexString()
