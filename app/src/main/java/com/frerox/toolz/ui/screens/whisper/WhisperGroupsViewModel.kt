@@ -53,6 +53,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -238,13 +239,34 @@ class WhisperGroupsViewModel @Inject constructor(
     private var lastGroups: List<WhisperGroupEntity> = emptyList()
     // Group-picture URL whose bytes are already resident in [_pictures].
     private val pictureUrls = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private var lastSuccessfulSyncAtMs: Long = 0L
 
     init {
         if (groupsEnabled()) {
-            // The section's DisposableEffect drives the first load via
-            // setHubVisible(true). Loading here as well would run a second full
-            // sync pass the moment the tab is composed.
             watchInvites()
+            if (repository.myId.isNotBlank()) {
+                load()
+            }
+            viewModelScope.launch {
+                var lastUid: String? = repository.myId.takeIf { it.isNotBlank() }
+                repository.sessionStatus
+                    .map { (it as? io.github.jan.supabase.auth.status.SessionStatus.Authenticated)?.session?.user?.id }
+                    .distinctUntilChanged()
+                    .collect { uid ->
+                        if (!uid.isNullOrBlank() && uid != lastUid) {
+                            lastUid = uid
+                            lastSuccessfulSyncAtMs = 0L
+                            _myProfile.value = null
+                            _pictures.value = emptyMap()
+                            pictureUrls.clear()
+                            lastDailyUpsSyncAtMs = 0L
+                            lastDailyUpsAccountId = null
+                            _uiState.update { UiState(isLoading = true) }
+                            watchInvites()
+                            load()
+                        }
+                    }
+            }
         }
     }
 
@@ -252,13 +274,21 @@ class WhisperGroupsViewModel @Inject constructor(
      * The Groups section is composed only on the Chats tab. While it is, new
      * traffic must move the row (preview + unread badge) the way 1:1 chats do;
      * while it is not, the notification alone is enough and the next open
-     * reloads. Returning to the tab refreshes once so nothing went stale.
+     * reloads if stale. Returning to the tab within 30 s keeps existing rows
+     * ready with zero skeleton flicker.
      */
     fun setHubVisible(visible: Boolean) {
         val was = hubVisible
         hubVisible = visible
         if (visible && !was) {
-            load()
+            val isFresh = lastSuccessfulSyncAtMs > 0L &&
+                (System.currentTimeMillis() - lastSuccessfulSyncAtMs) < 30_000L &&
+                _uiState.value.groups.isNotEmpty()
+            if (isFresh) {
+                watchGroupLogs()
+            } else {
+                load()
+            }
             startDailyUpsTicker()
         } else if (!visible && was) {
             dailyUpsTickerJob?.cancel()
@@ -315,11 +345,17 @@ class WhisperGroupsViewModel @Inject constructor(
     }
 
     private suspend fun CoroutineScope.runLoadOnce() {
-        _uiState.update { it.copy(isLoading = true, error = null) }
-        // Cached rows render INSTANTLY (pure local Room read) — user-round
-        // speed fix: the paint happens before any network lane starts, so
-        // the hub opens on its own data even on a slow link.
-        _uiState.update { it.copy(groups = repository.cachedGroups()) }
+        // Cached rows render INSTANTLY (pure local Room read) — only show
+        // loading skeletons when we genuinely have no cached groups or invites yet.
+        val cached = repository.cachedGroups()
+        _uiState.update { state ->
+            val merged = if (cached.isNotEmpty()) cached else state.groups
+            state.copy(
+                groups = merged,
+                isLoading = merged.isEmpty() && state.invites.isEmpty(),
+                error = null,
+            )
+        }
         // Friends only feed previews, mention chips and the stories strip —
         // their two server round trips overlap the flush+sync chain instead
         // of serializing in front of it.
@@ -350,6 +386,7 @@ class WhisperGroupsViewModel @Inject constructor(
             quietResyncAttempts = 0
             lastFriendNames = friends.associate { it.id to it.effectiveName }
             lastGroups = fresh
+            lastSuccessfulSyncAtMs = System.currentTimeMillis()
             watchGroupLogs()
             _uiState.update {
                 it.copy(

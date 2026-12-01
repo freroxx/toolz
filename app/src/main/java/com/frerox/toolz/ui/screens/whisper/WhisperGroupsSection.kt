@@ -148,6 +148,7 @@ fun WhisperGroupsSection(
     // the own "+" opens compose.
     onNavigateToDailyUps: (String) -> Unit = {},
     onNavigateToDailyUpsCompose: () -> Unit = {},
+    showDailyUpsBar: Boolean = true,
     viewModel: WhisperGroupsViewModel = hiltViewModel(),
 ) {
     if (!groupsEnabled()) return
@@ -201,14 +202,16 @@ fun WhisperGroupsSection(
     ) {
         // Instagram-stories circles first (own + live friends), then the groups
         // header — the strip owns the very top like stories sit above the feed.
-        DailyUpsStoriesBar(
-            onCompose = {
-                if (viewModel.acceptNavigation()) onNavigateToDailyUpsCompose()
-            },
-            onOpenPoster = { ownerId ->
-                if (viewModel.acceptNavigation()) onNavigateToDailyUps(ownerId)
-            },
-        )
+        if (showDailyUpsBar) {
+            DailyUpsStoriesBar(
+                onCompose = {
+                    if (viewModel.acceptNavigation()) onNavigateToDailyUpsCompose()
+                },
+                onOpenPoster = { ownerId ->
+                    if (viewModel.acceptNavigation()) onNavigateToDailyUps(ownerId)
+                },
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -261,7 +264,7 @@ fun WhisperGroupsSection(
                 placeholder = stringResource(R.string.st_Whisper_Groups_SearchGroupsHint),
             )
         }
-        if (state.isLoading) {
+        if (state.isLoading && state.groups.isEmpty() && state.invites.isEmpty()) {
             repeat(2) { ConversationSkeleton() }
             return
         }
