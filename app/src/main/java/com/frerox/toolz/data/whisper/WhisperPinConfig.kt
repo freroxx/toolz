@@ -64,11 +64,11 @@ object WhisperPinConfig {
      * file is Ed25519-signed; do not edit it without re-signing. The local
      * max() still rejects older builds as soon as this constant is raised.
      *
-     * 18 = v1.1.7. v1.1.6 (17) is intentionally locked out of Whisper: it
-     * cannot decrypt the current protocol and has no app-scoped notification
-     * monitor, so letting it in produces silent message loss.
+     * 19 = v1.1.8. Older builds (<= 18) are locked out of Whisper once this
+     * update ships so every client shares the current multi-account, groups,
+     * Daily Ups, and notification monitor contracts.
      */
-    const val MIN_VERSION_CODE = 18L
+    const val MIN_VERSION_CODE = 19L
 
     /** Flip to true ONLY together with a fully populated [PINS]. */
     const val ENFORCE = false
