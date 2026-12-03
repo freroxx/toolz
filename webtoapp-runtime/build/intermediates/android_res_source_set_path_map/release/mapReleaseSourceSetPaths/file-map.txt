@@ -1,8 +1,0 @@
-com.frerox.webtoapp.template.webtoapp-runtime-pngs-0 /home/frerox/StudioProjects/toolz/webtoapp-runtime/build/generated/res/pngs/release
-com.frerox.webtoapp.template.webtoapp-runtime-updated_navigation_xml-1 /home/frerox/StudioProjects/toolz/webtoapp-runtime/build/generated/updated_navigation_xml/release
-com.frerox.webtoapp.template.webtoapp-runtime-packageReleaseResources-2 /home/frerox/StudioProjects/toolz/webtoapp-runtime/build/intermediates/incremental/release/packageReleaseResources/merged.dir
-com.frerox.webtoapp.template.webtoapp-runtime-packageReleaseResources-3 /home/frerox/StudioProjects/toolz/webtoapp-runtime/build/intermediates/incremental/release/packageReleaseResources/stripped.dir
-com.frerox.webtoapp.template.webtoapp-runtime-release-4 /home/frerox/StudioProjects/toolz/webtoapp-runtime/build/intermediates/merged_res/release/mergeReleaseResources
-com.frerox.webtoapp.template.webtoapp-runtime-main-5 /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/res
-com.frerox.webtoapp.template.webtoapp-runtime-release-6 /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/release/res
-gradleHome-0 /home/frerox/.gradle
