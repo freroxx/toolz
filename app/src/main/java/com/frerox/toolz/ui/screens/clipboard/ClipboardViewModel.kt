@@ -42,6 +42,8 @@ import com.frerox.toolz.data.clipboard.ClipSensitivityReason
 import com.frerox.toolz.data.developer.DevToolId
 import com.frerox.toolz.data.developer.FakeClipboardSandbox
 import com.frerox.toolz.data.developer.SpoofGate
+import com.frerox.toolz.data.purgeshot.PurgeShotEntity
+import com.frerox.toolz.data.purgeshot.PurgeShotRepository
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.service.ClipboardService
 import com.frerox.toolz.util.shizuku.ShizukuHelper
@@ -114,6 +116,9 @@ data class ClipboardUiState(
     val settings: ClipboardSettings = ClipboardSettings(),
     val stats: ClipboardRetentionManager.Stats = ClipboardRetentionManager.Stats(),
     val sandboxActive: Boolean = false,
+    val purgeShotEnabled: Boolean = false,
+    val purgeShotPendingByKey: Map<String, PurgeShotEntity> = emptyMap(),
+    val purgeShotPendingCount: Int = 0,
     /** False until the first real settings/history snapshot has arrived. */
     val loaded: Boolean = false,
 ) {
@@ -189,6 +194,7 @@ class ClipboardViewModel @Inject constructor(
     private val retentionManager: ClipboardRetentionManager,
     private val blobStore: ClipboardBlobStore,
     private val screenshotIngestor: ClipboardScreenshotIngestor,
+    private val purgeShotRepository: PurgeShotRepository,
     private val gate: SpoofGate,
     val classifier: ClipboardClassifier,
 ) : AndroidViewModel(application) {
@@ -389,13 +395,42 @@ class ClipboardViewModel @Inject constructor(
         }
     }
 
+    private data class PurgeShotSummary(
+        val enabled: Boolean = false,
+        val pendingByKey: Map<String, PurgeShotEntity> = emptyMap(),
+        val pendingCount: Int = 0,
+    )
+
+    private val purgeShotSummaryFlow: Flow<PurgeShotSummary> = combine(
+        settingsRepository.purgeShotEnabled,
+        purgeShotRepository.pendingFlow,
+    ) { enabled, pending ->
+        val map = buildMap<String, PurgeShotEntity>(pending.size * 3) {
+            for (entity in pending) {
+                put(entity.fileUriString, entity)
+                entity.filePath?.let { put(it, entity) }
+                if (entity.displayName.isNotBlank()) put("name:${entity.displayName}", entity)
+            }
+        }
+        PurgeShotSummary(
+            enabled = enabled,
+            pendingByKey = map,
+            pendingCount = pending.size,
+        )
+    }
+
     val uiState: StateFlow<ClipboardUiState> = combine(
-        history,
-        settingsState,
-        _gateInfo,
-        _stats,
-        _extras,
-    ) { snapshot, settings, gateInfo, stats, extras ->
+        combine(history, settingsState, _gateInfo, _stats, _extras) { a, b, c, d, e ->
+            arrayOf(a, b, c, d, e)
+        },
+        purgeShotSummaryFlow,
+    ) { arr, purgeShot ->
+        @Suppress("UNCHECKED_CAST")
+        val snapshot = arr[0] as HistorySnapshot
+        val settings = arr[1] as ClipboardSettings
+        val gateInfo = arr[2] as ClipboardGateInfo
+        val stats = arr[3] as ClipboardRetentionManager.Stats
+        val extras = arr[4] as Extras
         val source = if (extras.showTrash) snapshot.trashed else snapshot.entries
         val visibleIds = source.mapTo(HashSet()) { it.id }
         val selection = extras.selection intersect visibleIds
@@ -441,6 +476,9 @@ class ClipboardViewModel @Inject constructor(
                 maxEntries = settings.maxEntries,
             ),
             sandboxActive = clipboardSandboxActive,
+            purgeShotEnabled = purgeShot.enabled,
+            purgeShotPendingByKey = purgeShot.pendingByKey,
+            purgeShotPendingCount = purgeShot.pendingCount,
             loaded = extras.loaded,
         )
     }.stateIn(
@@ -674,7 +712,11 @@ class ClipboardViewModel @Inject constructor(
         // its retention. The screen listener still owns capture when the
         // service is absent or cannot read the clipboard, so refresh then to
         // pick up copies made while Toolz was backgrounded.
-        if (!serviceOwnsCapture()) refreshClipboard(notify = false)
+        if (!serviceOwnsCapture()) {
+            refreshClipboard(notify = false)
+        } else if (monitoringEnabled) {
+            ClipboardService.requestCapture(application, ClipboardSource.MANUAL)
+        }
         // Screenshots never reach the system clipboard on most ROMs. Scan
         // MediaStore when the screen returns so a capture taken while the
         // foreground service was stopped still lands in history.
@@ -1774,6 +1816,55 @@ class ClipboardViewModel @Inject constructor(
         blobStore.readBytes(attachment.blobId)
 
     private val bitmapCache = android.util.LruCache<String, android.graphics.Bitmap>(24)
+
+    fun pendingPurgeFor(entry: ClipboardEntry, state: ClipboardUiState): PurgeShotEntity? {
+        if (entry.type != ClipboardType.IMAGE && entry.source != ClipboardSource.SCREENSHOT) return null
+        for (uri in entry.sourceUris()) {
+            state.purgeShotPendingByKey[uri]?.let { return it }
+        }
+        if (entry.source == ClipboardSource.SCREENSHOT && entry.content.isNotBlank()) {
+            state.purgeShotPendingByKey["name:${entry.content}"]?.let { return it }
+        }
+        return null
+    }
+
+    fun keepFromPurgeShot(entity: PurgeShotEntity) {
+        viewModelScope.launch {
+            runCatching { purgeShotRepository.cancel(entity.id) }
+        }
+    }
+
+    fun purgeNowWithPurgeShot(entity: PurgeShotEntity) {
+        viewModelScope.launch {
+            runCatching { purgeShotRepository.deleteNow(entity.id) }
+            refreshStatsNow()
+        }
+    }
+
+    fun schedulePurgeShot(entry: ClipboardEntry, durationMillis: Long, label: String) {
+        val uriString = entry.sourceUris().firstOrNull() ?: return
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return
+        val displayName = entry.content.takeIf { it.isNotBlank() && it != "[image]" }
+            ?: attachmentFileName(uri)
+            ?: "Screenshot"
+        viewModelScope.launch {
+            runCatching {
+                purgeShotRepository.enqueue(
+                    fileUri = uri,
+                    displayName = displayName,
+                    durationMillis = durationMillis,
+                    label = label,
+                    filePath = null,
+                )
+            }
+        }
+    }
+
+    fun setPurgeShotEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setPurgeShotEnabled(enabled)
+        }
+    }
 
     suspend fun loadAttachmentBitmap(
         attachment: ClipboardAttachment,

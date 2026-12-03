@@ -300,7 +300,11 @@ class ClipboardService : Service() {
                 if (monitoringEnabled && backgroundCapable()) {
                     // Upgrade Shizuku/Sui to push-based READ_CLIPBOARD app-op once
                     // so OnPrimaryClipChangedListener handles copies natively.
-                    if (!autoAppOpAttempted &&
+                    val privAllowed = runCatching {
+                        settingsRepository.privilegedClipboardEnabled.first()
+                    }.getOrDefault(true)
+                    if (privAllowed &&
+                        !autoAppOpAttempted &&
                         gateStatus == ClipboardGate.Status.ACTIVE_SHIZUKU &&
                         !ClipboardGate.isClipboardAppOpAllowed(this)
                     ) {
@@ -394,6 +398,10 @@ class ClipboardService : Service() {
     }
 
     private suspend fun readShizukuPayload(source: String): ClipboardPayload? {
+        val privAllowed = runCatching {
+            settingsRepository.privilegedClipboardEnabled.first()
+        }.getOrDefault(true)
+        if (!privAllowed) return null
         if (!ShizukuHelper.isAuthorized()) return null
         val text = try {
             shizukuExecutor.getClipboardText()
@@ -463,9 +471,11 @@ class ClipboardService : Service() {
             val items = buildList {
                 for (index in 0 until clip.itemCount) {
                     val item = clip.getItemAt(index) ?: continue
+                    val rawText = item.text?.toString()
+                        ?: if (item.uri == null) item.coerceToText(this@ClipboardService)?.toString() else null
                     add(
                         ClipboardPayloadItem(
-                            text = item.text?.toString(),
+                            text = rawText,
                             html = item.htmlText,
                             uri = item.uri,
                             mimeType = description?.getMimeType(index),
@@ -735,8 +745,8 @@ class ClipboardService : Service() {
         const val EXTRA_CLIPBOARD_TEXT = "extra_clipboard_text"
         const val EXTRA_SOURCE = "extra_source"
 
-        private const val SHIZUKU_POLL_INTERVAL_MS = 10_000L
-        private const val APP_OP_POLL_INTERVAL_MS = 30_000L
+        private const val SHIZUKU_POLL_INTERVAL_MS = 2_000L
+        private const val APP_OP_POLL_INTERVAL_MS = 12_000L
         /** Polling interval for screenshot scans; the observer covers the live case. */
         private const val SCREENSHOT_POLL_INTERVAL_MS = 60_000L
         /** Give MediaStore a moment to finish writing a screenshot row/bytes. */

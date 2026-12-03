@@ -28,6 +28,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
+import com.frerox.toolz.data.clipboard.ClipboardBlobStore
+import com.frerox.toolz.data.clipboard.ClipboardDao
+import com.frerox.toolz.data.clipboard.ClipboardSource
+import com.frerox.toolz.data.clipboard.ClipboardType
 import com.frerox.toolz.data.settings.SettingsRepository
 import javax.inject.Singleton
 
@@ -36,7 +40,9 @@ class PurgeShotRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dao: PurgeShotDao,
     private val externalBackup: PurgeShotExternalBackupHelper,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val clipboardDao: dagger.Lazy<ClipboardDao>,
+    private val clipboardBlobStore: dagger.Lazy<ClipboardBlobStore>,
 ) {
     companion object {
         private const val TAG = "PurgeShotRepo"
@@ -371,7 +377,10 @@ class PurgeShotRepository @Inject constructor(
                 durationLabel = "Now"
             )
             val ok = deleteFile(entity)
-            if (ok) count++
+            if (ok) {
+                count++
+                purgeLinkedClipboardEntries(entity)
+            }
             // Record the outcome so the queue/history reflects the action. The
             // popup used to delete files without leaving any trace, which made
             // "Deleted" stats and the history wrong.
@@ -415,6 +424,7 @@ class PurgeShotRepository @Inject constructor(
             dao.updateStatus(id, PurgeShotEntity.STATUS_DELETED)
             cancelWork(id)
             cancelAlarm(id)
+            purgeLinkedClipboardEntries(entity)
         } else {
             dao.incrementAttempts(id, "manual delete failed")
         }
@@ -472,25 +482,28 @@ class PurgeShotRepository @Inject constructor(
                 } catch (_: Exception) {}
             }
 
-            // 0) Shizuku privileged path (instant, no consent needed) — rm via shell executor
-            if (com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized()) {
+            // 0) Shizuku / Sui / Root privileged path (instant, no consent needed)
+            val privAllowed = runCatching {
+                settingsRepository.privilegedPurgeShotEnabled.first()
+            }.getOrDefault(true)
+            if (privAllowed && (com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized() ||
+                com.frerox.toolz.util.shizuku.ShizukuHelper.isRootBinaryAvailable())
+            ) {
                 try {
                     val path = resolvedPath
                     if (path != null) {
                         val executor = com.frerox.toolz.util.shizuku.ShizukuShellExecutor(context)
-                        if (executor.ensureService()) {
-                            val esc = path.replace("\"", "\\\"").replace("$", "\\$")
-                            val result = executor.executeForResult("rm -f \"$esc\" && echo OK")
-                            if (result.isSuccess && result.stdout.contains("OK")) {
-                                Log.i(TAG, "Deleted via Shizuku: $path")
-                                // Also clear MediaStore entry
-                                try { resolver.delete(uri, null, null) } catch (_: Exception) {}
-                                return@withContext true
-                            }
+                        val esc = path.replace("\"", "\\\"").replace("$", "\\$")
+                        val result = executor.executeForResult("rm -f \"$esc\" && echo OK")
+                        if (result.isSuccess && result.stdout.contains("OK")) {
+                            Log.i(TAG, "Deleted via privileged shell: $path")
+                            // Also clear MediaStore entry
+                            try { resolver.delete(uri, null, null) } catch (_: Exception) {}
+                            return@withContext true
                         }
                     }
                 } catch (e: Exception) {
-                    Log.w(TAG, "Shizuku delete failed", e)
+                    Log.w(TAG, "Privileged delete failed", e)
                 }
             }
 
@@ -765,6 +778,7 @@ class PurgeShotRepository @Inject constructor(
                 dao.updateStatus(e.id, PurgeShotEntity.STATUS_DELETED)
                 cancelWork(e.id)
                 cancelAlarm(e.id)
+                purgeLinkedClipboardEntries(e)
             } else {
                 // If file already gone, mark expired; else increment attempts
                 // and schedule one unique retry with exponential backoff.
@@ -789,6 +803,39 @@ class PurgeShotRepository @Inject constructor(
         }
         if (due.isNotEmpty()) {
             runCatching { externalBackup.mirrorToExternal(dao.getPendingSync()) }
+        }
+    }
+
+    /**
+     * Permanently removes any Clipboard entries linked to a screenshot that
+     * PurgeShot just deleted, and garbage-collects any orphaned encrypted blobs.
+     */
+    private suspend fun purgeLinkedClipboardEntries(entity: PurgeShotEntity) {
+        try {
+            val cDao = clipboardDao.get()
+            val entries = cDao.getAllEntriesSync()
+            var removed = 0
+            for (entry in entries) {
+                val uris = entry.sourceUris()
+                val uriMatch = uris.any { uri ->
+                    uri == entity.fileUriString ||
+                        (entity.filePath != null && uri == entity.filePath)
+                }
+                val screenshotNameMatch = entry.source == ClipboardSource.SCREENSHOT &&
+                    entry.type == ClipboardType.IMAGE &&
+                    entity.displayName.isNotBlank() &&
+                    entry.content == entity.displayName
+                if (uriMatch || screenshotNameMatch) {
+                    cDao.deleteById(entry.id)
+                    removed++
+                }
+            }
+            if (removed > 0) {
+                runCatching { clipboardBlobStore.get().gc() }
+                Log.i(TAG, "Purged $removed linked clipboard entry(ies) for ${entity.displayName}")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to purge linked clipboard entries", e)
         }
     }
 }

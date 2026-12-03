@@ -555,6 +555,12 @@ class ClipboardCaptureProcessor @Inject constructor(
             // Distinguishes genuine text from a filename/placeholder stored
             // in `content` for image/file clips.
             put("hasText", hasText)
+            val sourceUris = payload.items.mapNotNull { it.uri?.toString() }.distinct()
+            if (sourceUris.isNotEmpty()) {
+                val uriArray = org.json.JSONArray()
+                sourceUris.forEach { uriArray.put(it) }
+                put("sourceUris", uriArray)
+            }
             if (attachments.isNotEmpty()) {
                 val array = org.json.JSONArray()
                 attachments.forEach { attachment ->

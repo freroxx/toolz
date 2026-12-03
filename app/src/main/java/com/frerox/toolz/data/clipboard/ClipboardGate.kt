@@ -54,6 +54,7 @@ object ClipboardGate {
     enum class CaptureMode { BACKGROUND_SHIZUKU, BACKGROUND_APP_OP, FOREGROUND }
 
     data class Capabilities(
+        val privilegedMasterEnabled: Boolean = true,
         val shizukuInstalled: Boolean = false,
         val shizukuRunning: Boolean = false,
         val shizukuAuthorized: Boolean = false,
@@ -79,6 +80,7 @@ object ClipboardGate {
         val running = ShizukuHelper.isRunning()
         val authorized = running && ShizukuHelper.isAuthorized()
         return Capabilities(
+            privilegedMasterEnabled = ShizukuHelper.masterEnabled,
             shizukuInstalled = installed,
             shizukuRunning = running,
             shizukuAuthorized = authorized,
@@ -98,10 +100,10 @@ object ClipboardGate {
     ): Status {
         if (!monitoringEnabled) return Status.PAUSED
         val caps = capabilities(context, onboardingSeen)
-        if (!caps.onboardingSeen) return Status.SETUP_REQUIRED
         return when {
             caps.shizukuAuthorized -> Status.ACTIVE_SHIZUKU
             caps.appOpAllowed -> Status.ACTIVE_APP_OP
+            !caps.onboardingSeen -> Status.SETUP_REQUIRED
             else -> Status.FOREGROUND_ONLY
         }
     }

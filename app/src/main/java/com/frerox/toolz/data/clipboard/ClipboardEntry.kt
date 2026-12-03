@@ -84,4 +84,18 @@ data class ClipboardEntry(
 
     val isTrashed: Boolean
         get() = deletedAt != null
+
+    /** Source MediaStore/content URIs captured in [metadataJson], if any. */
+    fun sourceUris(): List<String> = try {
+        val raw = metadataJson ?: return emptyList()
+        val array = org.json.JSONObject(raw).optJSONArray("sourceUris") ?: return emptyList()
+        buildList(array.length()) {
+            for (i in 0 until array.length()) {
+                val value = array.optString(i)
+                if (value.isNotBlank()) add(value)
+            }
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
 }
