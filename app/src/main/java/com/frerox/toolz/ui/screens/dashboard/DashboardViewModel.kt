@@ -510,6 +510,7 @@ class DashboardViewModel @Inject constructor(
                 ToolItem(com.frerox.toolz.R.string.st_Tool_TipCalc, Icons.AutoMirrored.Rounded.ReceiptLong, Screen.TipCalculator.route, com.frerox.toolz.R.string.st_Tool_TipCalc_Desc, Color(0xFFD81B60)),
                 ToolItem(com.frerox.toolz.R.string.st_Tool_Clipboard, Icons.Rounded.ContentPaste, Screen.Clipboard.route, com.frerox.toolz.R.string.st_Tool_Clipboard_Desc, Color(0xFF546E7A)),
                 ToolItem(com.frerox.toolz.R.string.st_Tool_Ruler, Icons.Rounded.Straighten, Screen.Ruler.route, com.frerox.toolz.R.string.st_Tool_Ruler_Desc, Color(0xFF6D4C41)),
+                ToolItem(com.frerox.toolz.R.string.st_Tool_WebToApp, Icons.Rounded.Language, Screen.WebToApp.route, com.frerox.toolz.R.string.st_Tool_WebToApp_Desc, Color(0xFF2563EB)),
             ),
         ),
         ToolCategory(

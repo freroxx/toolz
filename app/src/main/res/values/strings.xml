@@ -588,6 +588,8 @@
     <string name="st_Tool_PurgeShot_Desc">Auto-delete shots</string>
     <string name="st_Tool_LivingFrames">Living Widgets</string>
     <string name="st_Tool_LivingFrames_Desc">GIF &amp; video widgets</string>
+    <string name="st_Tool_WebToApp">Web to App</string>
+    <string name="st_Tool_WebToApp_Desc">APK &amp; Studio builder</string>
     <string name="widget_living_frames_label">Toolz Living Widget</string>
     <string name="widget_living_frames_desc">Looping GIF, video or photo frame on your home screen</string>
     <string name="st_BackgroundRemover_Pick">Pick Image</string>

@@ -2215,6 +2215,9 @@ fun ToolzNavHost(
         composable(Screen.ToolShortcuts.route) {
             com.frerox.toolz.ui.screens.shortcuts.ToolShortcutsScreen(onBack = { toolOnBack() })
         }
+        composable(Screen.WebToApp.route) {
+            com.frerox.toolz.ui.screens.webtoapp.WebToAppScreen(onBack = { toolOnBack() })
+        }
     }
 }
 private fun resolveExternalNavigationRoute(intent: Intent): String? {

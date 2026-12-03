@@ -149,6 +149,7 @@ sealed class Screen(val route: String) {
     object FileCleaner : Screen("file_cleaner")
     object PurgeShot : Screen("purge_shot")
     object ToolShortcuts : Screen("tool_shortcuts")
+    object WebToApp : Screen("web_to_app")
 
     // Living Widgets — animated home-screen widgets (GIF / video loops / photo).
     // Route was "living_frames" in 1.1.7; LivingFrames below is a legacy alias
