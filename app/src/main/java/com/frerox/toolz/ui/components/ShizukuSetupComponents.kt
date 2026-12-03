@@ -38,12 +38,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.frerox.toolz.R
 import com.frerox.toolz.util.shizuku.ShizukuHelper
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,17 +109,20 @@ fun ShizukuSetupBottomSheet(
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = if (isSui) "Sui & Shizuku Setup" else "Shizuku & Sui Setup",
+                        text = stringResource(
+                            if (isSui) R.string.st_ShizukuSetup_title_sui
+                            else R.string.st_ShizukuSetup_title_shizuku,
+                        ),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Black
                     )
                     Text(
                         text = when (backendMode) {
-                            ShizukuHelper.BackendMode.SUI -> "Sui module active (Root • UID 0)"
-                            ShizukuHelper.BackendMode.SHIZUKU_ROOT -> "Shizuku active (Root • UID 0)"
-                            ShizukuHelper.BackendMode.SHIZUKU_ADB -> "Shizuku active (Wireless ADB • UID 2000)"
-                            ShizukuHelper.BackendMode.ROOT_SU -> "Rooted device detected (su available)"
-                            ShizukuHelper.BackendMode.NONE -> "Unrooted & rooted privileged bridge"
+                            ShizukuHelper.BackendMode.SUI -> stringResource(R.string.st_ClipboardScreen_backend_sui)
+                            ShizukuHelper.BackendMode.SHIZUKU_ROOT -> stringResource(R.string.st_ClipboardScreen_backend_shizuku_root)
+                            ShizukuHelper.BackendMode.SHIZUKU_ADB -> stringResource(R.string.st_ClipboardScreen_backend_shizuku_adb)
+                            ShizukuHelper.BackendMode.ROOT_SU -> stringResource(R.string.st_ClipboardScreen_backend_root_su)
+                            ShizukuHelper.BackendMode.NONE -> stringResource(R.string.st_ShizukuSetup_sub_none)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -159,7 +164,7 @@ fun ShizukuSetupBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 shape = BouncyShape
             ) {
-                Text(if (authorized) "Done" else "Close")
+                Text(stringResource(if (authorized) R.string.st_ShizukuSetup_done else R.string.st_ShizukuSetup_close))
             }
         }
     }
@@ -169,11 +174,10 @@ fun ShizukuSetupBottomSheet(
 private fun ShizukuNotInstalledView(context: Context, isRoot: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            if (isRoot) {
-                "Root access was detected on this device. Install Sui (Magisk/KernelSU/APatch module) for seamless zero-app integration, or install Shizuku."
-            } else {
-                "Install Shizuku to unlock background clipboard capture, cache trimming, and deep cleanup without root."
-            },
+            stringResource(
+                if (isRoot) R.string.st_ShizukuSetup_not_installed_root
+                else R.string.st_ShizukuSetup_not_installed_unrooted,
+            ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -189,7 +193,7 @@ private fun ShizukuNotInstalledView(context: Context, isRoot: Boolean) {
             ) {
                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, null)
                 Spacer(Modifier.width(10.dp))
-                Text("Get Sui Module (Root)")
+                Text(stringResource(R.string.st_ShizukuSetup_get_sui))
             }
         }
 
@@ -203,7 +207,7 @@ private fun ShizukuNotInstalledView(context: Context, isRoot: Boolean) {
         ) {
             Icon(Icons.AutoMirrored.Rounded.OpenInNew, null)
             Spacer(Modifier.width(10.dp))
-            Text("Get Shizuku on Play Store")
+            Text(stringResource(R.string.st_ShizukuSetup_get_play))
         }
 
         ToolzOutlinedExpressiveButton(
@@ -214,7 +218,7 @@ private fun ShizukuNotInstalledView(context: Context, isRoot: Boolean) {
             modifier = Modifier.fillMaxWidth(),
             shape = MediumExpressiveShape
         ) {
-            Text("Download Shizuku APK")
+            Text(stringResource(R.string.st_ShizukuSetup_download_apk))
         }
     }
 }
@@ -223,11 +227,10 @@ private fun ShizukuNotInstalledView(context: Context, isRoot: Boolean) {
 private fun ShizukuNotRunningView(context: Context, isRoot: Boolean) {
     Column {
         Text(
-            if (isRoot) {
-                "Shizuku is installed but not running. Start it with Root in the Shizuku app, or use the Sui module."
-            } else {
-                "Shizuku is installed but the service is not running. Start it via Wireless Debugging:"
-            },
+            stringResource(
+                if (isRoot) R.string.st_ShizukuSetup_not_running_root
+                else R.string.st_ShizukuSetup_not_running_unrooted,
+            ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -236,16 +239,16 @@ private fun ShizukuNotRunningView(context: Context, isRoot: Boolean) {
 
         val steps = if (isRoot) {
             listOf(
-                "Open the Shizuku app" to Icons.Rounded.Launch,
-                "Tap 'Start' under 'Start (for rooted devices)'" to Icons.Rounded.AdminPanelSettings,
-                "Grant root permission when prompted" to Icons.Rounded.VerifiedUser,
+                stringResource(R.string.st_ShizukuSetup_step_root_1) to Icons.Rounded.Launch,
+                stringResource(R.string.st_ShizukuSetup_step_root_2) to Icons.Rounded.AdminPanelSettings,
+                stringResource(R.string.st_ShizukuSetup_step_root_3) to Icons.Rounded.VerifiedUser,
             )
         } else {
             listOf(
-                "Open the Shizuku app" to Icons.Rounded.Launch,
-                "Enable Wireless Debugging in Developer Options" to Icons.Rounded.SettingsEthernet,
-                "Pair device (first time only)" to Icons.Rounded.Link,
-                "Tap 'Start' in Shizuku" to Icons.Rounded.PlayArrow,
+                stringResource(R.string.st_ShizukuSetup_step_adb_1) to Icons.Rounded.Launch,
+                stringResource(R.string.st_ShizukuSetup_step_adb_2) to Icons.Rounded.SettingsEthernet,
+                stringResource(R.string.st_ShizukuSetup_step_adb_3) to Icons.Rounded.Link,
+                stringResource(R.string.st_ShizukuSetup_step_adb_4) to Icons.Rounded.PlayArrow,
             )
         }
 
@@ -287,7 +290,7 @@ private fun ShizukuNotRunningView(context: Context, isRoot: Boolean) {
             modifier = Modifier.fillMaxWidth(),
             shape = MediumExpressiveShape
         ) {
-            Text("Open Shizuku")
+            Text(stringResource(R.string.st_ShizukuSetup_open_shizuku))
         }
     }
 }
@@ -301,11 +304,10 @@ private fun ShizukuAllowView(
 ) {
     Column {
         Text(
-            if (isSui) {
-                "Sui is active on this rooted device. Authorize Toolz to use Sui's privileged API."
-            } else {
-                "Shizuku is running — allow Toolz to use it for background clipboard, cache trimming, and leftover scans."
-            },
+            stringResource(
+                if (isSui) R.string.st_ShizukuSetup_allow_sui_desc
+                else R.string.st_ShizukuSetup_allow_shizuku_desc,
+            ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -317,17 +319,16 @@ private fun ShizukuAllowView(
             modifier = Modifier.fillMaxWidth(),
             shape = MediumExpressiveShape
         ) {
-            Text(if (isSui) "Allow Sui" else "Allow Shizuku")
+            Text(stringResource(if (isSui) R.string.st_ShizukuSetup_allow_sui else R.string.st_ShizukuSetup_allow_shizuku))
         }
 
         if (denied) {
             Spacer(Modifier.height(14.dp))
             Text(
-                if (isSui) {
-                    "Denied — open your root manager's Sui interface (or Magisk/KernelSU module UI) and allow Toolz."
-                } else {
-                    "Denied — enable Toolz manually inside the Shizuku app."
-                },
+                stringResource(
+                    if (isSui) R.string.st_ShizukuSetup_denied_sui
+                    else R.string.st_ShizukuSetup_denied_shizuku,
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error
             )
@@ -343,7 +344,7 @@ private fun ShizukuAllowView(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MediumExpressiveShape
                 ) {
-                    Text("Manage in Shizuku")
+                    Text(stringResource(R.string.st_ShizukuSetup_manage))
                 }
             }
         }
@@ -364,17 +365,19 @@ private fun ShizukuDoneView(backendMode: ShizukuHelper.BackendMode) {
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            when (backendMode) {
-                ShizukuHelper.BackendMode.SUI -> "Sui Authorized!"
-                ShizukuHelper.BackendMode.SHIZUKU_ROOT -> "Shizuku (Root) Authorized!"
-                else -> "Shizuku Authorized!"
-            },
+            stringResource(
+                when (backendMode) {
+                    ShizukuHelper.BackendMode.SUI -> R.string.st_ShizukuSetup_authorized_sui
+                    ShizukuHelper.BackendMode.SHIZUKU_ROOT -> R.string.st_ShizukuSetup_authorized_shizuku_root
+                    else -> R.string.st_ShizukuSetup_authorized_shizuku
+                },
+            ),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Black
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            "Toolz has full privileged access for clipboard, cache cleanup, and automation.",
+            stringResource(R.string.st_ShizukuSetup_authorized_desc),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

@@ -80,6 +80,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AutoDelete
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Add
@@ -301,6 +303,7 @@ fun ClipboardScreen(
     onCreateTask: (String) -> Unit = {},
     onShowQr: (String) -> Unit = {},
     onEncrypt: (String) -> Unit = {},
+    onOpenPurgeShot: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -939,6 +942,10 @@ fun ClipboardScreen(
             onOpenAppDetails = {
                 runCatching { context.startActivity(viewModel.appDetailsIntent()) }
             },
+            onOpenPurgeShot = {
+                showStatus = false
+                onOpenPurgeShot()
+            },
         )
     }
 
@@ -964,6 +971,10 @@ fun ClipboardScreen(
             onCreateTask = { toolText?.let { text -> runWithUnlock(entry) { detailId = null; onCreateTask(text) } } },
             onShowQr = { toolText?.let { text -> runWithUnlock(entry) { detailId = null; onShowQr(text) } } },
             onEncrypt = { toolText?.let { text -> runWithUnlock(entry) { detailId = null; onEncrypt(text) } } },
+            onOpenPurgeShot = {
+                detailId = null
+                onOpenPurgeShot()
+            },
             onOpenLink = { toolText?.let { text -> runWithUnlock(entry) { openLink(context, text) } } },
             onToggleLock = {
                 if (entry.isLocked) {
@@ -1090,7 +1101,16 @@ private fun NoticeHost(
                 content = scheme.onTertiaryContainer,
                 modifier = noticeModifier,
             )
-            state.showSetupBanner -> Notice(
+            !state.gate.capabilities.privilegedMasterEnabled && !state.gate.capabilities.appOpAllowed -> Notice(
+            icon = Icons.Rounded.Security,
+            container = scheme.errorContainer,
+            content = scheme.onErrorContainer,
+            title = stringResource(R.string.st_ClipboardScreen_priv_disabled_title),
+            subtitle = stringResource(R.string.st_ClipboardScreen_priv_disabled_subtitle),
+            action = stringResource(R.string.st_ClipboardScreen_action_status),
+            onClick = onOpenStatus,
+        )
+        state.showSetupBanner -> Notice(
                 icon = Icons.Rounded.WarningAmber,
                 title = stringResource(R.string.st_ClipboardScreen_foreground_banner),
                 action = stringResource(R.string.st_ClipboardScreen_action_finish_setup),
@@ -1534,6 +1554,7 @@ private fun HistoryList(
                     showTrash = state.showTrash,
                     aiEnabled = state.settings.aiEnabled,
                     aiRunning = entry.id in state.aiRunningIds,
+                    pendingPurge = viewModel.pendingPurgeFor(entry, state),
                     copiedFlashToken = if (entry.id == copyFlashEntryId) copyFlashToken else 0,
                     onOpen = { onOpen(entry) },
                     onLongPress = { onLongPress(entry) },
@@ -1577,6 +1598,7 @@ private fun ClipboardCard(
     showTrash: Boolean,
     aiEnabled: Boolean,
     aiRunning: Boolean,
+    pendingPurge: com.frerox.toolz.data.purgeshot.PurgeShotEntity?,
     copiedFlashToken: Int,
     onOpen: () -> Unit,
     onLongPress: () -> Unit,
@@ -1847,6 +1869,32 @@ private fun ClipboardCard(
                             masked = masked,
                             now = now,
                         )
+                        if (pendingPurge != null && !masked) {
+                            val remaining = formatPurgeCountdown(pendingPurge.scheduledDeleteAtMs - now)
+                            Spacer(Modifier.height(2.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = scheme.errorContainer.copy(alpha = 0.72f),
+                                contentColor = scheme.onErrorContainer,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Timer,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.st_ClipboardScreen_purgeshot_badge, remaining),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
                         if (!masked && !selectionMode && !showTrash && entry.type in LinkTypes && entry.content.isNotBlank()) {
                             val linkContext = LocalContext.current
                             Spacer(Modifier.height(2.dp))
@@ -2296,6 +2344,7 @@ private fun ClipDetailSheet(
     onOpenAttachment: (ClipboardAttachment) -> Unit,
     onToggleLock: () -> Unit,
     onDeleteForever: () -> Unit,
+    onOpenPurgeShot: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val haptic = rememberToolzHapticFeedback()
@@ -2638,6 +2687,27 @@ private fun ClipDetailSheet(
                             }
                         }
                     }
+                }
+            }
+
+            val pendingPurge = viewModel.pendingPurgeFor(entry, state)
+            if (!isTrashed && !masked && (entry.type == ClipboardType.IMAGE || entry.source == ClipboardSource.SCREENSHOT)) {
+                item {
+                    PurgeShotControlSection(
+                        entry = entry,
+                        pendingPurge = pendingPurge,
+                        purgeShotEnabled = state.purgeShotEnabled,
+                        now = now,
+                        onKeep = { pendingPurge?.let { viewModel.keepFromPurgeShot(it) } },
+                        onDeleteNow = {
+                            pendingPurge?.let { viewModel.purgeNowWithPurgeShot(it) }
+                            onDismiss()
+                        },
+                        onSchedule = { durationMs, label ->
+                            viewModel.schedulePurgeShot(entry, durationMs, label)
+                        },
+                        onOpenPurgeShot = onOpenPurgeShot,
+                    )
                 }
             }
 
@@ -3516,6 +3586,7 @@ private fun StatusSheet(
     mediaPermissionGranted: Boolean,
     onRequestMediaPermission: () -> Unit,
     onOpenAppDetails: () -> Unit,
+    onOpenPurgeShot: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val status = state.gate.status
@@ -3566,27 +3637,30 @@ private fun StatusSheet(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     val backendLabel = when (caps.backendMode) {
-                        ShizukuHelper.BackendMode.SUI -> "Sui (Root • UID 0)"
-                        ShizukuHelper.BackendMode.SHIZUKU_ROOT -> "Shizuku (Root • UID 0)"
-                        ShizukuHelper.BackendMode.SHIZUKU_ADB -> "Shizuku (Wireless ADB • UID 2000)"
-                        ShizukuHelper.BackendMode.ROOT_SU -> "Root (su binary)"
-                        ShizukuHelper.BackendMode.NONE -> "Unprivileged"
+                        ShizukuHelper.BackendMode.SUI -> stringResource(R.string.st_ClipboardScreen_backend_sui)
+                        ShizukuHelper.BackendMode.SHIZUKU_ROOT -> stringResource(R.string.st_ClipboardScreen_backend_shizuku_root)
+                        ShizukuHelper.BackendMode.SHIZUKU_ADB -> stringResource(R.string.st_ClipboardScreen_backend_shizuku_adb)
+                        ShizukuHelper.BackendMode.ROOT_SU -> stringResource(R.string.st_ClipboardScreen_backend_root_su)
+                        ShizukuHelper.BackendMode.NONE -> stringResource(R.string.st_ClipboardScreen_backend_none)
                     }
                     val captureLabel = when (caps.preferredMode) {
                         ClipboardGate.CaptureMode.BACKGROUND_SHIZUKU ->
-                            if (caps.isSui) "Sui Binder" else "Shizuku Binder"
-                        ClipboardGate.CaptureMode.BACKGROUND_APP_OP -> "System Push (App-Op)"
-                        ClipboardGate.CaptureMode.FOREGROUND -> "Foreground Only"
+                            if (caps.isSui) stringResource(R.string.st_ClipboardScreen_path_sui_binder)
+                            else stringResource(R.string.st_ClipboardScreen_path_shizuku_binder)
+                        ClipboardGate.CaptureMode.BACKGROUND_APP_OP -> stringResource(R.string.st_ClipboardScreen_path_appop)
+                        ClipboardGate.CaptureMode.FOREGROUND -> stringResource(R.string.st_ClipboardScreen_path_foreground)
                     }
-                    StatusRow("Privilege backend", backendLabel)
-                    StatusRow("Capture path", captureLabel)
+                    StatusRow(stringResource(R.string.st_ClipboardScreen_status_priv_enabled), caps.privilegedMasterEnabled)
+                    StatusRow(stringResource(R.string.st_ClipboardScreen_status_priv_backend), backendLabel)
+                    StatusRow(stringResource(R.string.st_ClipboardScreen_status_capture_path), captureLabel)
                     StatusRow(
-                        if (caps.isSui) "Sui module active" else stringResource(R.string.st_ClipboardScreen_status_shizuku_installed),
+                        if (caps.isSui) stringResource(R.string.st_ClipboardScreen_status_sui_active)
+                        else stringResource(R.string.st_ClipboardScreen_status_shizuku_installed),
                         caps.shizukuInstalled,
                     )
                     StatusRow(stringResource(R.string.st_ClipboardScreen_status_shizuku_running), caps.shizukuRunning)
                     StatusRow(stringResource(R.string.st_ClipboardScreen_status_shizuku_authorized), caps.shizukuAuthorized)
-                    StatusRow("Root (su) detected", caps.rootSuAvailable)
+                    StatusRow(stringResource(R.string.st_ClipboardScreen_status_root_detected), caps.rootSuAvailable)
                     StatusRow(stringResource(R.string.st_ClipboardScreen_status_appop), caps.appOpAllowed)
                     StatusRow(stringResource(R.string.st_ClipboardScreen_status_monitoring), state.settings.monitoring)
                     StatusRow(stringResource(R.string.st_ClipboardScreen_status_screenshots), state.settings.captureScreenshots)
@@ -3648,6 +3722,37 @@ private fun StatusSheet(
                 }
             }
 
+            SectionTitle(stringResource(R.string.st_ClipboardScreen_purgeshot_section))
+            Surface(
+                shape = RoundedCornerShape(OuterRadius),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    StatusRow(stringResource(R.string.st_ClipboardScreen_purgeshot_active), state.purgeShotEnabled)
+                    StatusRow(stringResource(R.string.st_ClipboardScreen_purgeshot_scheduled_count), state.purgeShotPendingCount.toString())
+                    Text(
+                        text = stringResource(R.string.st_ClipboardScreen_purgeshot_sync_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ToolzTonalExpressiveButton(
+                        onClick = onOpenPurgeShot,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = ControlHeight),
+                        shape = SmallExpressiveShape,
+                    ) {
+                        Icon(Icons.Rounded.AutoDelete, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.st_ClipboardScreen_purgeshot_open))
+                    }
+                }
+            }
+
             if (!caps.shizukuInstalled || !caps.shizukuRunning) {
                 ToolzExpressiveButton(
                     onClick = { showShizukuSetup = true },
@@ -3657,8 +3762,8 @@ private fun StatusSheet(
                     shape = SmallExpressiveShape,
                 ) {
                     Text(
-                        if (caps.rootSuAvailable) "Setup Sui or Shizuku (Root)"
-                        else "Setup Shizuku",
+                        if (caps.rootSuAvailable) stringResource(R.string.st_ClipboardScreen_action_setup_sui_shizuku)
+                        else stringResource(R.string.st_ClipboardScreen_action_setup_shizuku),
                     )
                 }
             } else if (!caps.shizukuAuthorized) {
@@ -4184,4 +4289,124 @@ private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (th
     is FragmentActivity -> this
     is ContextWrapper -> baseContext.findFragmentActivity()
     else -> null
+}
+
+@Composable
+private fun formatPurgeCountdown(remainingMs: Long): String {
+    if (remainingMs <= 0L) return stringResource(R.string.st_ClipboardScreen_purgeshot_due)
+    val totalMinutes = (remainingMs / 60_000L).coerceAtLeast(0L)
+    val days = totalMinutes / (24 * 60)
+    val hours = (totalMinutes % (24 * 60)) / 60
+    val minutes = totalMinutes % 60
+    return when {
+        days > 0 -> "${days}d ${hours}h"
+        hours > 0 -> "${hours}h ${minutes}m"
+        minutes > 0 -> "${minutes}m"
+        else -> "${(remainingMs / 1000L).coerceAtLeast(1L)}s"
+    }
+}
+
+@Composable
+private fun PurgeShotControlSection(
+    entry: ClipboardEntry,
+    pendingPurge: com.frerox.toolz.data.purgeshot.PurgeShotEntity?,
+    purgeShotEnabled: Boolean,
+    now: Long,
+    onKeep: () -> Unit,
+    onDeleteNow: () -> Unit,
+    onSchedule: (Long, String) -> Unit,
+    onOpenPurgeShot: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val haptic = rememberToolzHapticFeedback()
+    val hasSourceUri = remember(entry.metadataJson) { entry.sourceUris().isNotEmpty() }
+    val label15m = stringResource(R.string.st_ClipboardScreen_purgeshot_15m)
+    val label1h = stringResource(R.string.st_ClipboardScreen_purgeshot_1h)
+    val label1d = stringResource(R.string.st_ClipboardScreen_purgeshot_1d)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.st_PurgeShot_Title))
+        Surface(
+            shape = RoundedCornerShape(OuterRadius),
+            color = if (pendingPurge != null) scheme.errorContainer.copy(alpha = 0.45f) else scheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        if (pendingPurge != null) Icons.Rounded.Timer else Icons.Rounded.AutoDelete,
+                        contentDescription = null,
+                        tint = if (pendingPurge != null) scheme.error else scheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = if (pendingPurge != null) {
+                                stringResource(
+                                    R.string.st_ClipboardScreen_purgeshot_scheduled_in,
+                                    formatPurgeCountdown(pendingPurge.scheduledDeleteAtMs - now),
+                                )
+                            } else if (purgeShotEnabled) {
+                                stringResource(R.string.st_ClipboardScreen_purgeshot_not_scheduled)
+                            } else {
+                                stringResource(R.string.st_ClipboardScreen_purgeshot_off)
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = if (pendingPurge != null) {
+                                stringResource(R.string.st_ClipboardScreen_purgeshot_delete_sync_hint)
+                            } else if (hasSourceUri) {
+                                stringResource(R.string.st_ClipboardScreen_purgeshot_schedule_hint)
+                            } else {
+                                stringResource(R.string.st_ClipboardScreen_purgeshot_rules_hint)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (pendingPurge != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ToolzTonalExpressiveButton(
+                            onClick = { haptic.tick(); onKeep() },
+                            modifier = Modifier.weight(1f).heightIn(min = ControlHeight),
+                            shape = SmallExpressiveShape,
+                        ) {
+                            Text(stringResource(R.string.st_ClipboardScreen_purgeshot_keep))
+                        }
+                        ToolzExpressiveButton(
+                            onClick = { haptic.tick(); onDeleteNow() },
+                            modifier = Modifier.weight(1f).heightIn(min = ControlHeight),
+                            shape = SmallExpressiveShape,
+                        ) {
+                            Text(stringResource(R.string.st_ClipboardScreen_purgeshot_delete_now))
+                        }
+                    }
+                } else if (hasSourceUri) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        ToolChip(Icons.Rounded.Timer, label15m) { onSchedule(15 * 60_000L, label15m) }
+                        ToolChip(Icons.Rounded.Timer, label1h) { onSchedule(60 * 60_000L, label1h) }
+                        ToolChip(Icons.Rounded.Timer, label1d) { onSchedule(24 * 60 * 60_000L, label1d) }
+                    }
+                }
+                ToolzOutlinedExpressiveButton(
+                    onClick = { haptic.click(); onOpenPurgeShot() },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = ControlHeight),
+                    shape = SmallExpressiveShape,
+                ) {
+                    Text(stringResource(R.string.st_ClipboardScreen_purgeshot_open))
+                }
+            }
+        }
+    }
 }

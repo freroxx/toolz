@@ -1488,6 +1488,7 @@ fun ToolzNavHost(
                 onNavigateToToolShortcuts = { navController.navigate(Screen.ToolShortcuts.route) },
                 onNavigateToAppSkin = { navController.navigate(Screen.AppSkin.route) },
                 onNavigateToDeveloperMode = { navController.navigate(Screen.DeveloperMode.route) },
+                onNavigateToPrivilegedAccess = { navController.navigate(Screen.PrivilegedAccess.route) },
                 onResetOnboarding = {
                     navController.navigate("onboarding") {
                         popUpTo(Screen.Dashboard.route) { inclusive = true }
@@ -1501,6 +1502,15 @@ fun ToolzNavHost(
                 onBack = { toolOnBack() },
                 onOpenRoute = { route ->
                     try { navController.navigate(route) } catch (_: Exception) { }
+                },
+            )
+        }
+
+        composable(Screen.PrivilegedAccess.route) {
+            com.frerox.toolz.ui.screens.settings.PrivilegedAccessScreen(
+                onBack = { toolOnBack() },
+                onOpenRoute = { route ->
+                    navController.navigate(route) { launchSingleTop = true }
                 },
             )
         }
@@ -2027,6 +2037,11 @@ fun ToolzNavHost(
                 onEncrypt = { text ->
                     clipboardIntegrationText = text
                     navController.navigate(Screen.SmartEncrypter.createRoute(mode = "encrypt")) {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenPurgeShot = {
+                    navController.navigate(Screen.PurgeShot.route) {
                         launchSingleTop = true
                     }
                 },
