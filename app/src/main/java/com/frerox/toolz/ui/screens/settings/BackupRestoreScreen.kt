@@ -206,6 +206,7 @@ fun BackupRestoreScreen(
                     isExporting = uiState.isExporting,
                     isImporting = uiState.isImporting,
                     progress = uiState.progress,
+                    progressFraction = uiState.progressFraction,
                     hasError = uiState.error != null,
                     historyDeferred = uiState.importResult?.historyImportDeferred == true,
                     historySkipped = uiState.importResult?.historyImportSkipped == true,
@@ -782,6 +783,7 @@ private fun ActionSection(
     isExporting: Boolean,
     isImporting: Boolean,
     progress: String?,
+    progressFraction: Float,
     hasError: Boolean,
     historyDeferred: Boolean,
     historySkipped: Boolean,
@@ -812,6 +814,15 @@ private fun ActionSection(
         wasBusy = isBusy
     }
 
+    val animatedProgress by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isBusy) progressFraction.coerceIn(0.04f, 1f) else 0f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessLow,
+        ),
+        label = "backup_progress",
+    )
+
     ExpressiveCard(
         onClick = {},
         modifier = Modifier.fillMaxWidth(),
@@ -823,18 +834,38 @@ private fun ActionSection(
             AnimatedContent(targetState = isBusy, label = "backup_action_state") { busy ->
                 if (busy) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        ToolzWavyCircularProgressIndicator(
-                            modifier = Modifier.size(56.dp),
-                            color = MaterialTheme.colorScheme.primary
+                        Box(contentAlignment = Alignment.Center) {
+                            ToolzWavyCircularProgressIndicator(
+                                progress = { animatedProgress },
+                                modifier = Modifier.size(64.dp),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                "${(animatedProgress * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        AnimatedContent(
+                            targetState = progress ?: if (isExporting) stringResource(R.string.st_Backup_Section_Action_Exporting) else stringResource(R.string.st_Backup_Section_Action_Importing),
+                            label = "backup_step_label",
+                        ) { label ->
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        ToolzWavyLinearProgressIndicator(
+                            progress = { animatedProgress },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.primary,
                         )
-                        Spacer(Modifier.height(20.dp))
-                        Text(
-                            progress ?: if (isExporting) stringResource(R.string.st_Backup_Section_Action_Exporting) else stringResource(R.string.st_Backup_Section_Action_Importing),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(10.dp))
                         Text(
                             stringResource(R.string.st_Backup_Section_Action_BusyDesc),
                             style = MaterialTheme.typography.bodySmall,

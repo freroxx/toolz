@@ -1070,6 +1070,10 @@ class WhisperViewModel @Inject constructor(
         val uid = authManager.currentUserId ?: return
         repository.dailyUpsPrefs.bindCurrentAccount()
         viewModelScope.launch { runCatching { repository.pullRemoteTombstones() } }
+        viewModelScope.launch {
+            runCatching { historyArchive.importPending() }
+                .onSuccess { count -> if (count > 0) loadAll(isRefresh = true) }
+        }
         viewModelScope.launch { prekeyManager.ensurePublished(uid) }
         viewModelScope.launch {
             runCatching {

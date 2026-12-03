@@ -107,6 +107,14 @@ class LocalBackupManager @Inject constructor(
     private val _progress = MutableStateFlow<String?>(null)
     val progress: StateFlow<String?> = _progress.asStateFlow()
 
+    private val _progressFraction = MutableStateFlow(0f)
+    val progressFraction: StateFlow<Float> = _progressFraction.asStateFlow()
+
+    private fun setProgress(label: String?, fraction: Float) {
+        _progress.value = label
+        _progressFraction.value = fraction.coerceIn(0f, 1f)
+    }
+
     private inline fun <reified T> listAdapter(): JsonAdapter<List<T>> =
         moshi.adapter(Types.newParameterizedType(List::class.java, T::class.java))
 
@@ -124,7 +132,7 @@ class LocalBackupManager @Inject constructor(
         ) {
             throw BackupHistoryRequiresPasswordException()
         }
-        _progress.value = context.getString(R.string.st_Backup_Progress_Preparing)
+        setProgress(context.getString(R.string.st_Backup_Progress_Preparing), 0.06f)
         checkpointDatabase()
 
         val stagingDir = File(context.cacheDir, "toolz_backup_staging").apply { mkdirs() }
@@ -167,59 +175,92 @@ class LocalBackupManager @Inject constructor(
             }
 
             // 3. Database Items (Selective)
+            setProgress(context.getString(R.string.st_Backup_Progress_Preparing), 0.16f)
             exportDatabaseItems(zip, items, entryHashes)
 
-            // 4. Whisper Data (Selective)
+            // 4. Whisper Data (Multi-Account Selective)
             if (items.contains(BackupItem.WHISPER_ACCESS)) {
-                _progress.value = "Whisper Access Files"
+                setProgress("Whisper Access Files", 0.58f)
                 val toolzDownloads = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Toolz")
                 if (toolzDownloads.exists() && toolzDownloads.isDirectory) {
-                    toolzDownloads.listFiles { file -> file.isFile && file.name.endsWith(".enc") }?.forEach { encFile ->
-                        addFileEntry(zip, encFile, "whisper/access_files/${encFile.name}", entryHashes)
+                    toolzDownloads.listFiles { file ->
+                        file.isFile && (file.name.endsWith(".enc", ignoreCase = true) || file.name.endsWith(".aubup", ignoreCase = true))
+                    }?.forEach { accessFile ->
+                        addFileEntry(zip, accessFile, "whisper/access_files/${accessFile.name}", entryHashes)
                     }
                 }
             }
 
             if (items.contains(BackupItem.WHISPER_STATE)) {
-                _progress.value = "Whisper Local State"
+                setProgress("Whisper Local State", 0.66f)
                 val prefsDir = File(context.dataDir, "shared_prefs")
-                // V3-FIX (H-11): whisper_key_trust.xml removed from backup/restore lists —
-                // TOFU key-trust anchors are device-local now. The EncryptedSharedPreferences
-                // ciphertext (whisper_key_trust_enc.xml) is useless after cross-device
-                // restore since its Keystore key does not travel with the backup.
-                val whisperPrefs = listOf(
-                    "whisper_deleted_msgs.xml",
-                    "whisper_mute_prefs.xml",
-                    "whisper_hidden_chats.xml",
-                    "whisper_outbox.xml"
+                // V3-FIX (H-11): exclude Keystore-encrypted / device-local prefs whose
+                // Keystore keys do not travel with the backup. Include all portable
+                // whisper_*.xml files so every saved account's mutes, hidden chats,
+                // deleted messages, outbox, and Daily Ups preferences are preserved.
+                val excludedWhisperPrefs = setOf(
+                    "whisper_key_trust.xml",
+                    "whisper_key_trust_enc.xml",
+                    "whisper_accounts.xml",
+                    "whisper_crypto_state.xml",
+                    "whisper_self_leg_crypto.xml",
+                    "whisper_device.xml",
+                    "whisper_prekeys.xml",
+                    "whisper_notif_ids.xml",
+                    "whisper_notified_msg_ids.xml",
                 )
-                whisperPrefs.forEach { prefName ->
-                    val file = File(prefsDir, prefName)
-                    if (file.exists()) {
-                        addFileEntry(zip, file, "whisper/prefs/$prefName", entryHashes)
-                    }
+                prefsDir.listFiles { file ->
+                    file.isFile &&
+                        file.name.startsWith("whisper_") &&
+                        file.name.endsWith(".xml") &&
+                        file.name !in excludedWhisperPrefs &&
+                        !file.name.endsWith("_enc.xml")
+                }?.forEach { file ->
+                    addFileEntry(zip, file, "whisper/prefs/${file.name}", entryHashes)
                 }
             }
 
-            // 4b. Whisper message history (cross-device plaintext transfer).
+            // 4b. Whisper message history (cross-device plaintext transfer for ALL accounts).
             // Only inside a password-protected container: the archive carries
             // readable message text, so an unprotected zip must never hold it.
             if (items.contains(BackupItem.WHISPER_HISTORY)) {
-                _progress.value = context.getString(R.string.st_Backup_Progress_WhisperHistory)
-                val historyFile = File(stagingDir, "$fileName.history.jsonl").apply {
-                    if (exists()) delete()
+                setProgress(context.getString(R.string.st_Backup_Progress_WhisperHistory), 0.74f)
+                val ownerIds = whisperHistoryArchive.exportableOwnerIds()
+                val activeOwner = ownerIds.firstOrNull()
+                if (activeOwner != null) {
+                    val historyFile = File(stagingDir, "$fileName.history.jsonl").apply {
+                        if (exists()) delete()
+                    }
+                    val count = FileOutputStream(historyFile).use { output ->
+                        whisperHistoryArchive.exportAccountTo(activeOwner, output)
+                    }
+                    if (count > 0) {
+                        addFileEntry(zip, historyFile, com.frerox.toolz.data.whisper.WhisperHistoryArchive.ENTRY_PATH, entryHashes)
+                    }
+                    historyFile.delete()
                 }
-                val count = FileOutputStream(historyFile).use { output ->
-                    whisperHistoryArchive.exportTo(output)
+                ownerIds.forEach { ownerId ->
+                    val perAccountFile = File(stagingDir, "$fileName.$ownerId.history.jsonl").apply {
+                        if (exists()) delete()
+                    }
+                    val count = FileOutputStream(perAccountFile).use { output ->
+                        whisperHistoryArchive.exportAccountTo(ownerId, output)
+                    }
+                    if (count > 0) {
+                        addFileEntry(
+                            zip,
+                            perAccountFile,
+                            "${com.frerox.toolz.data.whisper.WhisperHistoryArchive.MULTI_ENTRY_PREFIX}$ownerId.jsonl",
+                            entryHashes,
+                        )
+                    }
+                    perAccountFile.delete()
                 }
-                if (count > 0) {
-                    addFileEntry(zip, historyFile, com.frerox.toolz.data.whisper.WhisperHistoryArchive.ENTRY_PATH, entryHashes)
-                }
-                historyFile.delete()
             }
 
             // 5. Files & Settings (Selective)
             if (items.contains(BackupItem.SETTINGS)) {
+                setProgress("Settings & Preferences", 0.82f)
                 addDirectory(
                     zip = zip,
                     source = File(context.filesDir, "datastore"),
@@ -285,7 +326,7 @@ class LocalBackupManager @Inject constructor(
         val payloadFile = if (protection is BackupProtection.Secret) {
             val assessment = SecureContainer.assessSecret(protection.value, protection.mode)
             require(assessment.valid) { "Choose a valid backup password." }
-            _progress.value = context.getString(R.string.st_Backup_Progress_Encrypting)
+            setProgress(context.getString(R.string.st_Backup_Progress_Encrypting), 0.90f)
             val encryptedFile = File(stagingDir, "$fileName.enc.partial").apply {
                 if (exists()) delete()
             }
@@ -383,18 +424,18 @@ class LocalBackupManager @Inject constructor(
             addTextEntry(zip, "data/pdf_metadata.json", listAdapter<PdfMetadata>().toJson(database.pdfMetadataDao().getAllMetadataSync()), entryHashes)
         }
         if (items.contains(BackupItem.CATALOG_DATA)) {
-            _progress.value = "Music Catalog Data"
+            setProgress("Music Catalog Data", 0.48f)
             addTextEntry(zip, "data/catalog_search.json", listAdapter<CatalogSearchEntry>().toJson(database.catalogSearchDao().getAllSearchesSync()), entryHashes)
         }
         if (items.contains(BackupItem.OTHERS)) {
-            _progress.value = context.getString(R.string.st_Backup_Progress_Others)
+            setProgress(context.getString(R.string.st_Backup_Progress_Others), 0.52f)
             addTextEntry(zip, "data/app_limits.json", listAdapter<AppLimit>().toJson(database.appLimitDao().getAllLimitsSync()), entryHashes)
             addTextEntry(zip, "data/caffeinate.json", listAdapter<CaffeinateApp>().toJson(database.caffeinateDao().getAllAppsSync()), entryHashes)
             addTextEntry(zip, "data/crypto_history.json", listAdapter<CryptoHistoryEntry>().toJson(database.cryptoDao().getAllHistorySync()), entryHashes)
             addTextEntry(zip, "data/music_tracks.json", listAdapter<MusicTrack>().toJson(database.musicDao().getAllTracksSync()), entryHashes)
             addTextEntry(zip, "data/playlists.json", listAdapter<Playlist>().toJson(database.musicDao().getAllPlaylistsSync()), entryHashes)
         }
-        _progress.value = context.getString(R.string.st_Backup_Progress_Finalizing)
+        setProgress(context.getString(R.string.st_Backup_Progress_Finalizing), 0.56f)
     }
 
     /**
@@ -490,7 +531,7 @@ class LocalBackupManager @Inject constructor(
         itemsToRestore: Set<BackupItem> = BackupItem.entries.toSet(),
         secret: String? = null,
     ): BackupImportResult = withContext(Dispatchers.IO) {
-        _progress.value = context.getString(R.string.st_Backup_Progress_Opening)
+        setProgress(context.getString(R.string.st_Backup_Progress_Opening), 0.10f)
         val stagingFile = File(context.cacheDir, "toolz_restore_${System.currentTimeMillis()}.tzbk")
         context.contentResolver.openInputStream(uri)?.use { input ->
             FileOutputStream(stagingFile).use { output -> input.copyTo(output) }
@@ -586,10 +627,14 @@ class LocalBackupManager @Inject constructor(
                 KeyManager.restoreMasterKey(context, passphrase.trim())
             }
 
-            zipFile.entries().asSequence().forEach { entry ->
+            val allEntries = zipFile.entries().asSequence().toList()
+            val totalEntries = allEntries.size.coerceAtLeast(1)
+            allEntries.forEachIndexed { idx, entry ->
                 if (entry.isDirectory || entry.name == "manifest.json" || entry.name == "security/sqlcipher_passphrase.txt") {
-                    return@forEach
+                    return@forEachIndexed
                 }
+                val pct = 0.25f + (0.65f * (idx + 1).toFloat() / totalEntries.toFloat())
+                setProgress(context.getString(R.string.st_Backup_Progress_Restoring, entry.name.substringAfterLast('/')), pct)
                 
                 when {
                     entry.name == "ai_settings/portable.json" && itemsToRestore.contains(BackupItem.AI_KEYS) -> {
@@ -630,7 +675,8 @@ class LocalBackupManager @Inject constructor(
                         restoreEntry(zipFile, entry.name, File(context.dataDir, "shared_prefs"), "whisper/prefs")
                         restoredEntries++
                     }
-                    entry.name == com.frerox.toolz.data.whisper.WhisperHistoryArchive.ENTRY_PATH &&
+                    (entry.name == com.frerox.toolz.data.whisper.WhisperHistoryArchive.ENTRY_PATH ||
+                        entry.name.startsWith(com.frerox.toolz.data.whisper.WhisperHistoryArchive.MULTI_ENTRY_PREFIX)) &&
                         itemsToRestore.contains(BackupItem.WHISPER_HISTORY) -> {
                         val imported = zipFile.getInputStream(entry).use { input ->
                             whisperHistoryArchive.importFrom(input)

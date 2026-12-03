@@ -39,12 +39,16 @@ class WhisperHistoryArchive @Inject constructor(
     private val selfReadStore: WhisperSelfReadStore,
     private val vault: WhisperPlaintextVault,
     private val sealer: WhisperSelfReadSealer,
+    private val accountStore: WhisperAccountStore,
 ) {
     companion object {
-        /** Entry name inside the `.tzbk` zip. */
+        /** Entry name inside the `.tzbk` zip for the active account. */
         const val ENTRY_PATH = "whisper/history.jsonl"
 
-        /** Restored while signed out; the archive is staged for replay. */
+        /** Directory prefix inside the `.tzbk` zip for multi-account histories. */
+        const val MULTI_ENTRY_PREFIX = "whisper/histories/"
+
+        /** Restored while signed out (or for a secondary account); staged for replay. */
         const val IMPORT_DEFERRED = -1
 
         /** Archive belongs to another account; nothing was imported or deleted. */
@@ -62,6 +66,7 @@ class WhisperHistoryArchive @Inject constructor(
         private const val MAX_PENDING_BYTES = 64L * 1024 * 1024
 
         private const val PENDING_FILE = "whisper_pending_history.sealed"
+        private const val PENDING_FILE_PREFIX = "whisper_pending_history_"
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -81,20 +86,36 @@ class WhisperHistoryArchive @Inject constructor(
         val text: String,
     )
 
+    /** Returns all Whisper account IDs on this device (active + saved). */
+    fun exportableOwnerIds(): List<String> = buildList {
+        currentOwner()?.let { add(it) }
+        accountStore.accounts.value.forEach { acc ->
+            if (acc.userId.isNotBlank() && acc.userId !in this) add(acc.userId)
+        }
+    }
+
     /**
-     * Writes every plaintext this account can still open, newest first. Returns
+     * Writes every plaintext the active account can still open, newest first.
+     * Returns the number of messages written (0 means nothing to transfer).
+     */
+    suspend fun exportTo(output: OutputStream): Int {
+        val owner = currentOwner() ?: return 0
+        return exportAccountTo(owner, output)
+    }
+
+    /**
+     * Writes every plaintext [ownerId] can still open, newest first. Returns
      * the number of messages written (0 means nothing to transfer).
      */
-    suspend fun exportTo(output: OutputStream): Int = withContext(Dispatchers.IO) {
-        val owner = currentOwner() ?: return@withContext 0
-        val entries = vault.exportEntries(owner) + selfReadStore.exportEntries(owner)
+    suspend fun exportAccountTo(ownerId: String, output: OutputStream): Int = withContext(Dispatchers.IO) {
+        if (ownerId.isBlank()) return@withContext 0
+        val entries = vault.exportEntries(ownerId) + selfReadStore.exportEntries(ownerId)
         if (entries.isEmpty()) return@withContext 0
 
         val writer = output.bufferedWriter(Charsets.UTF_8)
         // The first line binds the archive to the account that produced it.
-        // Restore refuses to import it into a different signed-in account.
         writer.write(
-            json.encodeToString(HistoryHeader.serializer(), HistoryHeader(owner = owner)),
+            json.encodeToString(HistoryHeader.serializer(), HistoryHeader(owner = ownerId)),
         )
         writer.newLine()
         var written = 0
@@ -126,44 +147,49 @@ class WhisperHistoryArchive @Inject constructor(
      * is missing/invalid.
      */
     suspend fun importFrom(input: InputStream): Int = withContext(Dispatchers.IO) {
+        val bytes = readBoundedBytes(input) ?: return@withContext 0
+        val headerOwner = parseHeaderOwner(bytes)
         val owner = currentOwner()
         if (owner == null) {
-            return@withContext if (stagePending(input)) IMPORT_DEFERRED else 0
+            val target = if (!headerOwner.isNullOrBlank()) pendingFileFor(headerOwner) else pendingFile()
+            return@withContext if (stagePendingBytes(bytes, target)) IMPORT_DEFERRED else 0
         }
-        importStream(input, owner)
+        if (!headerOwner.isNullOrBlank() && headerOwner != owner) {
+            // Secondary account history: stage under that account's id so switching
+            // or signing into it replays its history automatically.
+            return@withContext if (stagePendingBytes(bytes, pendingFileFor(headerOwner))) IMPORT_DEFERRED else IMPORT_OWNER_MISMATCH
+        }
+        importStream(bytes.inputStream(), owner)
     }
 
-    /** Replays an archive staged while signed out. Safe to call on every login. */
+    /** Replays any archive staged while signed out or for another account. Safe to call on every login/switch. */
     suspend fun importPending(): Int = withContext(Dispatchers.IO) {
         val owner = currentOwner() ?: return@withContext 0
-        val file = pendingFile()
-        if (!file.exists()) return@withContext 0
-        // A sealed 64 MB archive is at most ~85 MB of Base64 text; refuse
-        // anything larger before allocating it, so a corrupt file cannot OOM.
-        if (file.length() > MAX_PENDING_BYTES * 2) {
-            runCatching { file.delete() }
-            return@withContext 0
+        var totalImported = 0
+        val candidates = listOf(pendingFileFor(owner), pendingFile())
+        for (file in candidates) {
+            if (!file.exists()) continue
+            if (file.length() > MAX_PENDING_BYTES * 2) {
+                runCatching { file.delete() }
+                continue
+            }
+            val sealed = runCatching { file.readText() }.getOrNull()
+            if (sealed.isNullOrBlank()) {
+                runCatching { file.delete() }
+                continue
+            }
+            val plain = sealer.open(sealed)
+            if (plain == null) {
+                runCatching { file.delete() }
+                continue
+            }
+            val imported = runCatching { importStream(plain.inputStream(), owner) }.getOrDefault(0)
+            if (imported != IMPORT_OWNER_MISMATCH) {
+                runCatching { file.delete() }
+            }
+            if (imported > 0) totalImported += imported
         }
-        val sealed = runCatching { file.readText() }.getOrNull()
-        if (sealed.isNullOrBlank()) {
-            runCatching { file.delete() }
-            return@withContext 0
-        }
-        val plain = sealer.open(sealed)
-        if (plain == null) {
-            // Keystore changed/unavailable: the staged copy can never be read.
-            runCatching { file.delete() }
-            return@withContext 0
-        }
-        val imported = runCatching { importStream(plain.inputStream(), owner) }.getOrDefault(0)
-        // Keep the staged archive on an owner mismatch: the user may have
-        // signed into the wrong account first and can still recover after
-        // switching to the account that produced it. A malformed archive is
-        // dropped instead of being retried forever.
-        if (imported != IMPORT_OWNER_MISMATCH) {
-            runCatching { file.delete() }
-        }
-        if (imported < 0) 0 else imported
+        totalImported
     }
 
     private suspend fun importStream(input: InputStream, owner: String): Int {
@@ -228,36 +254,58 @@ class WhisperHistoryArchive @Inject constructor(
         return imported
     }
 
-    /** Drops a staged archive (account deletion / local wipe). */
+    /** Drops all staged archives (account deletion / local wipe). */
     suspend fun clearPending() = withContext(Dispatchers.IO) {
         runCatching { pendingFile().delete() }
+        runCatching {
+            context.noBackupFilesDir.listFiles { f ->
+                f.isFile && f.name.startsWith(PENDING_FILE_PREFIX) && f.name.endsWith(".sealed")
+            }?.forEach { it.delete() }
+        }
         Unit
     }
 
-    /**
-     * Seals the archive into app-private storage with the Keystore key so it is
-     * never plaintext at rest while the user completes sign-in.
-     */
-    private fun stagePending(input: InputStream): Boolean {
-        val bytes = runCatching {
-            val buffer = java.io.ByteArrayOutputStream()
-            val chunk = ByteArray(64 * 1024)
-            var total = 0L
-            while (true) {
-                val read = input.read(chunk)
-                if (read < 0) break
-                total += read
-                if (total > MAX_PENDING_BYTES) return false
-                buffer.write(chunk, 0, read)
-            }
-            buffer.toByteArray()
-        }.getOrNull() ?: return false
+    private fun parseHeaderOwner(bytes: ByteArray): String? {
+        val firstLine = bytes.inputStream().bufferedReader(Charsets.UTF_8).use { reader ->
+            var line: String?
+            do {
+                line = reader.readLine()
+            } while (line != null && line.isBlank())
+            line
+        } ?: return null
+        val header = runCatching {
+            json.decodeFromString(HistoryHeader.serializer(), firstLine)
+        }.getOrNull() ?: return null
+        if (header.v != 1 || header.owner.isBlank()) return null
+        return header.owner
+    }
+
+    private fun readBoundedBytes(input: InputStream): ByteArray? = runCatching {
+        val buffer = java.io.ByteArrayOutputStream()
+        val chunk = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val read = input.read(chunk)
+            if (read < 0) break
+            total += read
+            if (total > MAX_PENDING_BYTES) return null
+            buffer.write(chunk, 0, read)
+        }
+        buffer.toByteArray().takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
+    private fun stagePendingBytes(bytes: ByteArray, targetFile: File): Boolean {
         if (bytes.isEmpty()) return false
         val sealed = sealer.seal(bytes) ?: return false
-        return runCatching { pendingFile().writeText(sealed) }.isSuccess
+        return runCatching { targetFile.writeText(sealed) }.isSuccess
     }
 
     private fun pendingFile(): File = File(context.noBackupFilesDir, PENDING_FILE)
+
+    private fun pendingFileFor(ownerId: String): File {
+        val safeId = ownerId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        return File(context.noBackupFilesDir, "$PENDING_FILE_PREFIX$safeId.sealed")
+    }
 
     private fun currentOwner(): String? =
         supabase.auth.currentUserOrNull()?.id?.takeIf { it.isNotBlank() }

@@ -52,6 +52,7 @@ data class BackupRestoreUiState(
     val importResult: BackupImportResult? = null,
     val error: String? = null,
     val progress: String? = null,
+    val progressFraction: Float = 0f,
     val backupFrequency: String = "Never",
     val customAutoBackupDays: Int = 1,
     val backupNotifications: Boolean = true,
@@ -92,6 +93,11 @@ class BackupRestoreViewModel @Inject constructor(
         viewModelScope.launch {
             localBackupManager.progress.collect { progress ->
                 _uiState.value = _uiState.value.copy(progress = progress)
+            }
+        }
+        viewModelScope.launch {
+            localBackupManager.progressFraction.collect { fraction ->
+                _uiState.value = _uiState.value.copy(progressFraction = fraction)
             }
         }
     }
