@@ -79,6 +79,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Add
@@ -221,9 +222,16 @@ import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
 import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
 import com.frerox.toolz.ui.components.ToolzTonalExpressiveButton
+import com.frerox.toolz.ui.components.ShizukuSetupBottomSheet
+import com.frerox.toolz.ui.components.fadingEdges
+import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
+import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.util.security.BiometricPromptUtils
+import com.frerox.toolz.util.shizuku.ShizukuHelper
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -352,7 +360,7 @@ fun ClipboardScreen(
     // message and silently lose the only way to undo.
     val snackbarQueue = remember { Channel<TransientMessage>(Channel.UNLIMITED) }
     val haptic = rememberToolzHapticFeedback()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val undoLabel = stringResource(R.string.st_ClipboardScreen_action_undo)
     val shareLabel = stringResource(R.string.st_ClipboardScreen_action_share)
     val shareFailedLabel = stringResource(R.string.st_ClipboardScreen_message_share_failed)
@@ -514,13 +522,13 @@ fun ClipboardScreen(
         )
     }
 
-    // Sheets handle back in their own window. This handler only runs for the
-    // history screen, where back undoes one layer of navigation.
-    BackHandler {
+    // Sheets handle back in their own window. Only intercept back here when
+    // undoing an in-screen layer (selection mode or trash view) so predictive
+    // back and NavHost popBackStack work natively everywhere else.
+    BackHandler(enabled = state.isSelectionMode || state.showTrash) {
         when {
             state.isSelectionMode -> viewModel.clearSelection()
             state.showTrash -> viewModel.setShowTrash(false)
-            else -> onBack()
         }
     }
 
@@ -952,10 +960,10 @@ fun ClipboardScreen(
             onUnlock = { runWithUnlock(entry) { viewModel.markRevealed(entry.id) } },
             onCopy = { runWithUnlock(entry) { viewModel.copyEntry(entry) } },
             onShare = { runWithUnlock(entry) { viewModel.shareEntry(entry) } },
-            onOpenNotepad = { toolText?.let { text -> runWithUnlock(entry) { onOpenNotepad(text) } } },
-            onCreateTask = { toolText?.let { text -> runWithUnlock(entry) { onCreateTask(text) } } },
-            onShowQr = { toolText?.let { text -> runWithUnlock(entry) { onShowQr(text) } } },
-            onEncrypt = { toolText?.let { text -> runWithUnlock(entry) { onEncrypt(text) } } },
+            onOpenNotepad = { toolText?.let { text -> runWithUnlock(entry) { detailId = null; onOpenNotepad(text) } } },
+            onCreateTask = { toolText?.let { text -> runWithUnlock(entry) { detailId = null; onCreateTask(text) } } },
+            onShowQr = { toolText?.let { text -> runWithUnlock(entry) { detailId = null; onShowQr(text) } } },
+            onEncrypt = { toolText?.let { text -> runWithUnlock(entry) { detailId = null; onEncrypt(text) } } },
             onOpenLink = { toolText?.let { text -> runWithUnlock(entry) { openLink(context, text) } } },
             onToggleLock = {
                 if (entry.isLocked) {
@@ -1184,19 +1192,27 @@ private fun Notice(
             }
         }
     }
+    val liquidGlass = LocalLiquidGlassEnabled.current
+    val effectiveModifier = if (liquidGlass) {
+        modifier.liquidGlassTile(
+            shape = RoundedCornerShape(16.dp),
+            tint = container.copy(alpha = 0.55f),
+        )
+    } else modifier
+    val effectiveColor = if (liquidGlass) Color.Transparent else container
     if (onClick != null) {
         Surface(
             onClick = onClick,
-            modifier = modifier,
+            modifier = effectiveModifier,
             shape = RoundedCornerShape(16.dp),
-            color = container,
+            color = effectiveColor,
             contentColor = content,
         ) { body() }
     } else {
         Surface(
-            modifier = modifier,
+            modifier = effectiveModifier,
             shape = RoundedCornerShape(16.dp),
-            color = container,
+            color = effectiveColor,
             contentColor = content,
         ) { body() }
     }
@@ -1247,7 +1263,10 @@ private fun SearchAndFilters(
         )
         // Chips scroll edge to edge; the gutter lives in contentPadding so the
         // first chip aligns with the search field and the last never clips.
+        val filterListState = rememberLazyListState()
         LazyRow(
+            state = filterListState,
+            modifier = Modifier.horizontalFadingEdges(filterListState, left = 16.dp, right = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(horizontal = ScreenGutter),
         ) {
@@ -1316,14 +1335,23 @@ private fun SelectionActionBar(
                         !candidate.isSensitive &&
                         !candidate.isLocked
             }
+    val liquidGlass = LocalLiquidGlassEnabled.current
     Surface(
         modifier = Modifier
             .navigationBarsPadding()
-            .padding(horizontal = ScreenGutter, vertical = 8.dp),
-        color = scheme.surfaceContainerHighest,
+            .padding(horizontal = ScreenGutter, vertical = 8.dp)
+            .let {
+                if (liquidGlass) {
+                    it.liquidGlassEffect(
+                        shape = RoundedCornerShape(28.dp),
+                        tint = scheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                    )
+                } else it
+            },
+        color = if (liquidGlass) Color.Transparent else scheme.surfaceContainerHighest,
         shape = RoundedCornerShape(28.dp),
-        tonalElevation = 3.dp,
-        shadowElevation = 6.dp,
+        tonalElevation = if (liquidGlass) 0.dp else 3.dp,
+        shadowElevation = if (liquidGlass) 0.dp else 6.dp,
     ) {
         Row(
             modifier = Modifier
@@ -1443,7 +1471,9 @@ private fun HistoryList(
     val groups = remember(state.visibleEntries) { viewModel.groupedEntries(state.visibleEntries) }
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .fadingEdges(listState, top = 12.dp, bottom = 28.dp),
         contentPadding = PaddingValues(start = ScreenGutter, end = ScreenGutter, top = 4.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(SegmentGap),
     ) {
@@ -1565,6 +1595,17 @@ private fun ClipboardCard(
         confirmValueChange = { it != SwipeToDismissBoxValue.Settled },
         positionalThreshold = { it * 0.4f },
     )
+    // Tactile threshold-crossing haptic feedback during drag (before release).
+    var crossedThreshold by remember { mutableStateOf(false) }
+    LaunchedEffect(dismissState.targetValue) {
+        val active = dismissState.targetValue != SwipeToDismissBoxValue.Settled
+        if (active && !crossedThreshold) {
+            crossedThreshold = true
+            haptic.tick()
+        } else if (!active) {
+            crossedThreshold = false
+        }
+    }
     LaunchedEffect(dismissState.currentValue) {
         when (dismissState.currentValue) {
             SwipeToDismissBoxValue.EndToStart -> {
@@ -1720,11 +1761,10 @@ private fun ClipboardCard(
             shape = cardShape,
             containerColor = containerColor,
             border = null,
+            compactGlass = true,
         ) {
             Column(
-                modifier = Modifier
-                    .padding(CardPadding)
-                    .animateContentSize(spatialSpring()),
+                modifier = Modifier.padding(CardPadding),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
@@ -1807,6 +1847,20 @@ private fun ClipboardCard(
                             masked = masked,
                             now = now,
                         )
+                        if (!masked && !selectionMode && !showTrash && entry.type in LinkTypes && entry.content.isNotBlank()) {
+                            val linkContext = LocalContext.current
+                            Spacer(Modifier.height(2.dp))
+                            ActionPill(
+                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                label = stringResource(R.string.st_ClipboardScreen_action_open_link),
+                                container = scheme.primaryContainer.copy(alpha = 0.7f),
+                                content = scheme.onPrimaryContainer,
+                                onClick = {
+                                    haptic.click()
+                                    openLink(linkContext, entry.content)
+                                },
+                            )
+                        }
                     }
                     if (!selectionMode && !showTrash) {
                         CompactClipAction(
@@ -2399,10 +2453,12 @@ private fun ClipDetailSheet(
                             // A clip can hold up to 100k characters. Cap the
                             // visible area and let the content scroll instead
                             // of forcing one enormous item into the list.
+                            val contentScrollState = rememberScrollState()
                             Box(
                                 modifier = Modifier
                                     .heightIn(max = 300.dp)
-                                    .verticalScroll(rememberScrollState()),
+                                    .fadingEdges(contentScrollState, top = 8.dp, bottom = 14.dp)
+                                    .verticalScroll(contentScrollState),
                             ) {
                                 SelectionContainer {
                                     Text(
@@ -2904,10 +2960,12 @@ private fun OnboardingSheet(
 ) {
     val scheme = MaterialTheme.colorScheme
     ToolzSheet(onDismiss = onDismiss, feedbackHostState = feedbackHostState) {
+        val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .fadingEdges(scrollState, top = 8.dp, bottom = 18.dp)
+                .verticalScroll(scrollState)
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -3080,8 +3138,12 @@ private fun SettingsSheet(
     val scheme = MaterialTheme.colorScheme
     val needsMediaRow = state.settings.captureScreenshots && !mediaPermissionGranted
     ToolzSheet(onDismiss = onDismiss, feedbackHostState = feedbackHostState) {
+        val settingsListState = rememberLazyListState()
         LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
+            state = settingsListState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .fadingEdges(settingsListState, top = 8.dp, bottom = 20.dp),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(SegmentGap),
         ) {
@@ -3459,11 +3521,27 @@ private fun StatusSheet(
     val status = state.gate.status
     val caps = state.gate.capabilities
     val needsMediaRow = state.settings.captureScreenshots && !mediaPermissionGranted
+    var showShizukuSetup by remember { mutableStateOf(false) }
+
+    if (showShizukuSetup) {
+        ShizukuSetupBottomSheet(
+            onDismiss = {
+                showShizukuSetup = false
+                viewModel.refreshGate()
+            },
+            onAuthorized = {
+                viewModel.refreshGate()
+            },
+        )
+    }
+
     ToolzSheet(onDismiss = onDismiss, feedbackHostState = feedbackHostState) {
+        val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .fadingEdges(scrollState, top = 8.dp, bottom = 20.dp)
+                .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -3487,9 +3565,28 @@ private fun StatusSheet(
                         .animateContentSize(spatialSpring()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    StatusRow(stringResource(R.string.st_ClipboardScreen_status_shizuku_installed), caps.shizukuInstalled)
+                    val backendLabel = when (caps.backendMode) {
+                        ShizukuHelper.BackendMode.SUI -> "Sui (Root • UID 0)"
+                        ShizukuHelper.BackendMode.SHIZUKU_ROOT -> "Shizuku (Root • UID 0)"
+                        ShizukuHelper.BackendMode.SHIZUKU_ADB -> "Shizuku (Wireless ADB • UID 2000)"
+                        ShizukuHelper.BackendMode.ROOT_SU -> "Root (su binary)"
+                        ShizukuHelper.BackendMode.NONE -> "Unprivileged"
+                    }
+                    val captureLabel = when (caps.preferredMode) {
+                        ClipboardGate.CaptureMode.BACKGROUND_SHIZUKU ->
+                            if (caps.isSui) "Sui Binder" else "Shizuku Binder"
+                        ClipboardGate.CaptureMode.BACKGROUND_APP_OP -> "System Push (App-Op)"
+                        ClipboardGate.CaptureMode.FOREGROUND -> "Foreground Only"
+                    }
+                    StatusRow("Privilege backend", backendLabel)
+                    StatusRow("Capture path", captureLabel)
+                    StatusRow(
+                        if (caps.isSui) "Sui module active" else stringResource(R.string.st_ClipboardScreen_status_shizuku_installed),
+                        caps.shizukuInstalled,
+                    )
                     StatusRow(stringResource(R.string.st_ClipboardScreen_status_shizuku_running), caps.shizukuRunning)
                     StatusRow(stringResource(R.string.st_ClipboardScreen_status_shizuku_authorized), caps.shizukuAuthorized)
+                    StatusRow("Root (su) detected", caps.rootSuAvailable)
                     StatusRow(stringResource(R.string.st_ClipboardScreen_status_appop), caps.appOpAllowed)
                     StatusRow(stringResource(R.string.st_ClipboardScreen_status_monitoring), state.settings.monitoring)
                     StatusRow(stringResource(R.string.st_ClipboardScreen_status_screenshots), state.settings.captureScreenshots)
@@ -3551,20 +3648,18 @@ private fun StatusSheet(
                 }
             }
 
-            if (!caps.shizukuInstalled) {
+            if (!caps.shizukuInstalled || !caps.shizukuRunning) {
                 ToolzExpressiveButton(
-                    onClick = {
-                        runCatching {
-                            context.startActivity(viewModel.shizukuInstallIntent())
-                            onDismiss()
-                        }
-                    },
+                    onClick = { showShizukuSetup = true },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = ControlHeight),
                     shape = SmallExpressiveShape,
                 ) {
-                    Text(stringResource(R.string.st_ClipboardScreen_action_install_shizuku))
+                    Text(
+                        if (caps.rootSuAvailable) "Setup Sui or Shizuku (Root)"
+                        else "Setup Shizuku",
+                    )
                 }
             } else if (!caps.shizukuAuthorized) {
                 ToolzExpressiveButton(

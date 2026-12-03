@@ -12,9 +12,15 @@ package com.frerox.toolz.ui.components
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -30,6 +37,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -55,10 +63,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +88,7 @@ import com.frerox.toolz.ui.screens.clipboard.ClipboardMessage
 import com.frerox.toolz.ui.screens.clipboard.ClipboardViewModel
 import com.frerox.toolz.util.security.BiometricPromptUtils
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * Floating quick switcher launched from the QS tile. Shows the most recent
@@ -92,9 +105,21 @@ fun ClipboardPopup(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val recent = remember(state.entries) { state.entries.take(6) }
     val haptic = rememberToolzHapticFeedback()
-    // Opening the popup captures the current clipboard too. Only dismiss on
-    // SAVED/BUMPED/EMPTY when the user explicitly pressed "Paste current".
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val dismissThresholdPx = with(density) { 110.dp.toPx() }
+    val entranceProgress = remember { Animatable(0f) }
+    val dragOffsetY = remember { Animatable(0f) }
     var awaitingPaste by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = true) { onDismiss() }
+
+    LaunchedEffect(Unit) {
+        entranceProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+        )
+    }
 
     // Wait until the popup is actually resumed: composition runs during
     // onCreate, before ToolzForegroundTracker flips to true, so refreshing
@@ -168,8 +193,12 @@ fun ClipboardPopup(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
-            .clickable(onClick = onDismiss)
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.34f * entranceProgress.value.coerceIn(0f, 1f)))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            )
             .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.Center,
     ) {
@@ -183,7 +212,46 @@ fun ClipboardPopup(
             onClick = {},
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 32.dp),
+                .padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 32.dp)
+                .graphicsLayer {
+                    val p = entranceProgress.value
+                    val scale = 0.92f + 0.08f * p
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = p.coerceIn(0f, 1f)
+                    translationY = dragOffsetY.value
+                }
+                .pointerInput(dismissThresholdPx) {
+                    detectVerticalDragGestures(
+                        onDragEnd = {
+                            scope.launch {
+                                if (dragOffsetY.value > dismissThresholdPx) {
+                                    haptic.tick()
+                                    onDismiss()
+                                } else {
+                                    dragOffsetY.animateTo(
+                                        0f,
+                                        spring(dampingRatio = 0.72f, stiffness = 460f),
+                                    )
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            scope.launch {
+                                dragOffsetY.animateTo(
+                                    0f,
+                                    spring(dampingRatio = 0.72f, stiffness = 460f),
+                                )
+                            }
+                        },
+                        onVerticalDrag = { _, dragAmount ->
+                            scope.launch {
+                                val next = (dragOffsetY.value + dragAmount).coerceAtLeast(-24f)
+                                dragOffsetY.snapTo(next)
+                            }
+                        },
+                    )
+                },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = RoundedCornerShape(32.dp),
         ) {
@@ -191,6 +259,16 @@ fun ClipboardPopup(
                 modifier = Modifier.padding(if (compact) 14.dp else 18.dp),
                 verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
             ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .width(36.dp)
+                        .height(4.dp)
+                        .background(
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                            CircleShape,
+                        ),
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -266,8 +344,12 @@ fun ClipboardPopup(
                         )
                     }
                     else -> {
+                        val popupListState = rememberLazyListState()
                         LazyColumn(
-                            modifier = Modifier.heightIn(max = listMaxHeight),
+                            state = popupListState,
+                            modifier = Modifier
+                                .heightIn(max = listMaxHeight)
+                                .fadingEdges(popupListState, top = 10.dp, bottom = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             items(recent, key = { it.id }) { entry ->
