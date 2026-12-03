@@ -40,3 +40,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "toolz"
 include(":app")
+include(":webtoapp-runtime")

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.WebToApp" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+
+    <style name="Theme.WebToApp.Dialog" parent="Theme.AppCompat.DayNight.Dialog.Alert">
+        <item name="android:windowIsTranslucent">true</item>
+    </style>
+</resources>

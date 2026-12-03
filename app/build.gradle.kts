@@ -17,6 +17,8 @@
 
 import java.util.Properties
 import java.io.FileInputStream
+import java.security.KeyStore
+import java.security.MessageDigest
 
 // Read local.properties for Supabase credentials
 val localProperties = Properties().also { props ->
@@ -104,6 +106,25 @@ android {
             }
         }
     }
+
+    // Resolve the release signing certificate SHA-256 automatically when not
+    // explicitly overridden in local.properties (e.g. Play App Signing cert).
+    val pinnedSignerSha256: String = localProperties.getProperty("TOOLZ_PINNED_SIGNER_SHA256", "").ifBlank {
+        runCatching {
+            val rel = signingConfigs.getByName("release")
+            val ksFile = rel.storeFile
+            if (ksFile != null && ksFile.exists()) {
+                val ks = KeyStore.getInstance(KeyStore.getDefaultType())
+                ksFile.inputStream().use { ks.load(it, rel.storePassword?.toCharArray()) }
+                val cert = ks.getCertificate(rel.keyAlias)
+                if (cert != null) {
+                    val digest = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+                    digest.joinToString("") { "%02x".format(it) }
+                } else ""
+            } else ""
+        }.getOrDefault("")
+    }
+    defaultConfig.buildConfigField("String", "TOOLZ_PINNED_SIGNER_SHA256", "\"$pinnedSignerSha256\"")
 
     buildTypes {
         release {
@@ -326,6 +347,9 @@ dependencies {
 
     // Shapes and stuff - Used by the Timer thingy
     implementation("androidx.graphics:graphics-shapes:1.1.0")
+
+    // APK v1/v2/v3 signing on-device for Web-to-App
+    implementation(libs.android.apksig)
 }
 // Release rotation re-sign (v3.1 debug -> release lineage).
 // WHY: Gradle signs release APKs with the release key only. Devices holding
@@ -374,5 +398,37 @@ tasks.register("rotateReleaseApks") {
 tasks.configureEach {
     if (name.matches(Regex("^assemble.*Release$")) && !name.contains("Bundle", ignoreCase = true)) {
         finalizedBy("rotateReleaseApks")
+    }
+}
+
+abstract class CopyWebToAppTemplateTask : DefaultTask() {
+    @get:InputFile
+    abstract val templateApk: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val out = outputDir.get().asFile
+        out.mkdirs()
+        templateApk.get().asFile.copyTo(out.resolve("webtoapp_template.apk"), overwrite = true)
+    }
+}
+
+val webToAppRuntimeApk = rootProject.layout.projectDirectory
+    .file("webtoapp-runtime/build/outputs/apk/release/webtoapp-runtime-release-unsigned.apk")
+
+val copyWebToAppTemplate = tasks.register<CopyWebToAppTemplateTask>("copyWebToAppTemplate") {
+    dependsOn(":webtoapp-runtime:assembleRelease")
+    templateApk.set(webToAppRuntimeApk)
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            copyWebToAppTemplate,
+            CopyWebToAppTemplateTask::outputDir,
+        )
     }
 }

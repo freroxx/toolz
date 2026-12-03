@@ -1,0 +1,377 @@
+-- Merging decision tree log ---
+manifest
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:2:1-80:12
+INJECTED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:2:1-80:12
+INJECTED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:2:1-80:12
+INJECTED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:2:1-80:12
+MERGED from [androidx.appcompat:appcompat-resources:1.7.0] /home/frerox/.gradle/caches/9.9.2/transforms/9c86b134b4a51671ccebb3669b714173/transformed/appcompat-resources-1.7.0/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.appcompat:appcompat:1.7.0] /home/frerox/.gradle/caches/9.9.2/transforms/27983736f9fdbc6339dd626938471d17/transformed/appcompat-1.7.0/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.swiperefreshlayout:swiperefreshlayout:1.1.0] /home/frerox/.gradle/caches/9.9.2/transforms/d05093278145a557e4cf6c3c5f329d2d/transformed/swiperefreshlayout-1.1.0/AndroidManifest.xml:17:1-24:12
+MERGED from [androidx.webkit:webkit:1.14.0] /home/frerox/.gradle/caches/9.9.2/transforms/d605ff646afcc7b5ea93c2481a93ccde/transformed/webkit-1.14.0/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.fragment:fragment:1.5.4] /home/frerox/.gradle/caches/9.9.2/transforms/979a9baf8330454448fc666f28394d37/transformed/fragment-1.5.4/AndroidManifest.xml:17:1-24:12
+MERGED from [androidx.activity:activity:1.7.0] /home/frerox/.gradle/caches/9.9.2/transforms/ad12cb72c544bb294393c2a453abb688/transformed/activity-1.7.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.drawerlayout:drawerlayout:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/a3a87691dd51bfb519756b4a237633ce/transformed/drawerlayout-1.0.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.emoji2:emoji2-views-helper:1.3.0] /home/frerox/.gradle/caches/9.9.2/transforms/df53030ee7d177b3bd2af2793138b08e/transformed/emoji2-views-helper-1.3.0/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.emoji2:emoji2:1.3.0] /home/frerox/.gradle/caches/9.9.2/transforms/0a414d8b8f74bacf7e305f9ad8cf6748/transformed/emoji2-1.3.0/AndroidManifest.xml:17:1-35:12
+MERGED from [androidx.vectordrawable:vectordrawable-animated:1.1.0] /home/frerox/.gradle/caches/9.9.2/transforms/fd80b4dbd9a72f1ed6982771cc305e70/transformed/vectordrawable-animated-1.1.0/AndroidManifest.xml:17:1-24:12
+MERGED from [androidx.vectordrawable:vectordrawable:1.1.0] /home/frerox/.gradle/caches/9.9.2/transforms/82438aab185dd1521b565e391a093f7c/transformed/vectordrawable-1.1.0/AndroidManifest.xml:17:1-24:12
+MERGED from [androidx.viewpager:viewpager:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/46dfe36f298c22d10951a66782a70e19/transformed/viewpager-1.0.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.customview:customview:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/e1d8e0924d9e403f89107819dcd91767/transformed/customview-1.0.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.loader:loader:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/40111c11d398d5a2aa4b95fd04644107/transformed/loader-1.0.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.core:core:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/029d346b107113380fdf1c81ed510643/transformed/core-1.19.1/AndroidManifest.xml:17:1-30:12
+MERGED from [androidx.lifecycle:lifecycle-viewmodel:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/35b578aa1386d82b3d189923f813a3e4/transformed/lifecycle-viewmodel-2.10.0/AndroidManifest.xml:2:1-5:12
+MERGED from [androidx.lifecycle:lifecycle-viewmodel-android:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/fe9e5755b8b1ba96b66d510398466515/transformed/lifecycle-viewmodel/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.lifecycle:lifecycle-livedata-core-ktx:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/30e7b263d470d47b75c2a799a416907b/transformed/lifecycle-livedata-core-ktx-2.10.0/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.lifecycle:lifecycle-process:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/cc8db37dd168d73170591f0ab1094a21/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:17:1-35:12
+MERGED from [androidx.lifecycle:lifecycle-livedata-core:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/88c2ff00f277ba3f0bc81292990b9bc3/transformed/lifecycle-livedata-core-2.10.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.lifecycle:lifecycle-livedata:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/ff4869a3d46263243f45ce51fd58fcbe/transformed/lifecycle-livedata-2.10.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.savedstate:savedstate-android:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/19a224d13274481d99f4d8885b56bb59/transformed/savedstate/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.lifecycle:lifecycle-runtime-android:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/8b5959d59b8eb1d800b15c58c205f5c3/transformed/lifecycle-runtime/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/9f78bd117c512d1374da5aef9385e60d/transformed/lifecycle-viewmodel-savedstate/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.core:core-ktx:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/bac564ddf8e1a18fc8dbf1bdc060a45b/transformed/core-ktx-1.19.1/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.annotation:annotation-experimental:1.4.1] /home/frerox/.gradle/caches/9.9.2/transforms/75e73d29729bf6b78d76fb026f27cb2a/transformed/annotation-experimental-1.4.1/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.core:core-viewtree:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/84f4b89f48024f4808aa042d516e5518/transformed/core-viewtree-1.0.0/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.cursoradapter:cursoradapter:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/7f3430ec4b6dd7daa7d0861670ebf172/transformed/cursoradapter-1.0.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.interpolator:interpolator:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/b594be8714959dad8fc97688212e8c6c/transformed/interpolator-1.0.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:17:1-55:12
+MERGED from [androidx.startup:startup-runtime:1.1.1] /home/frerox/.gradle/caches/9.9.2/transforms/5b65ebf5cf5786b3f98ce90f5bd1117e/transformed/startup-runtime-1.1.1/AndroidManifest.xml:17:1-33:12
+MERGED from [androidx.tracing:tracing:1.2.0] /home/frerox/.gradle/caches/9.9.2/transforms/ae01b1716ae628614ec9007ae0545e9c/transformed/tracing-1.2.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.versionedparcelable:versionedparcelable:1.1.1] /home/frerox/.gradle/caches/9.9.2/transforms/83d17ae02b7d3b1ab3a91c9d0a5496f0/transformed/versionedparcelable-1.1.1/AndroidManifest.xml:17:1-27:12
+MERGED from [androidx.arch.core:core-runtime:2.2.0] /home/frerox/.gradle/caches/9.9.2/transforms/0c7cd662c53acf79744d45627a4d1f5e/transformed/core-runtime-2.2.0/AndroidManifest.xml:17:1-22:12
+	package
+		INJECTED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml
+	android:versionName
+		INJECTED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml
+	android:versionCode
+		INJECTED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml
+	xmlns:android
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:2:11-69
+queries
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:4:5-6:15
+package#com.frerox.toolz
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:5:9-52
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:5:18-49
+uses-permission#android.permission.INTERNET
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:8:5-67
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:8:22-64
+uses-permission#android.permission.ACCESS_NETWORK_STATE
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:9:5-79
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:9:22-76
+uses-permission#android.permission.CAMERA
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:10:5-65
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:10:22-62
+uses-permission#android.permission.RECORD_AUDIO
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:11:5-71
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:11:22-68
+uses-permission#android.permission.ACCESS_FINE_LOCATION
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:12:5-79
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:12:22-76
+uses-permission#android.permission.ACCESS_COARSE_LOCATION
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:13:5-81
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:13:22-78
+uses-permission#android.permission.POST_NOTIFICATIONS
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:14:5-77
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:14:22-74
+application
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:16:5-78:19
+INJECTED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:16:5-78:19
+MERGED from [androidx.emoji2:emoji2:1.3.0] /home/frerox/.gradle/caches/9.9.2/transforms/0a414d8b8f74bacf7e305f9ad8cf6748/transformed/emoji2-1.3.0/AndroidManifest.xml:23:5-33:19
+MERGED from [androidx.emoji2:emoji2:1.3.0] /home/frerox/.gradle/caches/9.9.2/transforms/0a414d8b8f74bacf7e305f9ad8cf6748/transformed/emoji2-1.3.0/AndroidManifest.xml:23:5-33:19
+MERGED from [androidx.core:core:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/029d346b107113380fdf1c81ed510643/transformed/core-1.19.1/AndroidManifest.xml:28:5-89
+MERGED from [androidx.core:core:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/029d346b107113380fdf1c81ed510643/transformed/core-1.19.1/AndroidManifest.xml:28:5-89
+MERGED from [androidx.lifecycle:lifecycle-process:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/cc8db37dd168d73170591f0ab1094a21/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:23:5-33:19
+MERGED from [androidx.lifecycle:lifecycle-process:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/cc8db37dd168d73170591f0ab1094a21/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:23:5-33:19
+MERGED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:23:5-53:19
+MERGED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:23:5-53:19
+MERGED from [androidx.startup:startup-runtime:1.1.1] /home/frerox/.gradle/caches/9.9.2/transforms/5b65ebf5cf5786b3f98ce90f5bd1117e/transformed/startup-runtime-1.1.1/AndroidManifest.xml:25:5-31:19
+MERGED from [androidx.startup:startup-runtime:1.1.1] /home/frerox/.gradle/caches/9.9.2/transforms/5b65ebf5cf5786b3f98ce90f5bd1117e/transformed/startup-runtime-1.1.1/AndroidManifest.xml:25:5-31:19
+MERGED from [androidx.versionedparcelable:versionedparcelable:1.1.1] /home/frerox/.gradle/caches/9.9.2/transforms/83d17ae02b7d3b1ab3a91c9d0a5496f0/transformed/versionedparcelable-1.1.1/AndroidManifest.xml:24:5-25:19
+MERGED from [androidx.versionedparcelable:versionedparcelable:1.1.1] /home/frerox/.gradle/caches/9.9.2/transforms/83d17ae02b7d3b1ab3a91c9d0a5496f0/transformed/versionedparcelable-1.1.1/AndroidManifest.xml:24:5-25:19
+	android:extractNativeLibs
+		INJECTED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml
+	android:appComponentFactory
+		ADDED from [androidx.core:core:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/029d346b107113380fdf1c81ed510643/transformed/core-1.19.1/AndroidManifest.xml:28:18-86
+	android:supportsRtl
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:22:9-35
+	android:label
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:20:9-41
+	android:hardwareAccelerated
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:18:9-43
+	android:roundIcon
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:21:9-54
+	android:icon
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:19:9-43
+	android:allowBackup
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:17:9-36
+	android:theme
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:23:9-46
+	android:usesCleartextTraffic
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:24:9-45
+meta-data#com.frerox.toolz.WEB_TO_APP
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:26:9-28:33
+	android:value
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:28:13-30
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:27:13-55
+meta-data#com.frerox.toolz.WEB_TO_APP_ID
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:29:9-31:48
+	android:value
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:31:13-45
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:30:13-58
+meta-data#com.frerox.toolz.WEB_TO_APP_REMOTE
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:32:9-34:37
+	android:value
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:34:13-34
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:33:13-62
+meta-data#com.frerox.toolz.WEB_TO_APP_JS_INJECT
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:35:9-37:37
+	android:value
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:37:13-34
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:36:13-65
+activity#com.frerox.webtoapp.template.WebAppActivity
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:39:9-54:20
+	android:screenOrientation
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:45:13-52
+	android:launchMode
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:44:13-43
+	android:hardwareAccelerated
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:43:13-47
+	android:exported
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:42:13-36
+	android:configChanges
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:41:13-113
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:40:13-71
+intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LAUNCHER
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:46:13-49:29
+action#android.intent.action.MAIN
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:47:17-69
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:47:25-66
+category#android.intent.category.LAUNCHER
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:48:17-77
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:48:27-74
+intent-filter#action:name:com.frerox.toolz.ACTION_WEB_TO_APP_HOST+category:name:android.intent.category.DEFAULT
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:50:13-53:29
+action#com.frerox.toolz.ACTION_WEB_TO_APP_HOST
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:51:17-82
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:51:25-79
+category#android.intent.category.DEFAULT
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:52:17-76
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:52:27-73
+activity#com.frerox.webtoapp.template.PairingActivity
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:56:9-60:60
+	android:excludeFromRecents
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:59:13-46
+	android:exported
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:58:13-36
+	android:theme
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:60:13-57
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:57:13-72
+provider#com.frerox.webtoapp.template.RemoteControlProvider
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:62:9-66:39
+	android:enabled
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:65:13-36
+	android:authorities
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:64:13-75
+	android:exported
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:66:13-36
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:63:13-78
+provider#androidx.core.content.FileProvider
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:68:9-76:20
+	android:grantUriPermissions
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:72:13-47
+	android:authorities
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:70:13-76
+	android:exported
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:71:13-37
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:69:13-62
+meta-data#android.support.FILE_PROVIDER_PATHS
+ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:73:13-75:54
+	android:resource
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:75:17-51
+	android:name
+		ADDED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml:74:17-67
+uses-sdk
+INJECTED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml
+INJECTED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml
+MERGED from [androidx.appcompat:appcompat-resources:1.7.0] /home/frerox/.gradle/caches/9.9.2/transforms/9c86b134b4a51671ccebb3669b714173/transformed/appcompat-resources-1.7.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.appcompat:appcompat-resources:1.7.0] /home/frerox/.gradle/caches/9.9.2/transforms/9c86b134b4a51671ccebb3669b714173/transformed/appcompat-resources-1.7.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.appcompat:appcompat:1.7.0] /home/frerox/.gradle/caches/9.9.2/transforms/27983736f9fdbc6339dd626938471d17/transformed/appcompat-1.7.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.appcompat:appcompat:1.7.0] /home/frerox/.gradle/caches/9.9.2/transforms/27983736f9fdbc6339dd626938471d17/transformed/appcompat-1.7.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.swiperefreshlayout:swiperefreshlayout:1.1.0] /home/frerox/.gradle/caches/9.9.2/transforms/d05093278145a557e4cf6c3c5f329d2d/transformed/swiperefreshlayout-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.swiperefreshlayout:swiperefreshlayout:1.1.0] /home/frerox/.gradle/caches/9.9.2/transforms/d05093278145a557e4cf6c3c5f329d2d/transformed/swiperefreshlayout-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.webkit:webkit:1.14.0] /home/frerox/.gradle/caches/9.9.2/transforms/d605ff646afcc7b5ea93c2481a93ccde/transformed/webkit-1.14.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.webkit:webkit:1.14.0] /home/frerox/.gradle/caches/9.9.2/transforms/d605ff646afcc7b5ea93c2481a93ccde/transformed/webkit-1.14.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.fragment:fragment:1.5.4] /home/frerox/.gradle/caches/9.9.2/transforms/979a9baf8330454448fc666f28394d37/transformed/fragment-1.5.4/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.fragment:fragment:1.5.4] /home/frerox/.gradle/caches/9.9.2/transforms/979a9baf8330454448fc666f28394d37/transformed/fragment-1.5.4/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.activity:activity:1.7.0] /home/frerox/.gradle/caches/9.9.2/transforms/ad12cb72c544bb294393c2a453abb688/transformed/activity-1.7.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.activity:activity:1.7.0] /home/frerox/.gradle/caches/9.9.2/transforms/ad12cb72c544bb294393c2a453abb688/transformed/activity-1.7.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.drawerlayout:drawerlayout:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/a3a87691dd51bfb519756b4a237633ce/transformed/drawerlayout-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.drawerlayout:drawerlayout:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/a3a87691dd51bfb519756b4a237633ce/transformed/drawerlayout-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.emoji2:emoji2-views-helper:1.3.0] /home/frerox/.gradle/caches/9.9.2/transforms/df53030ee7d177b3bd2af2793138b08e/transformed/emoji2-views-helper-1.3.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.emoji2:emoji2-views-helper:1.3.0] /home/frerox/.gradle/caches/9.9.2/transforms/df53030ee7d177b3bd2af2793138b08e/transformed/emoji2-views-helper-1.3.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.emoji2:emoji2:1.3.0] /home/frerox/.gradle/caches/9.9.2/transforms/0a414d8b8f74bacf7e305f9ad8cf6748/transformed/emoji2-1.3.0/AndroidManifest.xml:21:5-44
+MERGED from [androidx.emoji2:emoji2:1.3.0] /home/frerox/.gradle/caches/9.9.2/transforms/0a414d8b8f74bacf7e305f9ad8cf6748/transformed/emoji2-1.3.0/AndroidManifest.xml:21:5-44
+MERGED from [androidx.vectordrawable:vectordrawable-animated:1.1.0] /home/frerox/.gradle/caches/9.9.2/transforms/fd80b4dbd9a72f1ed6982771cc305e70/transformed/vectordrawable-animated-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.vectordrawable:vectordrawable-animated:1.1.0] /home/frerox/.gradle/caches/9.9.2/transforms/fd80b4dbd9a72f1ed6982771cc305e70/transformed/vectordrawable-animated-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.vectordrawable:vectordrawable:1.1.0] /home/frerox/.gradle/caches/9.9.2/transforms/82438aab185dd1521b565e391a093f7c/transformed/vectordrawable-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.vectordrawable:vectordrawable:1.1.0] /home/frerox/.gradle/caches/9.9.2/transforms/82438aab185dd1521b565e391a093f7c/transformed/vectordrawable-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.viewpager:viewpager:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/46dfe36f298c22d10951a66782a70e19/transformed/viewpager-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.viewpager:viewpager:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/46dfe36f298c22d10951a66782a70e19/transformed/viewpager-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.customview:customview:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/e1d8e0924d9e403f89107819dcd91767/transformed/customview-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.customview:customview:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/e1d8e0924d9e403f89107819dcd91767/transformed/customview-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.loader:loader:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/40111c11d398d5a2aa4b95fd04644107/transformed/loader-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.loader:loader:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/40111c11d398d5a2aa4b95fd04644107/transformed/loader-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.core:core:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/029d346b107113380fdf1c81ed510643/transformed/core-1.19.1/AndroidManifest.xml:20:5-44
+MERGED from [androidx.core:core:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/029d346b107113380fdf1c81ed510643/transformed/core-1.19.1/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-viewmodel:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/35b578aa1386d82b3d189923f813a3e4/transformed/lifecycle-viewmodel-2.10.0/AndroidManifest.xml:4:5-43
+MERGED from [androidx.lifecycle:lifecycle-viewmodel:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/35b578aa1386d82b3d189923f813a3e4/transformed/lifecycle-viewmodel-2.10.0/AndroidManifest.xml:4:5-43
+MERGED from [androidx.lifecycle:lifecycle-viewmodel-android:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/fe9e5755b8b1ba96b66d510398466515/transformed/lifecycle-viewmodel/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-viewmodel-android:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/fe9e5755b8b1ba96b66d510398466515/transformed/lifecycle-viewmodel/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-livedata-core-ktx:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/30e7b263d470d47b75c2a799a416907b/transformed/lifecycle-livedata-core-ktx-2.10.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.lifecycle:lifecycle-livedata-core-ktx:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/30e7b263d470d47b75c2a799a416907b/transformed/lifecycle-livedata-core-ktx-2.10.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.lifecycle:lifecycle-process:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/cc8db37dd168d73170591f0ab1094a21/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:21:5-44
+MERGED from [androidx.lifecycle:lifecycle-process:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/cc8db37dd168d73170591f0ab1094a21/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:21:5-44
+MERGED from [androidx.lifecycle:lifecycle-livedata-core:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/88c2ff00f277ba3f0bc81292990b9bc3/transformed/lifecycle-livedata-core-2.10.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-livedata-core:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/88c2ff00f277ba3f0bc81292990b9bc3/transformed/lifecycle-livedata-core-2.10.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-livedata:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/ff4869a3d46263243f45ce51fd58fcbe/transformed/lifecycle-livedata-2.10.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-livedata:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/ff4869a3d46263243f45ce51fd58fcbe/transformed/lifecycle-livedata-2.10.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.savedstate:savedstate-android:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/19a224d13274481d99f4d8885b56bb59/transformed/savedstate/AndroidManifest.xml:20:5-44
+MERGED from [androidx.savedstate:savedstate-android:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/19a224d13274481d99f4d8885b56bb59/transformed/savedstate/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-runtime-android:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/8b5959d59b8eb1d800b15c58c205f5c3/transformed/lifecycle-runtime/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-runtime-android:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/8b5959d59b8eb1d800b15c58c205f5c3/transformed/lifecycle-runtime/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/9f78bd117c512d1374da5aef9385e60d/transformed/lifecycle-viewmodel-savedstate/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/9f78bd117c512d1374da5aef9385e60d/transformed/lifecycle-viewmodel-savedstate/AndroidManifest.xml:20:5-44
+MERGED from [androidx.core:core-ktx:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/bac564ddf8e1a18fc8dbf1bdc060a45b/transformed/core-ktx-1.19.1/AndroidManifest.xml:5:5-44
+MERGED from [androidx.core:core-ktx:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/bac564ddf8e1a18fc8dbf1bdc060a45b/transformed/core-ktx-1.19.1/AndroidManifest.xml:5:5-44
+MERGED from [androidx.annotation:annotation-experimental:1.4.1] /home/frerox/.gradle/caches/9.9.2/transforms/75e73d29729bf6b78d76fb026f27cb2a/transformed/annotation-experimental-1.4.1/AndroidManifest.xml:5:5-44
+MERGED from [androidx.annotation:annotation-experimental:1.4.1] /home/frerox/.gradle/caches/9.9.2/transforms/75e73d29729bf6b78d76fb026f27cb2a/transformed/annotation-experimental-1.4.1/AndroidManifest.xml:5:5-44
+MERGED from [androidx.core:core-viewtree:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/84f4b89f48024f4808aa042d516e5518/transformed/core-viewtree-1.0.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.core:core-viewtree:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/84f4b89f48024f4808aa042d516e5518/transformed/core-viewtree-1.0.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.cursoradapter:cursoradapter:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/7f3430ec4b6dd7daa7d0861670ebf172/transformed/cursoradapter-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.cursoradapter:cursoradapter:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/7f3430ec4b6dd7daa7d0861670ebf172/transformed/cursoradapter-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.interpolator:interpolator:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/b594be8714959dad8fc97688212e8c6c/transformed/interpolator-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.interpolator:interpolator:1.0.0] /home/frerox/.gradle/caches/9.9.2/transforms/b594be8714959dad8fc97688212e8c6c/transformed/interpolator-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:21:5-44
+MERGED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:21:5-44
+MERGED from [androidx.startup:startup-runtime:1.1.1] /home/frerox/.gradle/caches/9.9.2/transforms/5b65ebf5cf5786b3f98ce90f5bd1117e/transformed/startup-runtime-1.1.1/AndroidManifest.xml:21:5-23:41
+MERGED from [androidx.startup:startup-runtime:1.1.1] /home/frerox/.gradle/caches/9.9.2/transforms/5b65ebf5cf5786b3f98ce90f5bd1117e/transformed/startup-runtime-1.1.1/AndroidManifest.xml:21:5-23:41
+MERGED from [androidx.tracing:tracing:1.2.0] /home/frerox/.gradle/caches/9.9.2/transforms/ae01b1716ae628614ec9007ae0545e9c/transformed/tracing-1.2.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.tracing:tracing:1.2.0] /home/frerox/.gradle/caches/9.9.2/transforms/ae01b1716ae628614ec9007ae0545e9c/transformed/tracing-1.2.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.versionedparcelable:versionedparcelable:1.1.1] /home/frerox/.gradle/caches/9.9.2/transforms/83d17ae02b7d3b1ab3a91c9d0a5496f0/transformed/versionedparcelable-1.1.1/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.versionedparcelable:versionedparcelable:1.1.1] /home/frerox/.gradle/caches/9.9.2/transforms/83d17ae02b7d3b1ab3a91c9d0a5496f0/transformed/versionedparcelable-1.1.1/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.arch.core:core-runtime:2.2.0] /home/frerox/.gradle/caches/9.9.2/transforms/0c7cd662c53acf79744d45627a4d1f5e/transformed/core-runtime-2.2.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.arch.core:core-runtime:2.2.0] /home/frerox/.gradle/caches/9.9.2/transforms/0c7cd662c53acf79744d45627a4d1f5e/transformed/core-runtime-2.2.0/AndroidManifest.xml:20:5-44
+	android:targetSdkVersion
+		INJECTED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from /home/frerox/StudioProjects/toolz/webtoapp-runtime/src/main/AndroidManifest.xml
+provider#androidx.startup.InitializationProvider
+ADDED from [androidx.emoji2:emoji2:1.3.0] /home/frerox/.gradle/caches/9.9.2/transforms/0a414d8b8f74bacf7e305f9ad8cf6748/transformed/emoji2-1.3.0/AndroidManifest.xml:24:9-32:20
+MERGED from [androidx.lifecycle:lifecycle-process:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/cc8db37dd168d73170591f0ab1094a21/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:24:9-32:20
+MERGED from [androidx.lifecycle:lifecycle-process:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/cc8db37dd168d73170591f0ab1094a21/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:24:9-32:20
+MERGED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:24:9-32:20
+MERGED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:24:9-32:20
+MERGED from [androidx.startup:startup-runtime:1.1.1] /home/frerox/.gradle/caches/9.9.2/transforms/5b65ebf5cf5786b3f98ce90f5bd1117e/transformed/startup-runtime-1.1.1/AndroidManifest.xml:26:9-30:34
+MERGED from [androidx.startup:startup-runtime:1.1.1] /home/frerox/.gradle/caches/9.9.2/transforms/5b65ebf5cf5786b3f98ce90f5bd1117e/transformed/startup-runtime-1.1.1/AndroidManifest.xml:26:9-30:34
+	tools:node
+		ADDED from [androidx.emoji2:emoji2:1.3.0] /home/frerox/.gradle/caches/9.9.2/transforms/0a414d8b8f74bacf7e305f9ad8cf6748/transformed/emoji2-1.3.0/AndroidManifest.xml:28:13-31
+	android:authorities
+		ADDED from [androidx.emoji2:emoji2:1.3.0] /home/frerox/.gradle/caches/9.9.2/transforms/0a414d8b8f74bacf7e305f9ad8cf6748/transformed/emoji2-1.3.0/AndroidManifest.xml:26:13-68
+	android:exported
+		ADDED from [androidx.emoji2:emoji2:1.3.0] /home/frerox/.gradle/caches/9.9.2/transforms/0a414d8b8f74bacf7e305f9ad8cf6748/transformed/emoji2-1.3.0/AndroidManifest.xml:27:13-37
+	android:name
+		ADDED from [androidx.emoji2:emoji2:1.3.0] /home/frerox/.gradle/caches/9.9.2/transforms/0a414d8b8f74bacf7e305f9ad8cf6748/transformed/emoji2-1.3.0/AndroidManifest.xml:25:13-67
+meta-data#androidx.emoji2.text.EmojiCompatInitializer
+ADDED from [androidx.emoji2:emoji2:1.3.0] /home/frerox/.gradle/caches/9.9.2/transforms/0a414d8b8f74bacf7e305f9ad8cf6748/transformed/emoji2-1.3.0/AndroidManifest.xml:29:13-31:52
+	android:value
+		ADDED from [androidx.emoji2:emoji2:1.3.0] /home/frerox/.gradle/caches/9.9.2/transforms/0a414d8b8f74bacf7e305f9ad8cf6748/transformed/emoji2-1.3.0/AndroidManifest.xml:31:17-49
+	android:name
+		ADDED from [androidx.emoji2:emoji2:1.3.0] /home/frerox/.gradle/caches/9.9.2/transforms/0a414d8b8f74bacf7e305f9ad8cf6748/transformed/emoji2-1.3.0/AndroidManifest.xml:30:17-75
+permission#${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+ADDED from [androidx.core:core:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/029d346b107113380fdf1c81ed510643/transformed/core-1.19.1/AndroidManifest.xml:22:5-24:47
+	android:protectionLevel
+		ADDED from [androidx.core:core:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/029d346b107113380fdf1c81ed510643/transformed/core-1.19.1/AndroidManifest.xml:24:9-44
+	android:name
+		ADDED from [androidx.core:core:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/029d346b107113380fdf1c81ed510643/transformed/core-1.19.1/AndroidManifest.xml:23:9-81
+permission#com.frerox.webtoapp.template.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+ADDED from [androidx.core:core:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/029d346b107113380fdf1c81ed510643/transformed/core-1.19.1/AndroidManifest.xml:22:5-24:47
+	android:protectionLevel
+		ADDED from [androidx.core:core:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/029d346b107113380fdf1c81ed510643/transformed/core-1.19.1/AndroidManifest.xml:24:9-44
+	android:name
+		ADDED from [androidx.core:core:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/029d346b107113380fdf1c81ed510643/transformed/core-1.19.1/AndroidManifest.xml:23:9-81
+uses-permission#${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+ADDED from [androidx.core:core:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/029d346b107113380fdf1c81ed510643/transformed/core-1.19.1/AndroidManifest.xml:26:5-97
+	android:name
+		ADDED from [androidx.core:core:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/029d346b107113380fdf1c81ed510643/transformed/core-1.19.1/AndroidManifest.xml:26:22-94
+uses-permission#com.frerox.webtoapp.template.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+ADDED from [androidx.core:core:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/029d346b107113380fdf1c81ed510643/transformed/core-1.19.1/AndroidManifest.xml:26:5-97
+	android:name
+		ADDED from [androidx.core:core:1.19.1] /home/frerox/.gradle/caches/9.9.2/transforms/029d346b107113380fdf1c81ed510643/transformed/core-1.19.1/AndroidManifest.xml:26:22-94
+meta-data#androidx.lifecycle.ProcessLifecycleInitializer
+ADDED from [androidx.lifecycle:lifecycle-process:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/cc8db37dd168d73170591f0ab1094a21/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:29:13-31:52
+	android:value
+		ADDED from [androidx.lifecycle:lifecycle-process:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/cc8db37dd168d73170591f0ab1094a21/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:31:17-49
+	android:name
+		ADDED from [androidx.lifecycle:lifecycle-process:2.10.0] /home/frerox/.gradle/caches/9.9.2/transforms/cc8db37dd168d73170591f0ab1094a21/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:30:17-78
+meta-data#androidx.profileinstaller.ProfileInstallerInitializer
+ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:29:13-31:52
+	android:value
+		ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:31:17-49
+	android:name
+		ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:30:17-85
+receiver#androidx.profileinstaller.ProfileInstallReceiver
+ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:34:9-52:20
+	android:enabled
+		ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:37:13-35
+	android:exported
+		ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:38:13-36
+	android:permission
+		ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:39:13-57
+	android:directBootAware
+		ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:36:13-44
+	android:name
+		ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:35:13-76
+intent-filter#action:name:androidx.profileinstaller.action.INSTALL_PROFILE
+ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:40:13-42:29
+action#androidx.profileinstaller.action.INSTALL_PROFILE
+ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:41:17-91
+	android:name
+		ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:41:25-88
+intent-filter#action:name:androidx.profileinstaller.action.SKIP_FILE
+ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:43:13-45:29
+action#androidx.profileinstaller.action.SKIP_FILE
+ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:44:17-85
+	android:name
+		ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:44:25-82
+intent-filter#action:name:androidx.profileinstaller.action.SAVE_PROFILE
+ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:46:13-48:29
+action#androidx.profileinstaller.action.SAVE_PROFILE
+ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:47:17-88
+	android:name
+		ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:47:25-85
+intent-filter#action:name:androidx.profileinstaller.action.BENCHMARK_OPERATION
+ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:49:13-51:29
+action#androidx.profileinstaller.action.BENCHMARK_OPERATION
+ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:50:17-95
+	android:name
+		ADDED from [androidx.profileinstaller:profileinstaller:1.4.0] /home/frerox/.gradle/caches/9.9.2/transforms/cf9af2082938127842315a448aae855a/transformed/profileinstaller-1.4.0/AndroidManifest.xml:50:25-92

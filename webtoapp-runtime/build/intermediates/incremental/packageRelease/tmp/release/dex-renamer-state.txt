@@ -1,0 +1,4 @@
+#Thu Dec 03 21:13:30 WEST 2026
+base.0=/home/frerox/StudioProjects/toolz/webtoapp-runtime/build/intermediates/dex/release/mergeDexRelease/classes.dex
+path.0=classes.dex
+renamed.0=classes.dex

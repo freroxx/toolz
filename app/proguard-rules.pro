@@ -168,6 +168,16 @@
 -dontwarn com.tom_roush.pdfbox.**
 -keep class com.tom_roush.pdfbox.** { *; }
 
+# apksig (Web-to-App on-device v1/v2/v3 APK signing)
+# Asn1DerEncoder uses reflection on @Asn1Class / @Asn1Field models in internal.pkcs7 & internal.x509.
+-keep @com.android.apksig.internal.asn1.Asn1Class class * { *; }
+-keep class com.android.apksig.internal.pkcs7.** { *; }
+-keep class com.android.apksig.internal.x509.** { *; }
+-keep class com.android.apksig.internal.asn1.** { *; }
+-keepclassmembers class * {
+    @com.android.apksig.internal.asn1.Asn1Field *;
+}
+
 # ------------------------------------------------------------------------------
 # 9. PROJECT-SPECIFIC DATA & UI (SAFETY OVERRIDE)
 # ------------------------------------------------------------------------------

@@ -1,0 +1,20 @@
+<lint-module
+    format="1"
+    dir="/home/frerox/StudioProjects/toolz/webtoapp-runtime"
+    name=":webtoapp-runtime"
+    type="APP"
+    maven="toolz:webtoapp-runtime:unspecified"
+    agpVersion="9.5.3"
+    buildFolder="build"
+    bootClassPath="/home/frerox/Android/Sdk/platforms/android-37.0/android.jar:/home/frerox/Android/Sdk/build-tools/36.0.0/core-lambda-stubs.jar"
+    javaSourceLevel="17"
+    compileTarget="android-37.0"
+    neverShrinking="true"
+    highlightGradualR8Api="false">
+  <lintOptions
+      abortOnError="true"
+      absolutePaths="true"
+      checkReleaseBuilds="true"
+      explainIssues="true"/>
+  <variant name="release"/>
+</lint-module>
