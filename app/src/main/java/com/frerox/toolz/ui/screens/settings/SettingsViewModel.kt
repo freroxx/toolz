@@ -176,6 +176,14 @@ class SettingsViewModel @Inject constructor(
 
     // ---- Developer Mode (master + sandboxes) ----
     val developerModeEnabled = repository.developerModeEnabled
+    val privilegedMasterEnabled = repository.privilegedMasterEnabled
+
+    fun setPrivilegedMasterEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setPrivilegedMasterEnabled(enabled)
+            com.frerox.toolz.util.shizuku.ShizukuHelper.masterEnabled = enabled
+        }
+    }
     val allSpoofFlags = repository.allSpoofFlags
 
     fun setDeveloperModeEnabled(enabled: Boolean, onComplete: (Boolean) -> Unit = {}) = viewModelScope.launch {

@@ -86,6 +86,7 @@ fun SettingsScreen(
     onNavigateToToolShortcuts: () -> Unit = {},
     onNavigateToAppSkin: () -> Unit = {},
     onNavigateToDeveloperMode: () -> Unit = {},
+    onNavigateToPrivilegedAccess: () -> Unit = {},
     onResetOnboarding: () -> Unit,
     newsViewModel: com.frerox.toolz.ui.screens.news.NewsViewModel = androidx.hilt.navigation.compose.hiltViewModel()
 ) {
@@ -200,6 +201,7 @@ fun SettingsScreen(
     val searchQuery by viewModel.searchQuery.collectAsState(initial = "")
 
     val developerModeEnabled by viewModel.developerModeEnabled.collectAsState(initial = false)
+    val privilegedMasterEnabled by viewModel.privilegedMasterEnabled.collectAsState(initial = true)
     val allSpoofFlags by viewModel.allSpoofFlags.collectAsState(initial = emptyMap())
     var showDevWarningDialog by remember { mutableStateOf(false) }
     val devActiveSpoofs = if (developerModeEnabled) allSpoofFlags.values.count { it } else 0
@@ -1656,6 +1658,58 @@ fun SettingsScreen(
                         }
                     }
 
+                    // 10b. Section: SHIZUKU, SUI & ROOT (PRIVILEGED ACCESS)
+                    if (matches(searchQuery, "shizuku", "sui", "root", "su", "privileged", "adb", "appops", "clipboard", "purgeshot", "cleaner", "network", "notifications")) {
+                        StaggeredEntrance(index = 10) {
+                            val privBackend = remember {
+                                com.frerox.toolz.util.shizuku.ShizukuHelper.init(context)
+                                com.frerox.toolz.util.shizuku.ShizukuHelper.backendMode()
+                            }
+                            val privSubtitle = when {
+                                !privilegedMasterEnabled ->
+                                    stringResource(R.string.st_Privileged_Sub_Disabled)
+                                privBackend == com.frerox.toolz.util.shizuku.ShizukuHelper.BackendMode.SUI ->
+                                    stringResource(R.string.st_Privileged_Sub_Sui)
+                                privBackend == com.frerox.toolz.util.shizuku.ShizukuHelper.BackendMode.SHIZUKU_ROOT ->
+                                    stringResource(R.string.st_Privileged_Sub_ShizukuRoot)
+                                privBackend == com.frerox.toolz.util.shizuku.ShizukuHelper.BackendMode.SHIZUKU_ADB ->
+                                    stringResource(R.string.st_Privileged_Sub_ShizukuAdb)
+                                privBackend == com.frerox.toolz.util.shizuku.ShizukuHelper.BackendMode.ROOT_SU ->
+                                    stringResource(R.string.st_Privileged_Sub_RootSu)
+                                else ->
+                                    stringResource(R.string.st_Privileged_Sub_None)
+                            }
+                            SettingsExpandableSection(
+                                title = stringResource(R.string.st_Settings_Section_Privileged),
+                                icon = Icons.Rounded.AdminPanelSettings,
+                                isExpanded = expandedSection == "PRIVILEGED" || searchQuery.isNotEmpty(),
+                                onExpandToggle = {
+                                    expandedSection = if (expandedSection == "PRIVILEGED") null else "PRIVILEGED"
+                                }
+                            ) {
+                                SettingsToggleItem(
+                                    title = stringResource(R.string.st_Privileged_Master_Title),
+                                    subtitle = stringResource(R.string.st_Privileged_Master_Subtitle),
+                                    icon = Icons.Rounded.AdminPanelSettings,
+                                    checked = privilegedMasterEnabled,
+                                    onCheckedChange = { enabled ->
+                                        vibrationManager?.vibrateTick()
+                                        viewModel.setPrivilegedMasterEnabled(enabled)
+                                    },
+                                )
+                                SettingsItem(
+                                    title = stringResource(R.string.st_Privileged_Open_Title),
+                                    subtitle = privSubtitle,
+                                    icon = Icons.Rounded.Security,
+                                    onClick = {
+                                        vibrationManager?.vibrateClick()
+                                        onNavigateToPrivilegedAccess()
+                                    }
+                                )
+                            }
+                        }
+                    }
+
                     // 12. Section: ABOUT
                     if (matches(searchQuery)) StaggeredEntrance(index = 12) {
                         AboutSection(
@@ -1876,7 +1930,7 @@ fun SettingsExpandableSection(
                     Spacer(Modifier.width(16.dp))
                     @Suppress("DEPRECATION")
                     Text(
-                        text = title,
+                        text = title.uppercase(),
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -1935,7 +1989,7 @@ fun SettingsExpandableSection(
                     Spacer(Modifier.width(16.dp))
                     @Suppress("DEPRECATION")
                     Text(
-                        text = title,
+                        text = title.uppercase(),
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurface,
