@@ -13,9 +13,11 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.database.ContentObserver
 import android.net.Uri
@@ -48,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -97,6 +100,20 @@ class ClipboardService : Service() {
     @Volatile private var settingsCollectorStarted = false
     @Volatile private var lastScreenshotScanAt = 0L
     private var screenshotObserver: ContentObserver? = null
+    private val screenInteractive = MutableStateFlow(true)
+    private var screenReceiverRegistered = false
+    private var autoAppOpAttempted = false
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> screenInteractive.value = false
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                    screenInteractive.value = true
+                }
+            }
+        }
+    }
 
     /** Combined settings snapshot consumed by the service collector. */
     private data class ClipboardSettingsSnapshot(
@@ -146,9 +163,30 @@ class ClipboardService : Service() {
 
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboardManager?.addPrimaryClipChangedListener(clipListener)
+        screenInteractive.value = isInteractive()
+        registerScreenReceiver()
         registerScreenshotObserver()
 
         serviceScope.launch { watchLoop() }
+    }
+
+    private fun registerScreenReceiver() {
+        if (screenReceiverRegistered) return
+        try {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_USER_PRESENT)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(screenReceiver, filter)
+            }
+            screenReceiverRegistered = true
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not register screen receiver: ${e.message}")
+        }
     }
 
     /**
@@ -248,14 +286,31 @@ class ClipboardService : Service() {
             gateStatus == ClipboardGate.Status.ACTIVE_APP_OP
 
     /**
-     * Primary path: system listener. Safety net: a light poll that runs every
-     * 5s while interactive and every 45s with the screen off. Polling is
-     * skipped when the listener already captured the exact same payload.
+     * Primary path: system listener. Safety net: adaptive interactive poll.
+     * Suspends completely when the screen is off so there are zero CPU/binder
+     * wakeups in the pocket, then runs one immediate check on screen-on.
      */
     private suspend fun watchLoop() {
         while (serviceScope.isActive) {
+            // Suspend with zero wakeups while the screen is off.
+            if (!screenInteractive.value && !isInteractive()) {
+                screenInteractive.first { it }
+            }
             try {
                 if (monitoringEnabled && backgroundCapable()) {
+                    // Upgrade Shizuku/Sui to push-based READ_CLIPBOARD app-op once
+                    // so OnPrimaryClipChangedListener handles copies natively.
+                    if (!autoAppOpAttempted &&
+                        gateStatus == ClipboardGate.Status.ACTIVE_SHIZUKU &&
+                        !ClipboardGate.isClipboardAppOpAllowed(this)
+                    ) {
+                        autoAppOpAttempted = true
+                        runCatching { shizukuExecutor.grantClipboardAppOp() }
+                        if (ClipboardGate.isClipboardAppOpAllowed(this)) {
+                            gateStatus = ClipboardGate.Status.ACTIVE_APP_OP
+                            updateNotification()
+                        }
+                    }
                     captureCurrentClipboard(source = ClipboardSource.POLL)
                     scanScreenshots(
                         minIntervalMs = SCREENSHOT_POLL_INTERVAL_MS,
@@ -266,7 +321,11 @@ class ClipboardService : Service() {
             } catch (e: Exception) {
                 Log.w(TAG, "Clipboard poll failed: ${e.message}")
             }
-            delay(if (isInteractive()) POLL_INTERVAL_MS else SCREEN_OFF_INTERVAL_MS)
+            val interval = when (gateStatus) {
+                ClipboardGate.Status.ACTIVE_APP_OP -> APP_OP_POLL_INTERVAL_MS
+                else -> SHIZUKU_POLL_INTERVAL_MS
+            }
+            delay(interval)
         }
     }
 
@@ -549,6 +608,10 @@ class ClipboardService : Service() {
         isRunning = false
         captureReady = false
         clipboardManager?.removePrimaryClipChangedListener(clipListener)
+        if (screenReceiverRegistered) {
+            runCatching { unregisterReceiver(screenReceiver) }
+            screenReceiverRegistered = false
+        }
         screenshotObserver?.let { observer ->
             try {
                 contentResolver.unregisterContentObserver(observer)
@@ -672,10 +735,10 @@ class ClipboardService : Service() {
         const val EXTRA_CLIPBOARD_TEXT = "extra_clipboard_text"
         const val EXTRA_SOURCE = "extra_source"
 
-        private const val POLL_INTERVAL_MS = 5_000L
-        private const val SCREEN_OFF_INTERVAL_MS = 45_000L
+        private const val SHIZUKU_POLL_INTERVAL_MS = 10_000L
+        private const val APP_OP_POLL_INTERVAL_MS = 30_000L
         /** Polling interval for screenshot scans; the observer covers the live case. */
-        private const val SCREENSHOT_POLL_INTERVAL_MS = 20_000L
+        private const val SCREENSHOT_POLL_INTERVAL_MS = 60_000L
         /** Give MediaStore a moment to finish writing a screenshot row/bytes. */
         private const val SCREENSHOT_SETTLE_DELAY_MS = 900L
 

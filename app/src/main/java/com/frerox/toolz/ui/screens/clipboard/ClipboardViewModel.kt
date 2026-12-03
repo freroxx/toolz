@@ -1773,10 +1773,20 @@ class ClipboardViewModel @Inject constructor(
     suspend fun loadAttachmentBytes(attachment: ClipboardAttachment): ByteArray? =
         blobStore.readBytes(attachment.blobId)
 
+    private val bitmapCache = android.util.LruCache<String, android.graphics.Bitmap>(24)
+
     suspend fun loadAttachmentBitmap(
         attachment: ClipboardAttachment,
         maxDimension: Int = 512,
-    ): android.graphics.Bitmap? = blobStore.bitmap(attachment.blobId, maxDimension)
+    ): android.graphics.Bitmap? {
+        val key = "${attachment.blobId}:$maxDimension"
+        bitmapCache.get(key)?.let { cached ->
+            if (!cached.isRecycled) return cached
+        }
+        val loaded = blobStore.bitmap(attachment.blobId, maxDimension) ?: return null
+        bitmapCache.put(key, loaded)
+        return loaded
+    }
 
     suspend fun openAttachment(attachment: ClipboardAttachment): Intent? {
         val file = blobStore.copyToShareCache(attachment.blobId, attachment.fileName)
