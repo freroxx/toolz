@@ -29,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -39,13 +40,25 @@ import javax.inject.Singleton
 
 @Singleton
 class PrivilegedNetworkManager @Inject constructor(
-    private val shizukuExecutor: ShizukuShellExecutor
+    private val shizukuExecutor: ShizukuShellExecutor,
+    private val settingsRepository: com.frerox.toolz.data.settings.SettingsRepository,
 ) {
 
     suspend fun refreshState(
         lastSummary: String = "Idle",
         forceRebind: Boolean = false
     ): PrivilegedState = withContext(Dispatchers.IO) {
+        val privAllowed = runCatching {
+            settingsRepository.privilegedNetworkEnabled.first()
+        }.getOrDefault(true)
+        if (!privAllowed) {
+            return@withContext PrivilegedState(
+                isReachable = false,
+                isAuthorized = false,
+                isServiceReady = false,
+                lastCommandSummary = "Disabled in Privileged Access settings",
+            )
+        }
         val reachable = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
         val authorized = runCatching {
             Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED

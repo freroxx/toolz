@@ -80,6 +80,14 @@ class SettingsRepository @Inject constructor(
 
     // PurgeShot — screenshot auto-deletion
     private val PURGESHOT_ENABLED = booleanPreferencesKey("purgeshot_enabled")
+
+    // Privileged Access (Shizuku, Sui & Root) per-tool toggles
+    private val PRIV_MASTER_ENABLED = booleanPreferencesKey("priv_master_enabled")
+    private val PRIV_CLIPBOARD_ENABLED = booleanPreferencesKey("priv_clipboard_enabled")
+    private val PRIV_PURGESHOT_ENABLED = booleanPreferencesKey("priv_purgeshot_enabled")
+    private val PRIV_CLEANER_ENABLED = booleanPreferencesKey("priv_cleaner_enabled")
+    private val PRIV_NOTIFICATIONS_ENABLED = booleanPreferencesKey("priv_notifications_enabled")
+    private val PRIV_NETWORK_ENABLED = booleanPreferencesKey("priv_network_enabled")
     private val PURGESHOT_SMART_AUTO = booleanPreferencesKey("purgeshot_smart_auto")
     private val PURGESHOT_AUTO_DURATION = longPreferencesKey("purgeshot_auto_duration")
     private val PURGESHOT_CUSTOM_PRESETS = stringPreferencesKey("purgeshot_custom_presets")
@@ -1221,6 +1229,20 @@ class SettingsRepository @Inject constructor(
     // Clipboard revamp prefs
     val clipboardMonitoringEnabled: Flow<Boolean> =
         dataStore.data.map { it[CLIPBOARD_MONITORING_ENABLED] ?: true }
+
+    // Privileged Access (Shizuku, Sui & Root) per-tool toggles
+    val privilegedMasterEnabled: Flow<Boolean> =
+        dataStore.data.map { it[PRIV_MASTER_ENABLED] ?: true }
+    val privilegedClipboardEnabled: Flow<Boolean> =
+        dataStore.data.map { it[PRIV_CLIPBOARD_ENABLED] ?: true }
+    val privilegedPurgeShotEnabled: Flow<Boolean> =
+        dataStore.data.map { it[PRIV_PURGESHOT_ENABLED] ?: true }
+    val privilegedCleanerEnabled: Flow<Boolean> =
+        dataStore.data.map { it[PRIV_CLEANER_ENABLED] ?: true }
+    val privilegedNotificationsEnabled: Flow<Boolean> =
+        dataStore.data.map { it[PRIV_NOTIFICATIONS_ENABLED] ?: true }
+    val privilegedNetworkEnabled: Flow<Boolean> =
+        dataStore.data.map { it[PRIV_NETWORK_ENABLED] ?: true }
     /** Master kill-switch: when false, hide ALL clipboard AI UI (summarize, badges, AI search). Default true. */
     val clipboardAiEnabled: Flow<Boolean> =
         dataStore.data.map { it[CLIPBOARD_AI_ENABLED] ?: true }
@@ -1981,6 +2003,30 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setClipboardMonitoringEnabled(enabled: Boolean) {
         dataStore.edit { it[CLIPBOARD_MONITORING_ENABLED] = enabled }
+    }
+
+    suspend fun setPrivilegedMasterEnabled(enabled: Boolean) {
+        dataStore.edit { it[PRIV_MASTER_ENABLED] = enabled }
+    }
+
+    suspend fun setPrivilegedClipboardEnabled(enabled: Boolean) {
+        dataStore.edit { it[PRIV_CLIPBOARD_ENABLED] = enabled }
+    }
+
+    suspend fun setPrivilegedPurgeShotEnabled(enabled: Boolean) {
+        dataStore.edit { it[PRIV_PURGESHOT_ENABLED] = enabled }
+    }
+
+    suspend fun setPrivilegedCleanerEnabled(enabled: Boolean) {
+        dataStore.edit { it[PRIV_CLEANER_ENABLED] = enabled }
+    }
+
+    suspend fun setPrivilegedNotificationsEnabled(enabled: Boolean) {
+        dataStore.edit { it[PRIV_NOTIFICATIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setPrivilegedNetworkEnabled(enabled: Boolean) {
+        dataStore.edit { it[PRIV_NETWORK_ENABLED] = enabled }
     }
 
     suspend fun setClipboardAiEnabled(enabled: Boolean) {

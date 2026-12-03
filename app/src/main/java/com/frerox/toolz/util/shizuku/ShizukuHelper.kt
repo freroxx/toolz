@@ -47,6 +47,18 @@ object ShizukuHelper {
 
     private val initialized = AtomicBoolean(false)
 
+    /**
+     * Global kill-switch controlled from Settings → Shizuku, Sui & Root.
+     * When false, all privileged access APIs report unavailable/unauthorized
+     * so every compatible tool cleanly falls back to unprivileged mode.
+     */
+    @Volatile
+    var masterEnabled: Boolean = true
+        set(value) {
+            field = value
+            refreshStates()
+        }
+
     private val _binderAlive = MutableStateFlow(false)
     val binderAlive: StateFlow<Boolean> = _binderAlive.asStateFlow()
 
@@ -86,7 +98,7 @@ object ShizukuHelper {
     }
 
     fun refreshStates() {
-        val alive = isRunning()
+        val alive = masterEnabled && isRunningRaw()
         _binderAlive.value = alive
         _authorizedState.value = alive && checkPermissionSafe()
     }
@@ -97,22 +109,20 @@ object ShizukuHelper {
         false
     }
 
-    /** True when the device is running the Sui Magisk/KernelSU/APatch module. */
-    fun isSui(): Boolean = try {
+    /** Raw diagnostics ignoring [masterEnabled], for Settings UI display. */
+    fun isSuiRaw(): Boolean = try {
         Sui.isSui()
     } catch (_: Throwable) {
         false
     }
 
-    /** True when Shizuku or Sui binder is alive and running as root (UID 0). */
-    fun isRootMode(): Boolean = try {
-        isRunning() && Shizuku.getUid() == 0
+    fun isRootModeRaw(): Boolean = try {
+        isRunningRaw() && Shizuku.getUid() == 0
     } catch (_: Throwable) {
         false
     }
 
-    /** Fast non-blocking check for common `su` / root manager paths. */
-    fun isRootBinaryAvailable(): Boolean = try {
+    fun isRootBinaryAvailableRaw(): Boolean = try {
         val suPaths = arrayOf(
             "/system/bin/su",
             "/system/xbin/su",
@@ -128,18 +138,16 @@ object ShizukuHelper {
         false
     }
 
-    fun backendMode(): BackendMode = when {
-        isRunning() && isSui() -> BackendMode.SUI
-        isRunning() && isRootMode() -> BackendMode.SHIZUKU_ROOT
-        isRunning() -> BackendMode.SHIZUKU_ADB
-        isRootBinaryAvailable() -> BackendMode.ROOT_SU
-        else -> BackendMode.NONE
+    fun isRunningRaw(): Boolean = try {
+        Shizuku.pingBinder()
+    } catch (_: Throwable) {
+        false
     }
 
-    fun isAvailable(): Boolean = isRunning()
+    fun isAuthorizedRaw(): Boolean = isRunningRaw() && checkPermissionSafe()
 
-    fun isInstalled(context: Context): Boolean {
-        if (isSui() || isRunning()) return true
+    fun isInstalledRaw(context: Context): Boolean {
+        if (isSuiRaw() || isRunningRaw()) return true
         return try {
             context.packageManager.getPackageInfo(SHIZUKU_PACKAGE, 0)
             true
@@ -148,21 +156,32 @@ object ShizukuHelper {
         }
     }
 
-    fun isRunning(): Boolean {
-        return try {
-            Shizuku.pingBinder()
-        } catch (_: Throwable) {
-            false
-        }
+    fun backendModeRaw(): BackendMode = when {
+        isRunningRaw() && isSuiRaw() -> BackendMode.SUI
+        isRunningRaw() && isRootModeRaw() -> BackendMode.SHIZUKU_ROOT
+        isRunningRaw() -> BackendMode.SHIZUKU_ADB
+        isRootBinaryAvailableRaw() -> BackendMode.ROOT_SU
+        else -> BackendMode.NONE
     }
 
-    fun isAuthorized(): Boolean {
-        return if (isRunning()) {
-            checkPermissionSafe()
-        } else {
-            false
-        }
-    }
+    /** True when the device is running the Sui Magisk/KernelSU/APatch module. */
+    fun isSui(): Boolean = masterEnabled && isSuiRaw()
+
+    /** True when Shizuku or Sui binder is alive and running as root (UID 0). */
+    fun isRootMode(): Boolean = masterEnabled && isRootModeRaw()
+
+    /** Fast non-blocking check for common `su` / root manager paths. */
+    fun isRootBinaryAvailable(): Boolean = masterEnabled && isRootBinaryAvailableRaw()
+
+    fun backendMode(): BackendMode = if (!masterEnabled) BackendMode.NONE else backendModeRaw()
+
+    fun isAvailable(): Boolean = isRunning()
+
+    fun isInstalled(context: Context): Boolean = isInstalledRaw(context)
+
+    fun isRunning(): Boolean = masterEnabled && isRunningRaw()
+
+    fun isAuthorized(): Boolean = masterEnabled && isAuthorizedRaw()
 
     fun shouldShowRationale(): Boolean = try {
         isRunning() && Shizuku.shouldShowRequestPermissionRationale()

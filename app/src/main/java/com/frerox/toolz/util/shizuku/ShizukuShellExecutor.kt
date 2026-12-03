@@ -111,8 +111,9 @@ class ShizukuShellExecutor @Inject constructor(
     }
 
     fun isShizukuAvailable(): Boolean {
+        if (!ShizukuHelper.masterEnabled) return false
         return try {
-            Shizuku.pingBinder() && 
+            Shizuku.pingBinder() &&
                     Shizuku.getVersion() >= 11 &&
                     Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED
         } catch (e: Exception) {
@@ -232,6 +233,14 @@ class ShizukuShellExecutor @Inject constructor(
         }
 
     private suspend fun executeForResultInternal(command: String): ShellCommandResult = withContext(Dispatchers.IO) {
+        if (!ShizukuHelper.masterEnabled) {
+            return@withContext ShellCommandResult(
+                command = command,
+                exitCode = -1,
+                stdout = "",
+                stderr = "Privileged access disabled in Settings"
+            )
+        }
         if (!ensureService()) {
             if (ShizukuHelper.isRootBinaryAvailable()) {
                 return@withContext executeViaRootSu(command)

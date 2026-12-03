@@ -119,8 +119,9 @@ class PurgeShotShizukuWatcher @Inject constructor(
             // DataStore may not be initialized yet and first() throws. Defaulting to true
             // previously forced the watcher on for everyone — now we fail closed.
             val enabled = try { settingsRepository.purgeShotEnabled.first() } catch (_: Exception) { false }
-            if (!enabled) {
-                Log.d(TAG, "purgeShot disabled, not starting shizuku watcher")
+            val privEnabled = try { settingsRepository.privilegedPurgeShotEnabled.first() } catch (_: Exception) { true }
+            if (!enabled || !privEnabled) {
+                Log.d(TAG, "purgeShot or privileged watcher disabled, not starting shizuku watcher")
                 _isWatching.value = false
                 return
             }

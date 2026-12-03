@@ -75,6 +75,9 @@ class ToolzApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var launcherIconManager: com.frerox.toolz.data.skin.LauncherIconManager
 
+    @Inject
+    lateinit var shizukuShellExecutor: com.frerox.toolz.util.shizuku.ShizukuShellExecutor
+
     // App-scoped Whisper realtime/notification lanes. Starting here keeps
     // notifications alive even when no Whisper screen is composed.
     @Inject
@@ -120,6 +123,54 @@ class ToolzApplication : Application(), Configuration.Provider {
         whisperNotificationMonitor.start()
         schedulePurgeShotReschedule()
         com.frerox.toolz.worker.ClipboardCleanupWorker.schedule(this)
+        // Keep ShizukuHelper.masterEnabled synced with Settings → Shizuku, Sui & Root.
+        appScope.launch {
+            settingsRepository.privilegedMasterEnabled.collect { master ->
+                com.frerox.toolz.util.shizuku.ShizukuHelper.masterEnabled = master
+                if (!master) {
+                    try { shizukuWatcher.stop() } catch (_: Exception) {}
+                } else {
+                    try {
+                        if (settingsRepository.purgeShotEnabled.first()) {
+                            shizukuWatcher.start()
+                        }
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+        // Start ClipboardService on app launch whenever monitoring is enabled
+        // and a background capture path (Sui, Shizuku, Root su, or App-Op) is ready.
+        appScope.launch {
+            try {
+                val monitoring = settingsRepository.clipboardMonitoringEnabled.first()
+                if (monitoring) {
+                    if (!com.frerox.toolz.data.clipboard.ClipboardGate.isClipboardAppOpAllowed(this@ToolzApplication) &&
+                        (com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized() ||
+                            com.frerox.toolz.util.shizuku.ShizukuHelper.isRootBinaryAvailable())
+                    ) {
+                        runCatching { shizukuShellExecutor.grantClipboardAppOp() }
+                    }
+                    if (com.frerox.toolz.data.clipboard.ClipboardGate.canCaptureInBackground(this@ToolzApplication)) {
+                        com.frerox.toolz.service.ClipboardService.startIfNeeded(this@ToolzApplication)
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+        appScope.launch {
+            com.frerox.toolz.util.shizuku.ShizukuHelper.authorizedState.collect { authorized ->
+                if (authorized) {
+                    try {
+                        val monitoring = settingsRepository.clipboardMonitoringEnabled.first()
+                        if (monitoring) {
+                            if (!com.frerox.toolz.data.clipboard.ClipboardGate.isClipboardAppOpAllowed(this@ToolzApplication)) {
+                                runCatching { shizukuShellExecutor.grantClipboardAppOp() }
+                            }
+                            com.frerox.toolz.service.ClipboardService.startIfNeeded(this@ToolzApplication)
+                        }
+                    } catch (_: Exception) {}
+                }
+            }
+        }
         // Re-assert the persisted launcher icon (survives reboot + app update,
         // which reset component enabled states).
         appScope.launch {

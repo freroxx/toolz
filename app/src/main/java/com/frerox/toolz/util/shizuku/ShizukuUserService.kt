@@ -113,16 +113,16 @@ class ShizukuUserService : IUserService.Stub() {
             if (clipboard == null) {
                 null
             } else {
-                val method = clipboard.javaClass.methods
+                val methods = clipboard.javaClass.methods
                     .filter { it.name == "getPrimaryClip" }
-                    .minByOrNull { it.parameterCount }
+                    .sortedByDescending { it.parameterCount }
                 val callingPackages = if (android.os.Process.myUid() == 0) {
-                    listOf("android", "com.android.shell")
+                    listOf("android", "com.android.shell", "com.android.systemui")
                 } else {
                     listOf("com.android.shell")
                 }
                 var clip: ClipData? = null
-                if (method != null) {
+                outer@ for (method in methods) {
                     for (pkg in callingPackages) {
                         clip = try {
                             var stringIndex = 0
@@ -143,7 +143,7 @@ class ShizukuUserService : IUserService.Stub() {
                         } catch (_: Throwable) {
                             null
                         }
-                        if (clip != null) break
+                        if (clip != null) break@outer
                     }
                 }
                 clip?.let(::clipToText)
@@ -165,6 +165,7 @@ class ShizukuUserService : IUserService.Stub() {
             when {
                 !text.isNullOrBlank() -> parts.add(text)
                 !html.isNullOrBlank() -> parts.add(stripHtml(html))
+                item.uri != null -> parts.add(item.uri.toString())
             }
         }
         return parts.joinToString("\n").ifBlank { null }

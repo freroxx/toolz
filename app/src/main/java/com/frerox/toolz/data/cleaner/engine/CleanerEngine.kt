@@ -77,7 +77,8 @@ class CleanerEngine @Inject constructor(
     private val shizukuExecutor: ShizukuShellExecutor,
     private val crawlEngine: CrawlEngine,
     private val exclusionStore: CleanerExclusionStore,
-    private val accessGate: AccessGate
+    private val accessGate: AccessGate,
+    private val settingsRepository: com.frerox.toolz.data.settings.SettingsRepository,
 ) {
     private val _scanState = MutableStateFlow<ScanState>(ScanState.Idle)
     val scanState: StateFlow<ScanState> = _scanState.asStateFlow()
@@ -145,7 +146,8 @@ class CleanerEngine @Inject constructor(
                 // touches disk again (hashing); everything else is in-memory.
                 // Gate snapshot at scan start so analyzers banner only still-missing capabilities.
                 val allFiles = try { accessGate.allFilesGranted() } catch (_: Exception) { true }
-                val shizukuUsable = try { ShizukuHelper.isAuthorized() } catch (_: Exception) { false }
+                val privCleaner = try { settingsRepository.privilegedCleanerEnabled.first() } catch (_: Exception) { true }
+                val shizukuUsable = privCleaner && try { ShizukuHelper.isAuthorized() } catch (_: Exception) { false }
                 val defs: List<Pair<CleanerAnalyzer, Float>> = listOf(
                     corpseAnalyzer to 0.48f, appCacheAnalyzer to 0.55f, mediaAnalyzer to 0.62f,
                     screenshotAnalyzer to 0.68f, systemJunkAnalyzer to 0.74f, largeAnalyzer to 0.80f,
