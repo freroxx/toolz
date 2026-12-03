@@ -64,7 +64,7 @@ Toolz includes **50+ precision instruments** across 9 categories:
 </details>
 
 <details>
-<summary><strong>🚀 AI &amp; Utilities</strong> (4 tools)</summary>
+<summary><strong>🚀 AI &amp; Utilities</strong> (5 tools)</summary>
 
 | Tool | Description |
 |---|---|
@@ -72,6 +72,7 @@ Toolz includes **50+ precision instruments** across 9 categories:
 | **Smart Search** | Intent-matching dashboard search that routes queries directly to the correct tool |
 | **Web Search** | Privacy-focused browser with ad-blocking, custom DNS controls, and tab management |
 | **Notepad** | Multimedia capture tool for notes, reminders, and audio-linked memos |
+| **Web to App** | On-device APK &amp; Android Studio project builder for live URLs and offline HTML/ZIP bundles, with certificate-pinned remote control |
 
 </details>
 

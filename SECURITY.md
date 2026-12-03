@@ -33,6 +33,7 @@ I will acknowledge your email as soon as I review it and work on a fix. Please g
 - Arbitrary code execution or sandbox escapes via media/document parsers (FFmpeg, PDF, ONNX).
 - Biometric unlock bypasses or credential leakage.
 - Leaking sensitive user data to system logs (logcat) or unencrypted storage.
+- Caller certificate verification, pairing, or origin-isolation bypasses in Web-to-App Remote Control and `WebViewCompat` JS bridge.
 
 ## What's NOT in Scope
 
