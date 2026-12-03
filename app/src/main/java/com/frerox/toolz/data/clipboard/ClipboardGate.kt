@@ -57,6 +57,10 @@ object ClipboardGate {
         val shizukuInstalled: Boolean = false,
         val shizukuRunning: Boolean = false,
         val shizukuAuthorized: Boolean = false,
+        val isSui: Boolean = false,
+        val isRootMode: Boolean = false,
+        val rootSuAvailable: Boolean = false,
+        val backendMode: ShizukuHelper.BackendMode = ShizukuHelper.BackendMode.NONE,
         val appOpAllowed: Boolean = false,
         val onboardingSeen: Boolean = false,
     ) {
@@ -70,6 +74,7 @@ object ClipboardGate {
     }
 
     fun capabilities(context: Context, onboardingSeen: Boolean): Capabilities {
+        ShizukuHelper.init(context)
         val installed = ShizukuHelper.isInstalled(context)
         val running = ShizukuHelper.isRunning()
         val authorized = running && ShizukuHelper.isAuthorized()
@@ -77,6 +82,10 @@ object ClipboardGate {
             shizukuInstalled = installed,
             shizukuRunning = running,
             shizukuAuthorized = authorized,
+            isSui = running && ShizukuHelper.isSui(),
+            isRootMode = running && ShizukuHelper.isRootMode(),
+            rootSuAvailable = ShizukuHelper.isRootBinaryAvailable(),
+            backendMode = ShizukuHelper.backendMode(),
             appOpAllowed = isClipboardAppOpAllowed(context),
             onboardingSeen = onboardingSeen,
         )

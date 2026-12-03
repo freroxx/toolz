@@ -84,8 +84,26 @@ class ShizukuShellExecutor @Inject constructor(
         userService = null
     }
 
+    private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
+        if (isShizukuAvailable()) {
+            bindService()
+        }
+    }
+
+    private val permissionResultListener =
+        Shizuku.OnRequestPermissionResultListener { _, grantResult ->
+            if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                isShizukuAvailable()
+            ) {
+                bindService()
+            }
+        }
+
     init {
+        ShizukuHelper.init(context)
         runCatching { Shizuku.addBinderDeadListener(binderDeadListener) }
+        runCatching { Shizuku.addBinderReceivedListenerSticky(binderReceivedListener) }
+        runCatching { Shizuku.addRequestPermissionResultListener(permissionResultListener) }
         // Try to bind if already has permission.
         if (isShizukuAvailable()) {
             bindService()
@@ -215,11 +233,14 @@ class ShizukuShellExecutor @Inject constructor(
 
     private suspend fun executeForResultInternal(command: String): ShellCommandResult = withContext(Dispatchers.IO) {
         if (!ensureService()) {
+            if (ShizukuHelper.isRootBinaryAvailable()) {
+                return@withContext executeViaRootSu(command)
+            }
             return@withContext ShellCommandResult(
                 command = command,
                 exitCode = -1,
                 stdout = "",
-                stderr = "Shizuku service not available"
+                stderr = "Shizuku/Sui service not available"
             )
         }
 
@@ -309,6 +330,26 @@ class ShizukuShellExecutor @Inject constructor(
         if (!result.isSuccess) return false
         val output = result.stdout.lowercase()
         return output.contains("allow") && !output.contains("ignore") && !output.contains("deny")
+    }
+
+    private fun executeViaRootSu(command: String): ShellCommandResult = try {
+        val process = ProcessBuilder("su", "-c", command).start()
+        val stdout = process.inputStream.bufferedReader().use { it.readText().trim() }
+        val stderr = process.errorStream.bufferedReader().use { it.readText().trim() }
+        val exitCode = process.waitFor()
+        ShellCommandResult(
+            command = command,
+            exitCode = exitCode,
+            stdout = stdout,
+            stderr = stderr,
+        )
+    } catch (e: Exception) {
+        ShellCommandResult(
+            command = command,
+            exitCode = -1,
+            stdout = "",
+            stderr = "Root execution failed: ${e.message}",
+        )
     }
 }
 

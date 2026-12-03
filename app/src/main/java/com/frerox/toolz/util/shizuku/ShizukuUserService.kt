@@ -116,22 +116,35 @@ class ShizukuUserService : IUserService.Stub() {
                 val method = clipboard.javaClass.methods
                     .filter { it.name == "getPrimaryClip" }
                     .minByOrNull { it.parameterCount }
-                val clip = method?.let { candidate ->
-                    var stringIndex = 0
-                    val args: Array<Any?> = candidate.parameterTypes.map { type ->
-                        when {
-                            // First string is the calling package; later strings
-                            // are attribution tags, which may be null.
-                            type == String::class.java -> {
-                                stringIndex++
-                                if (stringIndex == 1) "com.android.shell" else null
-                            }
-                            type == Int::class.javaPrimitiveType -> 0
-                            type == Boolean::class.javaPrimitiveType -> false
-                            else -> null
+                val callingPackages = if (android.os.Process.myUid() == 0) {
+                    listOf("android", "com.android.shell")
+                } else {
+                    listOf("com.android.shell")
+                }
+                var clip: ClipData? = null
+                if (method != null) {
+                    for (pkg in callingPackages) {
+                        clip = try {
+                            var stringIndex = 0
+                            val args: Array<Any?> = method.parameterTypes.map { type ->
+                                when {
+                                    // First string is the calling package; later strings
+                                    // are attribution tags, which may be null.
+                                    type == String::class.java -> {
+                                        stringIndex++
+                                        if (stringIndex == 1) pkg else null
+                                    }
+                                    type == Int::class.javaPrimitiveType -> 0
+                                    type == Boolean::class.javaPrimitiveType -> false
+                                    else -> null
+                                }
+                            }.toTypedArray()
+                            method.invoke(clipboard, *args) as? ClipData
+                        } catch (_: Throwable) {
+                            null
                         }
-                    }.toTypedArray()
-                    candidate.invoke(clipboard, *args) as? ClipData
+                        if (clip != null) break
+                    }
                 }
                 clip?.let(::clipToText)
             }

@@ -87,6 +87,9 @@ class ToolzApplication : Application(), Configuration.Provider {
         // Always-on crash capture: independent of Developer Mode, installed
         // before any other startup work so even early failures are recorded.
         com.frerox.toolz.data.developer.FastReportStore.installCrashHandler(this)
+        // Initialize Sui (Magisk/KernelSU/APatch Shizuku-in-system_server) early
+        // so Shizuku.pingBinder() works on rooted Sui devices without the manager APK.
+        com.frerox.toolz.util.shizuku.ShizukuHelper.init(this)
         // The new standard for SQLCipher 4.6.1+ is a direct native load
         System.loadLibrary("sqlcipher")
         // Reliable foreground tracking (replaces single-Activity focus flag).
