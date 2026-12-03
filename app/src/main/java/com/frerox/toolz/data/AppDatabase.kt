@@ -75,6 +75,8 @@ import com.frerox.toolz.data.cleaner.trash.CleanerTrashDao
 import com.frerox.toolz.data.cleaner.trash.CleanerTrashEntity
 import com.frerox.toolz.data.purgeshot.PurgeShotDao
 import com.frerox.toolz.data.purgeshot.PurgeShotEntity
+import com.frerox.toolz.data.webtoapp.WebAppProjectDao
+import com.frerox.toolz.data.webtoapp.WebAppProjectEntity
 
 @Database(
     entities = [
@@ -108,7 +110,8 @@ import com.frerox.toolz.data.purgeshot.PurgeShotEntity
         DeviceInventoryEntity::class,
         ScanSnapshotEntity::class,
         PurgeShotEntity::class,
-        CleanerTrashEntity::class
+        CleanerTrashEntity::class,
+        WebAppProjectEntity::class
     ],
     // V3-FIX: 49 adds passwords.isToken (nullable Boolean, DEFAULT NULL) so Whisper
     // account type (anon token vs password) is stored metadata instead of a vault
@@ -169,7 +172,8 @@ import com.frerox.toolz.data.purgeshot.PurgeShotEntity
     // played" ranks by time spent listening instead of completion count. The
     // migration backfills it from playCount * duration, which preserves the old
     // ordering for existing libraries until fresh time is recorded.
-    version = 70,
+    // Web-to-App Studio (71): adds web_app_projects table (see MIGRATION_70_71).
+    version = 71,
     // H-10 FIX (reviewwhisper.md): schemas are now exported to app/schemas (see
     // build.gradle.kts room.schemaLocation). Every future bump MUST ship a Migration —
     // the DatabaseModule comment documents this contract too.
@@ -200,4 +204,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun scanSnapshotDao(): ScanSnapshotDao
     abstract fun purgeShotDao(): PurgeShotDao
     abstract fun cleanerTrashDao(): CleanerTrashDao
+    abstract fun webAppProjectDao(): WebAppProjectDao
 }

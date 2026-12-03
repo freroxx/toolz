@@ -57,6 +57,9 @@
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
         <intent>
+            <action android:name="com.frerox.toolz.ACTION_WEB_TO_APP_HOST" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>

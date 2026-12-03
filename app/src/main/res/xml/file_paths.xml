@@ -9,4 +9,7 @@
     <cache-path
         name="cache"
         path="." />
+    <files-path
+        name="webtoapp_builds"
+        path="webtoapp/builds/" />
 </paths>
