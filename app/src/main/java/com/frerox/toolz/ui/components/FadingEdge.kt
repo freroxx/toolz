@@ -17,7 +17,15 @@
 
 package com.frerox.toolz.ui.components
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -28,85 +36,217 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Enhanced fading edge that supports both top and bottom fades.
- * Optimized for a "lighter" feel by using a more gradual gradient.
+ * Smooth multi-stop vertical fading edges using an offscreen DstIn mask.
+ * Uses a 4-stop ease curve on each active edge so content dissolves without
+ * harsh banding.
  */
 fun Modifier.fadingEdges(
     top: Dp = 0.dp,
-    bottom: Dp = 0.dp
+    bottom: Dp = 0.dp,
 ): Modifier = this
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         drawContent()
-        
-        val topPx = top.toPx()
-        val bottomPx = bottom.toPx()
+
+        val topPx = top.toPx().coerceAtLeast(0f)
+        val bottomPx = bottom.toPx().coerceAtLeast(0f)
         val height = size.height
-        
+
         if (height > 0f && (topPx > 0f || bottomPx > 0f)) {
-            val topStop = (topPx / height).coerceIn(0f, 1f)
-            val bottomStop = ((height - bottomPx) / height).coerceIn(0f, 1f)
-            
+            val topStop = (topPx / height).coerceIn(0f, 0.49f)
+            val bottomStop = ((height - bottomPx) / height).coerceIn(0.51f, 1f)
+
+            val stops = buildList {
+                if (topStop > 0f) {
+                    add(0f to Color.Transparent)
+                    add((topStop * 0.35f) to Color.Black.copy(alpha = 0.25f))
+                    add((topStop * 0.72f) to Color.Black.copy(alpha = 0.72f))
+                    add(topStop to Color.Black)
+                } else {
+                    add(0f to Color.Black)
+                }
+                if (bottomStop < 1f) {
+                    val span = 1f - bottomStop
+                    add(bottomStop to Color.Black)
+                    add((bottomStop + span * 0.28f) to Color.Black.copy(alpha = 0.72f))
+                    add((bottomStop + span * 0.65f) to Color.Black.copy(alpha = 0.25f))
+                    add(1f to Color.Transparent)
+                } else {
+                    add(1f to Color.Black)
+                }
+            }.toTypedArray()
+
             drawRect(
-                brush = Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    (topStop * 0.5f) to Color.Black.copy(alpha = 0.5f),
-                    topStop to Color.Black,
-                    bottomStop to Color.Black,
-                    (bottomStop + (1f - bottomStop) * 0.5f) to Color.Black.copy(alpha = 0.5f),
-                    1f to Color.Transparent
-                ),
-                blendMode = BlendMode.DstIn
+                brush = Brush.verticalGradient(*stops),
+                blendMode = BlendMode.DstIn,
             )
         }
     }
 
 /**
- * Horizontal version of fading edges for LazyRow or other horizontal scrolls.
+ * Scroll-aware vertical fading edges for [ScrollState]. Each edge smoothly
+ * animates in only when there is content to scroll toward in that direction.
+ */
+fun Modifier.fadingEdges(
+    scrollState: ScrollState,
+    top: Dp = 12.dp,
+    bottom: Dp = 18.dp,
+): Modifier = composed {
+    val topDp by animateDpAsState(
+        targetValue = if (scrollState.canScrollBackward) top else 0.dp,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
+        label = "fadingEdgeTop",
+    )
+    val bottomDp by animateDpAsState(
+        targetValue = if (scrollState.canScrollForward) bottom else 0.dp,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
+        label = "fadingEdgeBottom",
+    )
+    fadingEdges(top = topDp, bottom = bottomDp)
+}
+
+/**
+ * Scroll-aware vertical fading edges for [LazyListState].
+ */
+fun Modifier.fadingEdges(
+    listState: LazyListState,
+    top: Dp = 12.dp,
+    bottom: Dp = 20.dp,
+): Modifier = composed {
+    val topDp by animateDpAsState(
+        targetValue = if (listState.canScrollBackward) top else 0.dp,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
+        label = "lazyFadingEdgeTop",
+    )
+    val bottomDp by animateDpAsState(
+        targetValue = if (listState.canScrollForward) bottom else 0.dp,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
+        label = "lazyFadingEdgeBottom",
+    )
+    fadingEdges(top = topDp, bottom = bottomDp)
+}
+
+/**
+ * Scroll-aware vertical fading edges for [LazyGridState].
+ */
+fun Modifier.fadingEdges(
+    gridState: LazyGridState,
+    top: Dp = 12.dp,
+    bottom: Dp = 20.dp,
+): Modifier = composed {
+    val topDp by animateDpAsState(
+        targetValue = if (gridState.canScrollBackward) top else 0.dp,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
+        label = "gridFadingEdgeTop",
+    )
+    val bottomDp by animateDpAsState(
+        targetValue = if (gridState.canScrollForward) bottom else 0.dp,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
+        label = "gridFadingEdgeBottom",
+    )
+    fadingEdges(top = topDp, bottom = bottomDp)
+}
+
+/**
+ * Smooth multi-stop horizontal fading edges for [LazyRow] or horizontal scrolls.
  */
 fun Modifier.horizontalFadingEdges(
     left: Dp = 0.dp,
-    right: Dp = 0.dp
+    right: Dp = 0.dp,
 ): Modifier = this
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         drawContent()
-        
-        val leftPx = left.toPx()
-        val rightPx = right.toPx()
+
+        val leftPx = left.toPx().coerceAtLeast(0f)
+        val rightPx = right.toPx().coerceAtLeast(0f)
         val width = size.width
-        
+
         if (width > 0f && (leftPx > 0f || rightPx > 0f)) {
-            val leftStop = (leftPx / width).coerceIn(0f, 1f)
-            val rightStop = ((width - rightPx) / width).coerceIn(0f, 1f)
-            
+            val leftStop = (leftPx / width).coerceIn(0f, 0.49f)
+            val rightStop = ((width - rightPx) / width).coerceIn(0.51f, 1f)
+
+            val stops = buildList {
+                if (leftStop > 0f) {
+                    add(0f to Color.Transparent)
+                    add((leftStop * 0.35f) to Color.Black.copy(alpha = 0.25f))
+                    add((leftStop * 0.72f) to Color.Black.copy(alpha = 0.72f))
+                    add(leftStop to Color.Black)
+                } else {
+                    add(0f to Color.Black)
+                }
+                if (rightStop < 1f) {
+                    val span = 1f - rightStop
+                    add(rightStop to Color.Black)
+                    add((rightStop + span * 0.28f) to Color.Black.copy(alpha = 0.72f))
+                    add((rightStop + span * 0.65f) to Color.Black.copy(alpha = 0.25f))
+                    add(1f to Color.Transparent)
+                } else {
+                    add(1f to Color.Black)
+                }
+            }.toTypedArray()
+
             drawRect(
-                brush = Brush.horizontalGradient(
-                    0f to Color.Transparent,
-                    (leftStop * 0.5f) to Color.Black.copy(alpha = 0.5f),
-                    leftStop to Color.Black,
-                    rightStop to Color.Black,
-                    (rightStop + (1f - rightStop) * 0.5f) to Color.Black.copy(alpha = 0.5f),
-                    1f to Color.Transparent
-                ),
-                blendMode = BlendMode.DstIn
+                brush = Brush.horizontalGradient(*stops),
+                blendMode = BlendMode.DstIn,
             )
         }
     }
 
 /**
+ * Scroll-aware horizontal fading edges for [ScrollState].
+ */
+fun Modifier.horizontalFadingEdges(
+    scrollState: ScrollState,
+    left: Dp = 14.dp,
+    right: Dp = 14.dp,
+): Modifier = composed {
+    val leftDp by animateDpAsState(
+        targetValue = if (scrollState.canScrollBackward) left else 0.dp,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
+        label = "fadingEdgeLeft",
+    )
+    val rightDp by animateDpAsState(
+        targetValue = if (scrollState.canScrollForward) right else 0.dp,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
+        label = "fadingEdgeRight",
+    )
+    horizontalFadingEdges(left = leftDp, right = rightDp)
+}
+
+/**
+ * Scroll-aware horizontal fading edges for [LazyListState] (e.g. chip rows).
+ */
+fun Modifier.horizontalFadingEdges(
+    listState: LazyListState,
+    left: Dp = 14.dp,
+    right: Dp = 14.dp,
+): Modifier = composed {
+    val leftDp by animateDpAsState(
+        targetValue = if (listState.canScrollBackward) left else 0.dp,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
+        label = "lazyFadingEdgeLeft",
+    )
+    val rightDp by animateDpAsState(
+        targetValue = if (listState.canScrollForward) right else 0.dp,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
+        label = "lazyFadingEdgeRight",
+    )
+    horizontalFadingEdges(left = leftDp, right = rightDp)
+}
+
+/**
  * Original brush-based implementation preserved for compatibility.
- * Updated to support the "lighter" better fading edge requirement.
  */
 fun Modifier.fadingEdge(
     brush: Brush,
-    length: Dp
+    length: Dp,
 ): Modifier = this
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         drawContent()
         drawRect(
             brush = brush,
-            blendMode = BlendMode.DstIn
+            blendMode = BlendMode.DstIn,
         )
     }

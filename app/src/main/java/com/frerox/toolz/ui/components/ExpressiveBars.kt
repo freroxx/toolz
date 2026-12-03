@@ -22,6 +22,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,39 +69,75 @@ fun ExpressiveTopAppBar(
     titleHorizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
 ) {
     val liquidGlass = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
+    val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
+    val performanceMode = LocalPerformanceMode.current
+    val collapsedFraction = scrollBehavior?.state?.collapsedFraction?.coerceIn(0f, 1f) ?: 0f
+    val overlappedFraction = scrollBehavior?.state?.overlappedFraction?.coerceIn(0f, 1f) ?: 0f
+    val scrollIntensity = maxOf(collapsedFraction, overlappedFraction)
+
     val effectiveColors = if (liquidGlass) {
         colors.copy(
             containerColor = Color.Transparent,
-            scrolledContainerColor = colors.scrolledContainerColor.copy(alpha = 0.35f),
+            scrolledContainerColor = Color.Transparent,
         )
     } else colors
 
-    if (largeFlexible) {
-        LargeFlexibleTopAppBar(
-            title = title,
-            modifier = modifier,
-            subtitle = if (LocalShowTopAppBarDescriptions.current) subtitle else null,
-            navigationIcon = navigationIcon,
-            actions = actions,
-            titleHorizontalAlignment = titleHorizontalAlignment,
-            colors = effectiveColors,
-            scrollBehavior = scrollBehavior,
+    val glassModifier = if (liquidGlass && backdrop != null) {
+        val barTint = MaterialTheme.colorScheme.surface.copy(
+            alpha = 0.18f + 0.24f * scrollIntensity,
         )
+        modifier.liquidGlassEffect(
+            backdrop = backdrop,
+            shape = RoundedCornerShape(0.dp),
+            tint = barTint,
+            refractionFactor = 0.55f,
+            shadowRadius = 0.dp,
+            innerGlow = false,
+        )
+    } else if (liquidGlass) {
+        val barTint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+            alpha = 0.52f + 0.26f * scrollIntensity,
+        )
+        modifier.background(barTint)
+    } else {
+        modifier
+    }
+
+    if (largeFlexible) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            LargeFlexibleTopAppBar(
+                title = title,
+                modifier = glassModifier,
+                subtitle = if (LocalShowTopAppBarDescriptions.current) subtitle else null,
+                navigationIcon = navigationIcon,
+                actions = actions,
+                titleHorizontalAlignment = titleHorizontalAlignment,
+                colors = effectiveColors,
+                scrollBehavior = scrollBehavior,
+            )
+            if (liquidGlass && scrollIntensity > 0.02f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(0.5.dp)
+                        .background(Color.White.copy(alpha = 0.16f * scrollIntensity)),
+                )
+            }
+        }
         return
     }
 
-    val performanceMode = LocalPerformanceMode.current
-    val collapsedFraction = scrollBehavior?.state?.collapsedFraction?.coerceIn(0f, 1f) ?: 0f
     val scaleTarget = if (performanceMode) {
         1f
     } else {
-        1.15f + (0.85f - 1.15f) * collapsedFraction
+        1.05f + (1.0f - 1.05f) * collapsedFraction
     }
     val titleScale by animateFloatAsState(
         targetValue = scaleTarget,
         animationSpec = if (performanceMode) tween(120) else spring(
-            dampingRatio = 0.5f,
-            stiffness = Spring.StiffnessMediumLow,
+            dampingRatio = 0.85f,
+            stiffness = Spring.StiffnessMedium,
         ),
         label = "expressiveTopBarScale",
     )
@@ -108,9 +145,7 @@ fun ExpressiveTopAppBar(
     val titleContent = @Composable {
         Column(
             horizontalAlignment = titleHorizontalAlignment,
-            modifier = (if (titleHorizontalAlignment == Alignment.CenterHorizontally)
-                Modifier.fillMaxWidth() else Modifier)
-                .padding(horizontal = 16.dp), // Prevent scaling overlaps
+            modifier = Modifier.padding(horizontal = 4.dp),
         ) {
             Box(
                 modifier = Modifier
@@ -131,24 +166,40 @@ fun ExpressiveTopAppBar(
         }
     }
 
-    if (titleHorizontalAlignment == Alignment.CenterHorizontally) {
-        CenterAlignedTopAppBar(
-            modifier = modifier,
-            title = titleContent,
-            navigationIcon = navigationIcon,
-            actions = actions,
-            colors = effectiveColors,
-            scrollBehavior = scrollBehavior,
-        )
-    } else {
-        TopAppBar(
-            modifier = modifier,
-            title = titleContent,
-            navigationIcon = navigationIcon,
-            actions = actions,
-            colors = effectiveColors,
-            scrollBehavior = scrollBehavior,
-        )
+    Box(modifier = Modifier.fillMaxWidth()) {
+        if (titleHorizontalAlignment == Alignment.CenterHorizontally) {
+            CenterAlignedTopAppBar(
+                modifier = glassModifier,
+                title = titleContent,
+                navigationIcon = navigationIcon,
+                actions = actions,
+                colors = effectiveColors,
+                scrollBehavior = scrollBehavior,
+            )
+        } else {
+            TopAppBar(
+                modifier = glassModifier,
+                title = titleContent,
+                navigationIcon = navigationIcon,
+                actions = actions,
+                colors = effectiveColors,
+                scrollBehavior = scrollBehavior,
+            )
+        }
+        if (scrollIntensity > 0.02f) {
+            val hairlineColor = if (liquidGlass) {
+                Color.White.copy(alpha = 0.16f * scrollIntensity)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f * scrollIntensity)
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(0.5.dp)
+                    .background(hairlineColor),
+            )
+        }
     }
 }
 
