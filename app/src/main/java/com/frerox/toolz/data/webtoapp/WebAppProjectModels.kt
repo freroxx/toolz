@@ -24,6 +24,10 @@ data class WebViewBehaviorConfig(
     val injectedJs: String = "",
     val offlineHtml: String = "",
     val errorHtml: String = "",
+    val iconPaddingPct: Int = 14,
+    val iconRotationDeg: Int = 0,
+    val iconFlipH: Boolean = false,
+    val iconFitCenter: Boolean = false,
 )
 
 @Serializable

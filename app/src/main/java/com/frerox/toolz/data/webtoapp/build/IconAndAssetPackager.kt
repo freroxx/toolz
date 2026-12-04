@@ -15,10 +15,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.os.Build
+import androidx.exifinterface.media.ExifInterface
 import com.frerox.toolz.BuildConfig
 import com.frerox.toolz.data.webtoapp.LinkRulesConfig
 import com.frerox.toolz.data.webtoapp.NativeFeaturesConfig
@@ -48,7 +50,14 @@ object IconAndAssetPackager {
         project: WebAppProjectEntity,
         arscBytes: ByteArray? = null,
     ): Map<String, ByteArray> {
-        val sourceBitmap = loadOrGenerateSourceBitmap(project)
+        val wv = runCatching { json.decodeFromString<WebViewBehaviorConfig>(project.webViewConfigJson) }
+            .getOrElse { WebViewBehaviorConfig() }
+        val sourceBitmap = applyIconTransforms(
+            loadOrGenerateSourceBitmap(project),
+            rotationDeg = wv.iconRotationDeg,
+            flipH = wv.iconFlipH,
+        )
+        val padFrac = (wv.iconPaddingPct.coerceIn(0, 35)) / 100f
         val bgColor = parseColorSafe(project.iconBgColorHex, Color.parseColor("#2563EB"))
         val out = mutableMapOf<String, ByteArray>()
 
@@ -57,21 +66,21 @@ object IconAndAssetPackager {
         val dpiToPx = mapOf(160 to 48, 240 to 72, 320 to 96, 480 to 144, 640 to 192)
 
         for ((dpi, size) in MIPMAP_SIZES) {
-            val squarePng = renderSquareIcon(sourceBitmap, bgColor, size, round = false)
-            val roundPng = renderSquareIcon(sourceBitmap, bgColor, size, round = true)
+            val squarePng = renderSquareIcon(sourceBitmap, bgColor, size, round = false, padFrac = padFrac, fitCenter = wv.iconFitCenter)
+            val roundPng = renderSquareIcon(sourceBitmap, bgColor, size, round = true, padFrac = padFrac, fitCenter = wv.iconFitCenter)
             out["res/mipmap-$dpi/ic_launcher.png"] = squarePng
             out["res/mipmap-$dpi-v4/ic_launcher.png"] = squarePng
             out["res/mipmap-$dpi/ic_launcher_round.png"] = roundPng
             out["res/mipmap-$dpi-v4/ic_launcher_round.png"] = roundPng
         }
         for ((density, px) in dpiToPx) {
-            squareByDpi[density] = renderSquareIcon(sourceBitmap, bgColor, px, round = false)
-            roundByDpi[density] = renderSquareIcon(sourceBitmap, bgColor, px, round = true)
+            squareByDpi[density] = renderSquareIcon(sourceBitmap, bgColor, px, round = false, padFrac = padFrac, fitCenter = wv.iconFitCenter)
+            roundByDpi[density] = renderSquareIcon(sourceBitmap, bgColor, px, round = true, padFrac = padFrac, fitCenter = wv.iconFitCenter)
         }
 
         val adaptiveBg = renderSolidPng(108, bgColor)
-        val adaptiveFg = renderAdaptiveForeground(sourceBitmap, 108)
-        val splashPng = renderSplashLogo(sourceBitmap, 192)
+        val adaptiveFg = renderAdaptiveForeground(sourceBitmap, 108, padFrac = (padFrac + 0.04f).coerceAtMost(0.38f), fitCenter = wv.iconFitCenter)
+        val splashPng = renderSplashLogo(sourceBitmap, 192, fitCenter = wv.iconFitCenter)
 
         out["res/drawable-nodpi/ic_launcher_background.png"] = adaptiveBg
         out["res/drawable-nodpi-v4/ic_launcher_background.png"] = adaptiveBg
@@ -220,7 +229,9 @@ object IconAndAssetPackager {
         if (project.iconPath.isNotBlank()) {
             val f = File(project.iconPath)
             if (f.exists()) {
-                BitmapFactory.decodeFile(f.absolutePath)?.let { return it }
+                BitmapFactory.decodeFile(f.absolutePath)?.let { raw ->
+                    return applyExifOrientation(raw, f)
+                }
             }
         }
         val size = 192
@@ -238,7 +249,66 @@ object IconAndAssetPackager {
         return bmp
     }
 
-    private fun renderSquareIcon(src: Bitmap, bgColor: Int, size: Int, round: Boolean): ByteArray {
+    private fun applyExifOrientation(bitmap: Bitmap, file: File): Bitmap {
+        val orientation = runCatching {
+            ExifInterface(file.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        if (orientation == ExifInterface.ORIENTATION_NORMAL || orientation == ExifInterface.ORIENTATION_UNDEFINED) {
+            return bitmap
+        }
+        val m = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> { m.postRotate(90f); m.postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_TRANSVERSE -> { m.postRotate(270f); m.postScale(-1f, 1f) }
+        }
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, m, true)
+    }
+
+    private fun applyIconTransforms(bitmap: Bitmap, rotationDeg: Int, flipH: Boolean): Bitmap {
+        val rot = ((rotationDeg % 360) + 360) % 360
+        if (rot == 0 && !flipH) return bitmap
+        val m = Matrix()
+        if (flipH) m.postScale(-1f, 1f, bitmap.width / 2f, bitmap.height / 2f)
+        if (rot != 0) m.postRotate(rot.toFloat())
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, m, true)
+    }
+
+    private fun drawIntoTarget(src: Bitmap, targetSize: Int, padFrac: Float, fitCenter: Boolean): Bitmap {
+        val out = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val pad = targetSize * padFrac
+        val avail = (targetSize - pad * 2f).coerceAtLeast(1f)
+        val srcW = src.width.toFloat().coerceAtLeast(1f)
+        val srcH = src.height.toFloat().coerceAtLeast(1f)
+        val scale = if (fitCenter) minOf(avail / srcW, avail / srcH) else maxOf(avail / srcW, avail / srcH)
+        val drawW = srcW * scale
+        val drawH = srcH * scale
+        val left = (targetSize - drawW) / 2f
+        val top = (targetSize - drawH) / 2f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.save()
+        canvas.clipRect(pad, pad, targetSize - pad, targetSize - pad)
+        canvas.drawBitmap(src, null, RectF(left, top, left + drawW, top + drawH), paint)
+        canvas.restore()
+        return out
+    }
+
+    private fun renderSquareIcon(
+        src: Bitmap,
+        bgColor: Int,
+        size: Int,
+        round: Boolean,
+        padFrac: Float,
+        fitCenter: Boolean,
+    ): ByteArray {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         if (round) {
@@ -248,24 +318,17 @@ object IconAndAssetPackager {
             canvas.clipPath(path)
         }
         canvas.drawColor(bgColor)
-        val pad = (size * 0.14f).toInt()
-        val scaled = Bitmap.createScaledBitmap(src, size - pad * 2, size - pad * 2, true)
-        canvas.drawBitmap(scaled, pad.toFloat(), pad.toFloat(), null)
+        val iconLayer = drawIntoTarget(src, size, padFrac, fitCenter)
+        canvas.drawBitmap(iconLayer, 0f, 0f, null)
         return bitmapToPng(out)
     }
 
-    private fun renderAdaptiveForeground(src: Bitmap, size: Int): ByteArray {
-        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        val inset = (size * 0.18f).toInt()
-        val scaled = Bitmap.createScaledBitmap(src, size - inset * 2, size - inset * 2, true)
-        canvas.drawBitmap(scaled, inset.toFloat(), inset.toFloat(), null)
-        return bitmapToPng(out)
+    private fun renderAdaptiveForeground(src: Bitmap, size: Int, padFrac: Float, fitCenter: Boolean): ByteArray {
+        return bitmapToPng(drawIntoTarget(src, size, padFrac, fitCenter))
     }
 
-    private fun renderSplashLogo(src: Bitmap, size: Int): ByteArray {
-        val scaled = Bitmap.createScaledBitmap(src, size, size, true)
-        return bitmapToPng(scaled)
+    private fun renderSplashLogo(src: Bitmap, size: Int, fitCenter: Boolean): ByteArray {
+        return bitmapToPng(drawIntoTarget(src, size, padFrac = 0f, fitCenter = fitCenter || src.width != src.height))
     }
 
     private fun renderSolidPng(size: Int, color: Int): ByteArray {

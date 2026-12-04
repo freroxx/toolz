@@ -49,6 +49,18 @@ class ApkBuilderEngine @Inject constructor(
                 "Invalid package ID: ${project.packageId}"
             }
             require(project.appName.isNotBlank()) { "App name cannot be blank" }
+            if (project.sourceMode == "URL") {
+                require(project.sourceUrl.startsWith("https://") || (project.allowHttp && project.sourceUrl.startsWith("http://"))) {
+                    "Enter a valid https:// URL (or enable cleartext HTTP)"
+                }
+            } else {
+                val bundle = File(project.localBundlePath)
+                require(bundle.exists()) { "Pick a framework starter or import HTML/ZIP files first" }
+                if (bundle.isDirectory) {
+                    val entry = File(bundle, project.entryFile.trimStart('/'))
+                    require(entry.isFile) { "Entry file '${project.entryFile}' not found in workspace" }
+                }
+            }
 
             emit(ApkBuildEvent.Progress(BuildStage.PREPARING))
             val workDir = File(context.cacheDir, "webtoapp_build_${project.id}").apply {
