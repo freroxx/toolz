@@ -2216,7 +2216,10 @@ fun ToolzNavHost(
             com.frerox.toolz.ui.screens.shortcuts.ToolShortcutsScreen(onBack = { toolOnBack() })
         }
         composable(Screen.WebToApp.route) {
-            com.frerox.toolz.ui.screens.webtoapp.WebToAppScreen(onBack = { toolOnBack() })
+            com.frerox.toolz.ui.screens.webtoapp.WebToAppScreen(
+                onBack = { toolOnBack() },
+                onOpenPrivilegedSettings = { navController.navigate(Screen.PrivilegedAccess.route) },
+            )
         }
     }
 }

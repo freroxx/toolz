@@ -590,6 +590,7 @@
     <string name="st_Tool_LivingFrames_Desc">GIF &amp; video widgets</string>
     <string name="st_Tool_WebToApp">Web to App</string>
     <string name="st_Tool_WebToApp_Desc">APK &amp; Studio builder</string>
+    <string name="st_Backup_Item_WebToApp">Web-to-App Projects</string>
     <string name="widget_living_frames_label">Toolz Living Widget</string>
     <string name="widget_living_frames_desc">Looping GIF, video or photo frame on your home screen</string>
     <string name="st_BackgroundRemover_Pick">Pick Image</string>
@@ -5470,6 +5471,8 @@
     <string name="st_Privileged_Tool_Notifications_Desc">Privileged notification listener and service access</string>
     <string name="st_Privileged_Tool_Network">Network Suite</string>
     <string name="st_Privileged_Tool_Network_Desc">Radio controls, Private DNS, and socket diagnostics</string>
+    <string name="st_Privileged_Tool_WebToApp">Web to App</string>
+    <string name="st_Privileged_Tool_WebToApp_Desc">Silent APK install/update, uninstall, force-stop, and permission control</string>
     <string name="st_Privileged_Guide_Title">Setup guide</string>
     <string name="st_Privileged_Guide_Unrooted">Unrooted</string>
     <string name="st_Privileged_Guide_Rooted">Rooted</string>

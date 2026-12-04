@@ -49,6 +49,7 @@ data class PrivilegedAccessUiState(
     val privCleaner: Boolean = true,
     val privNotifications: Boolean = true,
     val privNetwork: Boolean = true,
+    val privWebToApp: Boolean = true,
     val testingShell: Boolean = false,
     val shellTestResult: String? = null,
     val busyAction: String? = null,
@@ -72,6 +73,7 @@ class PrivilegedAccessViewModel @Inject constructor(
         settingsRepository.privilegedCleanerEnabled,
         settingsRepository.privilegedNotificationsEnabled,
         settingsRepository.privilegedNetworkEnabled,
+        settingsRepository.privilegedWebToAppEnabled,
     ) { values ->
         values
     }
@@ -92,6 +94,7 @@ class PrivilegedAccessViewModel @Inject constructor(
             privCleaner = flags[3],
             privNotifications = flags[4],
             privNetwork = flags[5],
+            privWebToApp = flags[6],
         )
     }.stateIn(
         viewModelScope,
@@ -264,6 +267,12 @@ class PrivilegedAccessViewModel @Inject constructor(
     fun setPrivilegedNetwork(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setPrivilegedNetworkEnabled(enabled)
+        }
+    }
+
+    fun setPrivilegedWebToApp(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setPrivilegedWebToAppEnabled(enabled)
         }
     }
 

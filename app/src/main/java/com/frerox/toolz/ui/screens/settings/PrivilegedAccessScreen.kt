@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.WifiTethering
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -260,7 +261,7 @@ fun PrivilegedAccessScreen(
 
             item(key = "tool_clipboard") {
                 ToolSegmentRow(
-                    shape = segmentShape(0, 5),
+                    shape = segmentShape(0, 6),
                     icon = Icons.Rounded.ContentPaste,
                     title = stringResource(R.string.st_Privileged_Tool_Clipboard),
                     summary = stringResource(R.string.st_Privileged_Tool_Clipboard_Desc),
@@ -281,7 +282,7 @@ fun PrivilegedAccessScreen(
 
             item(key = "tool_purgeshot") {
                 ToolSegmentRow(
-                    shape = segmentShape(1, 5),
+                    shape = segmentShape(1, 6),
                     icon = Icons.Rounded.AutoDelete,
                     title = stringResource(R.string.st_Privileged_Tool_PurgeShot),
                     summary = stringResource(R.string.st_Privileged_Tool_PurgeShot_Desc),
@@ -299,7 +300,7 @@ fun PrivilegedAccessScreen(
 
             item(key = "tool_cleaner") {
                 ToolSegmentRow(
-                    shape = segmentShape(2, 5),
+                    shape = segmentShape(2, 6),
                     icon = Icons.Rounded.CleaningServices,
                     title = stringResource(R.string.st_Privileged_Tool_Cleaner),
                     summary = stringResource(R.string.st_Privileged_Tool_Cleaner_Desc),
@@ -312,7 +313,7 @@ fun PrivilegedAccessScreen(
 
             item(key = "tool_notifications") {
                 ToolSegmentRow(
-                    shape = segmentShape(3, 5),
+                    shape = segmentShape(3, 6),
                     icon = Icons.Rounded.NotificationsActive,
                     title = stringResource(R.string.st_Privileged_Tool_Notifications),
                     summary = stringResource(R.string.st_Privileged_Tool_Notifications_Desc),
@@ -325,7 +326,7 @@ fun PrivilegedAccessScreen(
 
             item(key = "tool_network") {
                 ToolSegmentRow(
-                    shape = segmentShape(4, 5),
+                    shape = segmentShape(4, 6),
                     icon = Icons.Rounded.WifiTethering,
                     title = stringResource(R.string.st_Privileged_Tool_Network),
                     summary = stringResource(R.string.st_Privileged_Tool_Network_Desc),
@@ -333,6 +334,19 @@ fun PrivilegedAccessScreen(
                     masterEnabled = state.masterEnabled,
                     onCheckedChange = { haptic.tick(); viewModel.setPrivilegedNetwork(it) },
                     onOpen = { haptic.click(); onOpenRoute(Screen.NetworkPowerSuite.route) },
+                )
+            }
+
+            item(key = "tool_webtoapp") {
+                ToolSegmentRow(
+                    shape = segmentShape(5, 6),
+                    icon = Icons.Rounded.Language,
+                    title = stringResource(R.string.st_Privileged_Tool_WebToApp),
+                    summary = stringResource(R.string.st_Privileged_Tool_WebToApp_Desc),
+                    checked = state.privWebToApp,
+                    masterEnabled = state.masterEnabled,
+                    onCheckedChange = { haptic.tick(); viewModel.setPrivilegedWebToApp(it) },
+                    onOpen = { haptic.click(); onOpenRoute(Screen.WebToApp.route) },
                 )
             }
 

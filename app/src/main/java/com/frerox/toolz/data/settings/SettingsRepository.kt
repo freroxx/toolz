@@ -88,6 +88,7 @@ class SettingsRepository @Inject constructor(
     private val PRIV_CLEANER_ENABLED = booleanPreferencesKey("priv_cleaner_enabled")
     private val PRIV_NOTIFICATIONS_ENABLED = booleanPreferencesKey("priv_notifications_enabled")
     private val PRIV_NETWORK_ENABLED = booleanPreferencesKey("priv_network_enabled")
+    private val PRIV_WEB_TO_APP_ENABLED = booleanPreferencesKey("priv_web_to_app_enabled")
     private val PURGESHOT_SMART_AUTO = booleanPreferencesKey("purgeshot_smart_auto")
     private val PURGESHOT_AUTO_DURATION = longPreferencesKey("purgeshot_auto_duration")
     private val PURGESHOT_CUSTOM_PRESETS = stringPreferencesKey("purgeshot_custom_presets")
@@ -1243,6 +1244,8 @@ class SettingsRepository @Inject constructor(
         dataStore.data.map { it[PRIV_NOTIFICATIONS_ENABLED] ?: true }
     val privilegedNetworkEnabled: Flow<Boolean> =
         dataStore.data.map { it[PRIV_NETWORK_ENABLED] ?: true }
+    val privilegedWebToAppEnabled: Flow<Boolean> =
+        dataStore.data.map { it[PRIV_WEB_TO_APP_ENABLED] ?: true }
     /** Master kill-switch: when false, hide ALL clipboard AI UI (summarize, badges, AI search). Default true. */
     val clipboardAiEnabled: Flow<Boolean> =
         dataStore.data.map { it[CLIPBOARD_AI_ENABLED] ?: true }
@@ -2027,6 +2030,10 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setPrivilegedNetworkEnabled(enabled: Boolean) {
         dataStore.edit { it[PRIV_NETWORK_ENABLED] = enabled }
+    }
+
+    suspend fun setPrivilegedWebToAppEnabled(enabled: Boolean) {
+        dataStore.edit { it[PRIV_WEB_TO_APP_ENABLED] = enabled }
     }
 
     suspend fun setClipboardAiEnabled(enabled: Boolean) {
