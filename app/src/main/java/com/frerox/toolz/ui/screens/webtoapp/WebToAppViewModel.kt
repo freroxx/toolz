@@ -31,11 +31,18 @@ import com.frerox.toolz.data.webtoapp.build.ApkSignerService
 import com.frerox.toolz.data.webtoapp.build.StudioProjectExporter
 import com.frerox.toolz.data.webtoapp.remote.DetectedWebApp
 import com.frerox.toolz.data.webtoapp.remote.InstalledWebAppDetector
+import com.frerox.toolz.data.webtoapp.remote.PrivilegedAccessStatus
 import com.frerox.toolz.data.webtoapp.remote.RemoteAppStatus
+import com.frerox.toolz.data.webtoapp.remote.WebAppPrivilegedManager
 import com.frerox.toolz.data.webtoapp.remote.WebAppRemoteController
+import com.frerox.toolz.data.webtoapp.workspace.WebFrameworkStarter
+import com.frerox.toolz.data.webtoapp.workspace.WebWorkspaceManager
+import com.frerox.toolz.data.webtoapp.workspace.WorkspaceFileItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +68,8 @@ class WebToAppViewModel @Inject constructor(
     private val studioExporter: StudioProjectExporter,
     private val appDetector: InstalledWebAppDetector,
     private val remoteController: WebAppRemoteController,
+    private val privilegedManager: WebAppPrivilegedManager,
+    private val workspaceManager: WebWorkspaceManager,
     private val okHttpClient: OkHttpClient,
 ) : ViewModel() {
 
@@ -86,6 +95,20 @@ class WebToAppViewModel @Inject constructor(
 
     private val _isFetchingMeta = MutableStateFlow(false)
     val isFetchingMeta: StateFlow<Boolean> = _isFetchingMeta.asStateFlow()
+
+    private val _workspaceFiles = MutableStateFlow<List<WorkspaceFileItem>>(emptyList())
+    val workspaceFiles: StateFlow<List<WorkspaceFileItem>> = _workspaceFiles.asStateFlow()
+
+    private val _editorFilePath = MutableStateFlow<String?>(null)
+    val editorFilePath: StateFlow<String?> = _editorFilePath.asStateFlow()
+
+    private val _editorContent = MutableStateFlow("")
+    val editorContent: StateFlow<String> = _editorContent.asStateFlow()
+
+    private val _privilegedStatus = MutableStateFlow(privilegedManager.getStatus())
+    val privilegedStatus: StateFlow<PrivilegedAccessStatus> = _privilegedStatus.asStateFlow()
+
+    private var saveJob: Job? = null
 
     val isRemoteSupported: Boolean
         get() = remoteController.isSupportedOnDevice()
@@ -196,6 +219,70 @@ class WebToAppViewModel @Inject constructor(
         }
     }
 
+    fun refreshPrivilegedStatus() {
+        _privilegedStatus.value = privilegedManager.getStatus()
+    }
+
+    fun requestShizukuPermission() {
+        privilegedManager.requestShizukuPermission()
+        refreshPrivilegedStatus()
+    }
+
+    fun installApkPrivileged(apkFile: File) {
+        viewModelScope.launch {
+            _statusMessage.value = "Installing silently…"
+            privilegedManager.installApkPrivileged(apkFile)
+                .onSuccess {
+                    _statusMessage.value = it
+                    refreshDetectedApps()
+                }
+                .onFailure {
+                    _statusMessage.value = "Silent install failed: ${it.message}"
+                }
+        }
+    }
+
+    fun uninstallPrivileged(packageName: String) {
+        viewModelScope.launch {
+            privilegedManager.uninstallAppPrivileged(packageName)
+                .onSuccess {
+                    _statusMessage.value = it
+                    refreshDetectedApps()
+                }
+                .onFailure { _statusMessage.value = it.message ?: "Silent uninstall failed" }
+        }
+    }
+
+    fun forceStopApp(packageName: String) {
+        viewModelScope.launch {
+            privilegedManager.forceStopApp(packageName)
+                .onSuccess { _statusMessage.value = it; pingRemoteApp(packageName) }
+                .onFailure { _statusMessage.value = it.message ?: "Force-stop failed" }
+        }
+    }
+
+    fun clearAppDataPrivileged(packageName: String) {
+        viewModelScope.launch {
+            privilegedManager.clearAppData(packageName)
+                .onSuccess { _statusMessage.value = it; pingRemoteApp(packageName) }
+                .onFailure { _statusMessage.value = it.message ?: "Clear data failed" }
+        }
+    }
+
+    fun setAppPermissionPrivileged(packageName: String, permission: String, grant: Boolean) {
+        viewModelScope.launch {
+            privilegedManager.setPermission(packageName, permission, grant)
+                .onSuccess { _statusMessage.value = it }
+                .onFailure { _statusMessage.value = it.message ?: "Permission update failed" }
+        }
+    }
+
+    fun getAppPermissionStates(packageName: String): Map<String, Boolean> =
+        privilegedManager.getPermissionStates(packageName)
+
+    val manageablePermissions: List<Pair<String, String>>
+        get() = privilegedManager.manageablePermissions
+
     fun startNewProject(
         presetName: String = "My Web App",
         presetUrl: String = "https://",
@@ -244,24 +331,116 @@ class WebToAppViewModel @Inject constructor(
     fun openProject(project: WebAppProjectEntity) {
         _buildEvent.value = null
         _activeProject.value = project
+        refreshWorkspaceFiles(project.id)
     }
 
     fun closeWizard() {
         _activeProject.value = null
         _buildEvent.value = null
+        _editorFilePath.value = null
+        _workspaceFiles.value = emptyList()
     }
 
     fun updateActiveProject(transform: (WebAppProjectEntity) -> WebAppProjectEntity) {
         val current = _activeProject.value ?: return
         val updated = transform(current).copy(updatedAt = System.currentTimeMillis())
         _activeProject.value = updated
-        viewModelScope.launch { projectDao.upsert(updated) }
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch {
+            delay(300L)
+            projectDao.upsert(updated)
+        }
+    }
+
+    fun refreshWorkspaceFiles(projectId: String? = _activeProject.value?.id) {
+        val id = projectId ?: return
+        viewModelScope.launch {
+            _workspaceFiles.value = workspaceManager.listFiles(id)
+        }
+    }
+
+    fun workspaceDirFor(projectId: String): File = workspaceManager.workspaceDir(projectId)
+
+    fun initFrameworkStarter(starter: WebFrameworkStarter) {
+        val project = _activeProject.value ?: return
+        viewModelScope.launch {
+            val entry = workspaceManager.initializeFrameworkStarter(project.id, project.appName, starter)
+            val dir = workspaceManager.workspaceDir(project.id)
+            updateActiveProject {
+                it.copy(
+                    sourceMode = "HTML_ZIP",
+                    localBundlePath = dir.absolutePath,
+                    entryFile = entry,
+                )
+            }
+            refreshWorkspaceFiles(project.id)
+            _statusMessage.value = "Initialized ${starter.title} workspace"
+        }
+    }
+
+    fun openFileInEditor(relativePath: String) {
+        val project = _activeProject.value ?: return
+        viewModelScope.launch {
+            _editorContent.value = workspaceManager.readFileText(project.id, relativePath)
+            _editorFilePath.value = relativePath
+        }
+    }
+
+    fun closeEditor() {
+        _editorFilePath.value = null
+    }
+
+    fun saveEditorFile(relativePath: String, content: String) {
+        val project = _activeProject.value ?: return
+        viewModelScope.launch {
+            workspaceManager.writeFileText(project.id, relativePath, content)
+            _editorContent.value = content
+            refreshWorkspaceFiles(project.id)
+            _statusMessage.value = "Saved $relativePath"
+        }
+    }
+
+    fun createWorkspaceFile(relativePath: String) {
+        val project = _activeProject.value ?: return
+        viewModelScope.launch {
+            runCatching {
+                workspaceManager.createFile(project.id, relativePath)
+            }.onSuccess {
+                val dir = workspaceManager.workspaceDir(project.id)
+                updateActiveProject { it.copy(sourceMode = "HTML_ZIP", localBundlePath = dir.absolutePath) }
+                refreshWorkspaceFiles(project.id)
+                openFileInEditor(relativePath.trim().trimStart('/'))
+            }.onFailure {
+                _statusMessage.value = it.message ?: "Failed to create file"
+            }
+        }
+    }
+
+    fun deleteWorkspaceFile(relativePath: String) {
+        val project = _activeProject.value ?: return
+        viewModelScope.launch {
+            workspaceManager.deleteFile(project.id, relativePath)
+            if (_editorFilePath.value == relativePath) _editorFilePath.value = null
+            refreshWorkspaceFiles(project.id)
+        }
+    }
+
+    fun pushFileToPairedApp(packageName: String, relativePath: String, content: String) {
+        val extras = Bundle().apply { putString("text", content) }
+        sendRemoteCommand(packageName, "push_file", relativePath, extras)
+    }
+
+    fun clearLiveFilesOnPairedApp(packageName: String) {
+        sendRemoteCommand(packageName, "clear_live_files", null, null)
     }
 
     fun deleteProject(id: String) {
         viewModelScope.launch {
+            val existing = projectDao.getById(id)
             projectDao.deleteById(id)
             File(context.filesDir, "webtoapp/bundles/$id").deleteRecursively()
+            File(context.filesDir, "webtoapp/icons/$id.png").delete()
+            existing?.lastBuiltApkPath?.takeIf { it.isNotBlank() }?.let { File(it).delete() }
         }
     }
 
@@ -314,30 +493,21 @@ class WebToAppViewModel @Inject constructor(
         }
     }
 
-    fun importLocalBundle(uri: Uri) {
+    fun importLocalBundle(uri: Uri, replaceAll: Boolean = true) {
         val project = _activeProject.value ?: return
         viewModelScope.launch {
             try {
-                val fileName = queryFileName(uri) ?: "bundle.html"
-                val destDir = File(context.filesDir, "webtoapp/bundles/${project.id}").apply {
-                    deleteRecursively()
-                    mkdirs()
-                }
-                val destFile = File(destDir, fileName)
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        destFile.outputStream().use { output -> input.copyTo(output) }
-                    } ?: error("Unable to open selected file")
-                }
-                val isZip = fileName.lowercase().endsWith(".zip")
+                val entry = workspaceManager.importIntoWorkspace(project.id, uri, replaceAll)
+                val dir = workspaceManager.workspaceDir(project.id)
                 updateActiveProject {
                     it.copy(
-                        sourceMode = if (isZip) "HTML_ZIP" else "HTML_FILE",
-                        localBundlePath = destFile.absolutePath,
-                        entryFile = if (isZip) "index.html" else fileName,
+                        sourceMode = "HTML_ZIP",
+                        localBundlePath = dir.absolutePath,
+                        entryFile = if (replaceAll) entry else it.entryFile,
                     )
                 }
-                _statusMessage.value = "Imported $fileName"
+                refreshWorkspaceFiles(project.id)
+                _statusMessage.value = "Imported into workspace"
             } catch (t: Throwable) {
                 _statusMessage.value = "Import failed: ${t.message}"
             }
@@ -350,12 +520,59 @@ class WebToAppViewModel @Inject constructor(
             try {
                 val iconsDir = File(context.filesDir, "webtoapp/icons").apply { mkdirs() }
                 val dest = File(iconsDir, "${project.id}.png")
+                val tmp = File(context.cacheDir, "icon_raw_${project.id}")
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use { input ->
-                        dest.outputStream().use { output -> input.copyTo(output) }
+                        tmp.outputStream().use { output -> input.copyTo(output) }
                     } ?: error("Unable to open icon")
+
+                    val rawBmp = android.graphics.BitmapFactory.decodeFile(tmp.absolutePath)
+                        ?: error("Unsupported image format")
+                    val orientation = runCatching {
+                        androidx.exifinterface.media.ExifInterface(tmp.absolutePath).getAttributeInt(
+                            androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
+                            androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL,
+                        )
+                    }.getOrDefault(androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL)
+
+                    val matrix = android.graphics.Matrix()
+                    when (orientation) {
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.postRotate(90f); matrix.postScale(-1f, 1f) }
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.postRotate(270f); matrix.postScale(-1f, 1f) }
+                    }
+                    val upright = if (!matrix.isIdentity) {
+                        android.graphics.Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, matrix, true)
+                    } else rawBmp
+
+                    val maxDim = 512
+                    val finalBmp = if (upright.width > maxDim || upright.height > maxDim) {
+                        val scale = minOf(maxDim.toFloat() / upright.width, maxDim.toFloat() / upright.height)
+                        android.graphics.Bitmap.createScaledBitmap(
+                            upright,
+                            (upright.width * scale).toInt().coerceAtLeast(1),
+                            (upright.height * scale).toInt().coerceAtLeast(1),
+                            true,
+                        )
+                    } else upright
+
+                    dest.outputStream().use { out ->
+                        finalBmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                    tmp.delete()
                 }
-                updateActiveProject { it.copy(iconPath = dest.absolutePath) }
+                // Reset any previous manual rotation/flip when importing a new icon
+                val wv = parseWebViewConfig(project).copy(iconRotationDeg = 0, iconFlipH = false)
+                updateActiveProject {
+                    it.copy(
+                        iconPath = dest.absolutePath,
+                        webViewConfigJson = encodeWebViewConfig(wv),
+                    )
+                }
             } catch (t: Throwable) {
                 _statusMessage.value = "Icon import failed: ${t.message}"
             }
@@ -464,6 +681,64 @@ class WebToAppViewModel @Inject constructor(
             context.startActivity(installIntent)
         }.onFailure { t ->
             _statusMessage.value = "Unable to launch installer: ${t.message}"
+        }
+    }
+
+    fun shareApk(apkFile: File) {
+        runCatching {
+            if (!apkFile.exists()) {
+                _statusMessage.value = "APK file not found; please rebuild"
+                return
+            }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/vnd.android.package-archive"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(shareIntent, "Share ${apkFile.name}").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
+        }.onFailure { t ->
+            _statusMessage.value = "Share failed: ${t.message}"
+        }
+    }
+
+    fun copyApkPath(apkFile: File) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("APK Path", apkFile.absolutePath))
+        _statusMessage.value = "Copied path: ${apkFile.absolutePath}"
+    }
+
+    fun openApkInFileManager(apkFile: File) {
+        viewModelScope.launch {
+            runCatching {
+                if (!apkFile.exists()) error("APK file not found; please rebuild")
+                withContext(Dispatchers.IO) {
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, apkFile.name)
+                        put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
+                        put(
+                            android.provider.MediaStore.Downloads.RELATIVE_PATH,
+                            "${android.os.Environment.DIRECTORY_DOWNLOADS}/Toolz/WebToApp",
+                        )
+                    }
+                    val resolver = context.contentResolver
+                    val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: error("Unable to save to Downloads")
+                    resolver.openOutputStream(uri)?.use { out ->
+                        apkFile.inputStream().use { input -> input.copyTo(out) }
+                    }
+                }
+                val viewDownloads = Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(viewDownloads)
+                _statusMessage.value = "Saved to Downloads/Toolz/WebToApp/${apkFile.name}"
+            }.onFailure { t ->
+                _statusMessage.value = "Unable to open Files: ${t.message}"
+            }
         }
     }
 

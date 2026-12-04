@@ -31,16 +31,24 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Flip
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -67,6 +75,9 @@ import com.frerox.toolz.data.webtoapp.PackageIdValidator
 import com.frerox.toolz.data.webtoapp.WebAppPresetMode
 import com.frerox.toolz.data.webtoapp.WebAppProjectEntity
 import com.frerox.toolz.data.webtoapp.build.ApkBuildEvent
+import com.frerox.toolz.data.webtoapp.remote.DetectedWebApp
+import com.frerox.toolz.data.webtoapp.workspace.WebFrameworkStarter
+import com.frerox.toolz.data.webtoapp.workspace.WorkspaceFileItem
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ExpressiveFilterChip
 import com.frerox.toolz.ui.components.ExpressiveSlider
@@ -74,6 +85,7 @@ import com.frerox.toolz.ui.components.ExpressiveSwitch
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
 import com.frerox.toolz.ui.components.fadingEdges
+import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.screens.webtoapp.WebToAppViewModel
 import java.io.File
 
@@ -89,9 +101,13 @@ fun ForgeWizardContent(
     viewModel: WebToAppViewModel,
     buildEvent: ApkBuildEvent?,
     isFetchingMeta: Boolean,
+    workspaceFiles: List<WorkspaceFileItem>,
+    detectedApps: List<DetectedWebApp>,
+    privilegedReady: Boolean,
+    step: Int,
+    onStepChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var step by remember { mutableIntStateOf(0) }
     val stepTitles = listOf("Source", "Identity", "WebView", "Build")
 
     var useReleaseKey by remember { mutableStateOf(false) }
@@ -120,8 +136,14 @@ fun ForgeWizardContent(
     var newKeyPassword by remember { mutableStateOf("") }
     var pendingCreateBackupUri by remember { mutableStateOf<Uri?>(null) }
 
+    var showNewFileDialog by remember { mutableStateOf(false) }
+    var newFileName by remember { mutableStateOf("script.js") }
+
     val bundlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { viewModel.importLocalBundle(it) }
+        uri?.let { viewModel.importLocalBundle(it, replaceAll = true) }
+    }
+    val assetAddPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.importLocalBundle(it, replaceAll = false) }
     }
     val iconPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let { viewModel.importIcon(it) }
@@ -165,9 +187,13 @@ fun ForgeWizardContent(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        LiveDevicePreview(project = project)
+        LiveDevicePreview(
+            project = project,
+            workspaceDir = viewModel.workspaceDirFor(project.id),
+        )
 
         // Step selector chips + Reset button
+        val stepScroll = rememberScrollState()
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -176,13 +202,14 @@ fun ForgeWizardContent(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalFadingEdges(stepScroll)
+                    .horizontalScroll(stepScroll),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 stepTitles.forEachIndexed { idx, label ->
                     ExpressiveFilterChip(
                         selected = step == idx,
-                        onClick = { step = idx },
+                        onClick = { onStepChange(idx) },
                         label = { Text("${idx + 1}. $label") },
                     )
                 }
@@ -196,12 +223,14 @@ fun ForgeWizardContent(
             0 -> {
                 // Step 1: Source & Mode
                 ExpressiveCard(onClick = {}, compactGlass = true) {
+                    val modeScroll = rememberScrollState()
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Default Mode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
+                                .horizontalFadingEdges(modeScroll)
+                                .horizontalScroll(modeScroll),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             WebAppPresetMode.entries.forEach { mode ->
@@ -227,7 +256,7 @@ fun ForgeWizardContent(
                             ExpressiveFilterChip(
                                 selected = project.sourceMode != "URL",
                                 onClick = { viewModel.updateActiveProject { it.copy(sourceMode = "HTML_ZIP") } },
-                                label = { Text("Local HTML / ZIP") },
+                                label = { Text("Files & Frameworks") },
                             )
                         }
 
@@ -254,20 +283,113 @@ fun ForgeWizardContent(
                                 onCheckedChange = { c -> viewModel.updateActiveProject { it.copy(allowHttp = c) } },
                             )
                         } else {
-                            ToolzExpressiveButton(
-                                onClick = { bundlePicker.launch(arrayOf("text/html", "application/zip", "*/*")) },
-                                modifier = Modifier.fillMaxWidth(),
+                            // Framework Starters
+                            Text("Framework Starters", style = MaterialTheme.typography.labelLarge)
+                            val starterScroll = rememberScrollState()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalFadingEdges(starterScroll)
+                                    .horizontalScroll(starterScroll),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(Icons.Rounded.UploadFile, null)
-                                Text("Pick HTML or ZIP Bundle", modifier = Modifier.padding(start = 8.dp))
+                                WebFrameworkStarter.entries.forEach { starter ->
+                                    ExpressiveFilterChip(
+                                        selected = false,
+                                        onClick = { viewModel.initFrameworkStarter(starter) },
+                                        label = { Text(starter.title) },
+                                    )
+                                }
                             }
-                            if (project.localBundlePath.isNotBlank()) {
-                                Text(
-                                    text = "Bundled: ${File(project.localBundlePath).name}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ToolzExpressiveButton(
+                                    onClick = { bundlePicker.launch(arrayOf("text/html", "application/zip", "*/*")) },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(Icons.Rounded.UploadFile, null)
+                                    Text("Import HTML/ZIP", modifier = Modifier.padding(start = 6.dp))
+                                }
+                                ToolzOutlinedExpressiveButton(
+                                    onClick = { showNewFileDialog = true },
+                                ) {
+                                    Icon(Icons.Rounded.Add, null)
+                                    Text("New File", modifier = Modifier.padding(start = 4.dp))
+                                }
                             }
+
+                            if (workspaceFiles.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "Workspace Files (${workspaceFiles.size})",
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                    Text(
+                                        "+ Add Asset",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.clickable { assetAddPicker.launch(arrayOf("*/*")) },
+                                    )
+                                }
+
+                                workspaceFiles.forEach { item ->
+                                    val isEntry = item.relativePath == project.entryFile
+                                    ExpressiveCard(
+                                        onClick = {
+                                            if (item.isEditableText) viewModel.openFileInEditor(item.relativePath)
+                                        },
+                                        compactGlass = true,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Code,
+                                                null,
+                                                tint = if (isEntry) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = item.relativePath + if (isEntry) " (Entry)" else "",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = if (isEntry) FontWeight.Bold else FontWeight.Normal,
+                                                )
+                                                Text(
+                                                    text = "${(item.sizeBytes / 1024.0).let { if (it < 1) "${item.sizeBytes} B" else "%.1f KB".format(it) }}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            if (!isEntry && item.name.lowercase().endsWith(".html")) {
+                                                Text(
+                                                    text = "Set Entry",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier
+                                                        .clickable {
+                                                            viewModel.updateActiveProject { it.copy(entryFile = item.relativePath) }
+                                                        }
+                                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { viewModel.deleteWorkspaceFile(item.relativePath) },
+                                                modifier = Modifier.size(28.dp),
+                                            ) {
+                                                Icon(Icons.Rounded.DeleteOutline, "Delete", modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             OutlinedTextField(
                                 value = project.entryFile,
                                 onValueChange = { entry -> viewModel.updateActiveProject { it.copy(entryFile = entry) } },
@@ -295,38 +417,31 @@ fun ForgeWizardContent(
                             shape = RoundedCornerShape(16.dp),
                         )
                         val pkgValid = PackageIdValidator.isValid(project.packageId)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            OutlinedTextField(
-                                value = project.packageId,
-                                onValueChange = { pkg -> viewModel.updateActiveProject { it.copy(packageId = pkg) } },
-                                label = { Text("Package ID (e.g. com.example.app)") },
-                                isError = !pkgValid,
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(16.dp),
-                            )
-                            ToolzOutlinedExpressiveButton(
-                                onClick = {
+                        OutlinedTextField(
+                            value = project.packageId,
+                            onValueChange = { pkg -> viewModel.updateActiveProject { it.copy(packageId = pkg) } },
+                            label = { Text("Package ID (e.g. com.example.app)") },
+                            isError = !pkgValid,
+                            singleLine = true,
+                            trailingIcon = {
+                                TextButton(onClick = {
                                     viewModel.updateActiveProject {
                                         it.copy(packageId = PackageIdValidator.deriveFromAppName(it.appName))
                                     }
-                                },
-                            ) {
-                                Text("Auto")
-                            }
-                        }
+                                }) { Text("Auto") }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                        )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             OutlinedTextField(
                                 value = project.versionName,
                                 onValueChange = { vn -> viewModel.updateActiveProject { it.copy(versionName = vn) } },
-                                label = { Text("Version") },
+                                label = { Text("Version Name") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(16.dp),
@@ -339,14 +454,14 @@ fun ForgeWizardContent(
                                 },
                                 label = { Text("Code") },
                                 singleLine = true,
+                                trailingIcon = {
+                                    TextButton(onClick = {
+                                        viewModel.updateActiveProject { it.copy(versionCode = it.versionCode + 1) }
+                                    }) { Text("+1") }
+                                },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(16.dp),
                             )
-                            ToolzOutlinedExpressiveButton(
-                                onClick = { viewModel.updateActiveProject { it.copy(versionCode = it.versionCode + 1) } },
-                            ) {
-                                Text("+1")
-                            }
                         }
                     }
                 }
@@ -368,6 +483,61 @@ fun ForgeWizardContent(
                                 ) {
                                     Text("Use Monogram")
                                 }
+                            }
+                        }
+
+                        if (project.iconPath.isNotBlank()) {
+                            val iconCtrlScroll = rememberScrollState()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalFadingEdges(iconCtrlScroll)
+                                    .horizontalScroll(iconCtrlScroll),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ToolzOutlinedExpressiveButton(
+                                    onClick = {
+                                        val nextRot = (wvCfg.iconRotationDeg + 90) % 360
+                                        viewModel.updateActiveProject {
+                                            it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(iconRotationDeg = nextRot)))
+                                        }
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.RotateRight, null)
+                                    Text("Rotate 90°", modifier = Modifier.padding(start = 6.dp))
+                                }
+                                ToolzOutlinedExpressiveButton(
+                                    onClick = {
+                                        viewModel.updateActiveProject {
+                                            it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(iconFlipH = !wvCfg.iconFlipH)))
+                                        }
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.Flip, null)
+                                    Text(if (wvCfg.iconFlipH) "Flipped" else "Flip H", modifier = Modifier.padding(start = 6.dp))
+                                }
+                                ExpressiveFilterChip(
+                                    selected = wvCfg.iconFitCenter,
+                                    onClick = {
+                                        viewModel.updateActiveProject {
+                                            it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(iconFitCenter = !wvCfg.iconFitCenter)))
+                                        }
+                                    },
+                                    label = { Text(if (wvCfg.iconFitCenter) "Fit Inside" else "Center Crop") },
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Icon Padding: ${wvCfg.iconPaddingPct}%", style = MaterialTheme.typography.labelLarge)
+                                ExpressiveSlider(
+                                    value = wvCfg.iconPaddingPct.toFloat(),
+                                    onValueChange = { v ->
+                                        viewModel.updateActiveProject {
+                                            it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(iconPaddingPct = v.toInt())))
+                                        }
+                                    },
+                                    valueRange = 0f..35f,
+                                )
                             }
                         }
 
@@ -510,10 +680,14 @@ fun ForgeWizardContent(
                 }
 
                 ExpressiveCard(onClick = {}, compactGlass = true) {
+                    val linkScroll = rememberScrollState()
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Link Routing", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalFadingEdges(linkScroll)
+                                .horizontalScroll(linkScroll),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             listOf(
@@ -740,10 +914,47 @@ fun ForgeWizardContent(
                                         fontWeight = FontWeight.Bold,
                                     )
                                 }
-                                ToolzExpressiveButton(
-                                    onClick = { viewModel.installApk(buildEvent.apkFile) },
+                                Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                ) { Text("Install APK") }
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ToolzExpressiveButton(
+                                        onClick = { viewModel.installApk(buildEvent.apkFile) },
+                                        modifier = Modifier.weight(1f),
+                                    ) { Text("Install APK") }
+                                    if (privilegedReady) {
+                                        ToolzOutlinedExpressiveButton(
+                                            onClick = { viewModel.installApkPrivileged(buildEvent.apkFile) },
+                                            modifier = Modifier.weight(1f),
+                                        ) { Text("Silent Install") }
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ToolzOutlinedExpressiveButton(
+                                        onClick = { viewModel.shareApk(buildEvent.apkFile) },
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Icon(Icons.Rounded.Share, null, modifier = Modifier.size(16.dp))
+                                        Text("Share", modifier = Modifier.padding(start = 4.dp))
+                                    }
+                                    ToolzOutlinedExpressiveButton(
+                                        onClick = { viewModel.copyApkPath(buildEvent.apkFile) },
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
+                                        Text("Path", modifier = Modifier.padding(start = 4.dp))
+                                    }
+                                    ToolzOutlinedExpressiveButton(
+                                        onClick = { viewModel.openApkInFileManager(buildEvent.apkFile) },
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Icon(Icons.Rounded.FolderOpen, null, modifier = Modifier.size(16.dp))
+                                        Text("Files", modifier = Modifier.padding(start = 4.dp))
+                                    }
+                                }
                             }
                         }
                     }
@@ -757,12 +968,58 @@ fun ForgeWizardContent(
                     null -> Unit
                 }
 
+                val installedMatch = remember(detectedApps, project.packageId) {
+                    detectedApps.firstOrNull { it.packageName == project.packageId }
+                }
+                if (installedMatch != null) {
+                    ExpressiveCard(
+                        onClick = {},
+                        compactGlass = true,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Installed: v${installedMatch.versionName} (code ${installedMatch.versionCode})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = if (project.versionCode <= installedMatch.versionCode) {
+                                        "Bump version code above ${installedMatch.versionCode} to update cleanly."
+                                    } else {
+                                        "Ready to update to v${project.versionName} (code ${project.versionCode})."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (project.versionCode <= installedMatch.versionCode) {
+                                ToolzOutlinedExpressiveButton(
+                                    onClick = {
+                                        viewModel.updateActiveProject {
+                                            it.copy(versionCode = installedMatch.versionCode.toInt() + 1)
+                                        }
+                                    },
+                                ) { Text("Bump +1") }
+                            }
+                        }
+                    }
+                }
+
                 ToolzExpressiveButton(
                     onClick = { viewModel.buildApk(useReleaseKey, releasePassword, releaseAlias.ifBlank { null }) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Rounded.Build, null)
-                    Text("Build & Sign APK", modifier = Modifier.padding(start = 8.dp))
+                    Text(
+                        if (installedMatch != null) "Build & Update App" else "Build & Sign APK",
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
                 }
 
                 ToolzOutlinedExpressiveButton(
@@ -785,19 +1042,41 @@ fun ForgeWizardContent(
         ) {
             if (step > 0) {
                 ToolzOutlinedExpressiveButton(
-                    onClick = { step-- },
+                    onClick = { onStepChange(step - 1) },
                     modifier = Modifier.weight(1f),
                 ) { Text("Back") }
             }
             if (step < stepTitles.lastIndex) {
                 ToolzExpressiveButton(
-                    onClick = { step++ },
+                    onClick = { onStepChange(step + 1) },
                     modifier = Modifier.weight(1f),
                 ) { Text("Next: ${stepTitles[step + 1]}") }
             }
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(48.dp))
+    }
+
+    if (showNewFileDialog) {
+        AlertDialog(
+            onDismissRequest = { showNewFileDialog = false },
+            title = { Text("Create Workspace File") },
+            text = {
+                OutlinedTextField(
+                    value = newFileName,
+                    onValueChange = { newFileName = it },
+                    label = { Text("Relative path (e.g. app.js, css/theme.css)") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.createWorkspaceFile(newFileName)
+                    showNewFileDialog = false
+                }) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { showNewFileDialog = false }) { Text("Cancel") } },
+        )
     }
 
     if (showResetDialog) {
@@ -977,10 +1256,12 @@ private fun ColorSwatchRow(
                 },
             )
         }
+        val swatchScroll = rememberScrollState()
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalFadingEdges(swatchScroll)
+                .horizontalScroll(swatchScroll),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             COLOR_SWATCHES.forEach { hex ->

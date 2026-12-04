@@ -9,6 +9,11 @@
 
 package com.frerox.toolz.ui.screens.webtoapp
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,10 +22,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,10 +39,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SettingsRemote
@@ -48,6 +58,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,11 +70,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.frerox.toolz.data.webtoapp.remote.DetectedWebApp
 import com.frerox.toolz.ui.components.ExpressiveCard
@@ -71,7 +87,11 @@ import com.frerox.toolz.ui.components.ExpressiveFilterChip
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.fadingEdges
+import com.frerox.toolz.ui.components.horizontalFadingEdges
+import com.frerox.toolz.ui.screens.webtoapp.components.CodeEditorDialog
 import com.frerox.toolz.ui.screens.webtoapp.components.ForgeWizardContent
+import com.frerox.toolz.ui.screens.webtoapp.components.FullscreenLivePreviewDialog
+import com.frerox.toolz.ui.screens.webtoapp.components.PrivilegedStatusSheet
 import com.frerox.toolz.ui.screens.webtoapp.components.RemoteControlSheet
 import java.io.File
 
@@ -79,6 +99,7 @@ import java.io.File
 @Composable
 fun WebToAppScreen(
     onBack: () -> Unit,
+    onOpenPrivilegedSettings: () -> Unit = {},
     viewModel: WebToAppViewModel = hiltViewModel(),
 ) {
     val projects by viewModel.projects.collectAsStateWithLifecycle()
@@ -88,10 +109,63 @@ fun WebToAppScreen(
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val remoteStatus by viewModel.remoteStatus.collectAsStateWithLifecycle()
     val isFetchingMeta by viewModel.isFetchingMeta.collectAsStateWithLifecycle()
+    val workspaceFiles by viewModel.workspaceFiles.collectAsStateWithLifecycle()
+    val editorFilePath by viewModel.editorFilePath.collectAsStateWithLifecycle()
+    val editorContent by viewModel.editorContent.collectAsStateWithLifecycle()
+    val privilegedStatus by viewModel.privilegedStatus.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    var wizardStep by remember { mutableIntStateOf(0) }
     var selectedRemoteApp by remember { mutableStateOf<DetectedWebApp?>(null) }
+    var showEditorPreview by remember { mutableStateOf(false) }
+    var showPrivilegedSheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Reset wizard step when opening/creating a project
+    LaunchedEffect(activeProject?.id) {
+        wizardStep = 0
+    }
+
+    // Real-time package install/update/uninstall detection
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                viewModel.refreshDetectedApps()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
+    // Refresh when returning from system installer / uninstaller / Privileged Settings
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshDetectedApps()
+                viewModel.refreshPrivilegedStatus()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Contextual back navigation: Sheet -> Wizard Step (n -> n-1) -> Studio Hub -> Toolz Dashboard
+    BackHandler(enabled = showPrivilegedSheet || selectedRemoteApp != null || activeProject != null) {
+        when {
+            showPrivilegedSheet -> showPrivilegedSheet = false
+            selectedRemoteApp != null -> selectedRemoteApp = null
+            activeProject != null && wizardStep > 0 -> wizardStep--
+            activeProject != null -> viewModel.closeWizard()
+        }
+    }
 
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
@@ -103,6 +177,7 @@ fun WebToAppScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             ExpressiveTopAppBar(
                 title = {
@@ -113,12 +188,26 @@ fun WebToAppScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = {
-                        if (activeProject != null) viewModel.closeWizard() else onBack()
+                        when {
+                            activeProject != null && wizardStep > 0 -> wizardStep--
+                            activeProject != null -> viewModel.closeWizard()
+                            else -> onBack()
+                        }
                     }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
+                    IconButton(onClick = {
+                        viewModel.refreshPrivilegedStatus()
+                        showPrivilegedSheet = true
+                    }) {
+                        Icon(
+                            Icons.Rounded.AdminPanelSettings,
+                            contentDescription = "Root / Shizuku / Sui Status",
+                            tint = if (privilegedStatus.isPrivilegedReady) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (activeProject == null && selectedTab == 1) {
                         IconButton(onClick = { viewModel.refreshDetectedApps() }) {
                             Icon(Icons.Rounded.Refresh, contentDescription = "Rescan")
@@ -142,7 +231,12 @@ fun WebToAppScreen(
                 viewModel = viewModel,
                 buildEvent = buildEvent,
                 isFetchingMeta = isFetchingMeta,
-                modifier = Modifier.padding(padding),
+                workspaceFiles = workspaceFiles,
+                detectedApps = detectedApps,
+                privilegedReady = privilegedStatus.isPrivilegedReady,
+                step = wizardStep,
+                onStepChange = { wizardStep = it },
+                modifier = Modifier.padding(padding).imePadding(),
             )
         } else {
             Column(
@@ -172,11 +266,13 @@ fun WebToAppScreen(
 
                 if (selectedTab == 0) {
                     // Quick-start presets for 1-tap creation
+                    val presetScroll = rememberScrollState()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 10.dp)
-                            .horizontalScroll(rememberScrollState()),
+                            .horizontalFadingEdges(presetScroll)
+                            .horizontalScroll(presetScroll),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ExpressiveFilterChip(
@@ -220,12 +316,15 @@ fun WebToAppScreen(
                                 val builtFile = remember(proj.lastBuiltApkPath) {
                                     proj.lastBuiltApkPath.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
                                 }
+                                val installed = remember(detectedApps, proj.packageId) {
+                                    detectedApps.firstOrNull { it.packageName == proj.packageId }
+                                }
                                 ExpressiveCard(
                                     onClick = { viewModel.openProject(proj) },
                                     compactGlass = true,
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(16.dp),
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
@@ -238,7 +337,7 @@ fun WebToAppScreen(
                                         ) {
                                             Icon(Icons.Rounded.Language, null, tint = MaterialTheme.colorScheme.primary)
                                         }
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(
                                                 text = proj.appName,
                                                 style = MaterialTheme.typography.titleMedium,
@@ -247,15 +346,33 @@ fun WebToAppScreen(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             Text(
-                                                text = "${proj.packageId} · v${proj.versionName}" +
-                                                    if (builtFile != null) " · Built" else "",
+                                                text = proj.packageId,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
+                                            val statusText = when {
+                                                installed != null && proj.versionCode > installed.versionCode ->
+                                                    "Installed v${installed.versionName} → Draft v${proj.versionName}"
+                                                installed != null ->
+                                                    "Installed v${installed.versionName} (${installed.versionCode})"
+                                                builtFile != null -> "APK Built · v${proj.versionName}"
+                                                else -> "Draft · v${proj.versionName}"
+                                            }
+                                            Text(
+                                                text = statusText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (installed != null) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
                                         }
-                                        if (builtFile != null) {
+                                        if (installed != null) {
+                                            IconButton(onClick = { viewModel.launchInstalledApp(installed.packageName) }) {
+                                                Icon(Icons.Rounded.OpenInNew, contentDescription = "Open App", tint = Color(0xFF10B981))
+                                            }
+                                        } else if (builtFile != null) {
                                             IconButton(onClick = { viewModel.installApk(builtFile) }) {
                                                 Icon(Icons.Rounded.InstallMobile, contentDescription = "Install APK", tint = Color(0xFF10B981))
                                             }
@@ -337,15 +454,69 @@ fun WebToAppScreen(
             app = app,
             status = remoteStatus,
             isRemoteSupported = viewModel.isRemoteSupported,
+            privilegedReady = privilegedStatus.isPrivilegedReady,
+            manageablePermissions = viewModel.manageablePermissions,
+            permissionStates = viewModel.getAppPermissionStates(app.packageName),
             onDismiss = { selectedRemoteApp = null },
             onPing = { viewModel.pingRemoteApp(app.packageName) },
             onCreatePairingIntent = { revoke -> viewModel.createPairingIntent(app.packageName, revoke) },
             onSendCommand = { method, arg, extras -> viewModel.sendRemoteCommand(app.packageName, method, arg, extras) },
+            onForceStop = { viewModel.forceStopApp(app.packageName) },
+            onClearData = { viewModel.clearAppDataPrivileged(app.packageName) },
+            onTogglePermission = { perm, grant -> viewModel.setAppPermissionPrivileged(app.packageName, perm, grant) },
+            onSilentUninstall = {
+                viewModel.uninstallPrivileged(app.packageName)
+                selectedRemoteApp = null
+            },
+            onOpenPrivilegedStatus = {
+                selectedRemoteApp = null
+                viewModel.refreshPrivilegedStatus()
+                showPrivilegedSheet = true
+            },
             onLaunchApp = { viewModel.launchInstalledApp(app.packageName) },
             onUninstallApp = {
                 viewModel.uninstallInstalledApp(app.packageName)
                 selectedRemoteApp = null
             },
+        )
+    }
+
+    if (showPrivilegedSheet) {
+        PrivilegedStatusSheet(
+            status = privilegedStatus,
+            onDismiss = { showPrivilegedSheet = false },
+            onRefresh = { viewModel.refreshPrivilegedStatus() },
+            onRequestShizukuPermission = { viewModel.requestShizukuPermission() },
+            onOpenPrivilegedSettings = onOpenPrivilegedSettings,
+        )
+    }
+
+    val editingProject = activeProject
+    val openFile = editorFilePath
+    if (editingProject != null && openFile != null) {
+        val pairedMatch = remember(detectedApps, editingProject.packageId) {
+            detectedApps.firstOrNull { it.packageName == editingProject.packageId && it.remoteEnabled && it.jsInjectionEnabled }
+        }
+        CodeEditorDialog(
+            filePath = openFile,
+            initialContent = editorContent,
+            allFiles = workspaceFiles,
+            canPushLiveToPaired = pairedMatch != null,
+            onSelectFile = { viewModel.openFileInEditor(it) },
+            onSave = { path, content -> viewModel.saveEditorFile(path, content) },
+            onPreviewLive = { showEditorPreview = true },
+            onPushLive = { path, content ->
+                pairedMatch?.let { viewModel.pushFileToPairedApp(it.packageName, path, content) }
+            },
+            onDismiss = { viewModel.closeEditor() },
+        )
+    }
+
+    if (showEditorPreview && editingProject != null) {
+        FullscreenLivePreviewDialog(
+            project = editingProject,
+            workspaceDir = viewModel.workspaceDirFor(editingProject.id),
+            onDismiss = { showEditorPreview = false },
         )
     }
 }

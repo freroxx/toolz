@@ -12,8 +12,11 @@ package com.frerox.toolz.ui.screens.webtoapp.components
 import android.annotation.SuppressLint
 import android.graphics.BitmapFactory
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -70,13 +73,16 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.frerox.toolz.data.webtoapp.WebAppProjectEntity
+import com.frerox.toolz.data.webtoapp.WebViewBehaviorConfig
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ExpressiveFilterChip
+import kotlinx.serialization.json.Json
 import java.io.File
 
 @Composable
 fun LiveDevicePreview(
     project: WebAppProjectEntity,
+    workspaceDir: File? = null,
     modifier: Modifier = Modifier,
 ) {
     var showFullscreenWeb by remember { mutableStateOf(false) }
@@ -96,6 +102,10 @@ fun LiveDevicePreview(
     val splashColor = remember(project.splashColorHex) { parseComposeColor(project.splashColorHex, Color.White) }
     val iconBg = remember(project.iconBgColorHex) { parseComposeColor(project.iconBgColorHex, primaryColor) }
 
+    val wvCfg = remember(project.webViewConfigJson) {
+        runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<WebViewBehaviorConfig>(project.webViewConfigJson) }
+            .getOrElse { WebViewBehaviorConfig() }
+    }
     val iconBitmap = remember(project.iconPath) {
         if (project.iconPath.isNotBlank() && File(project.iconPath).exists()) {
             BitmapFactory.decodeFile(project.iconPath)?.asImageBitmap()
@@ -213,11 +223,18 @@ fun LiveDevicePreview(
                             contentAlignment = Alignment.Center,
                         ) {
                             if (iconBitmap != null) {
+                                val padDp = (56 * (wvCfg.iconPaddingPct.coerceIn(0, 35) / 100f)).dp
                                 Image(
                                     bitmap = iconBitmap,
                                     contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = if (wvCfg.iconFitCenter) ContentScale.Fit else ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(padDp)
+                                        .graphicsLayer {
+                                            rotationZ = wvCfg.iconRotationDeg.toFloat()
+                                            scaleX = if (wvCfg.iconFlipH) -1f else 1f
+                                        },
                                 )
                             } else {
                                 Text(
@@ -278,6 +295,7 @@ fun LiveDevicePreview(
     if (showFullscreenWeb) {
         FullscreenLivePreviewDialog(
             project = project,
+            workspaceDir = workspaceDir,
             statusColor = statusColor,
             navColor = navColor,
             onDismiss = { showFullscreenWeb = false },
@@ -287,10 +305,11 @@ fun LiveDevicePreview(
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun FullscreenLivePreviewDialog(
+fun FullscreenLivePreviewDialog(
     project: WebAppProjectEntity,
-    statusColor: Color,
-    navColor: Color,
+    workspaceDir: File?,
+    statusColor: Color = parseComposeColor(project.statusBarColorHex, Color(0xFF2563EB)),
+    navColor: Color = parseComposeColor(project.navBarColorHex, Color.White),
     onDismiss: () -> Unit,
 ) {
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
@@ -378,13 +397,42 @@ private fun FullscreenLivePreviewDialog(
                     val canLoadUrl = project.sourceMode == "URL" &&
                         (project.sourceUrl.startsWith("https://") ||
                             (project.allowHttp && project.sourceUrl.startsWith("http://")))
-                    if (canLoadUrl) {
+                    val canLoadOffline = project.sourceMode != "URL" &&
+                        workspaceDir != null &&
+                        workspaceDir.exists() &&
+                        File(workspaceDir, project.entryFile.trimStart('/')).isFile
+
+                    if (canLoadUrl || canLoadOffline) {
+                        val targetUrl = if (canLoadUrl) {
+                            project.sourceUrl
+                        } else {
+                            "https://appassets.androidplatform.net/assets/www/${project.entryFile.trimStart('/')}"
+                        }
                         AndroidView(
                             factory = { ctx ->
+                                val loader = if (canLoadOffline && workspaceDir != null) {
+                                    WebViewAssetLoader.Builder()
+                                        .addPathHandler(
+                                            "/assets/www/",
+                                            WebViewAssetLoader.InternalStoragePathHandler(ctx, workspaceDir),
+                                        )
+                                        .build()
+                                } else null
+
                                 WebView(ctx).apply {
                                     settings.javaScriptEnabled = true
                                     settings.domStorageEnabled = true
                                     webViewClient = object : WebViewClient() {
+                                        override fun shouldInterceptRequest(
+                                            view: WebView?,
+                                            request: WebResourceRequest?,
+                                        ): WebResourceResponse? {
+                                            val u = request?.url ?: return null
+                                            return if (u.host == "appassets.androidplatform.net" && loader != null) {
+                                                loader.shouldInterceptRequest(u)
+                                            } else null
+                                        }
+
                                         override fun onPageFinished(view: WebView?, url: String?) {
                                             currentUrl = url.orEmpty()
                                         }
@@ -394,7 +442,7 @@ private fun FullscreenLivePreviewDialog(
                                             progress = newProgress
                                         }
                                     }
-                                    loadUrl(project.sourceUrl)
+                                    loadUrl(targetUrl)
                                     webViewRef = this
                                 }
                             },
@@ -410,7 +458,7 @@ private fun FullscreenLivePreviewDialog(
                                 text = if (project.sourceMode == "URL") {
                                     "Enter a valid https:// URL to preview it live."
                                 } else {
-                                    "Offline HTML/ZIP bundle (${project.entryFile}) will be served via WebViewAssetLoader inside the built APK."
+                                    "Pick a framework starter or import an HTML/ZIP bundle to preview it live."
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
