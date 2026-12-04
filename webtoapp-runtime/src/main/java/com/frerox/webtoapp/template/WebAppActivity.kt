@@ -278,6 +278,13 @@ class WebAppActivity : AppCompatActivity() {
         cookieManager.setAcceptCookie(config.cookiesEnabled)
         cookieManager.setAcceptThirdPartyCookies(webView, config.cookiesEnabled)
 
+        val liveDir = java.io.File(filesDir, "www_live")
+        val liveLoader by lazy {
+            WebViewAssetLoader.Builder()
+                .addPathHandler("/assets/www/", WebViewAssetLoader.InternalStoragePathHandler(this, liveDir))
+                .build()
+        }
+
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
@@ -288,11 +295,15 @@ class WebAppActivity : AppCompatActivity() {
                 request: WebResourceRequest?,
             ): WebResourceResponse? {
                 val url = request?.url ?: return null
-                return if (url.host == "appassets.androidplatform.net") {
-                    assetLoader.shouldInterceptRequest(url)
-                } else {
-                    null
+                if (url.host != "appassets.androidplatform.net") return null
+                val path = url.path.orEmpty()
+                if (path.startsWith("/assets/www/") && liveDir.isDirectory) {
+                    val rel = path.removePrefix("/assets/www/").trimStart('/')
+                    if (rel.isNotBlank() && !rel.contains("..") && java.io.File(liveDir, rel).isFile) {
+                        liveLoader.shouldInterceptRequest(url)?.let { return it }
+                    }
                 }
+                return assetLoader.shouldInterceptRequest(url)
             }
 
             override fun shouldOverrideUrlLoading(

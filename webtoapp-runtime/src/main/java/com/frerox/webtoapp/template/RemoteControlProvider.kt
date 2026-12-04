@@ -89,6 +89,30 @@ class RemoteControlProvider : ContentProvider() {
                 val css = arg ?: ""
                 RemoteControlBus.dispatch(RemoteCommand.InjectCss(css))
             }
+            "push_file" -> {
+                if (!config.remoteJsInjectionEnabled) {
+                    throw SecurityException("Live file override requires Live JS/CSS injection opt-in")
+                }
+                val relPath = arg?.trim()?.trimStart('/') ?: throw IllegalArgumentException("Missing file path")
+                if (relPath.isBlank() || relPath.contains("..") || relPath.contains('\u0000')) {
+                    throw SecurityException("Invalid file path")
+                }
+                val bytes = extras?.getByteArray("bytes")
+                    ?: extras?.getString("text")?.toByteArray(Charsets.UTF_8)
+                    ?: throw IllegalArgumentException("Missing file content")
+                val liveRoot = File(ctx.filesDir, "www_live").apply { mkdirs() }
+                val target = File(liveRoot, relPath).canonicalFile
+                if (!target.path.startsWith(liveRoot.canonicalFile.path + File.separator)) {
+                    throw SecurityException("Path escapes live workspace")
+                }
+                target.parentFile?.mkdirs()
+                target.writeBytes(bytes)
+                RemoteControlBus.dispatch(RemoteCommand.Reload)
+            }
+            "clear_live_files" -> {
+                File(ctx.filesDir, "www_live").deleteRecursively()
+                RemoteControlBus.dispatch(RemoteCommand.Reload)
+            }
             "update_flags" -> {
                 val ptr = if (extras?.containsKey("pullToRefresh") == true) extras.getBoolean("pullToRefresh") else null
                 val zoom = if (extras?.containsKey("zoomEnabled") == true) extras.getBoolean("zoomEnabled") else null
