@@ -19,6 +19,9 @@ interface WebAppProjectDao {
     @Query("SELECT * FROM web_app_projects ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<WebAppProjectEntity>>
 
+    @Query("SELECT * FROM web_app_projects ORDER BY updatedAt DESC")
+    suspend fun getAllSync(): List<WebAppProjectEntity>
+
     @Query("SELECT * FROM web_app_projects WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): WebAppProjectEntity?
 

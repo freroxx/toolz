@@ -25,6 +25,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import com.frerox.toolz.BuildConfig
 import com.frerox.toolz.data.AppDatabase
+import com.frerox.toolz.data.webtoapp.WebAppProjectEntity
 import com.frerox.toolz.data.ai.AiChat
 import com.frerox.toolz.data.ai.AiMessage
 import com.frerox.toolz.data.ai.AiSettingsManager
@@ -418,6 +419,23 @@ class LocalBackupManager @Inject constructor(
         if (items.contains(BackupItem.MATH_HISTORY)) {
             _progress.value = context.getString(R.string.st_Backup_Progress_Math)
             addTextEntry(zip, "data/math_history.json", listAdapter<MathHistory>().toJson(database.mathHistoryDao().getAllHistorySync()), entryHashes)
+        }
+        if (items.contains(BackupItem.WEB_TO_APP)) {
+            runCatching {
+                val webApps = database.webAppProjectDao().getAllSync()
+                addTextEntry(zip, "data/web_app_projects.json", listAdapter<WebAppProjectEntity>().toJson(webApps), entryHashes)
+                val webToAppDir = File(context.filesDir, "webtoapp")
+                if (webToAppDir.exists() && !items.contains(BackupItem.OTHERS)) {
+                    listOf("bundles", "icons").forEach { sub ->
+                        val dir = File(webToAppDir, sub)
+                        if (dir.exists()) addDirectory(zip, dir, "files/webtoapp/$sub", entryHashes)
+                    }
+                    val debugKs = File(webToAppDir, "keystores/debug.p12")
+                    if (debugKs.isFile) {
+                        addFileEntry(zip, debugKs, "files/webtoapp/keystores/debug.p12", entryHashes)
+                    }
+                }
+            }
         }
         if (items.contains(BackupItem.PDF_METADATA)) {
             _progress.value = context.getString(R.string.st_Backup_Progress_Pdf)
@@ -832,6 +850,26 @@ class LocalBackupManager @Inject constructor(
             } else false
             "data/ai_messages.json" -> if (itemsToRestore.contains(BackupItem.AI_HISTORY)) {
                 database.aiDao().insertMessages(listAdapter<AiMessage>().fromJson(json).orEmpty())
+                true
+            } else false
+            "data/web_app_projects.json" -> if (itemsToRestore.contains(BackupItem.WEB_TO_APP)) {
+                val incoming = listAdapter<WebAppProjectEntity>().fromJson(json).orEmpty()
+                val basePath = File(context.filesDir, "webtoapp").absolutePath
+                incoming.forEach { proj ->
+                    val rebasedIcon = proj.iconPath.takeIf { it.isNotBlank() }?.let {
+                        it.replaceFirst(Regex("^.*/files/webtoapp"), basePath)
+                    }.orEmpty()
+                    val rebasedBundle = proj.localBundlePath.takeIf { it.isNotBlank() }?.let {
+                        it.replaceFirst(Regex("^.*/files/webtoapp"), basePath)
+                    }.orEmpty()
+                    database.webAppProjectDao().upsert(
+                        proj.copy(
+                            iconPath = rebasedIcon,
+                            localBundlePath = rebasedBundle,
+                            lastBuiltApkPath = "",
+                        )
+                    )
+                }
                 true
             } else false
             "data/passwords.json" -> if (itemsToRestore.contains(BackupItem.PASSWORDS)) {
