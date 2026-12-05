@@ -747,31 +747,32 @@ private fun CategorySelectionCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 itemsInCategory.forEach { item ->
-                    val itemLabelRes = when(item) {
-                        BackupItem.NOTES -> R.string.st_Backup_Item_Notes
-                        BackupItem.TASKS -> R.string.st_Backup_Item_Tasks
-                        BackupItem.CALENDAR -> R.string.st_Backup_Item_Calendar
-                        BackupItem.AI_KEYS -> R.string.st_Backup_Item_AiKeys
-                        BackupItem.PASSWORDS -> R.string.st_Backup_Item_Passwords
-                        BackupItem.AI_HISTORY -> R.string.st_Backup_Item_AiHistory
-                        BackupItem.SEARCH_HISTORY -> R.string.st_Backup_Item_SearchHistory
-                        BackupItem.NOTIFICATIONS -> R.string.st_Backup_Item_Notifications
-                        BackupItem.CLIPBOARD -> R.string.st_Backup_Item_Clipboard
-                        BackupItem.WHISPER_ACCESS -> R.string.st_Backup_Item_WhisperAccess
-                        BackupItem.WHISPER_STATE -> R.string.st_Backup_Item_WhisperState
-                        BackupItem.WHISPER_HISTORY -> R.string.st_Backup_Item_WhisperHistory
-                        BackupItem.SETTINGS -> R.string.st_Backup_Item_Settings
-                        BackupItem.STEPS -> R.string.st_Backup_Item_Steps
-                        BackupItem.MATH_HISTORY -> R.string.st_Backup_Item_MathHistory
-                        BackupItem.PDF_METADATA -> R.string.st_Backup_Item_PdfMetadata
-                        BackupItem.WEB_TO_APP -> R.string.st_Backup_Item_WebToApp
-                        BackupItem.CATALOG_DATA -> R.string.st_Backup_Item_CatalogData
-                        BackupItem.OTHERS -> R.string.st_Backup_Item_Others
+                    val itemLabel = when (item) {
+                        BackupItem.NOTES -> stringResource(R.string.st_Backup_Item_Notes)
+                        BackupItem.TASKS -> stringResource(R.string.st_Backup_Item_Tasks)
+                        BackupItem.CALENDAR -> stringResource(R.string.st_Backup_Item_Calendar)
+                        BackupItem.AI_KEYS -> stringResource(R.string.st_Backup_Item_AiKeys)
+                        BackupItem.PASSWORDS -> stringResource(R.string.st_Backup_Item_Passwords)
+                        BackupItem.AI_HISTORY -> stringResource(R.string.st_Backup_Item_AiHistory)
+                        BackupItem.SEARCH_HISTORY -> stringResource(R.string.st_Backup_Item_SearchHistory)
+                        BackupItem.NOTIFICATIONS -> stringResource(R.string.st_Backup_Item_Notifications)
+                        BackupItem.CLIPBOARD -> stringResource(R.string.st_Backup_Item_Clipboard)
+                        BackupItem.WHISPER_ACCESS -> stringResource(R.string.st_Backup_Item_WhisperAccess)
+                        BackupItem.WHISPER_STATE -> stringResource(R.string.st_Backup_Item_WhisperState)
+                        BackupItem.WHISPER_HISTORY -> stringResource(R.string.st_Backup_Item_WhisperHistory)
+                        BackupItem.SETTINGS -> stringResource(R.string.st_Backup_Item_Settings)
+                        BackupItem.STEPS -> stringResource(R.string.st_Backup_Item_Steps)
+                        BackupItem.MATH_HISTORY -> stringResource(R.string.st_Backup_Item_MathHistory)
+                        BackupItem.PDF_METADATA -> stringResource(R.string.st_Backup_Item_PdfMetadata)
+                        BackupItem.WEB_TO_APP -> stringResource(R.string.st_Backup_Item_WebToApp)
+                        BackupItem.DASHBOARD_CUSTOMIZATION -> item.displayName
+                        BackupItem.CATALOG_DATA -> stringResource(R.string.st_Backup_Item_CatalogData)
+                        BackupItem.OTHERS -> stringResource(R.string.st_Backup_Item_Others)
                     }
                     ExpressiveFilterChip(
                         selected = selectedItems.contains(item),
                         onClick = { onToggleItem(item) },
-                        label = { Text(stringResource(itemLabelRes), style = MaterialTheme.typography.labelMedium) }
+                        label = { Text(itemLabel, style = MaterialTheme.typography.labelMedium) }
                     )
                 }
             }
