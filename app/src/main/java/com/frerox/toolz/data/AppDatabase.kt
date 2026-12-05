@@ -77,6 +77,12 @@ import com.frerox.toolz.data.purgeshot.PurgeShotDao
 import com.frerox.toolz.data.purgeshot.PurgeShotEntity
 import com.frerox.toolz.data.webtoapp.WebAppProjectDao
 import com.frerox.toolz.data.webtoapp.WebAppProjectEntity
+import com.frerox.toolz.data.dashboard.CustomActionEntity
+import com.frerox.toolz.data.dashboard.DashboardDao
+import com.frerox.toolz.data.dashboard.DashboardGridItemEntity
+import com.frerox.toolz.data.dashboard.DashboardHomeEntity
+import com.frerox.toolz.data.dashboard.ToolRecommendationFeedbackEntity
+import com.frerox.toolz.data.dashboard.ToolUsageEventEntity
 
 @Database(
     entities = [
@@ -111,7 +117,12 @@ import com.frerox.toolz.data.webtoapp.WebAppProjectEntity
         ScanSnapshotEntity::class,
         PurgeShotEntity::class,
         CleanerTrashEntity::class,
-        WebAppProjectEntity::class
+        WebAppProjectEntity::class,
+        DashboardHomeEntity::class,
+        DashboardGridItemEntity::class,
+        CustomActionEntity::class,
+        ToolUsageEventEntity::class,
+        ToolRecommendationFeedbackEntity::class
     ],
     // V3-FIX: 49 adds passwords.isToken (nullable Boolean, DEFAULT NULL) so Whisper
     // account type (anon token vs password) is stored metadata instead of a vault
@@ -173,7 +184,10 @@ import com.frerox.toolz.data.webtoapp.WebAppProjectEntity
     // migration backfills it from playCount * duration, which preserves the old
     // ordering for existing libraries until fresh time is recorded.
     // Web-to-App Studio (71): adds web_app_projects table (see MIGRATION_70_71).
-    version = 71,
+    // Web-to-App Studio (72): adds lastBuiltApkSizeBytes to web_app_projects (see MIGRATION_71_72).
+    // Dashboard Overhaul (73): adds dashboard_homes, dashboard_grid_items, custom_actions,
+    // tool_usage_events, and tool_recommendation_feedback (see MIGRATION_72_73).
+    version = 73,
     // H-10 FIX (reviewwhisper.md): schemas are now exported to app/schemas (see
     // build.gradle.kts room.schemaLocation). Every future bump MUST ship a Migration —
     // the DatabaseModule comment documents this contract too.
@@ -205,4 +219,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun purgeShotDao(): PurgeShotDao
     abstract fun cleanerTrashDao(): CleanerTrashDao
     abstract fun webAppProjectDao(): WebAppProjectDao
+    abstract fun dashboardDao(): DashboardDao
 }

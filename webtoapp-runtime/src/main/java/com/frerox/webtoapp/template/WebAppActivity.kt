@@ -20,8 +20,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -34,6 +36,7 @@ import android.os.VibratorManager
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
@@ -46,19 +49,26 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -72,6 +82,8 @@ class WebAppActivity : AppCompatActivity() {
     private lateinit var progressBar: ProgressBar
     private lateinit var rootContainer: FrameLayout
     private var splashView: FrameLayout? = null
+    private var loadingOverlay: View? = null
+    private val consoleLogs = mutableListOf<String>()
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
@@ -127,8 +139,13 @@ class WebAppActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         config = WebAppConfig.load(this)
+        delegate.localNightMode = when (config.themeMode.uppercase()) {
+            "LIGHT" -> AppCompatDelegate.MODE_NIGHT_NO
+            "DARK" -> AppCompatDelegate.MODE_NIGHT_YES
+            else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+        }
+        super.onCreate(savedInstanceState)
         applyOrientationAndSystemBars()
 
         rootContainer = FrameLayout(this).apply {
@@ -157,7 +174,7 @@ class WebAppActivity : AppCompatActivity() {
 
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
-            visibility = if (config.showLoadingBar) View.VISIBLE else View.GONE
+            visibility = if (config.showLoadingBar && config.loadingStyle == "PROGRESS_BAR") View.VISIBLE else View.GONE
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 (3 * resources.displayMetrics.density).toInt(),
@@ -166,8 +183,16 @@ class WebAppActivity : AppCompatActivity() {
         }
         rootContainer.addView(progressBar)
 
+        if (config.loadingStyle != "PROGRESS_BAR") {
+            setupLoadingOverlay()
+        }
+
         if (config.showSplash) {
             setupSplashOverlay()
+        }
+
+        if (config.enableJsConsole || config.enableInAppCacheMenu) {
+            setupDevToolsButton()
         }
 
         setContentView(rootContainer)
@@ -214,7 +239,7 @@ class WebAppActivity : AppCompatActivity() {
 
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = config.lightStatusBar
-        if (config.immersiveMode) {
+        if (config.immersiveMode || config.pwaDisplayMode.equals("fullscreen", ignoreCase = true)) {
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.systemBars())
@@ -272,6 +297,21 @@ class WebAppActivity : AppCompatActivity() {
             if (config.customUserAgent.isNotBlank()) {
                 userAgentString = config.customUserAgent
             }
+            cacheMode = when (config.cachePolicy.uppercase()) {
+                "PREFER_CACHE" -> WebSettings.LOAD_CACHE_ELSE_NETWORK
+                "OFFLINE_FALLBACK" -> if (isNetworkAvailable()) WebSettings.LOAD_DEFAULT else WebSettings.LOAD_CACHE_ONLY
+                else -> WebSettings.LOAD_DEFAULT
+            }
+        }
+
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            val isDark = when (config.themeMode.uppercase()) {
+                "DARK" -> true
+                "LIGHT" -> false
+                else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                    Configuration.UI_MODE_NIGHT_YES
+            }
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(webView.settings, isDark)
         }
 
         val cookieManager = CookieManager.getInstance()
@@ -350,16 +390,21 @@ class WebAppActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 RemoteControlBus.currentUrl = url.orEmpty()
-                if (config.showLoadingBar) progressBar.visibility = View.VISIBLE
+                if (config.showLoadingBar && config.loadingStyle == "PROGRESS_BAR") {
+                    progressBar.visibility = View.VISIBLE
+                }
+                loadingOverlay?.visibility = View.VISIBLE
             }
 
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 dismissSplash()
+                loadingOverlay?.visibility = View.GONE
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 swipeRefresh.isRefreshing = false
                 progressBar.visibility = View.GONE
+                loadingOverlay?.visibility = View.GONE
                 RemoteControlBus.currentUrl = url.orEmpty()
                 RemoteControlBus.pageTitle = view?.title.orEmpty()
                 dismissSplash()
@@ -380,6 +425,7 @@ class WebAppActivity : AppCompatActivity() {
                 if (request?.isForMainFrame != true) return
                 swipeRefresh.isRefreshing = false
                 progressBar.visibility = View.GONE
+                loadingOverlay?.visibility = View.GONE
                 val html = if (!isNetworkAvailable() && config.offlineHtml.isNotBlank()) {
                     config.offlineHtml
                 } else if (config.errorHtml.isNotBlank()) {
@@ -392,6 +438,15 @@ class WebAppActivity : AppCompatActivity() {
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                if (consoleMessage != null) {
+                    val entry = "[${consoleMessage.messageLevel()}] ${consoleMessage.message()} (L${consoleMessage.lineNumber()})"
+                    if (consoleLogs.size >= 200) consoleLogs.removeAt(0)
+                    consoleLogs.add(entry)
+                }
+                return super.onConsoleMessage(consoleMessage)
+            }
+
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 progressBar.progress = newProgress
                 if (newProgress >= 100) progressBar.visibility = View.GONE
@@ -679,6 +734,138 @@ class WebAppActivity : AppCompatActivity() {
         val net = cm.activeNetwork ?: return false
         val caps = cm.getNetworkCapabilities(net) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun setupLoadingOverlay() {
+        val bg = parseColorSafe(config.loadingBgColorHex, Color.WHITE)
+        val accent = parseColorSafe(config.loadingAccentColorHex, Color.BLUE)
+        val overlay: View = if (config.loadingStyle == "CUSTOM_HTML" && config.loadingCustomHtml.isNotBlank()) {
+            WebView(this).apply {
+                settings.javaScriptEnabled = false
+                setBackgroundColor(bg)
+                loadDataWithBaseURL(null, config.loadingCustomHtml, "text/html", "UTF-8", null)
+            }
+        } else {
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setBackgroundColor(bg)
+                val spinner = ProgressBar(this@WebAppActivity).apply {
+                    indeterminateTintList = android.content.res.ColorStateList.valueOf(accent)
+                }
+                val label = TextView(this@WebAppActivity).apply {
+                    text = config.loadingTitle.ifBlank { "Loading..." }
+                    textSize = 15f
+                    setPadding(0, (12 * resources.displayMetrics.density).toInt(), 0, 0)
+                    setTextColor(accent)
+                }
+                addView(spinner)
+                addView(label)
+            }
+        }
+        overlay.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+        )
+        overlay.visibility = View.GONE
+        rootContainer.addView(overlay)
+        loadingOverlay = overlay
+    }
+
+    private fun setupDevToolsButton() {
+        val dp = resources.displayMetrics.density
+        val pill = TextView(this).apply {
+            text = "DEV"
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            setPadding((10 * dp).toInt(), (6 * dp).toInt(), (10 * dp).toInt(), (6 * dp).toInt())
+            background = GradientDrawable().apply {
+                setColor(0xCC0F172A.toInt())
+                cornerRadius = 20 * dp
+            }
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.END,
+            ).apply {
+                setMargins(0, 0, (14 * dp).toInt(), (18 * dp).toInt())
+            }
+            setOnClickListener { showInAppToolsDialog() }
+        }
+        rootContainer.addView(pill)
+    }
+
+    private fun showInAppToolsDialog() {
+        val dp = resources.displayMetrics.density
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((16 * dp).toInt(), (12 * dp).toInt(), (16 * dp).toInt(), (8 * dp).toInt())
+        }
+        if (config.enableInAppCacheMenu) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            val clearCacheBtn = android.widget.Button(this).apply {
+                text = "Clear Cache"
+                setOnClickListener {
+                    webView.clearCache(true)
+                    Toast.makeText(this@WebAppActivity, "Cache cleared", Toast.LENGTH_SHORT).show()
+                }
+            }
+            val clearCookiesBtn = android.widget.Button(this).apply {
+                text = "Clear Cookies"
+                setOnClickListener {
+                    CookieManager.getInstance().removeAllCookies(null)
+                    CookieManager.getInstance().flush()
+                    Toast.makeText(this@WebAppActivity, "Cookies cleared", Toast.LENGTH_SHORT).show()
+                }
+            }
+            row.addView(clearCacheBtn)
+            row.addView(clearCookiesBtn)
+            container.addView(row)
+        }
+        if (config.enableJsConsole) {
+            val logView = TextView(this).apply {
+                text = if (consoleLogs.isEmpty()) "(No console logs yet)" else consoleLogs.takeLast(60).joinToString("\n")
+                textSize = 11f
+                typeface = android.graphics.Typeface.MONOSPACE
+            }
+            val scroll = ScrollView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    (200 * dp).toInt(),
+                )
+                addView(logView)
+            }
+            container.addView(scroll)
+
+            val evalInput = EditText(this).apply {
+                hint = "Run JS (e.g. document.title)"
+                textSize = 13f
+            }
+            container.addView(evalInput)
+            AlertDialog.Builder(this)
+                .setTitle("Developer Tools")
+                .setView(container)
+                .setPositiveButton("Run JS") { _, _ ->
+                    val code = evalInput.text.toString()
+                    if (code.isNotBlank()) {
+                        webView.evaluateJavascript(code) { res ->
+                            consoleLogs.add("[EVAL] $code -> $res")
+                            Toast.makeText(this, res ?: "null", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                .setNeutralButton("Clear Logs") { _, _ -> consoleLogs.clear() }
+                .setNegativeButton("Close", null)
+                .show()
+        } else {
+            AlertDialog.Builder(this)
+                .setTitle("Storage & Cache")
+                .setView(container)
+                .setNegativeButton("Close", null)
+                .show()
+        }
     }
 
     private fun parseColorSafe(hex: String, fallback: Int): Int {

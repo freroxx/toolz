@@ -56,6 +56,16 @@ data class WebAppConfig(
     val remoteJsInjectionEnabled: Boolean = false,
     val pinnedToolzCertSha256: String = "",
     val debugTrustedCertSha256: String = "",
+    val themeMode: String = "SYSTEM", // SYSTEM | LIGHT | DARK
+    val cachePolicy: String = "DEFAULT", // DEFAULT | PREFER_CACHE | OFFLINE_FALLBACK
+    val loadingStyle: String = "PROGRESS_BAR", // PROGRESS_BAR | SPINNER_OVERLAY | CUSTOM_HTML
+    val loadingTitle: String = "Loading...",
+    val loadingCustomHtml: String = "",
+    val loadingBgColorHex: String = "#FFFFFF",
+    val loadingAccentColorHex: String = "#2563EB",
+    val enableJsConsole: Boolean = false,
+    val enableInAppCacheMenu: Boolean = false,
+    val pwaDisplayMode: String = "standalone",
 ) {
     companion object {
         fun load(context: Context): WebAppConfig {
@@ -116,6 +126,16 @@ data class WebAppConfig(
                 remoteJsInjectionEnabled = json.optBoolean("remoteJsInjectionEnabled", false),
                 pinnedToolzCertSha256 = json.optString("pinnedToolzCertSha256", ""),
                 debugTrustedCertSha256 = json.optString("debugTrustedCertSha256", ""),
+                themeMode = json.optString("themeMode", "SYSTEM"),
+                cachePolicy = json.optString("cachePolicy", "DEFAULT"),
+                loadingStyle = json.optString("loadingStyle", "PROGRESS_BAR"),
+                loadingTitle = json.optString("loadingTitle", "Loading..."),
+                loadingCustomHtml = json.optString("loadingCustomHtml", ""),
+                loadingBgColorHex = json.optString("loadingBgColorHex", "#FFFFFF"),
+                loadingAccentColorHex = json.optString("loadingAccentColorHex", "#2563EB"),
+                enableJsConsole = json.optBoolean("enableJsConsole", false),
+                enableInAppCacheMenu = json.optBoolean("enableInAppCacheMenu", false),
+                pwaDisplayMode = json.optString("pwaDisplayMode", "standalone"),
             )
         }
     }

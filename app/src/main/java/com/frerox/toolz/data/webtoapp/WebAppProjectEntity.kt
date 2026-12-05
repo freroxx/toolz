@@ -42,6 +42,7 @@ data class WebAppProjectEntity(
     val remoteControlEnabled: Boolean = false,
     val remoteJsInjectionEnabled: Boolean = false,
     val lastBuiltApkPath: String = "",
+    val lastBuiltApkSizeBytes: Long = 0L,
     val lastBuiltAt: Long = 0L,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),

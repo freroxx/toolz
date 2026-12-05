@@ -602,6 +602,112 @@ object DatabaseModule {
         }
     }
 
+    internal val MIGRATION_71_72 = object : Migration(71, 72) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `web_app_projects` ADD COLUMN `lastBuiltApkSizeBytes` INTEGER NOT NULL DEFAULT 0"
+            )
+        }
+    }
+
+    internal val MIGRATION_72_73 = object : Migration(72, 73) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `dashboard_homes` (
+                    `id` TEXT NOT NULL,
+                    `title` TEXT NOT NULL,
+                    `iconName` TEXT NOT NULL,
+                    `accentColorHex` INTEGER,
+                    `sortOrder` INTEGER NOT NULL,
+                    `isDefault` INTEGER NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `dashboard_grid_items` (
+                    `id` TEXT NOT NULL,
+                    `homeId` TEXT NOT NULL,
+                    `itemType` TEXT NOT NULL,
+                    `refId` TEXT NOT NULL,
+                    `sortOrder` INTEGER NOT NULL,
+                    `spanX` INTEGER NOT NULL,
+                    `spanY` INTEGER NOT NULL,
+                    `minSpanX` INTEGER NOT NULL,
+                    `minSpanY` INTEGER NOT NULL,
+                    `maxSpanX` INTEGER NOT NULL,
+                    `maxSpanY` INTEGER NOT NULL,
+                    `customLabel` TEXT,
+                    `customColorHex` INTEGER,
+                    PRIMARY KEY(`id`),
+                    FOREIGN KEY(`homeId`) REFERENCES `dashboard_homes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_dashboard_grid_items_homeId_sortOrder` ON `dashboard_grid_items` (`homeId`, `sortOrder`)"
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `custom_actions` (
+                    `id` TEXT NOT NULL,
+                    `toolRoute` TEXT NOT NULL,
+                    `actionTypeId` TEXT NOT NULL,
+                    `title` TEXT NOT NULL,
+                    `subtitle` TEXT,
+                    `iconName` TEXT NOT NULL,
+                    `colorHex` INTEGER NOT NULL,
+                    `paramsJson` TEXT NOT NULL,
+                    `openToolAfterRun` INTEGER NOT NULL,
+                    `pinToPill` INTEGER NOT NULL,
+                    `runCount` INTEGER NOT NULL,
+                    `lastRunAt` INTEGER,
+                    `createdAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_custom_actions_toolRoute` ON `custom_actions` (`toolRoute`)"
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `tool_usage_events` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `route` TEXT NOT NULL,
+                    `actionId` TEXT,
+                    `timestamp` INTEGER NOT NULL,
+                    `hourOfDay` INTEGER NOT NULL,
+                    `dayOfWeek` INTEGER NOT NULL,
+                    `previousRoute` TEXT,
+                    `wasOffline` INTEGER NOT NULL,
+                    `batteryLevel` INTEGER NOT NULL,
+                    `durationMs` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_tool_usage_events_route_timestamp` ON `tool_usage_events` (`route`, `timestamp`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_tool_usage_events_timestamp` ON `tool_usage_events` (`timestamp`)"
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `tool_recommendation_feedback` (
+                    `route` TEXT NOT NULL,
+                    `dismissedUntil` INTEGER NOT NULL,
+                    `boostScore` REAL NOT NULL,
+                    PRIMARY KEY(`route`)
+                )
+                """.trimIndent()
+            )
+        }
+    }
+
     @Provides
     @Singleton
     fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase {
@@ -623,7 +729,7 @@ object DatabaseModule {
         .openHelperFactory(factory)
         // V2-FIX (reviewwhisper.md) H-10: explicit migrations only — every version bump
         // must ship one (see AppDatabase comment).
-        .addMigrations(MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54, MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62, MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66, MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70, MIGRATION_70_71)
+        .addMigrations(MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54, MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62, MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66, MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70, MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73)
         .fallbackToDestructiveMigrationOnDowngrade()
         // NOTE: Add explicit Migration objects here when schema changes. Schemas are now
         // EXPORTED to app/schemas (H-10 fix) so diffs are reviewable — never re-introduce
@@ -687,7 +793,7 @@ object DatabaseModule {
                 // Fresh builder avoids leaking the first helper's connection.
                 return Room.databaseBuilder(context, AppDatabase::class.java, dbName)
                     .openHelperFactory(factory)
-        .addMigrations(MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54, MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62, MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66, MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70, MIGRATION_70_71)
+        .addMigrations(MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54, MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62, MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66, MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70, MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73)
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .build()
             }
@@ -1007,5 +1113,10 @@ object DatabaseModule {
     @Provides
     fun provideWebAppProjectDao(database: AppDatabase): com.frerox.toolz.data.webtoapp.WebAppProjectDao {
         return database.webAppProjectDao()
+    }
+
+    @Provides
+    fun provideDashboardDao(database: AppDatabase): com.frerox.toolz.data.dashboard.DashboardDao {
+        return database.dashboardDao()
     }
 }

@@ -12,6 +12,71 @@ package com.frerox.toolz.data.webtoapp
 import kotlinx.serialization.Serializable
 
 @Serializable
+enum class AppThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark"),
+}
+
+@Serializable
+enum class CachePolicy(val label: String, val subtitle: String) {
+    DEFAULT("Standard", "Respect HTTP cache headers (LOAD_DEFAULT)"),
+    PREFER_CACHE("Prefer Cache", "Use cached resources when available, network fallback"),
+    OFFLINE_FALLBACK("Offline Fallback", "Serve cached pages & assets whenever offline"),
+}
+
+@Serializable
+enum class LoadingScreenStyle(val label: String) {
+    PROGRESS_BAR("Top Progress Bar"),
+    SPINNER_OVERLAY("Spinner Overlay"),
+    CUSTOM_HTML("Custom HTML"),
+}
+
+@Serializable
+data class LoadingScreenConfig(
+    val style: LoadingScreenStyle = LoadingScreenStyle.PROGRESS_BAR,
+    val title: String = "Loading...",
+    val customHtml: String = "",
+    val backgroundColorHex: String = "#FFFFFF",
+    val accentColorHex: String = "#2563EB",
+)
+
+enum class BuildFlavor(val label: String) {
+    DEBUG("Debug"),
+    RELEASE("Release"),
+}
+
+enum class BuildLogLevel {
+    INFO,
+    WARN,
+    ERROR,
+}
+
+data class BuildLogEntry(
+    val timestampMs: Long = System.currentTimeMillis(),
+    val level: BuildLogLevel = BuildLogLevel.INFO,
+    val stage: String,
+    val message: String,
+)
+
+@Serializable
+data class WebToAppBuildSettings(
+    val defaultFlavor: String = "DEBUG", // DEBUG | RELEASE
+    val autoBumpVersionCodeOnRebuild: Boolean = false,
+    val autoInstallAfterBuild: Boolean = false,
+    val minSdk: Int = 26,
+    val compileSdk: Int = 36,
+    val targetSdk: Int = 36,
+) {
+    fun validated(): WebToAppBuildSettings {
+        val safeCompile = compileSdk.coerceIn(34, 37)
+        val safeTarget = targetSdk.coerceIn(26, safeCompile)
+        val safeMin = minSdk.coerceIn(26, safeTarget)
+        return copy(minSdk = safeMin, compileSdk = safeCompile, targetSdk = safeTarget)
+    }
+}
+
+@Serializable
 data class WebViewBehaviorConfig(
     val jsEnabled: Boolean = true,
     val domStorageEnabled: Boolean = true,
@@ -28,6 +93,12 @@ data class WebViewBehaviorConfig(
     val iconRotationDeg: Int = 0,
     val iconFlipH: Boolean = false,
     val iconFitCenter: Boolean = false,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val cachePolicy: CachePolicy = CachePolicy.DEFAULT,
+    val loadingScreen: LoadingScreenConfig = LoadingScreenConfig(),
+    val enableJsConsole: Boolean = false,
+    val enableInAppCacheMenu: Boolean = false,
+    val pwaDisplayMode: String = "standalone",
 )
 
 @Serializable
