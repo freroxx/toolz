@@ -348,6 +348,9 @@ fun ToolzFloatingToolbar(
     settingsRepository: com.frerox.toolz.data.settings.SettingsRepository? = null,
     showToolzPill: Boolean = true,
 ) {
+    // Master switch: render nothing at all so the homes strip never floats on
+    // its own when the user has turned the pill off.
+    if (!showToolzPill) return
     val haptic = rememberToolzHapticFeedback()
     val performanceMode = LocalPerformanceMode.current
     val glassEnabledGlobal = LocalLiquidGlassEnabled.current
@@ -378,7 +381,7 @@ fun ToolzFloatingToolbar(
     }
 
     val pillTodoEnabled by settingsRepository?.pillTodoEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
-    val pillFocusEnabled by settingsRepository?.pillFocusEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
+    val pillFocusEnabled by settingsRepository?.pillFocusEnabled?.collectAsState(false) ?: remember { mutableStateOf(false) }
     val pillMusicEnabled by settingsRepository?.pillMusicEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
     val pillTimerEnabled by settingsRepository?.pillTimerEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
     val pillStopwatchEnabled by settingsRepository?.pillStopwatchEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
@@ -423,8 +426,10 @@ fun ToolzFloatingToolbar(
             (pillActionsEnabled && pillCustomActions.isNotEmpty())
 
     val hasActiveService = showToolzPill && activeServicesCount > 0
-    val showExpandedPill = showToolzPill && !isPillCollapsed && (hasAnyPillPage || fillThePill)
-    val showCollapsedChip = showToolzPill && isPillCollapsed && (hasAnyPillPage || fillThePill)
+    // Idle = calm home switcher. Only a genuinely running service (or the
+    // opt-in fill suggestion) expands the capsule into a live row.
+    val showExpandedPill = showToolzPill && !isPillCollapsed && (hasActiveService || fillThePill)
+    val showCollapsedChip = showToolzPill && isPillCollapsed && (hasActiveService || hasAnyPillPage || fillThePill)
 
     val toolbarWidth by animateDpAsState(
         targetValue = when {
