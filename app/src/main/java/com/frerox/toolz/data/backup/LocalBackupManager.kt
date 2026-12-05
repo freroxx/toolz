@@ -154,7 +154,8 @@ class LocalBackupManager @Inject constructor(
                     it == BackupItem.NOTIFICATIONS || it == BackupItem.CALENDAR ||
                     it == BackupItem.CLIPBOARD || it == BackupItem.STEPS ||
                     it == BackupItem.MATH_HISTORY || it == BackupItem.PDF_METADATA ||
-                    it == BackupItem.CATALOG_DATA || it == BackupItem.OTHERS
+                    it == BackupItem.CATALOG_DATA || it == BackupItem.DASHBOARD_CUSTOMIZATION ||
+                    it == BackupItem.OTHERS
             }
             if (needsPassphrase) {
                 addTextEntry(
@@ -440,6 +441,23 @@ class LocalBackupManager @Inject constructor(
         if (items.contains(BackupItem.PDF_METADATA)) {
             _progress.value = context.getString(R.string.st_Backup_Progress_Pdf)
             addTextEntry(zip, "data/pdf_metadata.json", listAdapter<PdfMetadata>().toJson(database.pdfMetadataDao().getAllMetadataSync()), entryHashes)
+        }
+        if (items.contains(BackupItem.DASHBOARD_CUSTOMIZATION)) {
+            runCatching {
+                val dao = database.dashboardDao()
+                val payload = com.frerox.toolz.data.dashboard.DashboardBackupPayload(
+                    homes = dao.getHomesOnce(),
+                    gridItems = dao.getAllGridItemsOnce(),
+                    customActions = dao.getCustomActionsOnce(),
+                    usageEvents = dao.getRecentUsageEventsOnce(2000),
+                    recommendationFeedback = dao.getRecommendationFeedbackOnce(),
+                )
+                val jsonStr = kotlinx.serialization.json.Json.encodeToString(
+                    com.frerox.toolz.data.dashboard.DashboardBackupPayload.serializer(),
+                    payload,
+                )
+                addTextEntry(zip, "data/dashboard_customization.json", jsonStr, entryHashes)
+            }
         }
         if (items.contains(BackupItem.CATALOG_DATA)) {
             setProgress("Music Catalog Data", 0.48f)
@@ -934,6 +952,15 @@ class LocalBackupManager @Inject constructor(
             } else false
             "data/pdf_metadata.json" -> if (itemsToRestore.contains(BackupItem.PDF_METADATA)) {
                 database.pdfMetadataDao().insertMetadataList(listAdapter<PdfMetadata>().fromJson(json).orEmpty())
+                true
+            } else false
+            "data/dashboard_customization.json" -> if (itemsToRestore.contains(BackupItem.DASHBOARD_CUSTOMIZATION)) {
+                val parser = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+                val payload = parser.decodeFromString(
+                    com.frerox.toolz.data.dashboard.DashboardBackupPayload.serializer(),
+                    json,
+                )
+                database.dashboardDao().restoreBackupPayload(payload)
                 true
             } else false
             // Remake V2: pdf_annotations dropped — old backups containing the entry
