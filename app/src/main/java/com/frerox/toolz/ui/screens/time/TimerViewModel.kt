@@ -743,6 +743,40 @@ class TimerViewModel @Inject constructor(
 
     // ── Facade: Timer commands ──────────────────────────────────────────────
 
+    fun startPresetDuration(durationMs: Long) {
+        val clamped = durationMs.coerceAtLeast(1_000L)
+        val totalSec = (clamped / 1000L).toInt()
+        val hrs = (totalSec / 3600).coerceIn(0, 99)
+        val mins = ((totalSec % 3600) / 60).coerceIn(0, 59)
+        val secs = (totalSec % 60).coerceIn(0, 59)
+        _uiState.update {
+            it.copy(
+                selectedHours = hrs,
+                selectedMinutes = mins,
+                selectedSeconds = secs,
+                remainingTime = 0L,
+                initialTime = clamped,
+            )
+        }
+        if (timersSandboxActive) {
+            toggleSandboxTimer()
+            return
+        }
+        ensureServiceStarted()
+        if (toolService == null) {
+            pendingAction = { startPresetDuration(clamped) }
+            _uiState.update { it.copy(isStarted = true) }
+            return
+        }
+        stopRingtoneDirect()
+        _uiState.update { it.copy(isStarted = true, isFinished = false, isRinging = false, hasRun = true) }
+        try {
+            toolService?.startTimer(clamped, clamped)
+        } catch (_: Exception) {
+            _userMessage.value = "Couldn't start timer — try again"
+        }
+    }
+
     fun toggleStartStop() {
         // DEV-SPOOF: sandboxed → the fixture loops in RAM; service untouched.
         if (timersSandboxActive) { toggleSandboxTimer(); return }
