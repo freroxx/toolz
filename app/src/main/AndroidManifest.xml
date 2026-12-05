@@ -1684,6 +1684,14 @@
             </intent-filter>
         </receiver>
 
+        <receiver android:name=".service.PurgeShotPromptDismissReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.frerox.toolz.PURGESHOT_PROMPT_DISMISSED" />
+            </intent-filter>
+        </receiver>
+
         <receiver android:name=".service.CaffeinateBootReceiver"
             android:enabled="true"
             android:exported="true">

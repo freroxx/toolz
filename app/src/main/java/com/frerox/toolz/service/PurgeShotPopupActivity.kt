@@ -68,9 +68,18 @@ class PurgeShotPopupActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         // Defaults to strict (on) and updates as soon as DataStore emits.
+        // Strict mode also keeps the screen awake so the prompt cannot time out
+        // while the user is deciding.
         lifecycleScope.launch {
             runCatching {
-                settingsRepository.purgeShotStrictMode.collect { strictModeEnabled = it }
+                settingsRepository.purgeShotStrictMode.collect { strict ->
+                    strictModeEnabled = strict
+                    if (strict) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                }
             }
         }
 
@@ -321,17 +330,23 @@ class PurgeShotPopupActivity : ComponentActivity() {
         }
         // Desktop-style windowing (ChromeOS, freeform, split-screen) can leave
         // the activity RESUMED while another window takes focus — `onStop`
-        // never fires there, so strict mode also watches focus.
+        // never fires there, so strict mode also watches focus. On phones this
+        // is intentionally skipped: losing focus to the notification shade or a
+        // system dialog does not mean the user left the prompt.
         if (decisionMade || !strictModeEnabled || isFinishing || isChangingConfigurations) return
         if (lifecycle.currentState != androidx.lifecycle.Lifecycle.State.RESUMED) return
+        val freeform = packageManager.hasSystemFeature(
+            android.content.pm.PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT
+        )
+        if (!isInMultiWindowMode && !isInPictureInPictureMode && !freeform) return
         val powerManager = getSystemService(POWER_SERVICE) as? PowerManager
         if (powerManager?.isInteractive == false) return
         if (PurgeShotHandler.activeBatchFlow.value.isEmpty()) return
-        PurgeShotHandler.setPopupActive(false)
         PurgeShotHandler.scheduleStrictReshow(
             this,
             settingsRepository,
             reason = "window lost focus without a choice",
+            forceBringToFront = true,
         )
     }
 
@@ -342,6 +357,16 @@ class PurgeShotPopupActivity : ComponentActivity() {
         // configuration change or process recreation must be able to restore
         // what the user was deciding on.
         if (isFinishing) {
+            // The system can finish the activity (low memory, "don't keep
+            // activities", a task swipe). In strict mode that is still not a
+            // decision, so re-surface the prompt from the persisted queue.
+            if (!decisionMade && strictModeEnabled && PurgeShotHandler.activeBatchFlow.value.isNotEmpty()) {
+                PurgeShotHandler.scheduleStrictReshow(
+                    this,
+                    settingsRepository,
+                    reason = "popup destroyed without a choice",
+                )
+            }
             PurgeShotHandler.clearActiveBatch()
         }
     }

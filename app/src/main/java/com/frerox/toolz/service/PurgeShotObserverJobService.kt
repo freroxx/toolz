@@ -128,6 +128,8 @@ class PurgeShotObserverJobService : JobService() {
                 } catch (e: Exception) {
                     Log.w(TAG, "job detection failed", e)
                 } finally {
+                    // Deletions from the gallery also arrive as content changes.
+                    runCatching { repository.reconcilePending() }
                     Log.d(TAG, "handled=$handled")
                     jobFinished(params, false)
                 }

@@ -196,6 +196,10 @@ class PurgeShotService : Service() {
                 awaitSettle = false, // already settled above
                 isPoll = false
             )
+            // A MediaStore change can also mean the user deleted a queued
+            // screenshot from their gallery. Reconcile so the queue does not
+            // keep a countdown for a file that no longer exists.
+            runCatching { repository.reconcilePending() }
         } catch (e: Exception) {
             Log.w(TAG, "handleTrigger failed", e)
         }

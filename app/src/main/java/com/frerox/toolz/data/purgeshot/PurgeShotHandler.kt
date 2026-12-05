@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -56,7 +57,7 @@ object PurgeShotHandler {
      * without a decision. Long enough to absorb a rotation / quick system
      * dialog, short enough that leaving the popup feels locked.
      */
-    private const val STRICT_RESHOW_DELAY_MS = 1_200L
+    private const val STRICT_RESHOW_DELAY_MS = 800L
 
     private val fallbackScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -280,6 +281,7 @@ object PurgeShotHandler {
         context: Context,
         settingsRepository: SettingsRepository,
         reason: String = "popup left",
+        forceBringToFront: Boolean = false,
     ) {
         val appContext = context.applicationContext
         val generation = strictReshowGeneration.incrementAndGet()
@@ -288,19 +290,34 @@ object PurgeShotHandler {
             if (generation != strictReshowGeneration.get()) return@launch
             val strict = runCatching { settingsRepository.purgeShotStrictMode.first() }.getOrDefault(true)
             if (!strict) return@launch
-            if (_isPopupActive.value) return@launch
+            // Never wake the screen just to re-show the prompt. If the user
+            // turned the display off, the prompt stays pending (and the
+            // activity, if alive, is still in the task) and will be re-armed
+            // on unlock or the next launch.
+            val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (powerManager?.isInteractive == false) return@launch
+            // `forceBringToFront` is used for desktop-style focus loss, where
+            // the activity is still alive but another window is in front.
+            if (_isPopupActive.value && !forceBringToFront) return@launch
             val pending = pendingMutex.withLock { readPendingLocked(settingsRepository) }
             if (pending.isEmpty()) return@launch
-            Log.i(TAG, "Strict mode re-showing prompt ($reason, ${pending.size} pending)")
-            pending.forEach(::addCandidateDirectly)
-            val latest = pending.last()
-            if (launchPopup(appContext, latest)) {
+            // The file may have been deleted from the gallery while the popup
+            // was away. Never re-surface a prompt for a missing screenshot.
+            val (missing, alive) = pending.partition { !candidateExists(appContext, it) }
+            if (missing.isNotEmpty()) {
+                resolvePending(settingsRepository, missing)
+            }
+            if (alive.isEmpty()) return@launch
+            Log.i(TAG, "Strict mode re-showing prompt ($reason, ${alive.size} pending)")
+            alive.forEach(::addCandidateDirectly)
+            val latest = alive.last()
+            if (launchPopup(appContext, latest, bringToFront = forceBringToFront)) {
                 schedulePromptFallback(appContext, settingsRepository)
             } else {
                 // Background activity starts are commonly blocked; the
                 // high-priority notification (full-screen intent where allowed)
                 // is the reliable way back to the prompt.
-                showPromptNotification(appContext, settingsRepository, pending)
+                showPromptNotification(appContext, settingsRepository, alive)
             }
         }
     }
@@ -397,17 +414,28 @@ object PurgeShotHandler {
         settingsRepository.setPurgeShotLastScreenshotUri(candidate.uri.toString())
     }
 
-    private fun launchPopup(context: Context, candidate: PopupCandidate): Boolean = try {
+    private fun launchPopup(
+        context: Context,
+        candidate: PopupCandidate,
+        bringToFront: Boolean = false,
+    ): Boolean = try {
         val popupIntent = Intent(context, PurgeShotPopupActivity::class.java).apply {
             action = PurgeShotPopupActivity.ACTION_SHOW_PROMPT
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (bringToFront) {
+                // Desktop/freeform: the popup task already exists but another
+                // window has focus. Reorder instead of recreating.
+                addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            } else {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
             putExtra("uri", candidate.uri.toString())
             putExtra("displayName", candidate.displayName)
             putExtra("path", candidate.filePath)
             putExtra("sizeLabel", candidate.sizeLabel)
         }
         context.startActivity(popupIntent)
-        Log.i(TAG, "Popup launch requested for ${candidate.uri}")
+        Log.i(TAG, "Popup launch requested for ${candidate.uri} (bringToFront=$bringToFront)")
         true
     } catch (e: Exception) {
         Log.w(TAG, "Popup launch failed for ${candidate.uri}", e)
@@ -579,6 +607,18 @@ object PurgeShotHandler {
                 popupIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
+            // Strict mode: swiping the prompt notification away is not a
+            // decision. A delete intent re-surfaces the prompt (the handler
+            // re-checks strict mode + the pending queue before doing anything).
+            val dismissIntent = Intent(context, com.frerox.toolz.service.PurgeShotPromptDismissReceiver::class.java).apply {
+                action = com.frerox.toolz.service.PurgeShotPromptDismissReceiver.ACTION
+            }
+            val dismissPi = PendingIntent.getBroadcast(
+                context,
+                PROMPT_NOTIF_ID,
+                dismissIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
             val title = if (candidates.size > 1) {
                 context.getString(R.string.st_PurgeShot_Notif_Prompt_Multiple, candidates.size)
@@ -596,6 +636,7 @@ object PurgeShotHandler {
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(pi)
+                .setDeleteIntent(dismissPi)
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(false)
                 .setWhen(System.currentTimeMillis())
