@@ -9,15 +9,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,6 +26,7 @@ import com.frerox.toolz.R
 import com.frerox.toolz.data.purgeshot.PopupCandidate
 import com.frerox.toolz.data.purgeshot.PurgeShotHandler
 import com.frerox.toolz.data.purgeshot.PurgeShotPreset
+import com.frerox.toolz.data.settings.PurgeShotThemeSnapshot
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.ui.components.PurgeShotPopup
 import com.frerox.toolz.ui.screens.purgeshot.PurgeShotViewModel
@@ -55,9 +54,6 @@ class PurgeShotPopupActivity : ComponentActivity() {
     }
 
     @Inject lateinit var settingsRepository: SettingsRepository
-
-    /** True once pending prompts have been read from disk (or after a failed read). */
-    private val promptsLoaded = androidx.compose.runtime.mutableStateOf(false)
 
     /** Mirrors the DataStore setting so back-press handling can read it synchronously. */
     @Volatile private var strictModeEnabled = true
@@ -108,6 +104,10 @@ class PurgeShotPopupActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         window.setBackgroundDrawableResource(android.R.color.transparent)
+        // The popup does its own entrance animation in Compose. Disabling the
+        // platform window animation prevents the default slide/fade from
+        // fighting it (and from flashing an empty window first).
+        window.setWindowAnimations(0)
         // Never let a stray outside tap close the prompt at the window level.
         // Outside taps are handled explicitly in Compose and are ignored while
         // strict mode is enabled.
@@ -123,13 +123,35 @@ class PurgeShotPopupActivity : ComponentActivity() {
             } catch (_: Exception) {
                 // A DataStore failure must not trap the user in an empty popup.
             } finally {
-                promptsLoaded.value = true
                 if (PurgeShotHandler.activeBatchFlow.value.isEmpty()) finish()
             }
         }
 
         setContent {
-            ToolzTheme {
+            // A single DataStore snapshot means the first frame already has the
+            // user's real theme. Until it arrives the window stays transparent,
+            // so there is no flash of default/uncustomised Material colours.
+            val themeSnapshot: PurgeShotThemeSnapshot? by settingsRepository.purgeShotThemeSnapshot
+                .collectAsStateWithLifecycle(initialValue = null)
+            val snapshot = themeSnapshot ?: return@setContent
+            val isDark = when (snapshot.themeMode) {
+                "LIGHT" -> false
+                "DARK" -> true
+                else -> isSystemInDarkTheme()
+            }
+
+            ToolzTheme(
+                darkTheme = isDark,
+                dynamicColor = snapshot.dynamicColor,
+                customPrimary = snapshot.customPrimary?.let { Color(it) },
+                customSecondary = snapshot.customSecondary?.let { Color(it) },
+                backgroundGradientEnabled = snapshot.backgroundGradientEnabled,
+                performanceMode = snapshot.performanceMode,
+                hapticEnabled = snapshot.hapticEnabled,
+                hapticIntensity = snapshot.hapticIntensity,
+                showTopAppBarDescriptions = snapshot.showTopAppBarDescriptions,
+                liquidGlassModeEnabled = snapshot.liquidGlassModeEnabled,
+            ) {
                 val viewModel: PurgeShotViewModel = hiltViewModel()
                 val presets: List<PurgeShotPreset> by viewModel.activePresets.collectAsStateWithLifecycle(initialValue = PurgeShotPreset.defaults())
                 val autoDuration: Long by viewModel.autoDurationMs.collectAsStateWithLifecycle(initialValue = 15 * 60_000L)
@@ -137,14 +159,10 @@ class PurgeShotPopupActivity : ComponentActivity() {
                 val strictMode: Boolean by settingsRepository.purgeShotStrictMode
                     .collectAsStateWithLifecycle(initialValue = true)
 
-                if (!promptsLoaded.value && activeBatch.isEmpty()) {
-                    // Brief gate while the persisted prompt queue loads. Avoids
-                    // flashing an empty popup when opened from the notification.
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                    return@ToolzTheme
-                }
+                // Nothing to show yet (prompt queue still restoring, or the
+                // files were already resolved). Keep the window transparent
+                // instead of painting an empty/default popup.
+                if (activeBatch.isEmpty()) return@ToolzTheme
 
                 val uris: List<Uri> = activeBatch.map { it.uri }
                 val displayName: String = if (activeBatch.size > 1) {

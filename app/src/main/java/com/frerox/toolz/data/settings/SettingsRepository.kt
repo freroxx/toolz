@@ -30,6 +30,25 @@ import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Everything the PurgeShot popup needs to paint the *real* user theme on its
+ * very first frame. Reading these as one DataStore snapshot avoids the
+ * "default Material colors flash for a frame" problem that happens when each
+ * flow is collected separately with its own initial value.
+ */
+data class PurgeShotThemeSnapshot(
+    val themeMode: String = "SYSTEM",
+    val dynamicColor: Boolean = true,
+    val customPrimary: Int? = null,
+    val customSecondary: Int? = null,
+    val backgroundGradientEnabled: Boolean = true,
+    val performanceMode: Boolean = false,
+    val hapticEnabled: Boolean = true,
+    val hapticIntensity: Float = 0.5f,
+    val showTopAppBarDescriptions: Boolean = false,
+    val liquidGlassModeEnabled: Boolean = false,
+)
+
 @Singleton
 class SettingsRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>
@@ -803,6 +822,27 @@ class SettingsRepository @Inject constructor(
         }
     }
     val backgroundGradientEnabled: Flow<Boolean> = dataStore.data.map { it[BACKGROUND_GRADIENT_ENABLED] ?: true }
+
+    /**
+     * One atomic snapshot of the appearance settings used by the PurgeShot
+     * popup. The popup activity renders nothing until this emits, so it never
+     * flashes the default (uncustomised) Material palette before the user's
+     * dynamic/custom colours are known.
+     */
+    val purgeShotThemeSnapshot: Flow<PurgeShotThemeSnapshot> = dataStore.data.map { prefs ->
+        PurgeShotThemeSnapshot(
+            themeMode = prefs[THEME_MODE] ?: "SYSTEM",
+            dynamicColor = prefs[DYNAMIC_COLOR] ?: true,
+            customPrimary = runCatching { prefs[CUSTOM_PRIMARY_COLOR] }.getOrNull(),
+            customSecondary = runCatching { prefs[CUSTOM_SECONDARY_COLOR] }.getOrNull(),
+            backgroundGradientEnabled = prefs[BACKGROUND_GRADIENT_ENABLED] ?: true,
+            performanceMode = prefs[PERFORMANCE_MODE] ?: false,
+            hapticEnabled = prefs[HAPTIC_FEEDBACK] ?: true,
+            hapticIntensity = prefs[HAPTIC_INTENSITY] ?: 0.5f,
+            showTopAppBarDescriptions = prefs[SHOW_TOP_APP_BAR_DESCRIPTIONS] ?: false,
+            liquidGlassModeEnabled = prefs[LIQUID_GLASS_MODE] ?: false,
+        )
+    }
     // App Skin flows
     val appIconPresetId: Flow<String> = dataStore.data.map { it[APP_ICON_PRESET_ID] ?: "grape-haze" }
     val appIconShape: Flow<String> = dataStore.data.map { it[APP_ICON_SHAPE] ?: "HEXAGON" }
