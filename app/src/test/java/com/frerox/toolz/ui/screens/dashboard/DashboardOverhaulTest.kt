@@ -1,0 +1,161 @@
+/*
+ * Copyright (C) 2026 Toolz Contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.frerox.toolz.ui.screens.dashboard
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Timer
+import com.frerox.toolz.data.dashboard.ActionParamsPayload
+import com.frerox.toolz.data.dashboard.DashboardDao
+import com.frerox.toolz.data.dashboard.DashboardGridItemEntity
+import com.frerox.toolz.data.dashboard.GridItemType
+import com.frerox.toolz.data.dashboard.GridSpanLimits
+import com.frerox.toolz.data.dashboard.LocalRecommendationEngine
+import com.frerox.toolz.data.dashboard.RecommendationContext
+import com.frerox.toolz.data.dashboard.ToolActionRegistry
+import com.frerox.toolz.data.dashboard.ToolRecommendationFeedbackEntity
+import com.frerox.toolz.data.dashboard.ToolUsageEventEntity
+import com.frerox.toolz.ui.navigation.Screen
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.lang.reflect.Proxy
+import java.util.Calendar
+
+class DashboardOverhaulTest {
+
+    private fun dummyDao(): DashboardDao = Proxy.newProxyInstance(
+        DashboardDao::class.java.classLoader,
+        arrayOf(DashboardDao::class.java),
+    ) { _, _, _ -> null } as DashboardDao
+
+    private fun sampleTools(): List<ToolItem> = listOf(
+        ToolItem(0, Icons.Rounded.Timer, Screen.Timer.route, 0),
+        ToolItem(0, Icons.Rounded.MusicNote, Screen.MusicPlayer.createRoute(0), 0),
+        ToolItem(0, Icons.Rounded.BatteryChargingFull, Screen.BatteryInfo.route, 0),
+        ToolItem(0, Icons.Rounded.CleaningServices, Screen.FileCleaner.route, 0),
+        ToolItem(0, Icons.Rounded.Search, Screen.Search.homeRoute, 0),
+        ToolItem(0, Icons.Rounded.Build, Screen.Calculator.route, 0),
+    )
+
+    @Test
+    fun `recommendation engine filters online tools when offline and boosts low battery`() {
+        val engine = LocalRecommendationEngine(dummyDao())
+        val tools = sampleTools()
+        val ctx = RecommendationContext(
+            nowMillis = 1_700_000_000_000L,
+            hourOfDay = 14,
+            dayOfWeek = Calendar.WEDNESDAY,
+            isOffline = true,
+            batteryLevel = 12,
+            isCharging = false,
+        )
+
+        val ranked = engine.rankTools(
+            allTools = tools,
+            events = emptyList(),
+            feedbackList = emptyList(),
+            context = ctx,
+            limit = 5,
+            explorationRate = 0f,
+        )
+
+        assertFalse(ranked.any { it.tool.route == Screen.Search.homeRoute })
+        assertEquals(Screen.BatteryInfo.route, ranked.first().tool.route)
+        assertEquals("Low battery", ranked.first().reason)
+    }
+
+    @Test
+    fun `recommendation engine respects circadian habits and dismissal cooldown`() {
+        val engine = LocalRecommendationEngine(dummyDao())
+        val tools = sampleTools()
+        val now = 1_700_000_000_000L
+        val events = List(5) { idx ->
+            ToolUsageEventEntity(
+                route = Screen.Timer.route,
+                timestamp = now - idx * 60_000L,
+                hourOfDay = 8,
+                dayOfWeek = Calendar.MONDAY,
+            )
+        }
+        val feedback = listOf(
+            ToolRecommendationFeedbackEntity(
+                route = Screen.Calculator.route,
+                dismissedUntil = now + 100_000L,
+            )
+        )
+        val ctx = RecommendationContext(
+            nowMillis = now,
+            hourOfDay = 8,
+            dayOfWeek = Calendar.MONDAY,
+        )
+
+        val ranked = engine.rankTools(
+            allTools = tools,
+            events = events,
+            feedbackList = feedback,
+            context = ctx,
+            limit = 5,
+            explorationRate = 0f,
+        )
+
+        assertEquals(Screen.Timer.route, ranked.first().tool.route)
+        assertFalse(ranked.any { it.tool.route == Screen.Calculator.route })
+    }
+
+    @Test
+    fun `grid span limits clamp and placeItemsOn2DGrid packs 4-column grid cleanly`() {
+        val limits = GridSpanLimits.forItem(GridItemType.ACTION_BUTTON, "act_1")
+        assertEquals(2 to 1, limits.clamp(4, 2, maxCols = 4))
+
+        val items = listOf(
+            DashboardGridItemEntity("1", "h", GridItemType.TOOL, "a", 0, spanX = 2, spanY = 2),
+            DashboardGridItemEntity("2", "h", GridItemType.TOOL, "b", 1, spanX = 1, spanY = 1),
+            DashboardGridItemEntity("3", "h", GridItemType.TOOL, "c", 2, spanX = 1, spanY = 1),
+            DashboardGridItemEntity("4", "h", GridItemType.TOOL, "d", 3, spanX = 2, spanY = 1),
+        )
+        val result = placeItemsOn2DGrid(items, maxCols = 4)
+        assertEquals(2, result.totalRows)
+        // Item 1 at (0,0), Items 2 & 3 at (2,0) & (3,0), Item 4 packs into (2,1) next to Item 1!
+        assertEquals(0 to 0, result.placed[0].gridX to result.placed[0].gridY)
+        assertEquals(2 to 0, result.placed[1].gridX to result.placed[1].gridY)
+        assertEquals(3 to 0, result.placed[2].gridX to result.placed[2].gridY)
+        assertEquals(2 to 1, result.placed[3].gridX to result.placed[3].gridY)
+    }
+
+    @Test
+    fun `action registry and params payload round-trip`() {
+        assertNotNull(ToolActionRegistry.findById("timer_start_preset"))
+        assertNotNull(ToolActionRegistry.findById("music_most_played"))
+        assertNotNull(ToolActionRegistry.findById("recorder_start"))
+
+        val payload = ActionParamsPayload(
+            intValues = mapOf("minutes" to 5),
+            stringValues = mapOf("note_title" to "Standup"),
+        )
+        val decoded = ActionParamsPayload.fromJson(payload.toJson())
+        assertEquals(5, decoded.intValues["minutes"])
+        assertEquals("Standup", decoded.stringValues["note_title"])
+    }
+}
