@@ -82,6 +82,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -106,6 +107,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.frerox.toolz.data.dashboard.DashboardDensity
 import com.frerox.toolz.data.dashboard.CustomActionEntity
 import com.frerox.toolz.data.dashboard.DashboardGridItemEntity
 import com.frerox.toolz.data.dashboard.DashboardHomeEntity
@@ -116,6 +118,7 @@ import com.frerox.toolz.data.dashboard.GridItemType
 import com.frerox.toolz.data.notepad.Note
 import com.frerox.toolz.shortcuts.ToolShortcutDefinitions
 import com.frerox.toolz.shortcuts.ToolShortcutManager
+import com.frerox.toolz.ui.components.AutoMarqueeText
 import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.horizontalFadingEdges
@@ -131,7 +134,9 @@ import com.frerox.toolz.ui.screens.time.StopwatchState
 import com.frerox.toolz.ui.screens.time.TimerState
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.LocalVibrationManager
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -999,12 +1004,15 @@ fun HomeGridPage(
     pdfViewModel: PdfViewModel,
     isEditMode: Boolean,
     gridColumns: Int,
+    showToolLabels: Boolean = true,
     onEnterEditMode: () -> Unit,
     onNavigate: (String) -> Unit,
     onExecuteAction: (CustomActionEntity) -> Unit,
     onDismissFeatured: (String) -> Unit,
     onResizeItem: (itemId: String, spanX: Int, spanY: Int) -> Unit,
     onSwapItems: (firstId: String, secondId: String) -> Unit,
+    onReorderItems: (homeId: String, orderedIds: List<String>) -> Unit = { _, _ -> },
+    onAddItem: () -> Unit = {},
     onRemoveItem: (itemId: String) -> Unit,
     onInspectItem: (DashboardGridItemEntity) -> Unit,
     pinnedTools: Set<String> = emptySet(),
@@ -1123,6 +1131,7 @@ fun HomeGridPage(
                             items = bandItems,
                             gridColumns = gridColumns,
                             isEditMode = isEditMode,
+                            showToolLabels = showToolLabels,
                             scrollState = scrollState,
                             toolsByRoute = toolsByRoute,
                             actionsById = actionsById,
@@ -1136,6 +1145,19 @@ fun HomeGridPage(
                             onDismissFeatured = onDismissFeatured,
                             onResizeItem = onResizeItem,
                             onSwapItems = onSwapItems,
+                            onCommitOrder = { bandOrder ->
+                                val byId = items.associateBy { it.id }
+                                val bandIds = bandOrder.toSet()
+                                val positions = items.indices.filter { items[it].id in bandIds }
+                                if (positions.size == bandOrder.size) {
+                                    val newOrder = items.toMutableList()
+                                    positions.forEachIndexed { i, pos ->
+                                        byId[bandOrder[i]]?.let { newOrder[pos] = it }
+                                    }
+                                    onReorderItems(home.id, newOrder.map { it.id })
+                                }
+                            },
+                            onAddItem = onAddItem,
                             onRemoveItem = onRemoveItem,
                             onInspectItem = onInspectItem,
                         )
@@ -1357,6 +1379,7 @@ private fun ControlCenter2DGrid(
     items: List<DashboardGridItemEntity>,
     gridColumns: Int,
     isEditMode: Boolean,
+    showToolLabels: Boolean,
     scrollState: ScrollState,
     toolsByRoute: Map<String, ToolItem>,
     actionsById: Map<String, CustomActionEntity>,
@@ -1370,6 +1393,8 @@ private fun ControlCenter2DGrid(
     onDismissFeatured: (String) -> Unit,
     onResizeItem: (itemId: String, spanX: Int, spanY: Int) -> Unit,
     onSwapItems: (firstId: String, secondId: String) -> Unit,
+    onCommitOrder: (List<String>) -> Unit,
+    onAddItem: () -> Unit = {},
     onRemoveItem: (itemId: String) -> Unit,
     onInspectItem: (DashboardGridItemEntity) -> Unit,
 ) {
@@ -1378,7 +1403,39 @@ private fun ControlCenter2DGrid(
     val gapDp = 12.dp
     val gestures = remember { GridGestureState() }
 
+    // Optimistic band order: drags reorder this list immediately (no Room
+    // round-trip), and the host persists the final order once on drop.
+    val localItems = remember { mutableStateListOf<DashboardGridItemEntity>() }
+    LaunchedEffect(items) {
+        val canSync = gestures.draggingId == null && gestures.resizingId == null
+        if (canSync) {
+            val same = localItems.size == items.size &&
+                localItems.zip(items).all { (a, b) ->
+                    a.id == b.id && a.spanX == b.spanX && a.spanY == b.spanY &&
+                        a.customLabel == b.customLabel && a.customColorHex == b.customColorHex
+                }
+            if (!same) {
+                localItems.clear()
+                localItems.addAll(items)
+            }
+        }
+    }
+
     val guideColor = MaterialTheme.colorScheme.onSurface
+    val performanceMode = LocalPerformanceMode.current
+    val jigglePhase: State<Float> = if (performanceMode) {
+        remember { mutableFloatStateOf(0f) }
+    } else {
+        rememberInfiniteTransition(label = "gridJiggle").animateFloat(
+            initialValue = 0f,
+            targetValue = (PI * 2.0).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(2400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "gridJigglePhase",
+        )
+    }
     val slotColor = MaterialTheme.colorScheme.primary
     val guideAlpha by animateFloatAsState(
         targetValue = if (isEditMode) 1f else 0f,
@@ -1431,11 +1488,16 @@ private fun ControlCenter2DGrid(
             with(density) { GridGeometry(effectiveCols, cellSizeDp.toPx(), gapDp.toPx()) }
         }
 
-        val placement = remember(items, effectiveCols) { placeItemsOn2DGrid(items, effectiveCols) }
+        val placement = remember(localItems.toList(), effectiveCols) {
+            placeItemsOn2DGrid(localItems.toList(), effectiveCols)
+        }
 
-        val targetHeightPx = if (placement.totalRows > 0) {
-            geometry.cellPx * placement.totalRows + geometry.gapPx * (placement.totalRows - 1)
-        } else 0f
+        val targetHeightPx = run {
+            // In edit mode reserve one extra row for the "add tile" ghost so
+            // the dashed plus is always reachable at the end of the grid.
+            val rows = placement.totalRows + if (isEditMode) 1 else 0
+            if (rows > 0) geometry.cellPx * rows + geometry.gapPx * (rows - 1) else 0f
+        }
         val totalHeightPx by animateFloatAsState(
             targetValue = targetHeightPx,
             animationSpec = settledSpring(),
@@ -1499,6 +1561,9 @@ private fun ControlCenter2DGrid(
                         coordinator = coordinator,
                         staggerIndex = index,
                         isEditMode = isEditMode,
+                        showToolLabels = showToolLabels,
+                        jigglePhase = jigglePhase,
+                        jiggleIndex = index,
                         tool = toolsByRoute[placedItem.item.refId],
                         action = actionsById[placedItem.item.refId],
                         data = data,
@@ -1510,8 +1575,49 @@ private fun ControlCenter2DGrid(
                         onDismissFeatured = onDismissFeatured,
                         onResizeItem = onResizeItem,
                         onSwapItems = onSwapItems,
+                        onReorderLocal = { bandOrder ->
+                            val byId = localItems.associateBy { it.id }
+                            val reordered = bandOrder.mapNotNull { byId[it] }
+                            if (reordered.size == localItems.size) {
+                                localItems.clear()
+                                localItems.addAll(reordered)
+                            }
+                        },
+                        onCommitOrder = { onCommitOrder(localItems.map { it.id }) },
                         onRemoveItem = onRemoveItem,
                         onInspectItem = onInspectItem,
+                    )
+                }
+            }
+            if (isEditMode) {
+                val ghostRow = placement.totalRows
+                val strokeWidth = 1.5.dp
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(0, (ghostRow * geometry.stepPx).roundToInt()) }
+                        .size(cellSizeDp)
+                        .clip(RoundedCornerShape(TileCorner))
+                        .clickable { onAddItem() }
+                        .drawBehind {
+                            val stroke = strokeWidth.toPx()
+                            drawRoundRect(
+                                color = slotColor.copy(alpha = 0.40f),
+                                topLeft = Offset(stroke / 2f, stroke / 2f),
+                                size = Size(size.width - stroke, size.height - stroke),
+                                cornerRadius = CornerRadius(TileCorner.toPx()),
+                                style = Stroke(
+                                    width = stroke,
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)),
+                                ),
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = "Add to home",
+                        tint = slotColor.copy(alpha = 0.75f),
+                        modifier = Modifier.size(26.dp),
                     )
                 }
             }
@@ -1528,6 +1634,9 @@ private fun BoxScope.GridCell(
     coordinator: HomeDragCoordinator?,
     staggerIndex: Int,
     isEditMode: Boolean,
+    showToolLabels: Boolean,
+    jigglePhase: State<Float>,
+    jiggleIndex: Int,
     tool: ToolItem?,
     action: CustomActionEntity?,
     data: DashboardWidgetData,
@@ -1539,6 +1648,8 @@ private fun BoxScope.GridCell(
     onDismissFeatured: (String) -> Unit,
     onResizeItem: (itemId: String, spanX: Int, spanY: Int) -> Unit,
     onSwapItems: (firstId: String, secondId: String) -> Unit,
+    onReorderLocal: (List<String>) -> Unit,
+    onCommitOrder: () -> Unit,
     onRemoveItem: (itemId: String) -> Unit,
     onInspectItem: (DashboardGridItemEntity) -> Unit,
 ) {
@@ -1559,7 +1670,8 @@ private fun BoxScope.GridCell(
     val latestGeometry by rememberUpdatedState(geometry)
     val latestEditMode by rememberUpdatedState(isEditMode)
     val currentOnEnterEditMode by rememberUpdatedState(onEnterEditMode)
-    val currentOnSwap by rememberUpdatedState(onSwapItems)
+    val currentOnReorder by rememberUpdatedState(onReorderLocal)
+    val currentOnCommit by rememberUpdatedState(onCommitOrder)
     val currentOnResize by rememberUpdatedState(onResizeItems(onResizeItem))
     val currentOnInspect by rememberUpdatedState(onInspectItem)
     val currentOnRemove by rememberUpdatedState(onRemoveItem)
@@ -1641,7 +1753,8 @@ private fun BoxScope.GridCell(
     // straight back with the tile we just swapped with: that one stays blocked until the finger has
     // left its footprint. Together these stop tiles of different sizes from ping-ponging.
     val swapMemory = remember { SwapMemory() }
-    fun probeSwap() {
+    var orderChanged by remember { mutableStateOf(false) }
+    fun probeReorder() {
         val co = coordinator
         if (co != null && (co.pageBusy || co.edge != 0 || co.isOverOtherHome)) return
         val g = latestGeometry
@@ -1666,11 +1779,20 @@ private fun BoxScope.GridCell(
             other.item.id != item.id && other.item.id != swapMemory.blockedId && inside(other, 0.2f)
         } ?: return
         val now = System.currentTimeMillis()
-        if (now - swapMemory.clock > 260L) {
-            swapMemory.clock = now
-            swapMemory.blockedId = hit.item.id
-            vibrationManager?.vibrateTick()
-            currentOnSwap(item.id, hit.item.id)
+        if (now - swapMemory.clock > 150L) {
+            val orderedIds = latestPlacement.placed.map { it.item.id }
+            val from = orderedIds.indexOf(item.id)
+            val to = orderedIds.indexOf(hit.item.id)
+            if (from != -1 && to != -1 && from != to) {
+                swapMemory.clock = now
+                swapMemory.blockedId = hit.item.id
+                vibrationManager?.vibrateTick()
+                val reordered = orderedIds.toMutableList()
+                reordered.removeAt(from)
+                reordered.add(to.coerceIn(0, reordered.size), item.id)
+                orderChanged = true
+                currentOnReorder(reordered)
+            }
         }
     }
 
@@ -1692,6 +1814,10 @@ private fun BoxScope.GridCell(
             if (gestures.settlingId == item.id) gestures.settlingId = null
         }
         gestures.draggingId = null
+        if (orderChanged) {
+            orderChanged = false
+            currentOnCommit()
+        }
         if (openMenuOrOptions) {
             if (latestEditMode) {
                 currentOnInspect(latestItem)
@@ -1712,6 +1838,7 @@ private fun BoxScope.GridCell(
                 action = latestAction,
                 data = latestData,
                 isEditMode = true,
+                showToolLabels = true,
                 onNavigate = {},
                 onExecuteAction = {},
                 onDismissFeatured = {},
@@ -1735,7 +1862,7 @@ private fun BoxScope.GridCell(
                 gestures.dragCenter = startCenter
                 gestures.fingerOffset = down - Offset(animSize.width / 2f, animSize.height / 2f)
                 gestures.draggingId = item.id
-                gestures.probe = { probeSwap() }
+                gestures.probe = { probeReorder() }
                 swapMemory.blockedId = null
                 coordinator?.begin(
                     item = latestItem,
@@ -1756,7 +1883,7 @@ private fun BoxScope.GridCell(
                     showContextMenu = false
                     if (!latestEditMode) currentOnEnterEditMode()
                 }
-                if (moved) probeSwap()
+                if (moved) probeReorder()
             },
         )
     }
@@ -1837,7 +1964,12 @@ private fun BoxScope.GridCell(
                     translationX = t.x
                     translationY = t.y
                     val entrance = appear.value
-                    val s = tileScale * (0.92f + 0.08f * entrance) * (0.8f + 0.2f * removeProgress)
+                    val idleEdit = isEditMode && gestures.draggingId == null &&
+                        gestures.resizingId == null && !performanceMode
+                    val wobble = if (idleEdit) sin(jigglePhase.value + jiggleIndex * 0.85f) else 0f
+                    rotationZ = wobble * 0.35f
+                    val s = tileScale * (1f + wobble * 0.004f) *
+                        (0.92f + 0.08f * entrance) * (0.8f + 0.2f * removeProgress)
                     scaleX = s
                     scaleY = s
                     // With a coordinator attached the overlay draws the held tile; this one stays hidden.
@@ -1856,6 +1988,7 @@ private fun BoxScope.GridCell(
                 action = action,
                 data = data,
                 isEditMode = isEditMode,
+                showToolLabels = showToolLabels,
                 onNavigate = onNavigate,
                 onExecuteAction = onExecuteAction,
                 onDismissFeatured = onDismissFeatured,
@@ -2066,6 +2199,7 @@ private fun GridTileContent(
     action: CustomActionEntity?,
     data: DashboardWidgetData,
     isEditMode: Boolean,
+    showToolLabels: Boolean,
     onNavigate: (String) -> Unit,
     onExecuteAction: (CustomActionEntity) -> Unit,
     onDismissFeatured: (String) -> Unit,
@@ -2131,6 +2265,7 @@ private fun GridTileContent(
                         spanX = overrideSpanX,
                         spanY = overrideSpanY,
                         liveStatus = rememberToolLiveStatus(tool, data),
+                        showToolLabels = showToolLabels,
                         cornerDp = cornerDp.dp,
                         interactionSource = interactionSource,
                         onClick = {
@@ -2175,18 +2310,20 @@ private fun ResizableToolTile(
     spanX: Int,
     spanY: Int,
     liveStatus: String? = null,
+    showToolLabels: Boolean = true,
     cornerDp: Dp,
     interactionSource: MutableInteractionSource,
     onClick: () -> Unit,
 ) {
     val isLive = liveStatus != null
+    val liveInk = onAccent(tool.color)
     val iconTint by animateColorAsState(
-        targetValue = if (isLive) Color.White else tool.color,
+        targetValue = if (isLive) liveInk else tool.color,
         animationSpec = effectsSpring(),
         label = "toolGlyph",
     )
     val titleColor by animateColorAsState(
-        targetValue = if (isLive) Color.White else MaterialTheme.colorScheme.onSurface,
+        targetValue = if (isLive) liveInk else MaterialTheme.colorScheme.onSurface,
         animationSpec = effectsSpring(),
         label = "toolTitle",
     )
@@ -2216,20 +2353,22 @@ private fun ResizableToolTile(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Icon(tool.icon, null, tint = iconTint, modifier = Modifier.size(28.dp))
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = liveStatus ?: stringResource(tool.titleRes),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isLive) FontWeight.Bold else FontWeight.Medium,
-                            color = titleColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                        )
+                        if (showToolLabels || isLive) {
+                            Spacer(Modifier.height(6.dp))
+                            AutoMarqueeText(
+                                text = liveStatus ?: stringResource(tool.titleRes),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = titleColor,
+                                textAlign = TextAlign.Center,
+                                marqueeThreshold = 10,
+                                fadingEdge = 8.dp,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                     if (isLive) {
                         LiveDot(
-                            color = Color.White,
+                            color = liveInk,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(10.dp),
@@ -2247,27 +2386,26 @@ private fun ResizableToolTile(
                     Icon(tool.icon, null, tint = iconTint, modifier = Modifier.size(26.dp))
                     Spacer(Modifier.width(DashSpace.M))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                        AutoMarqueeText(
                             text = stringResource(tool.titleRes),
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
                             color = titleColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            marqueeThreshold = 18,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                         val subtitle = liveStatus ?: if (spanX >= 3) stringResource(tool.descriptionRes) else null
                         if (subtitle != null) {
                             Text(
                                 text = subtitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (isLive) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (isLive) liveInk.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
                     if (isLive) {
-                        LiveDot(color = Color.White)
+                        LiveDot(color = liveInk)
                     }
                 }
             }
@@ -2287,13 +2425,13 @@ private fun ResizableToolTile(
                         if (isLive) {
                             Surface(
                                 shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.22f),
+                                color = liveInk.copy(alpha = 0.18f),
                             ) {
                                 Text(
                                     text = liveStatus ?: "",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = liveInk,
                                     maxLines = 1,
                                     modifier = Modifier.padding(horizontal = DashSpace.S, vertical = 3.dp),
                                 )
@@ -2301,20 +2439,19 @@ private fun ResizableToolTile(
                         }
                     }
                     Column {
-                        Text(
+                        AutoMarqueeText(
                             text = stringResource(tool.titleRes),
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
                             color = titleColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            marqueeThreshold = 18,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                         if (spanX >= 3) {
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = stringResource(tool.descriptionRes),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (isLive) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (isLive) liveInk.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -2937,6 +3074,7 @@ fun AddToHomeSheet(
     onDismiss: () -> Unit,
     onAddItem: (itemType: String, refId: String, spanX: Int, spanY: Int, customLabel: String?) -> Unit,
     onOpenActionsStudio: () -> Unit,
+    density: String = DashboardDensity.MIXED,
 ) {
     val vibrationManager = LocalVibrationManager.current
     val context = LocalContext.current
@@ -3090,8 +3228,10 @@ fun AddToHomeSheet(
                                     color = tool.color,
                                     label = stringResource(tool.titleRes),
                                     count = added[key] ?: 0,
-                                    // Tools land as compact 1×1 tiles, like apps on a home screen.
-                                    onClick = { add(key, GridItemType.TOOL, tool.route, 1, 1) },
+                                    onClick = {
+                                        val (sx, sy) = DashboardDensity.spanFor(GridItemType.TOOL, tool.route, density)
+                                        add(key, GridItemType.TOOL, tool.route, sx, sy)
+                                    },
                                 )
                             }
                         }
