@@ -22,10 +22,29 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import com.frerox.toolz.data.dashboard.CustomActionEntity
+import com.frerox.toolz.data.dashboard.DashboardHomeEntity
+import com.frerox.toolz.data.dashboard.DashboardIconCatalog
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.highlight.HighlightStyle
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -295,9 +314,12 @@ fun ToolzModalWideNavigationRail(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ToolzFloatingToolbar(
-    selectedTab: com.frerox.toolz.ui.screens.dashboard.DashboardTab,
-    onTabSelected: (com.frerox.toolz.ui.screens.dashboard.DashboardTab) -> Unit,
+    homes: List<DashboardHomeEntity>,
+    selectedHomeId: String,
+    onHomeSelected: (String) -> Unit,
+    onOpenHomeManager: () -> Unit = {},
     modifier: Modifier = Modifier,
+    backdropOverride: Backdrop? = null,
     // Universal Pill Props
     musicState: com.frerox.toolz.ui.screens.media.MusicUiState? = null,
     musicViewModel: com.frerox.toolz.ui.screens.media.MusicPlayerViewModel? = null,
@@ -315,6 +337,11 @@ fun ToolzFloatingToolbar(
     todoViewModel: com.frerox.toolz.ui.screens.todo.TodoViewModel? = null,
     caffeinateViewModel: com.frerox.toolz.ui.screens.focus.CaffeinateViewModel? = null,
     focusViewModel: com.frerox.toolz.ui.screens.focus.FocusFlowViewModel? = null,
+    pillCustomActions: List<CustomActionEntity> = emptyList(),
+    onExecuteAction: (CustomActionEntity) -> Unit = {},
+    featuredSuggestions: List<com.frerox.toolz.data.dashboard.FeaturedSuggestion> = emptyList(),
+    batteryLevel: Int = 100,
+    isBatteryCharging: Boolean = false,
     fillThePill: Boolean = false,
     onNavigate: (String) -> Unit = {},
     offlineState: com.frerox.toolz.util.OfflineState = com.frerox.toolz.util.OfflineState.ONLINE,
@@ -323,27 +350,33 @@ fun ToolzFloatingToolbar(
 ) {
     val haptic = rememberToolzHapticFeedback()
     val performanceMode = LocalPerformanceMode.current
+    val glassEnabledGlobal = LocalLiquidGlassEnabled.current
+    val glassConfig = LocalLiquidGlassConfig.current
+    val pillGlassEnabled by settingsRepository?.pillLiquidGlassEnabled?.collectAsState(true)
+        ?: remember { mutableStateOf(true) }
+    val activeBackdrop = backdropOverride ?: LocalLiquidGlassBackdrop.current
+    val useLiquidGlass = glassEnabledGlobal && pillGlassEnabled && activeBackdrop != null
 
-    // Determine if pill content should be shown
+    val isPillCollapsed by settingsRepository?.pillCollapsed?.collectAsState(false)
+        ?: remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    val setPillCollapsed: (Boolean) -> Unit = { collapsed ->
+        coroutineScope.launch { settingsRepository?.setPillCollapsed(collapsed) }
+    }
+
     val isCaffeinated by caffeinateViewModel?.isServiceRunning?.collectAsState(false) ?: remember { mutableStateOf(false) }
-    
     val flashlightRepository = com.frerox.toolz.MainActivity.LocalFlashlightRepository.current
     val isFlashlightOn by flashlightRepository?.isOn?.collectAsState(false) ?: remember { mutableStateOf(false) }
-
     val todoState by todoViewModel?.uiState?.collectAsState(null) ?: remember { mutableStateOf(null) }
-    val focusScore by focusViewModel?.productivityScore?.collectAsState(0) ?: remember { mutableStateOf(0) }
     val isFocusAuthorized by focusViewModel?.isFullyAuthorized?.collectAsState(false) ?: remember { mutableStateOf(false) }
 
-    // Same staleness fix as UniversalPill: this toolbar hosts its own
-    // FocusFlowViewModel scope, so refresh auth on resume. Pill itself is gated
-    // strictly on isFocusAuthorized (see hasAnyPillPage below).
     val toolbarLifecycleEvent = rememberLifecycleEvent()
     LaunchedEffect(toolbarLifecycleEvent) {
         if (toolbarLifecycleEvent == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
             try { focusViewModel?.refreshStats() } catch (_: Exception) { }
         }
     }
-    
+
     val pillTodoEnabled by settingsRepository?.pillTodoEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
     val pillFocusEnabled by settingsRepository?.pillFocusEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
     val pillMusicEnabled by settingsRepository?.pillMusicEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
@@ -355,8 +388,26 @@ fun ToolzFloatingToolbar(
     val pillCaffeinateEnabled by settingsRepository?.pillCaffeinateEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
     val pillFlashlightEnabled by settingsRepository?.pillFlashlightEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
     val pillCatalogDownloadEnabled by settingsRepository?.pillCatalogDownloadEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
+    val pillBatteryEnabled by settingsRepository?.pillBatteryEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
+    val pillActionsEnabled by settingsRepository?.pillActionsEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
 
-    // Whether any pill page exists (controls expansion). Mirrors UniversalPill pages logic.
+    val activeServicesCount = remember(
+        musicState?.isPlaying, timerState?.isRunning, timerState?.isRinging,
+        stopwatchState?.isRunning, pomodoroState?.isRunning, recordingState?.isRecording,
+        isCaffeinated, isFlashlightOn, catalogState?.downloadingTracks?.size
+    ) {
+        listOf(
+            pillMusicEnabled && musicState?.isPlaying == true,
+            pillTimerEnabled && (timerState?.isRunning == true || timerState?.isRinging == true),
+            pillStopwatchEnabled && stopwatchState?.isRunning == true,
+            pillPomodoroEnabled && pomodoroState?.isRunning == true,
+            pillRecorderEnabled && recordingState?.isRecording == true,
+            pillCaffeinateEnabled && isCaffeinated,
+            pillFlashlightEnabled && isFlashlightOn,
+            pillCatalogDownloadEnabled && catalogState?.downloadingTracks?.isNotEmpty() == true,
+        ).count { it }
+    }
+
     val hasAnyPillPage = (pillCatalogDownloadEnabled && catalogState?.downloadingTracks?.isNotEmpty() == true) ||
             (pillMusicEnabled && (musicState?.isPlaying == true || musicState?.currentTrack != null)) ||
             (pillTimerEnabled && (timerState?.isRunning == true || timerState?.isRinging == true || (timerState?.remainingTime ?: 0L) > 0L)) ||
@@ -366,152 +417,309 @@ fun ToolzFloatingToolbar(
             (pillTodoEnabled && todoState?.tasks?.isNotEmpty() == true) ||
             (pillCaffeinateEnabled && isCaffeinated) ||
             (pillFlashlightEnabled && isFlashlightOn) ||
-            // Strictly gated on authorization: shows if and only if Focus Flow
-            // permissions are granted and working. Never gated on the numeric
-            // score (initial 0 frame previously hid it even when authorized).
             (pillFocusEnabled && isFocusAuthorized) ||
-            (pillStepsEnabled && stepsState?.isSensorPresent == true && stepsState?.isEnabledInSettings == true)
+            (pillStepsEnabled && stepsState?.isSensorPresent == true && stepsState?.isEnabledInSettings == true) ||
+            (pillBatteryEnabled && (isBatteryCharging || batteryLevel in 1..15)) ||
+            (pillActionsEnabled && pillCustomActions.isNotEmpty())
 
-    // Whether any pill is actively running (controls glowing border). Mirrors UniversalPill isActive.
-    val hasActiveService = showToolzPill && (
-            (pillMusicEnabled && musicState?.isPlaying == true) ||
-            (pillTimerEnabled && timerState?.isRunning == true) ||
-            (pillStopwatchEnabled && stopwatchState?.isRunning == true) ||
-            (pillPomodoroEnabled && pomodoroState?.isRunning == true) ||
-            (pillRecorderEnabled && recordingState?.isRecording == true) ||
-            (pillCaffeinateEnabled && isCaffeinated) ||
-            (pillFlashlightEnabled && isFlashlightOn) ||
-            (pillCatalogDownloadEnabled && catalogState?.downloadingTracks?.isNotEmpty() == true) ||
-            (pillStepsEnabled && stepsState?.isSensorPresent == true && stepsState?.isEnabledInSettings == true && stepsState?.motionStatus != "IDLE")
-            )
-
-    val showPillContent = showToolzPill && (hasAnyPillPage || fillThePill)
+    val hasActiveService = showToolzPill && activeServicesCount > 0
+    val showExpandedPill = showToolzPill && !isPillCollapsed && (hasAnyPillPage || fillThePill)
+    val showCollapsedChip = showToolzPill && isPillCollapsed && (hasAnyPillPage || fillThePill)
 
     val toolbarWidth by animateDpAsState(
-        targetValue = if (showPillContent) 340.dp else 260.dp,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow),
+        targetValue = when {
+            showExpandedPill -> 348.dp
+            showCollapsedChip -> 304.dp
+            else -> 280.dp
+        },
+        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "toolbarWidth"
     )
 
     val toolbarHeight by animateDpAsState(
-        targetValue = if (showPillContent) 148.dp else 80.dp,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow),
+        targetValue = when {
+            showExpandedPill -> 152.dp
+            showCollapsedChip -> 98.dp
+            else -> 72.dp
+        },
+        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "toolbarHeight"
     )
 
-    Box(
-        modifier = modifier
-            .padding(bottom = 24.dp)
-            .navigationBarsPadding()
-            .width(toolbarWidth)
-            .height(toolbarHeight)
-            .clip(ExtraLargeExpressiveShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f))
+    val cornerRadius by animateDpAsState(
+        targetValue = 32.dp,
+        animationSpec = com.frerox.toolz.ui.screens.dashboard.DashMotion.settled(),
+        label = "toolbarCorner"
+    )
+    val toolbarShape = com.frerox.toolz.ui.screens.dashboard.DashShape.Pill
+    val uiSensor = if (useLiquidGlass) com.kyant.backdrop.catalog.utils.rememberUISensor() else null
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val secondaryColor = MaterialTheme.colorScheme.secondary
+
+    val baseModifier = modifier
+        .padding(bottom = 20.dp)
+        .navigationBarsPadding()
+        .width(toolbarWidth)
+        .height(toolbarHeight)
+        .pointerInput(isPillCollapsed, showToolzPill) {
+            if (!showToolzPill) return@pointerInput
+            var dragAccum = 0f
+            detectVerticalDragGestures(
+                onDragStart = { dragAccum = 0f },
+                onVerticalDrag = { _, dragAmount ->
+                    dragAccum += dragAmount
+                    if (dragAccum > 36f && !isPillCollapsed) {
+                        haptic.tick()
+                        setPillCollapsed(true)
+                        dragAccum = 0f
+                    } else if (dragAccum < -36f && isPillCollapsed) {
+                        haptic.tick()
+                        setPillCollapsed(false)
+                        dragAccum = 0f
+                    }
+                }
+            )
+        }
+
+    val surfaceModifier = if (useLiquidGlass && activeBackdrop != null) {
+        val effBlur = if (performanceMode || glassConfig.performanceMode) 4f else glassConfig.blurRadiusDp.coerceIn(6f, 18f)
+        val effRefract = if (performanceMode || glassConfig.performanceMode) 8f else glassConfig.refractionDp.coerceIn(10f, 26f)
+        baseModifier
+            .drawBackdrop(
+                backdrop = activeBackdrop,
+                shape = { toolbarShape },
+                effects = {
+                    if (!performanceMode && !glassConfig.performanceMode) vibrancy()
+                    blur(effBlur.dp.toPx())
+                    lens(
+                        refractionHeight = (effRefract * 0.6f).dp.toPx(),
+                        refractionAmount = effRefract.dp.toPx(),
+                        depthEffect = !performanceMode,
+                        chromaticAberration = !performanceMode,
+                    )
+                },
+                highlight = {
+                    Highlight(
+                        style = HighlightStyle.Default(
+                            color = Color.White.copy(alpha = if (performanceMode) 0.35f else 0.6f),
+                            angle = if (performanceMode || uiSensor == null) 135f else uiSensor.gravityAngle,
+                            falloff = 1.4f,
+                        )
+                    )
+                },
+                shadow = { Shadow(radius = if (performanceMode) 8.dp else 18.dp, color = Color.Black.copy(alpha = 0.22f)) },
+                innerShadow = { InnerShadow(radius = 4.dp, color = Color.White.copy(alpha = 0.16f)) },
+                onDrawSurface = {
+                    drawRect(Color.White.copy(alpha = glassConfig.tintAlpha.coerceIn(0.12f, 0.42f)))
+                },
+            )
+            .then(
+                if (hasActiveService) {
+                    Modifier.border(
+                        width = 1.6.dp,
+                        brush = Brush.sweepGradient(listOf(primaryColor, secondaryColor, primaryColor)),
+                        shape = toolbarShape,
+                    )
+                } else Modifier
+            )
+    } else {
+        baseModifier
+            .clip(toolbarShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f))
             .border(
-                width = if (hasActiveService) 2.dp else 0.dp,
-                brush = if (hasActiveService) Brush.sweepGradient(listOf(
-                    MaterialTheme.colorScheme.primary,
-                    MaterialTheme.colorScheme.secondary,
-                    MaterialTheme.colorScheme.primary
-                )) else SolidColor(Color.Transparent),
-                shape = ExtraLargeExpressiveShape
-            ),
-        contentAlignment = Alignment.Center
+                width = if (hasActiveService) 1.8.dp else 1.dp,
+                brush = if (hasActiveService) Brush.sweepGradient(listOf(primaryColor, secondaryColor, primaryColor))
+                else SolidColor(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                shape = toolbarShape,
+            )
+    }
+
+    Box(
+        modifier = surfaceModifier,
+        contentAlignment = Alignment.Center,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
         ) {
-            // Pill Content (Top part when expanded)
+            // Collapsed compact chip
             AnimatedVisibility(
-                visible = showPillContent,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
+                visible = showCollapsedChip,
+                enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                exit = shrinkVertically(spring(stiffness = Spring.StiffnessMedium)) + fadeOut(),
             ) {
-                Box(modifier = Modifier.height(72.dp).fillMaxWidth()) {
-                    if (musicState != null && musicViewModel != null && 
-                        timerState != null && timerViewModel != null && 
-                        stopwatchState != null && stopwatchViewModel != null && 
-                        pomodoroState != null && pomodoroViewModel != null && 
-                        stepsState != null && stepsViewModel != null && 
-                        recordingState != null && recorderViewModel != null && 
-                        catalogState != null && todoViewModel != null && 
-                        caffeinateViewModel != null) {
-                        
-                        if (settingsRepository != null) {
-                            com.frerox.toolz.ui.screens.dashboard.UniversalPill(
-                                musicState = musicState,
-                                musicViewModel = musicViewModel,
-                                timerState = timerState,
-                                timerViewModel = timerViewModel,
-                                stopwatchState = stopwatchState,
-                                stopwatchViewModel = stopwatchViewModel,
-                                pomodoroState = pomodoroState,
-                                pomodoroViewModel = pomodoroViewModel,
-                                stepsState = stepsState,
-                                stepsViewModel = stepsViewModel,
-                                recordingState = recordingState,
-                                recorderViewModel = recorderViewModel,
-                                catalogState = catalogState,
-                                todoViewModel = todoViewModel,
-                                caffeinateViewModel = caffeinateViewModel,
-                                focusViewModel = focusViewModel ?: hiltViewModel(),
-                                fillThePill = fillThePill,
-                                onNavigate = onNavigate,
-                                offlineState = offlineState,
-                                settingsRepository = settingsRepository,
-                                modifier = Modifier.fillMaxSize(),
-                                isEmbedded = true
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(30.dp)
+                        .bouncyClick {
+                            haptic.tick()
+                            setPillCollapsed(false)
+                        }
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (hasActiveService) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f))
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (activeServicesCount > 0) "$activeServicesCount active · Swipe up" else "Pill minimized · Tap",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            // Expanded Pill Content
+            AnimatedVisibility(
+                visible = showExpandedPill,
+                enter = expandVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                exit = shrinkVertically(spring(stiffness = Spring.StiffnessMedium)) + fadeOut(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .height(78.dp)
+                        .fillMaxWidth()
+                ) {
+                    if (musicState != null && musicViewModel != null &&
+                        timerState != null && timerViewModel != null &&
+                        stopwatchState != null && stopwatchViewModel != null &&
+                        pomodoroState != null && pomodoroViewModel != null &&
+                        stepsState != null && stepsViewModel != null &&
+                        recordingState != null && recorderViewModel != null &&
+                        catalogState != null && todoViewModel != null &&
+                        caffeinateViewModel != null && settingsRepository != null
+                    ) {
+                        com.frerox.toolz.ui.screens.dashboard.UniversalPill(
+                            musicState = musicState,
+                            musicViewModel = musicViewModel,
+                            timerState = timerState,
+                            timerViewModel = timerViewModel,
+                            stopwatchState = stopwatchState,
+                            stopwatchViewModel = stopwatchViewModel,
+                            pomodoroState = pomodoroState,
+                            pomodoroViewModel = pomodoroViewModel,
+                            stepsState = stepsState,
+                            stepsViewModel = stepsViewModel,
+                            recordingState = recordingState,
+                            recorderViewModel = recorderViewModel,
+                            catalogState = catalogState,
+                            todoViewModel = todoViewModel,
+                            caffeinateViewModel = caffeinateViewModel,
+                            focusViewModel = focusViewModel ?: hiltViewModel(),
+                            pillCustomActions = pillCustomActions,
+                            onExecuteAction = onExecuteAction,
+                            featuredSuggestions = featuredSuggestions,
+                            batteryLevel = batteryLevel,
+                            isBatteryCharging = isBatteryCharging,
+                            fillThePill = fillThePill,
+                            onNavigate = onNavigate,
+                            offlineState = offlineState,
+                            settingsRepository = settingsRepository,
+                            modifier = Modifier.fillMaxSize(),
+                            isEmbedded = true,
+                        )
+                    }
+                }
+            }
+
+            // Dynamic Homes Navigation Strip
+            if (showExpandedPill || showCollapsedChip) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                )
+            }
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                val homesScrollState = rememberScrollState()
+                Row(
+                    modifier = Modifier
+                        .let {
+                            if (performanceMode) it
+                            else it.horizontalFadingEdges(homesScrollState, left = 14.dp, right = 14.dp)
+                        }
+                        .horizontalScroll(homesScrollState)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                homes.forEach { home ->
+                    val selected = selectedHomeId == home.id
+                    val accent = home.accentColorHex?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
+                    val iconColor by animateColorAsState(
+                        targetValue = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                        animationSpec = tween(240),
+                        label = "homeTabColor",
+                    )
+                    val containerColor by animateColorAsState(
+                        targetValue = if (selected) accent.copy(alpha = 0.16f) else Color.Transparent,
+                        animationSpec = tween(240),
+                        label = "homeTabBg",
+                    )
+                    val scale by animateFloatAsState(
+                        targetValue = if (selected) 1.08f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+                        label = "homeTabScale",
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(containerColor)
+                            .combinedClickable(
+                                onClick = {
+                                    haptic.tick()
+                                    onHomeSelected(home.id)
+                                },
+                                onLongClick = {
+                                    haptic.tick()
+                                    onOpenHomeManager()
+                                },
+                            )
+                            .padding(horizontal = if (selected) 12.dp else 9.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = DashboardIconCatalog.resolve(home.iconName),
+                            contentDescription = home.title,
+                            tint = iconColor,
+                            modifier = Modifier
+                                .size(21.dp)
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                },
+                        )
+                        AnimatedVisibility(
+                            visible = selected && homes.size <= 6,
+                            enter = expandHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                            exit = shrinkHorizontally(spring(stiffness = Spring.StiffnessMedium)) + fadeOut(),
+                        ) {
+                            Text(
+                                text = home.title,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = accent,
+                                maxLines = 1,
                             )
                         }
                     }
                 }
             }
-
-            // Navigation Tabs (Bottom part)
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                com.frerox.toolz.ui.screens.dashboard.DashboardTab.entries.forEach { tab ->
-                    val selected = selectedTab == tab
-                    val color by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        animationSpec = tween(300),
-                        label = "tabColor"
-                    )
-                    
-                    val scale by animateFloatAsState(
-                        targetValue = if (selected) 1.1f else 1f,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-                        label = "tabScale"
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .bouncyClick {
-                                haptic.tick()
-                                onTabSelected(tab)
-                            }
-                            .padding(8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = stringResource(tab.titleRes),
-                            tint = color,
-                            modifier = Modifier
-                                .size(22.dp)
-                                .graphicsLayer {
-                                    scaleX = scale
-                                    scaleY = scale
-                                }
-                        )
-                    }
-                }
             }
         }
     }
