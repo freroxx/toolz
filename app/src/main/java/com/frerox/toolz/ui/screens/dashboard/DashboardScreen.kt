@@ -24,12 +24,10 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -38,7 +36,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.*
@@ -46,6 +43,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -53,50 +51,55 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.frerox.toolz.R
 import com.frerox.toolz.data.notepad.Note
 import com.frerox.toolz.data.settings.SettingsRepository
-import com.frerox.toolz.R
 import com.frerox.toolz.ui.components.*
+import com.frerox.toolz.ui.liquidglass.LiquidGlassIconButton
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
 import com.frerox.toolz.ui.navigation.Screen
-import androidx.core.net.toUri
+import com.frerox.toolz.ui.screens.developer.components.SpoofQuickFixDialog
+import com.frerox.toolz.ui.screens.developer.components.SpoofQuickFixViewModel
+import com.frerox.toolz.ui.screens.developer.components.SpoofSandboxStar
+import com.frerox.toolz.ui.screens.developer.components.routeToDevTool
 import com.frerox.toolz.ui.screens.focus.CaffeinateViewModel
 import com.frerox.toolz.ui.screens.focus.FocusFlowViewModel
-import com.frerox.toolz.ui.screens.pdf.PdfViewModel
-import com.frerox.toolz.ui.screens.news.ToolzNewsPopup
 import com.frerox.toolz.ui.screens.media.MusicPlayerViewModel
-import com.frerox.toolz.ui.screens.media.isCurrentNoteTrack
 import com.frerox.toolz.ui.screens.media.MusicUiState
 import com.frerox.toolz.ui.screens.media.catalog.CatalogUiState
-import com.frerox.toolz.data.developer.DevToolId
 import com.frerox.toolz.ui.screens.media.catalog.CatalogViewModel
+import com.frerox.toolz.ui.screens.media.isCurrentNoteTrack
+import com.frerox.toolz.ui.screens.news.ToolzNewsPopup
 import com.frerox.toolz.ui.screens.notepad.NotepadViewModel
+import com.frerox.toolz.ui.screens.pdf.PdfViewModel
 import com.frerox.toolz.ui.screens.sensors.RecordingState
 import com.frerox.toolz.ui.screens.sensors.StepCounterViewModel
 import com.frerox.toolz.ui.screens.sensors.StepState
@@ -108,28 +111,143 @@ import com.frerox.toolz.ui.screens.time.StopwatchState
 import com.frerox.toolz.ui.screens.time.StopwatchViewModel
 import com.frerox.toolz.ui.screens.time.TimerState
 import com.frerox.toolz.ui.screens.time.TimerViewModel
-import com.frerox.toolz.ui.screens.developer.components.SpoofQuickFixDialog
-import com.frerox.toolz.ui.screens.developer.components.SpoofQuickFixViewModel
-import com.frerox.toolz.ui.screens.developer.components.SpoofSandboxStar
-import com.frerox.toolz.ui.screens.developer.components.routeToDevTool
 import com.frerox.toolz.ui.screens.todo.TodoViewModel
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.ToolzTheme
 import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.util.OfflineState
-import com.frerox.toolz.util.VibrationManager
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import java.text.SimpleDateFormat
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.*
+import java.util.Date
+import java.util.Locale
+import kotlin.math.absoluteValue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
-import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
-import com.frerox.toolz.ui.liquidglass.GlassCard
-import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
-import com.frerox.toolz.ui.liquidglass.LiquidGlassIconButton
+
+// Design tokens (DashShape, DashSpace, DashMotion) live in DashboardDesignTokens.kt
+
+/**
+ * First-appearance entrance (fade + rise), staggered by [index].
+ *
+ * Plays exactly ONCE per item: the "already played" flag is rememberSaveable,
+ * and LazyColumn keeps that state for keyed items that scroll off-screen, so
+ * scrolling back never replays it. Skipped entirely in performance mode.
+ */
+@Composable
+private fun Modifier.dashEntrance(index: Int): Modifier {
+    if (LocalPerformanceMode.current) return this
+    var played by rememberSaveable { mutableStateOf(false) }
+    val progress = remember { Animatable(if (played) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!played) {
+            delay((index * 40L).coerceAtMost(280L))
+            progress.animateTo(1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessLow))
+            played = true
+        }
+    }
+    return this.graphicsLayer {
+        val p = progress.value.coerceIn(0f, 1f)
+        alpha = p
+        translationY = (1f - p) * 20.dp.toPx()
+        val s = 0.97f + 0.03f * p
+        scaleX = s
+        scaleY = s
+    }
+}
+
+/** Gentle looping scale for "this is live" elements. No-op in performance mode. */
+@Composable
+private fun Modifier.breathing(enabled: Boolean, amount: Float = 0.05f): Modifier {
+    if (!enabled || LocalPerformanceMode.current) return this
+    val t = rememberInfiniteTransition(label = "breath")
+    val s by t.animateFloat(
+        1f, 1f + amount,
+        infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "breathScale"
+    )
+    return this.graphicsLayer { scaleX = s; scaleY = s }
+}
+
+/**
+ * Scale + fade visibility with NO implicit layout-scope receiver. Calling
+ * AnimatedVisibility directly inside a Box/Row nested in a Column makes Kotlin
+ * resolve to ColumnScope.AnimatedVisibility, which the scope marker rejects.
+ */
+@Composable
+private fun PopVisibility(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = scaleIn(DashMotion.spatial()) + fadeIn(),
+        exit = scaleOut() + fadeOut(),
+    ) { content() }
+}
+
+/**
+ * Per-character rolling digits (slot-machine style). Characters are keyed by
+ * distance from the END so the seconds digit keeps identity when the string
+ * length changes. Monospace so width never jitters. Plain text in performance mode.
+ */
+@Composable
+private fun RollingText(
+    text: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    countsUp: Boolean = true,
+) {
+    if (LocalPerformanceMode.current) {
+        Text(text, modifier = modifier, style = style, color = color, fontFamily = FontFamily.Monospace)
+        return
+    }
+    val dir = if (countsUp) 1 else -1
+    Row(modifier) {
+        text.forEachIndexed { i, ch ->
+            key(text.length - i) {
+                AnimatedContent(
+                    targetState = ch,
+                    transitionSpec = {
+                        (slideInVertically(tween(220, easing = FastOutSlowInEasing)) { dir * it / 2 } +
+                                fadeIn(tween(180)))
+                            .togetherWith(
+                                slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { -dir * it / 2 } +
+                                        fadeOut(tween(120))
+                            )
+                    },
+                    modifier = Modifier.clipToBounds(),
+                    label = "rollChar"
+                ) { c ->
+                    Text(c.toString(), style = style, color = color, fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
+    }
+}
+
+/** Three-bar music equalizer. */
+@Composable
+private fun MiniEqualizer(color: Color, modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "eq")
+    val a by t.animateFloat(0.3f, 1f, infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "eqA")
+    val b by t.animateFloat(0.4f, 1f, infiniteRepeatable(tween(560, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "eqB")
+    val c by t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(340, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "eqC")
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        listOf(a, b, c).forEach { h ->
+            Box(Modifier.size(width = 3.dp, height = 18.dp * h).clip(CircleShape).background(color))
+        }
+    }
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // DATA MODELS
@@ -147,6 +265,9 @@ sealed class PillPage {
     data object Flashlight : PillPage()
     data object Focus      : PillPage()
     data class  CatalogDownload(val progress: Float, val count: Int) : PillPage()
+    data class  CustomAction(val action: com.frerox.toolz.data.dashboard.CustomActionEntity) : PillPage()
+    data class  BatteryAlert(val level: Int, val isCharging: Boolean) : PillPage()
+    data class  FeaturedTip(val suggestion: com.frerox.toolz.data.dashboard.FeaturedSuggestion) : PillPage()
     data class  Tip(val tip: AppTip) : PillPage()
 }
 
@@ -203,17 +324,17 @@ fun DashboardScreen(
     val showStats    by settingsRepository.showDashboardStats.collectAsState(true)
     val savedView    by settingsRepository.dashboardView.collectAsState("DEFAULT")
 
-    val searchQuery  by viewModel.searchQuery.collectAsStateWithLifecycle()
-    val isAiSearching by viewModel.isAiSearching.collectAsStateWithLifecycle()
-    val isAiThinking by viewModel.isAiThinking.collectAsStateWithLifecycle()
-    val aiResponse   by viewModel.aiResponse.collectAsStateWithLifecycle()
+    val searchQuery    by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val isAiSearching  by viewModel.isAiSearching.collectAsStateWithLifecycle()
+    val isAiThinking   by viewModel.isAiThinking.collectAsStateWithLifecycle()
+    val aiResponse     by viewModel.aiResponse.collectAsStateWithLifecycle()
     val aiRoutes       by viewModel.aiSuggestedRoutes.collectAsStateWithLifecycle()
     val stats          by viewModel.dashboardStats.collectAsStateWithLifecycle()
     val updateVersion  by viewModel.updateAvailableVersion.collectAsStateWithLifecycle(null)
     val offlineState   by viewModel.offlineState.collectAsStateWithLifecycle()
     val manualOffline  by viewModel.manualOfflineMode.collectAsStateWithLifecycle()
     val notes          by notepadViewModel.notes.collectAsStateWithLifecycle()
-    val categories   by viewModel.categories.collectAsStateWithLifecycle()
+    val categories     by viewModel.categories.collectAsStateWithLifecycle()
 
     val navigate: (String) -> Unit = remember {
         { route ->
@@ -226,12 +347,54 @@ fun DashboardScreen(
     val spotlightTool by viewModel.spotlightTool.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val tabCategories by viewModel.tabCategories.collectAsStateWithLifecycle()
+    val homes by viewModel.homes.collectAsStateWithLifecycle()
+    val selectedHomeId by viewModel.selectedHomeId.collectAsStateWithLifecycle()
+    val allGridItems by viewModel.allGridItems.collectAsStateWithLifecycle()
+    val customActions by viewModel.customActions.collectAsStateWithLifecycle()
+    val pillCustomActions by viewModel.pillCustomActions.collectAsStateWithLifecycle()
+    val featuredSuggestions by viewModel.featuredSuggestions.collectAsStateWithLifecycle()
+    val isEditMode by viewModel.isEditMode.collectAsStateWithLifecycle()
+    val gridColumns by settingsRepository.dashboardGridColumns.collectAsState(4)
+    val featuredShowReasons by settingsRepository.featuredShowReasons.collectAsState(true)
+    val featuredEngineEnabled by settingsRepository.featuredEngineEnabled.collectAsState(true)
     val newsUnread by newsViewModel.unreadCount.collectAsStateWithLifecycle()
     val newsPopup by newsViewModel.popup.collectAsStateWithLifecycle()
     val newsPopupVisible by newsViewModel.popupVisible.collectAsStateWithLifecycle()
     val newsMasterOn by newsViewModel.newsEnabled.collectAsStateWithLifecycle()
 
-    androidx.compose.runtime.LaunchedEffect(Unit) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) {
+        viewModel.actionFeedback.collect { msg ->
+            snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+        }
+    }
+
+    var showHomeManager by remember { mutableStateOf(false) }
+    var showActionsStudio by remember { mutableStateOf(false) }
+    var showAddToHome by remember { mutableStateOf(false) }
+    var inspectedGridItem by remember {
+        mutableStateOf<com.frerox.toolz.data.dashboard.DashboardGridItemEntity?>(null)
+    }
+
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    val dashboardBackdrop = rememberLayerBackdrop()
+    val executeAction: (com.frerox.toolz.data.dashboard.CustomActionEntity) -> Unit =
+        remember(viewModel, navigate) {
+            { action ->
+                viewModel.executeCustomAction(
+                    action = action,
+                    timerViewModel = timerViewModel,
+                    stopwatchViewModel = stopwatchViewModel,
+                    pomodoroViewModel = pomodoroViewModel,
+                    musicViewModel = musicViewModel,
+                    recorderViewModel = recorderViewModel,
+                    caffeinateViewModel = caffeinateViewModel,
+                    onNavigate = navigate,
+                )
+            }
+        }
+
+    LaunchedEffect(Unit) {
         newsViewModel.refreshUnread()
         newsViewModel.evaluatePopup()
         // Arrival check: news + notifications surface as soon as they reach
@@ -239,67 +402,94 @@ fun DashboardScreen(
         newsViewModel.checkNotifications()
     }
 
-    Box(modifier = Modifier.fillMaxSize().toolzBackground()) {
-        DashboardContent(
-            onNavigate          = navigate,
-            onTogglePin         = { vibrationManager?.vibrateTick(); viewModel.togglePinnedTool(it) },
-            userName            = userName,
-            pinnedTools         = pinnedTools,
-            recentTools         = recentTools,
-            recentToolsRows     = recentToolsRows,
-            showRecentTools     = showRecent,
-            showQuickNotes      = showNotes,
-            showDashboardStats  = showStats,
-            savedView           = savedView,
-            musicState          = musicState,
-            musicViewModel      = musicViewModel,
-            timerState          = timerState,
-            timerViewModel      = timerViewModel,
-            stopwatchState      = stopwatchState,
-            stopwatchViewModel  = stopwatchViewModel,
-            pomodoroState       = pomodoroState,
-            pomodoroViewModel   = pomodoroViewModel,
-            stepsState          = stepsState,
-            stepsViewModel      = stepsViewModel,
-            recordingState      = recordingState,
-            recorderViewModel   = recorderViewModel,
-            todoViewModel       = todoViewModel,
-            caffeinateViewModel = caffeinateViewModel,
-            pdfViewModel        = pdfViewModel,
-            focusViewModel      = focusViewModel,
-            catalogState        = catalogState,
-            showPill            = showPill,
-            fillThePill         = fillThePill,
-            searchQuery         = searchQuery,
-            isAiSearching       = isAiSearching,
-            isAiThinking        = isAiThinking,
-            aiResponse          = aiResponse,
-            aiSuggestedRoutes   = aiRoutes,
-            onSearchChange      = viewModel::updateSearchQuery,
-            onTransferToAi      = { viewModel.transferToAiAssistant { onNavigate(Screen.AiAssistant.createRoute(chatId = it)) } },
-            updateVersion       = updateVersion,
-            onDismissUpdate     = viewModel::dismissUpdate,
-            notes               = notes,
-            categories          = categories,
-            tabCategories       = tabCategories,
-            selectedTab         = selectedTab,
-            offlineState        = offlineState,
-            manualOffline       = manualOffline,
-            onToggleOffline     = viewModel::toggleOfflineMode,
-            onTogglePerformance = viewModel::togglePerformanceMode,
-            stats               = stats,
-            spotlightTool       = spotlightTool,
-            newsUnread          = newsUnread,
-            onNewsClick         = { navigate(com.frerox.toolz.ui.navigation.Screen.ToolzNews.route) },
-        )
-
-        // (News popup lives above the floating toolbar — see end of this Box —
-        //  so its scrim blocks the toolbar while an announcement is open.)
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .toolzBackground()
+                .then(if (liquidGlassEnabled) Modifier.layerBackdrop(dashboardBackdrop) else Modifier)
+        ) {
+            DashboardContent(
+                onNavigate          = navigate,
+                onTogglePin         = { vibrationManager?.vibrateTick(); viewModel.togglePinnedTool(it) },
+                userName            = userName,
+                pinnedTools         = pinnedTools,
+                recentTools         = recentTools,
+                recentToolsRows     = recentToolsRows,
+                showRecentTools     = showRecent,
+                showQuickNotes      = showNotes,
+                showDashboardStats  = showStats,
+                savedView           = savedView,
+                musicState          = musicState,
+                musicViewModel      = musicViewModel,
+                timerState          = timerState,
+                timerViewModel      = timerViewModel,
+                stopwatchState      = stopwatchState,
+                stopwatchViewModel  = stopwatchViewModel,
+                pomodoroState       = pomodoroState,
+                pomodoroViewModel   = pomodoroViewModel,
+                stepsState          = stepsState,
+                stepsViewModel      = stepsViewModel,
+                recordingState      = recordingState,
+                recorderViewModel   = recorderViewModel,
+                todoViewModel       = todoViewModel,
+                caffeinateViewModel = caffeinateViewModel,
+                pdfViewModel        = pdfViewModel,
+                focusViewModel      = focusViewModel,
+                catalogState        = catalogState,
+                showPill            = showPill,
+                fillThePill         = fillThePill,
+                searchQuery         = searchQuery,
+                isAiSearching       = isAiSearching,
+                isAiThinking        = isAiThinking,
+                aiResponse          = aiResponse,
+                aiSuggestedRoutes   = aiRoutes,
+                onSearchChange      = viewModel::updateSearchQuery,
+                onTransferToAi      = { viewModel.transferToAiAssistant { onNavigate(Screen.AiAssistant.createRoute(chatId = it)) } },
+                updateVersion       = updateVersion,
+                onDismissUpdate     = viewModel::dismissUpdate,
+                notes               = notes,
+                categories          = categories,
+                tabCategories       = tabCategories,
+                selectedTab         = selectedTab,
+                homes               = homes,
+                selectedHomeId      = selectedHomeId,
+                onSelectHome        = viewModel::selectHome,
+                allGridItems        = allGridItems,
+                customActions       = customActions,
+                featuredSuggestions = if (featuredEngineEnabled) featuredSuggestions else emptyList(),
+                showFeaturedReasons = featuredShowReasons,
+                isEditMode          = isEditMode,
+                gridColumns         = gridColumns,
+                onSetEditMode       = viewModel::setEditMode,
+                onExecuteAction     = executeAction,
+                onDismissFeatured   = viewModel::dismissFeaturedTool,
+                onResizeItem        = { id, sx, sy -> viewModel.resizeGridItem(id, sx, sy, gridColumns) },
+                onMoveItemStep      = { id, delta -> viewModel.moveItemStep(selectedHomeId, id, delta) },
+                onSwapItems         = { a, b -> viewModel.swapGridItems(selectedHomeId, a, b) },
+                onRemoveItem        = viewModel::removeGridItem,
+                onInspectItem       = { inspectedGridItem = it },
+                onOpenAddToHome     = { showAddToHome = true },
+                onOpenHomeManager   = { showHomeManager = true },
+                onOpenActionsStudio = { showActionsStudio = true },
+                offlineState        = offlineState,
+                manualOffline       = manualOffline,
+                onToggleOffline     = viewModel::toggleOfflineMode,
+                onTogglePerformance = viewModel::togglePerformanceMode,
+                stats               = stats,
+                spotlightTool       = spotlightTool,
+                newsUnread          = newsUnread,
+                onNewsClick         = { navigate(Screen.ToolzNews.route) },
+            )
+        }
 
         ToolzFloatingToolbar(
-            selectedTab = selectedTab,
-            onTabSelected = { viewModel.setSelectedTab(it) },
+            homes = homes,
+            selectedHomeId = selectedHomeId,
+            onHomeSelected = { viewModel.selectHome(it) },
+            onOpenHomeManager = { showHomeManager = true },
             modifier = Modifier.align(Alignment.BottomCenter),
+            backdropOverride = if (liquidGlassEnabled) dashboardBackdrop else null,
             musicState = musicState,
             musicViewModel = musicViewModel,
             timerState = timerState,
@@ -316,6 +506,11 @@ fun DashboardScreen(
             todoViewModel = todoViewModel,
             caffeinateViewModel = caffeinateViewModel,
             focusViewModel = focusViewModel,
+            pillCustomActions = pillCustomActions,
+            onExecuteAction = executeAction,
+            featuredSuggestions = if (featuredEngineEnabled) featuredSuggestions else emptyList(),
+            batteryLevel = stats.batteryLevel,
+            isBatteryCharging = stats.isBatteryCharging,
             fillThePill = fillThePill,
             onNavigate = navigate,
             offlineState = offlineState,
@@ -323,22 +518,26 @@ fun DashboardScreen(
             showToolzPill = showPill
         )
 
-        // News popup hosts LAST (topmost z-order): its scrim blocks the
-        // floating toolbar and tab content while an announcement is open.
-        // Entrance/exit follows the app's house language: fade + spring pop.
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 64.dp, start = DashSpace.Xl, end = DashSpace.Xl),
+        )
+
+        // News popup hosts LAST (topmost z-order) so its scrim blocks the
+        // floating toolbar while an announcement is open.
         AnimatedVisibility(
             visible = newsPopupVisible && newsPopup != null,
             enter = fadeIn(tween(200)) + scaleIn(
                 initialScale = 0.92f,
                 animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    dampingRatio = Spring.DampingRatioLowBouncy,
                     stiffness = Spring.StiffnessMediumLow
                 )
             ),
-            exit = fadeOut(tween(150)) + scaleOut(
-                targetScale = 0.96f,
-                animationSpec = tween(150)
-            )
+            exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.96f, animationSpec = tween(150))
         ) {
             val popupItem = newsPopup ?: return@AnimatedVisibility
             ToolzNewsPopup(
@@ -349,10 +548,68 @@ fun DashboardScreen(
                 onDismiss = { newsViewModel.onPopupDismiss() },
                 onViewAll = {
                     newsViewModel.onPopupAction()
-                    navigate(com.frerox.toolz.ui.navigation.Screen.ToolzNews.route)
+                    navigate(Screen.ToolzNews.route)
                 }
             )
         }
+    }
+
+    // ── Dashboard customization & actions sheets ─────────────────────────────
+    val activeHome = homes.find { it.id == selectedHomeId } ?: homes.firstOrNull()
+    val allToolsList = remember(categories) { categories.flatMap { it.items } }
+
+    if (showHomeManager) {
+        HomeManagerSheet(
+            homes = homes,
+            selectedHomeId = selectedHomeId,
+            onDismiss = { showHomeManager = false },
+            onSelectHome = viewModel::selectHome,
+            onCreateHome = viewModel::createHome,
+            onUpdateHome = viewModel::updateHome,
+            onReorderHomes = viewModel::reorderHomes,
+            onDeleteHome = viewModel::deleteHome,
+            onResetDefaults = viewModel::resetDashboardLayout,
+        )
+    }
+
+    if (showActionsStudio) {
+        ActionsStudioSheet(
+            homes = homes,
+            activeHomeId = selectedHomeId,
+            existingActions = customActions,
+            onDismiss = { showActionsStudio = false },
+            onSaveAction = viewModel::saveCustomAction,
+            onExecuteAction = executeAction,
+            onDeleteAction = viewModel::deleteCustomAction,
+        )
+    }
+
+    if (showAddToHome && activeHome != null) {
+        AddToHomeSheet(
+            home = activeHome,
+            allTools = allToolsList,
+            customActions = customActions,
+            onDismiss = { showAddToHome = false },
+            onAddItem = { itemType, refId, sx, sy, label ->
+                viewModel.addItemToHome(activeHome.id, itemType, refId, sx, sy, label)
+            },
+            onOpenActionsStudio = { showActionsStudio = true },
+        )
+    }
+
+    inspectedGridItem?.let { item ->
+        val liveItem = allGridItems.find { it.id == item.id } ?: item
+        GridItemOptionsSheet(
+            item = liveItem,
+            homes = homes,
+            maxCols = gridColumns,
+            onDismiss = { inspectedGridItem = null },
+            onResize = { sx, sy -> viewModel.resizeGridItem(liveItem.id, sx, sy, gridColumns) },
+            onMoveStep = { delta -> viewModel.moveItemStep(liveItem.homeId, liveItem.id, delta) },
+            onMoveToHome = { targetHomeId -> viewModel.moveItemToHome(liveItem.id, targetHomeId) },
+            onRemove = { viewModel.removeGridItem(liveItem.id) },
+            onEnterEditMode = { viewModel.setEditMode(true) },
+        )
     }
 }
 
@@ -406,6 +663,26 @@ fun DashboardContent(
     categories: List<ToolCategory>,
     tabCategories: List<ToolCategory>,
     selectedTab: DashboardTab,
+    homes: List<com.frerox.toolz.data.dashboard.DashboardHomeEntity> = emptyList(),
+    selectedHomeId: String = "",
+    onSelectHome: (String) -> Unit = {},
+    allGridItems: List<com.frerox.toolz.data.dashboard.DashboardGridItemEntity> = emptyList(),
+    customActions: List<com.frerox.toolz.data.dashboard.CustomActionEntity> = emptyList(),
+    featuredSuggestions: List<com.frerox.toolz.data.dashboard.FeaturedSuggestion> = emptyList(),
+    showFeaturedReasons: Boolean = true,
+    isEditMode: Boolean = false,
+    gridColumns: Int = 4,
+    onSetEditMode: (Boolean) -> Unit = {},
+    onExecuteAction: (com.frerox.toolz.data.dashboard.CustomActionEntity) -> Unit = {},
+    onDismissFeatured: (String) -> Unit = {},
+    onResizeItem: (String, Int, Int) -> Unit = { _, _, _ -> },
+    onMoveItemStep: (String, Int) -> Unit = { _, _ -> },
+    onSwapItems: (String, String) -> Unit = { _, _ -> },
+    onRemoveItem: (String) -> Unit = {},
+    onInspectItem: (com.frerox.toolz.data.dashboard.DashboardGridItemEntity) -> Unit = {},
+    onOpenAddToHome: () -> Unit = {},
+    onOpenHomeManager: () -> Unit = {},
+    onOpenActionsStudio: () -> Unit = {},
     offlineState: OfflineState,
     manualOffline: Boolean,
     onToggleOffline: (Boolean) -> Unit,
@@ -416,16 +693,13 @@ fun DashboardContent(
     onNewsClick: (() -> Unit)? = null,
 ) {
     val vibrationManager = LocalVibrationManager.current
-    val performanceMode  = LocalPerformanceMode.current
 
     var showOfflineSheet by remember { mutableStateOf(false) }
     var toolForDetail    by remember { mutableStateOf<ToolItem?>(null) }
-    var currentView      by remember(savedView) { mutableStateOf(savedView) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
 
-            // ── Simplified Top Bar ───────────────────────────────────────────
             DashboardTopBar(
                 searchQuery    = searchQuery,
                 onSearchChange = onSearchChange,
@@ -444,72 +718,142 @@ fun DashboardContent(
                     else showOfflineSheet = true
                 },
                 onSettingsClick = { onNavigate(Screen.Settings.route) },
+                onActionsClick = onOpenActionsStudio,
             )
 
-            // ── Tab Content ──────────────────────────────────────────────────
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = {
-                    (fadeIn(animationSpec = tween(400, delayMillis = 100)) + 
-                     slideInVertically(animationSpec = spring(stiffness = Spring.StiffnessLow)) { it / 8 }) togetherWith
-                    fadeOut(animationSpec = tween(200))
-                },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                label = "tabContent"
-            ) { tab ->
-                when (tab) {
-                    DashboardTab.HOME -> {
-                        HomeTabContent(
-                            onNavigate = onNavigate,
-                            onTogglePin = onTogglePin,
-                            userName = userName,
-                            pinnedTools = pinnedTools,
-                            recentTools = recentTools,
-                            recentToolsRows = recentToolsRows,
-                            showRecentTools = showRecentTools,
-                            showQuickNotes = showQuickNotes,
-                            showDashboardStats = showDashboardStats,
-                            stats = stats,
-                            spotlightTool = spotlightTool,
-                            notes = notes,
-                            categories = categories,
-                            tabCategories = tabCategories,
-                            updateVersion = updateVersion,
-                            onDismissUpdate = onDismissUpdate,
-                            onToggleOffline = onToggleOffline,
-                            onTogglePerformance = onTogglePerformance,
-                            offlineState = offlineState,
-                            searchQuery = searchQuery,
-                            musicViewModel = musicViewModel,
-                            pdfViewModel = pdfViewModel,
-                            newsUnread = newsUnread,
-                            onNewsClick = onNewsClick
-                        )
-                    }
-                    else -> {
-                        TabGridContent(
-                            tab = tab,
-                            categories = tabCategories,
-                            currentView = currentView,
-                            onNavigate = onNavigate,
-                            onLongClick = { toolForDetail = it },
-                            onViewToggle = {
-                                vibrationManager?.vibrateTick()
-                                currentView = if (currentView == "LIST") "DEFAULT" else "LIST"
-                            }
-                        )
+            AnimatedVisibility(
+                visible = isEditMode,
+                enter = DashMotion.expandIn,
+                exit = DashMotion.shrinkOut,
+            ) {
+                val activeHomeTitle = homes.find { it.id == selectedHomeId }?.title ?: "Home"
+                HomeEditTopBar(
+                    homeTitle = activeHomeTitle,
+                    onAddClick = onOpenAddToHome,
+                    onManageHomesClick = onOpenHomeManager,
+                    onActionsClick = onOpenActionsStudio,
+                    onDoneClick = { onSetEditMode(false) },
+                )
+            }
+
+            // ── Swipeable homes pager (phone home-screen paradigm) ──────────
+            if (homes.isNotEmpty()) {
+                val pagerState = rememberPagerState(
+                    initialPage = homes.indexOfFirst { it.id == selectedHomeId }.coerceAtLeast(0),
+                    pageCount = { homes.size },
+                )
+                // External selection (toolbar tap) → scroll pager.
+                LaunchedEffect(selectedHomeId, homes) {
+                    val idx = homes.indexOfFirst { it.id == selectedHomeId }
+                    if (idx != -1 && pagerState.currentPage != idx) {
+                        pagerState.animateScrollToPage(idx)
                     }
                 }
+                // Pager settles on a page → select it. settledPage (not
+                // currentPage) so a programmatic multi-page animation never
+                // selects the homes it merely passes through.
+                LaunchedEffect(pagerState, homes) {
+                    snapshotFlow { pagerState.settledPage }.collect { page ->
+                        val current = homes.getOrNull(page)
+                        if (current != null && current.id != selectedHomeId) {
+                            onSelectHome(current.id)
+                        }
+                    }
+                }
+
+                val allTools = remember(categories) { categories.flatMap { it.items } }
+                val visibleRoutes = remember(allTools) { allTools.map { it.route }.toSet() }
+
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 1,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) { pageIdx ->
+                    val home = homes[pageIdx]
+                    val homeItems = remember(allGridItems, home.id, visibleRoutes) {
+                        allGridItems
+                            .filter { it.homeId == home.id }
+                            .filter { item ->
+                                item.itemType != com.frerox.toolz.data.dashboard.GridItemType.TOOL ||
+                                        item.refId in visibleRoutes
+                            }
+                            .sortedBy { it.sortOrder }
+                    }
+                    HomeGridPage(
+                        home = home,
+                        items = homeItems,
+                        allTools = allTools,
+                        customActions = customActions,
+                        featuredSuggestions = featuredSuggestions,
+                        showFeaturedReasons = showFeaturedReasons,
+                        stats = stats,
+                        recentTools = recentTools,
+                        recentToolsRows = recentToolsRows,
+                        notes = notes,
+                        categories = categories,
+                        userName = userName,
+                        offlineState = offlineState,
+                        newsUnread = newsUnread,
+                        timerState = timerState,
+                        stopwatchState = stopwatchState,
+                        pomodoroState = pomodoroState,
+                        recordingState = recordingState,
+                        musicState = musicState,
+                        musicViewModel = musicViewModel,
+                        pdfViewModel = pdfViewModel,
+                        isEditMode = isEditMode,
+                        gridColumns = gridColumns,
+                        onEnterEditMode = { onSetEditMode(true) },
+                        onNavigate = onNavigate,
+                        onExecuteAction = onExecuteAction,
+                        onDismissFeatured = onDismissFeatured,
+                        onResizeItem = onResizeItem,
+                        onSwapItems = onSwapItems,
+                        onRemoveItem = onRemoveItem,
+                        onInspectItem = onInspectItem,
+                        pinnedTools = pinnedTools,
+                        onTogglePin = onTogglePin,
+                        onToggleOffline = onToggleOffline,
+                        onTogglePerformance = onTogglePerformance,
+                        onNewsClick = onNewsClick,
+                    )
+                }
+            } else {
+                HomeTabContent(
+                    onNavigate = onNavigate,
+                    onTogglePin = onTogglePin,
+                    userName = userName,
+                    pinnedTools = pinnedTools,
+                    recentTools = recentTools,
+                    recentToolsRows = recentToolsRows,
+                    showRecentTools = showRecentTools,
+                    showQuickNotes = showQuickNotes,
+                    showDashboardStats = showDashboardStats,
+                    stats = stats,
+                    spotlightTool = spotlightTool,
+                    notes = notes,
+                    categories = categories,
+                    tabCategories = tabCategories,
+                    updateVersion = updateVersion,
+                    onDismissUpdate = onDismissUpdate,
+                    onToggleOffline = onToggleOffline,
+                    onTogglePerformance = onTogglePerformance,
+                    offlineState = offlineState,
+                    searchQuery = searchQuery,
+                    musicViewModel = musicViewModel,
+                    pdfViewModel = pdfViewModel,
+                    newsUnread = newsUnread,
+                    onNewsClick = onNewsClick,
+                )
             }
         }
-
-        // ── Universal pill ────────────────────────────────────────────────────
-        // Removed standalone pill, now integrated into ToolzFloatingToolbar
     }
 
     if (showOfflineSheet) {
-        OfflineSheet(onDismiss = { showOfflineSheet = false },
-            onGoOnline = { onToggleOffline(false); showOfflineSheet = false })
+        OfflineSheet(
+            onDismiss = { showOfflineSheet = false },
+            onGoOnline = { onToggleOffline(false); showOfflineSheet = false }
+        )
     }
 
     toolForDetail?.let { tool ->
@@ -527,6 +871,7 @@ fun DashboardContent(
 // TAB CONTENTS
 // ─────────────────────────────────────────────────────────────────────────────
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeTabContent(
     onNavigate: (String) -> Unit,
@@ -562,11 +907,8 @@ fun HomeTabContent(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .let {
-                if (performanceMode) it
-                else it.fadingEdges(top = 12.dp, bottom = 120.dp)
-            },
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+            .let { if (performanceMode) it else it.fadingEdges(top = 12.dp, bottom = 120.dp) },
+        contentPadding = PaddingValues(horizontal = DashSpace.Xl, vertical = DashSpace.S),
     ) {
         if (updateVersion != null) {
             item(key = "update_banner") {
@@ -575,12 +917,14 @@ fun HomeTabContent(
         }
 
         item(key = "dashboard_header") {
-            DashboardHeader(userName, offlineState, onToggleOffline, onTogglePerformance, newsUnread, onNewsClick) 
+            Box(Modifier.dashEntrance(0)) {
+                DashboardHeader(userName, offlineState, onToggleOffline, onTogglePerformance, newsUnread, onNewsClick)
+            }
         }
 
         if (showDashboardStats) {
             item(key = "stats_row") {
-                StatsRow(stats, onNavigate)
+                Box(Modifier.dashEntrance(1)) { StatsRow(stats, onNavigate) }
             }
         }
 
@@ -595,13 +939,13 @@ fun HomeTabContent(
             item(key = "pinned_grid") {
                 AnimatedVisibility(
                     visible = pinnedExpanded,
-                    enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-                    exit = shrinkVertically(spring(stiffness = Spring.StiffnessMedium)) + fadeOut(),
+                    enter = DashMotion.expandIn,
+                    exit = DashMotion.shrinkOut,
                 ) {
                     val pinnedItems = remember(pinnedTools, allTools) {
                         pinnedTools.mapNotNull { route -> allTools.find { it.route == route } }
                     }
-                    Column(modifier = Modifier.padding(bottom = 12.dp)) {
+                    Column(modifier = Modifier.padding(bottom = DashSpace.M)) {
                         ToolGridSection(pinnedItems, onNavigate, { onTogglePin(it.route) })
                     }
                 }
@@ -610,24 +954,25 @@ fun HomeTabContent(
 
         if (recentTools.isNotEmpty() && showRecentTools) {
             item(key = "recent_section") {
-                RecentSection(recentTools, categories, onNavigate, recentToolsRows)
+                Box(Modifier.dashEntrance(2)) {
+                    RecentSection(recentTools, categories, onNavigate, recentToolsRows)
+                }
             }
         }
 
         if (showQuickNotes && notes.isNotEmpty()) {
             item(key = "notes_section") {
-                NotesSection(notes, onNavigate, musicViewModel, pdfViewModel)
+                Box(Modifier.dashEntrance(3)) {
+                    NotesSection(notes, onNavigate, musicViewModel, pdfViewModel)
+                }
             }
         }
 
-        // Smart Flow tools in Home — long-press opens ToolDetailSheet
-        tabCategories.forEachIndexed { ci, cat ->
-            item(key = "cat_header_${cat.titleRes}_home") {
-                SectionHeader("ESSENTIALS")
-            }
+        // Smart Flow tools — long-press opens ToolDetailSheet
+        tabCategories.forEach { cat ->
+            item(key = "cat_header_${cat.titleRes}_home") { SectionHeader("ESSENTIALS") }
             item(key = "cat_body_${cat.titleRes}_home") {
                 ToolGridSection(cat.items, onNavigate, { toolForDetail = it })
-                Spacer(Modifier.height(4.dp))
             }
         }
 
@@ -661,23 +1006,14 @@ fun TabGridContent(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .let {
-                    if (performanceMode) it
-                    else it.fadingEdges(top = 12.dp, bottom = 120.dp)
-                },
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                .let { if (performanceMode) it else it.fadingEdges(top = 12.dp, bottom = 120.dp) },
+            contentPadding = PaddingValues(horizontal = DashSpace.Xl, vertical = DashSpace.M),
         ) {
-            categories.forEachIndexed { ci, cat ->
-                item(key = "cat_header_${cat.titleRes}") {
-                    SectionHeader(stringResource(cat.titleRes))
-                }
+            categories.forEach { cat ->
+                item(key = "cat_header_${cat.titleRes}") { SectionHeader(stringResource(cat.titleRes)) }
                 item(key = "cat_body_${cat.titleRes}") {
-                    if (currentView == "LIST") {
-                        ToolListSection(cat.items, onNavigate, onLongClick)
-                    } else {
-                        ToolGridSection(cat.items, onNavigate, onLongClick)
-                    }
-                    Spacer(Modifier.height(16.dp))
+                    if (currentView == "LIST") ToolListSection(cat.items, onNavigate, onLongClick)
+                    else ToolGridSection(cat.items, onNavigate, onLongClick)
                 }
             }
             item(key = "tab_bottom_spacer") { Spacer(Modifier.height(160.dp)) }
@@ -693,43 +1029,25 @@ fun PinnedCarouselItem(
 ) {
     val vibrationManager = LocalVibrationManager.current
     ExpressiveCard(
-        onClick = { 
+        onClick = {
             vibrationManager?.vibrateClick()
-            onNavigate(tool.route) 
+            onNavigate(tool.route)
         },
         onLongClick = {
             vibrationManager?.vibrateLongClick()
             onTogglePin(tool.route)
         },
         modifier = Modifier.fillMaxSize(),
-        shape = MediumExpressiveShape,
+        shape = DashShape.Card,
         containerColor = tool.color.copy(alpha = 0.12f),
-        border = null, // Removed border
+        border = null,
         elevation = 0.dp
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
+            modifier = Modifier.fillMaxSize().padding(DashSpace.L),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            val glassEnabledInPinned = LocalLiquidGlassEnabled.current
-            if (glassEnabledInPinned) {
-                Box(
-                    modifier = Modifier.size(44.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(24.dp))
-                }
-            } else {
-                Surface(
-                    modifier = Modifier.size(44.dp),
-                    shape = SmallExpressiveShape,
-                    color = tool.color.copy(alpha = 0.2f)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(24.dp))
-                    }
-                }
-            }
+            ToolIconTile(tool, size = 48.dp, iconSize = 24.dp)
             Text(
                 stringResource(tool.titleRes),
                 style = MaterialTheme.typography.labelLarge,
@@ -741,6 +1059,27 @@ fun PinnedCarouselItem(
     }
 }
 
+/** Shared tool icon tile. Flat (no tile) on liquid glass so the glass shows through. */
+@Composable
+private fun ToolIconTile(tool: ToolItem, size: Dp, iconSize: Dp) {
+    val glass = LocalLiquidGlassEnabled.current
+    if (glass) {
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+            Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(iconSize))
+        }
+    } else {
+        Surface(
+            modifier = Modifier.size(size),
+            shape = DashShape.Tile,
+            color = tool.color.copy(alpha = 0.16f)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(iconSize))
+            }
+        }
+    }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // SPOTLIGHT SECTION
 // ─────────────────────────────────────────────────────────────────────────────
@@ -748,47 +1087,25 @@ fun PinnedCarouselItem(
 @Composable
 fun SpotlightSection(tool: ToolItem, onNavigate: (String) -> Unit) {
     val vibrationManager = LocalVibrationManager.current
-    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = DashSpace.Xxl)) {
         SectionHeader(stringResource(R.string.st_Dashboard_ForYou))
         ExpressiveCard(
-            onClick = { 
+            onClick = {
                 vibrationManager?.vibrateClick()
-                onNavigate(tool.route) 
+                onNavigate(tool.route)
             },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(110.dp),
-            shape = BouncyShape,
+            modifier = Modifier.fillMaxWidth().height(112.dp),
+            shape = DashShape.Card,
             containerColor = tool.color.copy(alpha = 0.15f),
-            border = null, // Removed border
+            border = null,
             elevation = 0.dp
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(20.dp),
+                modifier = Modifier.fillMaxSize().padding(DashSpace.Xl),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val glassInSpotlight = LocalLiquidGlassEnabled.current
-                if (glassInSpotlight) {
-                    Box(
-                        modifier = Modifier.size(56.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(28.dp))
-                    }
-                } else {
-                    Surface(
-                        modifier = Modifier.size(56.dp),
-                        shape = MediumExpressiveShape,
-                        color = tool.color.copy(alpha = 0.2f)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(28.dp))
-                        }
-                    }
-                }
-                Spacer(Modifier.width(16.dp))
+                ToolIconTile(tool, size = 56.dp, iconSize = 28.dp)
+                Spacer(Modifier.width(DashSpace.L))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         stringResource(R.string.st_Dashboard_Spotlight, stringResource(tool.titleRes)),
@@ -801,12 +1118,7 @@ fun SpotlightSection(tool: ToolItem, onNavigate: (String) -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                     )
                 }
-                Icon(
-                    Icons.Rounded.AutoAwesome,
-                    null,
-                    tint = tool.color,
-                    modifier = Modifier.size(20.dp)
-                )
+                Icon(Icons.Rounded.AutoAwesome, null, tint = tool.color, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -832,20 +1144,15 @@ fun DashboardTopBar(
     manualOffline: Boolean,
     onOfflineClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    onActionsClick: () -> Unit = {},
 ) {
-    val isOffline = offlineState == OfflineState.OFFLINE
-    val vibrationManager = LocalVibrationManager.current
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 8.dp), // Reduced vertical padding
+            .padding(horizontal = DashSpace.Xl, vertical = DashSpace.S),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SmartSearchBar(
                 modifier = Modifier.weight(1f),
                 query = searchQuery,
@@ -859,28 +1166,30 @@ fun DashboardTopBar(
                 categories = categories,
                 offlineState = offlineState,
             )
+            Spacer(Modifier.width(DashSpace.S))
+            TopBarButton(Icons.Rounded.Bolt, "Actions", onActionsClick)
+            Spacer(Modifier.width(DashSpace.S))
+            TopBarButton(Icons.Rounded.Settings, "Settings", onSettingsClick)
+        }
+    }
+}
 
-            Spacer(Modifier.width(12.dp))
-
-            val glassEnabled = LocalLiquidGlassEnabled.current
-            if (glassEnabled) {
-                LiquidGlassIconButton(
-                    onClick = onSettingsClick,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(Icons.Rounded.Settings, "Settings", modifier = Modifier.size(20.dp))
-                }
-            } else {
-                IconButton(
-                    onClick = onSettingsClick,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f))
-                ) {
-                    Icon(Icons.Rounded.Settings, "Settings", modifier = Modifier.size(20.dp))
-                }
-            }
+@Composable
+private fun TopBarButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    val glass = LocalLiquidGlassEnabled.current
+    if (glass) {
+        LiquidGlassIconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+            Icon(icon, description, modifier = Modifier.size(20.dp))
+        }
+    } else {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f))
+        ) {
+            Icon(icon, description, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -906,7 +1215,7 @@ fun SmartSearchBar(
 ) {
     val performanceMode = LocalPerformanceMode.current
     val context = LocalContext.current
-    val allTools  = remember(categories) { categories.flatMap { it.items } }
+    val allTools = remember(categories) { categories.flatMap { it.items } }
     val localHits = remember(query, allTools) {
         if (query.isBlank()) emptyList()
         else allTools.filter {
@@ -916,13 +1225,15 @@ fun SmartSearchBar(
     }
 
     val isUrl = remember(query) {
-        query.trim().let { 
-            it.startsWith("http://") || it.startsWith("https://") || 
-            (it.contains(".") && !it.contains(" ") && it.length > 3 && it.substringAfterLast(".").all { c -> c.isLetter() })
+        query.trim().let {
+            it.startsWith("http://") || it.startsWith("https://") ||
+                    (it.contains(".") && !it.contains(" ") && it.length > 3 &&
+                            it.substringAfterLast(".").all { c -> c.isLetter() })
         }
     }
 
     val isAiActive = isAiSearching || isAiThinking || aiResponse != null || aiRoutes.isNotEmpty()
+    val showGlow = isAiActive && !performanceMode
 
     val infiniteTransition = rememberInfiniteTransition(label = "aiGlow")
     val glowIntensity by infiniteTransition.animateFloat(
@@ -934,7 +1245,6 @@ fun SmartSearchBar(
         ),
         label = "glowIntensity"
     )
-
     val glowColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f * glowIntensity)
 
     Column(modifier = modifier) {
@@ -942,14 +1252,12 @@ fun SmartSearchBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (isAiActive && !performanceMode) {
-                        Modifier.shadow(
-                            elevation = 12.dp * glowIntensity,
-                            shape = RoundedCornerShape(28.dp),
-                            spotColor = MaterialTheme.colorScheme.primary,
-                            ambientColor = MaterialTheme.colorScheme.primary
-                        )
-                    } else Modifier
+                    if (showGlow) Modifier.shadow(
+                        elevation = 12.dp * glowIntensity,
+                        shape = DashShape.Card,
+                        spotColor = MaterialTheme.colorScheme.primary,
+                        ambientColor = MaterialTheme.colorScheme.primary
+                    ) else Modifier
                 )
         ) {
             ExpressiveSearchField(
@@ -958,14 +1266,15 @@ fun SmartSearchBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
-                        if (isAiActive && !performanceMode) {
-                            Modifier.background(
+                        if (showGlow) Modifier
+                            .background(
                                 brush = Brush.radialGradient(
                                     colors = listOf(glowColor, Color.Transparent),
                                     radius = 500f
                                 ),
-                                shape = RoundedCornerShape(28.dp)
-                            ).border(
+                                shape = DashShape.Card
+                            )
+                            .border(
                                 width = 1.5.dp,
                                 brush = Brush.sweepGradient(
                                     listOf(
@@ -974,11 +1283,11 @@ fun SmartSearchBar(
                                         MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
                                     )
                                 ),
-                                shape = RoundedCornerShape(28.dp)
+                                shape = DashShape.Card
                             )
-                        } else Modifier
+                        else Modifier
                     ),
-                onSearch = { 
+                onSearch = {
                     if (isUrl) {
                         val url = if (query.startsWith("http")) query else "https://$query"
                         onNavigate(Screen.Browser.createRoute(url))
@@ -986,29 +1295,33 @@ fun SmartSearchBar(
                 },
                 placeholder = {
                     Text(
-                        text = if (offlineState == OfflineState.OFFLINE) stringResource(R.string.st_DashboardScreen_a1b2) else stringResource(R.string.st_DashboardScreen_c3d4),
+                        text = if (offlineState == OfflineState.OFFLINE) stringResource(R.string.st_DashboardScreen_a1b2)
+                        else stringResource(R.string.st_DashboardScreen_c3d4),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
                         fontWeight = FontWeight.Medium,
                     )
                 },
                 leadingIcon = {
-                    if (isAiSearching || isAiThinking) {
-                        ExpressiveCircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = Color.Transparent,
-                        )
-                    } else {
-                        Icon(
-                            Icons.Rounded.Search, null,
-                            tint = if (isAiActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                            modifier = Modifier.size(20.dp),
-                        )
+                    Crossfade(targetState = isAiSearching || isAiThinking, label = "searchLead") { busy ->
+                        if (busy) {
+                            ExpressiveCircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = Color.Transparent,
+                            )
+                        } else {
+                            Icon(
+                                Icons.Rounded.Search, null,
+                                tint = if (isAiActive) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 },
                 trailingIcon = {
-                    if (query.isNotEmpty()) {
+                    PopVisibility(visible = query.isNotEmpty()) {
                         IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Rounded.Close, null, modifier = Modifier.size(16.dp))
                         }
@@ -1020,17 +1333,17 @@ fun SmartSearchBar(
         // Local dropdown
         AnimatedVisibility(
             visible = localHits.isNotEmpty() && aiRoutes.isEmpty() && aiResponse == null,
-            enter   = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-            exit    = shrinkVertically(spring(stiffness = Spring.StiffnessMedium)) + fadeOut(),
+            enter = DashMotion.expandIn,
+            exit = DashMotion.shrinkOut,
         ) {
             SearchDropdown(tools = localHits, onNavigate = onNavigate)
         }
 
-        // AI dropdown (Routes)
+        // AI dropdown (routes)
         AnimatedVisibility(
             visible = aiRoutes.isNotEmpty() && aiResponse == null,
-            enter   = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-            exit    = shrinkVertically(spring(stiffness = Spring.StiffnessMedium)) + fadeOut(),
+            enter = DashMotion.expandIn,
+            exit = DashMotion.shrinkOut,
         ) {
             val aiTools = remember(aiRoutes, allTools) {
                 aiRoutes.mapNotNull { r -> allTools.find { it.route == r } }
@@ -1041,8 +1354,8 @@ fun SmartSearchBar(
         // AI conversational response
         AnimatedVisibility(
             visible = aiResponse != null,
-            enter   = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-            exit    = shrinkVertically(spring(stiffness = Spring.StiffnessMedium)) + fadeOut(),
+            enter = DashMotion.expandIn,
+            exit = DashMotion.shrinkOut,
         ) {
             aiResponse?.let { response ->
                 AiSearchResponseDropdown(
@@ -1057,11 +1370,42 @@ fun SmartSearchBar(
         // URL suggestion
         AnimatedVisibility(
             visible = isUrl && aiResponse == null,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
+            enter = DashMotion.expandIn,
+            exit = DashMotion.shrinkOut,
         ) {
             UrlSuggestionRow(query = query, onNavigate = onNavigate)
         }
+    }
+}
+
+/** Shared dropdown surface: glass-aware, same radius + border logic everywhere. */
+@Composable
+private fun DropdownSurface(
+    modifier: Modifier = Modifier,
+    borderAlpha: Float,
+    onClick: (() -> Unit)? = null,
+    tint: Color? = null,
+    content: @Composable () -> Unit,
+) {
+    val glass = LocalLiquidGlassEnabled.current
+    val base = Modifier.fillMaxWidth().padding(top = DashSpace.S)
+    val mod = (if (glass) base.liquidGlassEffect(shape = DashShape.Card) else base).then(modifier)
+    val color = when {
+        glass -> Color.Transparent
+        tint != null -> tint
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val border = BorderStroke(
+        1.dp,
+        MaterialTheme.colorScheme.primary.copy(alpha = if (glass) 0.35f else borderAlpha)
+    )
+    if (onClick != null) {
+        Surface(modifier = mod, shape = DashShape.Card, color = color, border = border, onClick = onClick, content = content)
+    } else {
+        Surface(
+            modifier = mod, shape = DashShape.Card, color = color,
+            tonalElevation = if (glass) 0.dp else 4.dp, border = border, content = content
+        )
     }
 }
 
@@ -1069,35 +1413,38 @@ fun SmartSearchBar(
 private fun UrlSuggestionRow(query: String, onNavigate: (String) -> Unit) {
     val vibrationManager = LocalVibrationManager.current
     val url = if (query.startsWith("http")) query else "https://$query"
-    val glassEnabled = LocalLiquidGlassEnabled.current
-    val urlGlassModifier = Modifier.fillMaxWidth().padding(top = 6.dp).liquidGlassEffect(shape = SquircleShape)
-    
-    Surface(
-        modifier = if (glassEnabled) urlGlassModifier else Modifier.fillMaxWidth().padding(top = 6.dp),
-        shape = SquircleShape,
-        color = if (glassEnabled) Color.Transparent else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (glassEnabled) 0.35f else 0.2f)),
+    val glass = LocalLiquidGlassEnabled.current
+
+    DropdownSurface(
+        borderAlpha = 0.2f,
+        tint = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
         onClick = {
             vibrationManager?.vibrateClick()
             onNavigate(Screen.Browser.createRoute(url))
         }
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(DashSpace.L),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(DashSpace.M)
         ) {
             Surface(
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(40.dp),
                 shape = CircleShape,
-                color = if (glassEnabled) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+                color = if (glass) Color.White.copy(alpha = 0.12f)
+                else MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Language, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.st_DashboardScreen_e5f6), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    stringResource(R.string.st_DashboardScreen_e5f6),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Black,
+                    color = MaterialTheme.colorScheme.primary
+                )
                 Text(url, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(Icons.Rounded.ArrowOutward, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
@@ -1113,61 +1460,48 @@ fun AiSearchResponseDropdown(
     onNavigate: (String) -> Unit
 ) {
     val vibrationManager = LocalVibrationManager.current
-    val glassEnabled = LocalLiquidGlassEnabled.current
-    val glassModifier = Modifier.fillMaxWidth().padding(top = 6.dp).liquidGlassEffect(shape = SquircleShape)
-    
-    // Typewriter effect (simplified for markdown)
+
+    // Typewriter: only types the newly-streamed suffix; resets on a new answer.
     var displayedText by remember { mutableStateOf("") }
     LaunchedEffect(response) {
-        if (response.length > displayedText.length) {
-            response.forEachIndexed { index, _ ->
-                if (index >= displayedText.length) {
-                    displayedText = response.take(index + 1)
-                    kotlinx.coroutines.delay(10) // Speed of typewriter
-                }
+        if (response.length > displayedText.length && response.startsWith(displayedText)) {
+            for (i in (displayedText.length + 1)..response.length) {
+                displayedText = response.take(i)
+                delay(8)
             }
         } else {
             displayedText = response
         }
     }
 
-    Surface(
-        modifier       = if (glassEnabled) glassModifier else Modifier.fillMaxWidth().padding(top = 6.dp),
-        shape          = SquircleShape,
-        color          = if (glassEnabled) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = if (glassEnabled) 0.dp else 4.dp,
-        border         = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (glassEnabled) 0.35f else 0.2f)),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+    DropdownSurface(borderAlpha = 0.2f) {
+        Column(modifier = Modifier.padding(DashSpace.L)) {
             Row(
-                verticalAlignment     = Alignment.CenterVertically,
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                modifier = Modifier.fillMaxWidth().padding(bottom = DashSpace.S)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(DashSpace.S)
                 ) {
-                    Icon(Icons.Rounded.AutoAwesome, null,
-                        tint     = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp))
+                    Icon(
+                        Icons.Rounded.AutoAwesome, null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Text(
                         stringResource(R.string.st_DashboardScreen_g7h8),
-                        style         = MaterialTheme.typography.labelSmall,
-                        fontWeight    = FontWeight.Black,
-                        color         = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        color = MaterialTheme.colorScheme.primary,
                         letterSpacing = 1.sp,
                     )
                 }
-                
-                if (!isThinking) {
-                    IconButton(
-                        onClick = onTransfer,
-                        modifier = Modifier.size(24.dp)
-                    ) {
+                PopVisibility(visible = !isThinking) {
+                    IconButton(onClick = onTransfer, modifier = Modifier.size(24.dp)) {
                         Icon(
-                            Icons.AutoMirrored.Rounded.OpenInNew,
-                            null,
+                            Icons.AutoMirrored.Rounded.OpenInNew, null,
                             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
                             modifier = Modifier.size(16.dp)
                         )
@@ -1176,7 +1510,7 @@ fun AiSearchResponseDropdown(
             }
 
             val segments = remember(displayedText) { parseMarkdownToSegments(displayedText) }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(DashSpace.Xs)) {
                 segments.forEach { seg ->
                     MarkdownSegment(
                         seg = seg,
@@ -1186,26 +1520,28 @@ fun AiSearchResponseDropdown(
                 }
             }
 
-            if (isThinking) {
-                ExpressiveTypingDots(color = MaterialTheme.colorScheme.primary)
-            }
+            if (isThinking) ExpressiveTypingDots(color = MaterialTheme.colorScheme.primary)
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(DashSpace.M))
 
             ToolzExpressiveButton(
-                onClick = { 
+                onClick = {
                     vibrationManager?.vibrateClick()
                     onTransfer()
                 },
-                modifier = Modifier.fillMaxWidth().height(44.dp),
-                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = DashShape.Tile,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
                     contentColor = MaterialTheme.colorScheme.primary
                 )
             ) {
-                Text(stringResource(R.string.st_DashboardScreen_i9j0), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(R.string.st_DashboardScreen_i9j0),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.width(DashSpace.S))
                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, modifier = Modifier.size(16.dp))
             }
         }
@@ -1218,36 +1554,24 @@ private fun SearchDropdown(
     onNavigate: (String) -> Unit,
     isAi: Boolean = false,
 ) {
-    val glassEnabled = LocalLiquidGlassEnabled.current
-    val glassModifier = Modifier.fillMaxWidth().padding(top = 6.dp).liquidGlassEffect(shape = SquircleShape)
-
-    Surface(
-        modifier       = if (glassEnabled) glassModifier else Modifier.fillMaxWidth().padding(top = 6.dp),
-        shape          = SquircleShape,
-        color          = if (glassEnabled) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = if (glassEnabled) 0.dp else 4.dp,
-        border         = BorderStroke(
-            1.dp,
-            if (glassEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-            else if (isAi) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f),
-        ),
-    ) {
-        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+    DropdownSurface(borderAlpha = if (isAi) 0.2f else 0.18f) {
+        Column(modifier = Modifier.padding(vertical = DashSpace.S)) {
             if (isAi) {
                 Row(
-                    modifier              = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalAlignment     = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = DashSpace.L, vertical = DashSpace.S),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DashSpace.S),
                 ) {
-                    Icon(Icons.Rounded.AutoAwesome, null,
-                        tint     = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(13.dp))
+                    Icon(
+                        Icons.Rounded.AutoAwesome, null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
                     Text(
                         stringResource(R.string.st_DashboardScreen_k1l2),
-                        style         = MaterialTheme.typography.labelSmall,
-                        fontWeight    = FontWeight.Black,
-                        color         = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        color = MaterialTheme.colorScheme.primary,
                         letterSpacing = 1.sp,
                     )
                 }
@@ -1255,8 +1579,8 @@ private fun SearchDropdown(
             tools.forEachIndexed { i, tool ->
                 SearchRow(tool = tool, onClick = { onNavigate(tool.route) })
                 if (i < tools.lastIndex) HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    color    = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f),
+                    modifier = Modifier.padding(horizontal = DashSpace.L),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f),
                 )
             }
         }
@@ -1267,30 +1591,36 @@ private fun SearchDropdown(
 private fun SearchRow(tool: ToolItem, onClick: () -> Unit) {
     val vibrationManager = LocalVibrationManager.current
     Row(
-        modifier          = Modifier
+        modifier = Modifier
             .fillMaxWidth()
             .bouncyClick { vibrationManager?.vibrateTick(); onClick() }
-            .padding(horizontal = 16.dp, vertical = 11.dp),
+            .padding(horizontal = DashSpace.L, vertical = DashSpace.M),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(Modifier.size(38.dp), SmallExpressiveShape, color = tool.color.copy(alpha = 0.12f)) {
+        Surface(Modifier.size(40.dp), DashShape.Tile, color = tool.color.copy(alpha = 0.12f)) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(19.dp))
+                Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(20.dp))
             }
         }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(DashSpace.M))
         Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(tool.titleRes),
-                style      = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Black)
-            Text(stringResource(tool.descriptionRes),
-                style    = MaterialTheme.typography.labelSmall,
-                color    = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(tool.titleRes),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Black
+            )
+            Text(
+                stringResource(tool.descriptionRes),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
         }
-        Icon(Icons.Rounded.ArrowOutward, null,
-            modifier = Modifier.size(15.dp),
-            tint     = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
+        Icon(
+            Icons.Rounded.ArrowOutward, null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+        )
     }
 }
 
@@ -1300,7 +1630,7 @@ private fun SearchRow(tool: ToolItem, onClick: () -> Unit) {
 
 @Composable
 fun DashboardHeader(
-    userName: String, 
+    userName: String,
     offlineState: OfflineState,
     onToggleOffline: (Boolean) -> Unit,
     onTogglePerformance: (Boolean) -> Unit,
@@ -1309,116 +1639,116 @@ fun DashboardHeader(
 ) {
     val performanceMode = LocalPerformanceMode.current
     val vibrationManager = LocalVibrationManager.current
+    val cs = MaterialTheme.colorScheme
+    val isOffline = offlineState == OfflineState.OFFLINE
 
-    val greeting = remember {
-        val calendar = java.util.Calendar.getInstance()
-        val hour = calendar.get(java.util.Calendar.HOUR_OF_DAY)
-        hour
-    }.let { hour ->
-        when (hour) {
-            in 0..5   -> stringResource(R.string.st_DashboardScreen_m3n4)
-            in 6..11  -> stringResource(R.string.st_DashboardScreen_o5p6)
-            in 12..16 -> stringResource(R.string.st_DashboardScreen_q7r8)
-            else      -> stringResource(R.string.st_DashboardScreen_s9t0)
-        }
+    val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+    val greeting = when (hour) {
+        in 0..5   -> stringResource(R.string.st_DashboardScreen_m3n4)
+        in 6..11  -> stringResource(R.string.st_DashboardScreen_o5p6)
+        in 12..16 -> stringResource(R.string.st_DashboardScreen_q7r8)
+        else      -> stringResource(R.string.st_DashboardScreen_s9t0)
     }
 
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = DashSpace.S, bottom = DashSpace.L),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = DashSpace.M)) {
+            Text(
+                text = greeting,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = cs.primary.copy(alpha = 0.7f),
+                letterSpacing = 1.sp
+            )
+            Text(
+                text = if (userName.isBlank()) "Explorer" else userName,
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-1.0).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        // One grouped capsule instead of three loose circles.
+        Surface(
+            shape = CircleShape,
+            color = cs.surfaceContainerHigh.copy(alpha = 0.55f),
+            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.1f)),
         ) {
-            Column {
-                Text(
-                    text = if (userName.isBlank()) "Explorer" else userName,
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-1.0).sp,
-                )
-                Text(
-                    text = greeting,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                    letterSpacing = 1.sp
-                )
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Offline Toggle
-                Surface(
-                    onClick = { 
+            Row(
+                modifier = Modifier.padding(DashSpace.Xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DashSpace.Xs)
+            ) {
+                HeaderChip(
+                    icon = if (isOffline) Icons.Rounded.CloudOff else Icons.Rounded.Cloud,
+                    description = "Offline Mode",
+                    active = isOffline,
+                    onClick = {
                         vibrationManager?.vibrateTick()
-                        onToggleOffline(offlineState != OfflineState.OFFLINE) 
+                        onToggleOffline(!isOffline)
                     },
-                    shape = CircleShape,
-                    color = if (offlineState == OfflineState.OFFLINE) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) 
-                           else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f)),
-                ) {
-                    Icon(
-                        if (offlineState == OfflineState.OFFLINE) Icons.Rounded.CloudOff else Icons.Rounded.Cloud,
-                        contentDescription = "Offline Mode",
-                        modifier = Modifier.padding(8.dp).size(16.dp),
-                        tint = if (offlineState == OfflineState.OFFLINE) MaterialTheme.colorScheme.primary 
-                               else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                    )
-                }
-
-                // Discreet Performance Toggle
-                Surface(
-                    onClick = { 
+                )
+                HeaderChip(
+                    icon = if (performanceMode) Icons.Rounded.Bolt else Icons.Rounded.AutoAwesome,
+                    description = "Performance Mode",
+                    active = performanceMode,
+                    onClick = {
                         vibrationManager?.vibrateTick()
-                        onTogglePerformance(!performanceMode) 
+                        onTogglePerformance(!performanceMode)
                     },
-                    shape = CircleShape,
-                    color = if (performanceMode) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) 
-                           else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f)),
-                ) {
-                    Icon(
-                        if (performanceMode) Icons.Rounded.Bolt else Icons.Rounded.AutoAwesome,
-                        contentDescription = "Performance Mode",
-                        modifier = Modifier.padding(8.dp).size(16.dp),
-                        tint = if (performanceMode) MaterialTheme.colorScheme.primary 
-                               else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                    )
-                }
-
-                // Toolz News button with unread badge
+                )
                 if (onNewsClick != null) {
-                    Surface(
+                    val label = if (newsUnread > 0) stringResource(R.string.st_News_settings_history_with_new, newsUnread)
+                    else stringResource(R.string.st_News_title)
+                    HeaderChip(
+                        icon = Icons.Rounded.Newspaper,
+                        description = label,
+                        active = newsUnread > 0,
+                        badge = newsUnread > 0,
                         onClick = {
                             vibrationManager?.vibrateTick()
                             onNewsClick()
                         },
-                        shape = CircleShape,
-                        color = if (newsUnread > 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                               else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f)),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            val unreadLabel = if (newsUnread > 0) {
-                                stringResource(R.string.st_News_settings_history_with_new, newsUnread)
-                            } else stringResource(R.string.st_News_title)
-                            Icon(
-                                Icons.Rounded.Newspaper,
-                                contentDescription = unreadLabel,
-                                modifier = Modifier.padding(8.dp).size(16.dp),
-                                tint = if (newsUnread > 0) MaterialTheme.colorScheme.primary
-                                       else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                            )
-                            if (newsUnread > 0) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp).size(8.dp)
-                                ) {}
-                            }
-                        }
-                    }
+                    )
                 }
+            }
+        }
+    }
+}
+
+/** Capsule-internal toggle: transparent when idle, tonal when active; animated, with press feedback. */
+@Composable
+private fun HeaderChip(
+    icon: ImageVector,
+    description: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    badge: Boolean = false,
+) {
+    val cs = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        if (active) cs.primaryContainer else Color.Transparent,
+        DashMotion.effects(), label = "chipBg"
+    )
+    val tint by animateColorAsState(
+        if (active) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.55f),
+        DashMotion.effects(), label = "chipTint"
+    )
+    Surface(onClick = onClick, shape = CircleShape, color = container) {
+        Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Crossfade(targetState = icon, animationSpec = DashMotion.effects(180), label = "chipIcon") { ic ->
+                Icon(ic, contentDescription = description, tint = tint, modifier = Modifier.size(20.dp))
+            }
+            PopVisibility(
+                visible = badge,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp),
+            ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(cs.error))
             }
         }
     }
@@ -1431,8 +1761,8 @@ fun DashboardHeader(
 @Composable
 fun StatsRow(stats: DashboardStats, onNavigate: (String) -> Unit) {
     Row(
-        modifier              = Modifier.fillMaxWidth().padding(bottom = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = DashSpace.S),
+        horizontalArrangement = Arrangement.spacedBy(DashSpace.M),
     ) {
         val battColor = when {
             stats.isBatteryCharging -> MaterialTheme.colorScheme.primary
@@ -1443,7 +1773,8 @@ fun StatsRow(stats: DashboardStats, onNavigate: (String) -> Unit) {
             modifier = Modifier.weight(1f),
             label    = stringResource(R.string.st_DashboardScreen_u1v2),
             value    = "${stats.batteryLevel}%",
-            sub      = if (stats.isBatteryCharging) stringResource(R.string.st_DashboardScreen_a7b8) else stringResource(R.string.st_DashboardScreen_c9d0),
+            sub      = if (stats.isBatteryCharging) stringResource(R.string.st_DashboardScreen_a7b8)
+            else stringResource(R.string.st_DashboardScreen_c9d0),
             icon     = if (stats.isBatteryCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
             color    = battColor,
             progress = stats.batteryLevel / 100f,
@@ -1474,54 +1805,57 @@ private fun StatCard(
     onClick: () -> Unit,
 ) {
     val vibrationManager = LocalVibrationManager.current
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessLow),
+        label = "statProgress"
+    )
+    val animatedColor by animateColorAsState(color, DashMotion.effects(300), label = "statColor")
+
     ExpressiveCard(
-        onClick        = { vibrationManager?.vibrateClick(); onClick() },
-        modifier       = modifier.height(110.dp),
-        shape          = ExtraLargeExpressiveShape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.6f),
-        elevation      = 0.dp,
-        border         = null,
+        onClick = { vibrationManager?.vibrateClick(); onClick() },
+        modifier = modifier.height(84.dp),
+        shape = DashShape.Card,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        elevation = 0.dp,
+        border = null,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Subtle progress fill
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(progress.coerceIn(0f, 1f))
-                    .background(color.copy(alpha = 0.06f))
+                    .fillMaxWidth(animatedProgress)
+                    .background(animatedColor.copy(alpha = 0.06f))
             )
-
             Row(
-                modifier          = Modifier.fillMaxSize().padding(16.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = DashSpace.L, vertical = DashSpace.M),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(
-                    modifier            = Modifier.weight(1f).fillMaxHeight(),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Text(label,
-                        style         = MaterialTheme.typography.labelSmall,
-                        fontWeight    = FontWeight.Black,
-                        letterSpacing = 1.sp,
-                        color         = color.copy(alpha = 0.8f))
-                    Text(value,
-                        style      = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Monospace)
-                    Text(sub,
-                        style         = MaterialTheme.typography.labelSmall,
-                        color         = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        fontWeight    = FontWeight.Bold)
+                    Text(
+                        value,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "$label · $sub",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                
                 Surface(
-                    modifier = Modifier.size(44.dp),
-                    shape    = SquircleShape,
-                    color    = color.copy(alpha = 0.12f)
+                    modifier = Modifier.size(40.dp),
+                    shape = DashShape.Tile,
+                    color = animatedColor.copy(alpha = 0.14f)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
+                        Icon(icon, null, tint = animatedColor, modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -1547,28 +1881,23 @@ fun RecentSection(
     }
     if (tools.isEmpty()) return
 
-    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         SectionHeader(stringResource(R.string.st_DashboardScreen_e1f2))
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(DashSpace.M)
         ) {
             tools.chunked(4).forEach { rowTools ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(DashSpace.M)
                 ) {
                     rowTools.forEach { tool ->
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                             RecentCard(tool = tool, onNavigate = onNavigate)
                         }
                     }
-                    repeat(4 - rowTools.size) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
+                    repeat(4 - rowTools.size) { Spacer(modifier = Modifier.weight(1f)) }
                 }
             }
         }
@@ -1583,31 +1912,26 @@ private fun RecentCard(tool: ToolItem, onNavigate: (String) -> Unit) {
             .fillMaxWidth()
             .bouncyClick { vibrationManager?.vibrateClick(); onNavigate(tool.route) },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(DashSpace.S),
     ) {
         Surface(
             modifier = Modifier.size(56.dp),
-            shape    = ExtraLargeExpressiveShape,
-            color    = tool.color.copy(alpha = 0.12f),
+            shape = DashShape.Tile,
+            color = tool.color.copy(alpha = 0.12f),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    tool.icon,
-                    contentDescription = null,
-                    tint     = tool.color,
-                    modifier = Modifier.size(24.dp),
-                )
+                Icon(tool.icon, contentDescription = null, tint = tool.color, modifier = Modifier.size(24.dp))
             }
         }
         Text(
             stringResource(tool.titleRes),
-            style         = MaterialTheme.typography.labelSmall,
-            fontWeight    = FontWeight.Black,
-            maxLines      = 1,
-            overflow      = TextOverflow.Ellipsis,
-            textAlign     = TextAlign.Center,
-            color         = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-            modifier      = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Black,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -1624,11 +1948,11 @@ fun PinnedSection(
     onNavigate: (String) -> Unit,
 ) {
     val all = remember(categories) { categories.flatMap { it.items } }
-    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         SectionHeader(stringResource(R.string.st_DashboardScreen_g3h4))
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding        = PaddingValues(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(DashSpace.M),
+            contentPadding = PaddingValues(horizontal = DashSpace.Xs),
         ) {
             items(pinnedTools.toList()) { route ->
                 val tool = all.find { it.route == route } ?: return@items
@@ -1646,41 +1970,41 @@ private fun PinnedItem(
 ) {
     val vibrationManager = LocalVibrationManager.current
     ExpressiveCard(
-        onClick     = { vibrationManager?.vibrateClick(); onNavigate(tool.route) },
+        onClick = { vibrationManager?.vibrateClick(); onNavigate(tool.route) },
         onLongClick = { vibrationManager?.vibrateLongClick(); onTogglePin(tool.route) },
-        modifier    = Modifier.size(width = 140.dp, height = 100.dp),
-        shape       = MediumExpressiveShape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.42f),
-        border      = BorderStroke(1.5.dp, tool.color.copy(alpha = 0.22f)),
-        elevation   = 0.dp,
+        modifier = Modifier.size(width = 144.dp, height = 104.dp),
+        shape = DashShape.Card,
+        containerColor = tool.color.copy(alpha = 0.1f),
+        border = null,
+        elevation = 0.dp,
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Color accent bar
-            Box(Modifier.fillMaxWidth().height(4.dp).background(tool.color.copy(alpha = 0.8f)))
-            Column(
-                modifier            = Modifier.fillMaxSize().padding(12.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
+        Column(
+            modifier = Modifier.fillMaxSize().padding(DashSpace.M),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier              = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment     = Alignment.CenterVertically,
-                ) {
-                    Surface(Modifier.size(36.dp), SmallExpressiveShape, color = tool.color.copy(alpha = 0.14f)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(18.dp))
-                        }
+                Surface(Modifier.size(40.dp), DashShape.Tile, color = tool.color.copy(alpha = 0.16f)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(20.dp))
                     }
-                    Icon(Icons.Rounded.PushPin, null,
-                        modifier = Modifier.size(11.dp),
-                        tint     = tool.color.copy(alpha = 0.4f))
                 }
-                Text(stringResource(tool.titleRes),
-                    style      = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Black,
-                    maxLines   = 1,
-                    overflow   = TextOverflow.Ellipsis)
+                Icon(
+                    Icons.Rounded.PushPin, null,
+                    modifier = Modifier.size(12.dp),
+                    tint = tool.color.copy(alpha = 0.5f)
+                )
             }
+            Text(
+                stringResource(tool.titleRes),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -1690,17 +2014,12 @@ private fun PinnedItem(
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Uniform YOUR NOTES card sizing: every card is the largest variant so audio,
-// image and plain notes all fit identically. The carousel slot drives the
-// actual size; the card itself just fills it.
-// Shape matches ToolGridCard (RoundedCornerShape(24.dp)) for a unified
-// dashboard look: a perfect rectangle with mild rounded corners.
+// image and plain notes all fit identically. Same radius as every other card.
 private val NoteCardWidth = 280.dp
-private val NoteCardHeight = 252.dp
-private val NoteCardShape = RoundedCornerShape(24.dp)
+private val NoteCardHeight = 248.dp
+private val NoteCardShape = DashShape.Card
 
-// Max blur applied to fully-unfocused carousel cards. The per-item value is
-// driven by the carousel's own focus fraction, so it crossfades 0 ↔ 18px
-// smoothly while swiping. Heavy but not a whiteout.
+// Max blur applied to fully-unfocused carousel cards (0 ↔ 18px while swiping).
 private const val NoteFocusMaxBlur = 18f
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1716,20 +2035,13 @@ private fun NotesCarouselRow(
     HorizontalMultiBrowseCarousel(
         state              = carouselState,
         preferredItemWidth = NoteCardWidth,
-        itemSpacing        = 12.dp,
-        contentPadding     = PaddingValues(horizontal = 2.dp),
+        itemSpacing        = DashSpace.M,
+        contentPadding     = PaddingValues(horizontal = DashSpace.Xs),
         modifier           = Modifier.fillMaxWidth().height(NoteCardHeight),
     ) { index ->
-        // maskClip is scroll-position-driven: the focused card renders full
-        // while the peeking neighbor squashes — the affordance that more
-        // cards are a swipe away. Same pattern as TrackCarouselRow.
-        // Focus blur uses the same scroll signal (carouselItemDrawInfo size
-        // interpolates minSize → maxSize with focus), so blur crossfades
-        // smoothly while swiping: the incoming card sharpens 18px → 0px as
-        // it centers, the outgoing one blurs 0px → 18px. Blur only — no dim.
-        // The read happens inside graphicsLayer (not composition, per M3
-        // guidance) so it updates at draw time without recomposing on
-        // every scroll frame.
+        // maskClip + focus blur are both driven by the carousel's own scroll
+        // position (carouselItemDrawInfo), read inside graphicsLayer so it
+        // updates at draw time without recomposing on every scroll frame.
         val itemInfo = carouselItemDrawInfo
         Box(
             Modifier
@@ -1738,20 +2050,13 @@ private fun NotesCarouselRow(
                 .graphicsLayer {
                     val focusFraction = if (itemInfo.maxSize > itemInfo.minSize) {
                         ((itemInfo.size - itemInfo.minSize) /
-                            (itemInfo.maxSize - itemInfo.minSize)).coerceIn(0f, 1f)
+                                (itemInfo.maxSize - itemInfo.minSize)).coerceIn(0f, 1f)
                     } else 1f
-                    val blurPx = (NoteFocusMaxBlur * (1f - focusFraction))
-                        .coerceIn(0f, NoteFocusMaxBlur)
+                    val blurPx = (NoteFocusMaxBlur * (1f - focusFraction)).coerceIn(0f, NoteFocusMaxBlur)
                     renderEffect =
-                        if (!performanceMode &&
-                            blurPx > 0.1f &&
-                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                        ) {
+                        if (!performanceMode && blurPx > 0.1f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             android.graphics.RenderEffect
-                                .createBlurEffect(
-                                    blurPx, blurPx,
-                                    android.graphics.Shader.TileMode.CLAMP,
-                                )
+                                .createBlurEffect(blurPx, blurPx, android.graphics.Shader.TileMode.CLAMP)
                                 .asComposeRenderEffect()
                         } else null
                 }
@@ -1763,31 +2068,29 @@ private fun NotesCarouselRow(
 
 @Composable
 fun NotesSection(
-    notes: List<Note>, 
+    notes: List<Note>,
     onNavigate: (String) -> Unit,
     musicViewModel: MusicPlayerViewModel,
     pdfViewModel: PdfViewModel
 ) {
     val vibrationManager = LocalVibrationManager.current
-    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
-        // Header: YOUR NOTES + count + See all (replaces the old section title).
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = DashSpace.S)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = DashSpace.Section, bottom = DashSpace.M),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.st_DashboardScreen_k7l8),
-                style         = MaterialTheme.typography.labelLarge,
-                fontWeight    = FontWeight.Black,
+            Text(
+                stringResource(R.string.st_DashboardScreen_k7l8),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Black,
                 letterSpacing = 2.sp,
-                color         = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
-            Spacer(Modifier.width(8.dp))
-            Surface(
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                shape = CircleShape,
-            ) {
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+            )
+            Spacer(Modifier.width(DashSpace.S))
+            Surface(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), shape = CircleShape) {
                 Text(
                     "${notes.size}",
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(horizontal = DashSpace.S, vertical = 2.dp),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Black,
                     color = MaterialTheme.colorScheme.primary,
@@ -1803,18 +2106,22 @@ fun NotesSection(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = DashSpace.M, vertical = DashSpace.S),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(DashSpace.Xs),
                 ) {
-                    Text("SEE ALL",
+                    Text(
+                        "SEE ALL",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.sp,
-                        color = MaterialTheme.colorScheme.primary)
-                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, null,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowForward, null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp))
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
             }
         }
@@ -1824,16 +2131,16 @@ fun NotesSection(
 
 @Composable
 private fun QuickNoteCard(
-    note: Note, 
+    note: Note,
     onNavigate: (String) -> Unit,
     musicViewModel: MusicPlayerViewModel,
     pdfViewModel: PdfViewModel
 ) {
     val vibrationManager = LocalVibrationManager.current
     val noteColor = Color(note.color)
-    val isDark    = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val cardAlpha = if (isDark) 0.22f else 0.1f
-    
+
     val dateFormatter = remember { SimpleDateFormat("MMM dd", Locale.getDefault()) }
 
     val hasImage = note.attachedImageUri != null
@@ -1848,87 +2155,80 @@ private fun QuickNoteCard(
     // Plain container: tap zones are explicit siblings below, so attachment
     // pills can never trigger navigation.
     Surface(
-        modifier   = Modifier.fillMaxSize(),
-        shape      = NoteCardShape,
+        modifier = Modifier.fillMaxSize(),
+        shape = NoteCardShape,
         color = noteColor.copy(alpha = cardAlpha),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         border = BorderStroke(1.dp, noteColor.copy(alpha = 0.18f)),
     ) {
-        Column(
-            modifier            = Modifier.fillMaxSize().padding(14.dp),
-        ) {
+        Column(modifier = Modifier.fillMaxSize().padding(DashSpace.L)) {
             // Main zone: opens the note.
-            Box(
-                Modifier
-                    .weight(1f)
-                    .bouncyClick(onClick = ::openNote)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f).bouncyClick(onClick = ::openNote)) {
+                Column(verticalArrangement = Arrangement.spacedBy(DashSpace.S)) {
                     Row(
-                        modifier              = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment     = Alignment.Top,
+                        verticalAlignment = Alignment.Top,
                     ) {
                         Text(
                             note.title.ifBlank { "UNTITLED" },
-                            style         = MaterialTheme.typography.titleMedium,
-                            fontWeight    = FontWeight.Black,
-                            maxLines      = 1,
-                            overflow      = TextOverflow.Ellipsis,
-                            modifier      = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                             letterSpacing = (-0.5).sp,
                         )
                         if (note.isPinned) {
-                            Icon(Icons.Rounded.PushPin, "Pinned",
-                                modifier = Modifier.size(13.dp), tint = noteColor)
+                            Icon(Icons.Rounded.PushPin, "Pinned", modifier = Modifier.size(14.dp), tint = noteColor)
                         }
                     }
                     if (hasImage) {
                         AsyncImage(
-                            model        = note.attachedImageUri,
+                            model = note.attachedImageUri,
                             contentDescription = "Note image",
-                            modifier     = Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(14.dp)),
+                            modifier = Modifier.fillMaxWidth().height(84.dp).clip(DashShape.Tile),
                             contentScale = ContentScale.Crop,
                         )
                     }
                     val previewColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                     val previewStyle = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily    = noteFontFamily(note.fontStyle),
-                        fontWeight    = if (note.isBold) FontWeight.Bold else FontWeight.Medium,
-                        fontStyle     = if (note.isItalic) FontStyle.Italic else FontStyle.Normal,
-                        lineHeight    = 17.sp,
+                        fontFamily = noteFontFamily(note.fontStyle),
+                        fontWeight = if (note.isBold) FontWeight.Bold else FontWeight.Medium,
+                        fontStyle = if (note.isItalic) FontStyle.Italic else FontStyle.Normal,
+                        lineHeight = 18.sp,
                         letterSpacing = 0.1.sp,
                     )
                     when {
                         note.content.isBlank() -> Text(
                             "No text",
-                            style      = previewStyle,
-                            color      = previewColor,
-                            maxLines   = 3,
-                            overflow   = TextOverflow.Ellipsis,
-                            modifier   = Modifier.weight(1f, fill = false),
+                            style = previewStyle,
+                            color = previewColor,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         containsMarkdown(note.content) -> Box(
                             Modifier
                                 .weight(1f, fill = false)
                                 .clipToBounds()
-                                .fadingEdges(bottom = 6.dp)
+                                .fadingEdges(bottom = 8.dp)
                         ) {
                             NoteMarkdownBody(
-                                content     = note.content,
-                                baseStyle   = previewStyle,
-                                baseColor   = previewColor,
+                                content = note.content,
+                                baseStyle = previewStyle,
+                                baseColor = previewColor,
                                 strongColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
                             )
                         }
                         else -> Text(
                             note.content,
-                            style      = previewStyle,
-                            color      = previewColor,
-                            maxLines   = 3,
-                            overflow   = TextOverflow.Ellipsis,
-                            modifier   = Modifier.weight(1f, fill = false),
+                            style = previewStyle,
+                            color = previewColor,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                     }
                 }
@@ -1936,10 +2236,10 @@ private fun QuickNoteCard(
 
             // Attachment pills: independent tap targets, never navigate.
             if (hasAudio || hasPdf) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(DashSpace.S))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(DashSpace.S),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (hasAudio) {
@@ -1963,30 +2263,25 @@ private fun QuickNoteCard(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(DashSpace.S))
 
             // Footer zone: opens the note.
-            Box(
-                Modifier.bouncyClick(onClick = ::openNote)
-            ) {
+            Box(Modifier.bouncyClick(onClick = ::openNote)) {
                 Row(
-                    modifier              = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment     = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        if (hasAudio) Icon(Icons.Rounded.Mic, "Has audio",
-                            modifier = Modifier.size(12.dp), tint = noteColor)
-                        if (hasPdf) Icon(Icons.Rounded.PictureAsPdf, "Has PDF",
-                            modifier = Modifier.size(12.dp), tint = noteColor)
-                        if (hasImage) Icon(Icons.Rounded.Image, "Has image",
-                            modifier = Modifier.size(12.dp), tint = noteColor)
+                    Row(horizontalArrangement = Arrangement.spacedBy(DashSpace.Xs + 2.dp)) {
+                        if (hasAudio) Icon(Icons.Rounded.Mic, "Has audio", modifier = Modifier.size(12.dp), tint = noteColor)
+                        if (hasPdf) Icon(Icons.Rounded.PictureAsPdf, "Has PDF", modifier = Modifier.size(12.dp), tint = noteColor)
+                        if (hasImage) Icon(Icons.Rounded.Image, "Has image", modifier = Modifier.size(12.dp), tint = noteColor)
                     }
                     Text(
                         dateFormatter.format(Date(note.timestamp)).uppercase(),
-                        style         = MaterialTheme.typography.labelSmall,
-                        color         = noteColor.copy(alpha = 0.6f),
-                        fontWeight    = FontWeight.Black,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = noteColor.copy(alpha = 0.6f),
+                        fontWeight = FontWeight.Black,
                         letterSpacing = 0.7.sp,
                     )
                 }
@@ -2006,17 +2301,18 @@ private fun AudioAttachmentPill(
     val vibrationManager = LocalVibrationManager.current
     val musicState by musicViewModel.uiState.collectAsStateWithLifecycle()
     // Live transport position — uiState.playbackPosition only moves on
-    // seek/stop, so the fill would sit frozen without this. When paused the
-    // flow simply stops emitting, so the fill freezes where it stopped;
-    // it resets only when another track becomes current.
+    // seek/stop. When paused the flow stops emitting so the fill freezes where
+    // it stopped; it resets only when another track becomes current.
     val livePosition by musicViewModel.playbackPosition.collectAsStateWithLifecycle(initialValue = 0L)
     val isCurrent = isCurrentNoteTrack(musicState.currentTrack, uri)
     val isPlaying = isCurrent && musicState.isPlaying
     val progress = if (isCurrent && musicState.duration > 0L) {
         (livePosition.toFloat() / musicState.duration.toFloat()).coerceIn(0f, 1f)
     } else 0f
+    val animatedProgress by animateFloatAsState(progress, tween(250, easing = LinearEasing), label = "audioFill")
+
     // The pill itself is the progress indicator: a darker twin of the note
-    // color fills it left → right behind the icon + title. No separate bar.
+    // color fills it left → right behind the icon + title.
     Surface(
         onClick = {
             vibrationManager?.vibrateClick()
@@ -2036,28 +2332,28 @@ private fun AudioAttachmentPill(
         modifier = modifier.height(40.dp).fillMaxWidth()
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (progress > 0.005f) {
+            if (animatedProgress > 0.005f) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .fillMaxHeight()
-                        .fillMaxWidth(progress)
+                        .fillMaxWidth(animatedProgress)
                         .clip(CircleShape)
                         .background(color.copy(alpha = 0.32f))
                 )
             }
             Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = DashSpace.M, vertical = DashSpace.S),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(DashSpace.S)
             ) {
-                Icon(
-                    if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    if (isPlaying) "Pause" else "Play",
-                    tint = color, modifier = Modifier.size(18.dp)
-                )
+                Crossfade(targetState = isPlaying, animationSpec = tween(150), label = "audioIcon") { playing ->
+                    Icon(
+                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (playing) "Pause" else "Play",
+                        tint = color, modifier = Modifier.size(20.dp)
+                    )
+                }
                 Text(
                     text = name,
                     style = MaterialTheme.typography.labelMedium,
@@ -2090,12 +2386,12 @@ private fun PdfAttachmentPill(
         shape = CircleShape,
         color = color.copy(alpha = 0.12f),
         border = BorderStroke(1.5.dp, color.copy(alpha = 0.25f)),
-        modifier = Modifier.height(44.dp)
+        modifier = Modifier.height(40.dp)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = DashSpace.L),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(DashSpace.S)
         ) {
             Icon(Icons.Rounded.PictureAsPdf, null, tint = color, modifier = Modifier.size(20.dp))
             Text(
@@ -2109,7 +2405,7 @@ private fun PdfAttachmentPill(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ALL TOOLS HEADER + CATEGORY CHIP FILTER
+// ALL TOOLS HEADER
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -2118,64 +2414,65 @@ fun AllToolsHeader(
     currentView: String,
     onViewToggle: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp)) {
-        Row(
-            modifier              = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            verticalAlignment     = Alignment.Bottom,
-            horizontalArrangement = Arrangement.SpaceBetween,
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = DashSpace.Xxl, bottom = DashSpace.L),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column {
+            Text(
+                stringResource(R.string.st_DashboardScreen_o1p2),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.5.sp
+            )
+            Text(
+                stringResource(R.string.st_Dashboard_Utilities_Count, totalTools),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                fontWeight = FontWeight.Bold
+            )
+        }
+        FilledTonalIconButton(
+            onClick = onViewToggle,
+            modifier = Modifier.size(40.dp),
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            ),
         ) {
-            Column {
-                Text(stringResource(R.string.st_DashboardScreen_o1p2),
-                    style         = MaterialTheme.typography.titleLarge,
-                    fontWeight    = FontWeight.Black,
-                    letterSpacing = 1.5.sp)
-                Text(stringResource(R.string.st_Dashboard_Utilities_Count, totalTools),
-                    style      = MaterialTheme.typography.labelSmall,
-                    color      = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                    fontWeight = FontWeight.Bold)
-            }
-            FilledTonalIconButton(
-                onClick  = onViewToggle,
-                modifier = Modifier.size(40.dp),
-                shape    = SmallExpressiveShape,
-                colors   = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            ) {
-                AnimatedContent(
-                    targetState = currentView == "LIST",
-                    transitionSpec = {
-                        (fadeIn(tween(150)) + scaleIn(initialScale = 0.8f, animationSpec = tween(150)))
-                            .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.8f, animationSpec = tween(120)))
-                    },
-                    label = "viewIcon",
-                ) { isList ->
-                    Icon(
-                        if (isList) Icons.Rounded.GridView else Icons.Rounded.ViewList,
-                        contentDescription = null,
-                        modifier           = Modifier.size(18.dp),
-                    )
-                }
+            AnimatedContent(
+                targetState = currentView == "LIST",
+                transitionSpec = {
+                    (fadeIn(tween(150)) + scaleIn(initialScale = 0.8f, animationSpec = tween(150)))
+                        .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.8f, animationSpec = tween(120)))
+                },
+                label = "viewIcon",
+            ) { isList ->
+                Icon(
+                    if (isList) Icons.Rounded.GridView else Icons.Rounded.ViewList,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// SECTION HEADER — two-dot accent
+// SECTION HEADERS  (32 above / 12 below — every section on the screen)
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
 fun SectionHeader(title: String) {
-    Row(
-        modifier          = Modifier.padding(top = 28.dp, bottom = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title,
-            style         = MaterialTheme.typography.labelLarge,
-            fontWeight    = FontWeight.Black,
-            letterSpacing = 2.sp,
-            color         = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
-    }
+    Text(
+        title.uppercase(),
+        modifier = Modifier.padding(top = DashSpace.Section, bottom = DashSpace.M),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Black,
+        letterSpacing = 2.sp,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+    )
 }
 
 @Composable
@@ -2183,12 +2480,12 @@ fun CollapsibleSectionHeader(title: String, expanded: Boolean, onToggle: () -> U
     val vibrationManager = LocalVibrationManager.current
     val rotationAngle by animateFloatAsState(
         targetValue = if (expanded) 0f else -90f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = DashMotion.spatial(),
         label = "chevronRotation"
     )
     Row(
         modifier = Modifier
-            .padding(top = 28.dp, bottom = 14.dp)
+            .padding(top = DashSpace.Section, bottom = DashSpace.M)
             .fillMaxWidth()
             .bouncyClick {
                 vibrationManager?.vibrateTick()
@@ -2199,66 +2496,38 @@ fun CollapsibleSectionHeader(title: String, expanded: Boolean, onToggle: () -> U
     ) {
         Text(
             title,
-            style         = MaterialTheme.typography.labelLarge,
-            fontWeight    = FontWeight.Black,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Black,
             letterSpacing = 2.sp,
-            color         = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
         )
         Icon(
             Icons.Rounded.ExpandMore,
             contentDescription = if (expanded) "Collapse" else "Expand",
-            modifier = Modifier.size(18.dp).rotate(rotationAngle),
-            tint     = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+            modifier = Modifier.size(20.dp).rotate(rotationAngle),
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
         )
     }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// TOOL GRID — left-accent-strip cards, 2/3-col responsive
+// DEV-SPOOF GATE (shared by grid + list cards)
+//
+// Sandboxed tool → accent star + long-press quick-fix ("this data is fake")
+// instead of the default long-press action. Hosts its own dialog.
 // ─────────────────────────────────────────────────────────────────────────────
 
-@Composable
-fun ToolGridSection(
-    items: List<ToolItem>,
-    onNavigate: (String) -> Unit,
-    onLongClick: (ToolItem) -> Unit = {},
-) {
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val cols = if (maxWidth >= 600.dp) 3 else 2
-        Column(modifier = Modifier.fillMaxWidth()) {
-            items.chunked(cols).forEachIndexed { ri, row ->
-                Row(
-                    modifier              = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    row.forEachIndexed { ci, item ->
-                        ToolGridCard(item, Modifier.weight(1f), onNavigate) { onLongClick(item) }
-                    }
-                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-                if (ri < items.chunked(cols).lastIndex) Spacer(Modifier.height(14.dp))
-            }
-        }
-    }
-}
+private class SpoofGate(val spoofed: Boolean, val openQuickFix: () -> Unit)
 
 @Composable
-fun ToolGridCard(
-    item: ToolItem,
-    modifier: Modifier = Modifier,
-    onNavigate: (String) -> Unit,
-    onLongClick: () -> Unit = {},
-) {
-    val vibrationManager = LocalVibrationManager.current
-
-    // DEV-SPOOF: sandboxed tool → small accent star + long-press quick-fix
-    // ("this data is fake") instead of the default long-press action.
+private fun rememberSpoofGate(route: String, onNavigate: (String) -> Unit): SpoofGate {
     val spoofVm: SpoofQuickFixViewModel = hiltViewModel()
     val sandboxes by spoofVm.activeSandboxes.collectAsStateWithLifecycle()
     val quickFix by spoofVm.quickFixState.collectAsStateWithLifecycle()
-    val devTool = remember(item.route) { routeToDevTool(item.route) }
+    val devTool = remember(route) { routeToDevTool(route) }
     val spoofed = devTool != null && devTool in sandboxes
     var showSpoofFix by remember { mutableStateOf(false) }
+
     LaunchedEffect(spoofed) {
         if (!spoofed) {
             showSpoofFix = false
@@ -2278,50 +2547,88 @@ fun ToolGridCard(
             onOpenDeveloperOptions = { onNavigate("developer_mode") },
         )
     }
+    return SpoofGate(spoofed) {
+        spoofVm.clearQuickFixState()
+        showSpoofFix = true
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TOOL GRID — 2/3-col responsive, staggered once-only entrance
+// ─────────────────────────────────────────────────────────────────────────────
+
+@Composable
+fun ToolGridSection(
+    items: List<ToolItem>,
+    onNavigate: (String) -> Unit,
+    onLongClick: (ToolItem) -> Unit = {},
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val cols = if (maxWidth >= 600.dp) 3 else 2
+        val rows = remember(items, cols) { items.chunked(cols) }
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DashSpace.M)) {
+            rows.forEachIndexed { ri, row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(DashSpace.M),
+                ) {
+                    row.forEachIndexed { ci, item ->
+                        ToolGridCard(
+                            item,
+                            Modifier.weight(1f).dashEntrance(ri * cols + ci),
+                            onNavigate
+                        ) { onLongClick(item) }
+                    }
+                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ToolGridCard(
+    item: ToolItem,
+    modifier: Modifier = Modifier,
+    onNavigate: (String) -> Unit,
+    onLongClick: () -> Unit = {},
+) {
+    val vibrationManager = LocalVibrationManager.current
+    val gate = rememberSpoofGate(item.route, onNavigate)
 
     ExpressiveCard(
-        onClick     = { vibrationManager?.vibrateClick(); onNavigate(item.route) },
+        onClick = { vibrationManager?.vibrateClick(); onNavigate(item.route) },
         onLongClick = {
             vibrationManager?.vibrateLongClick()
-            if (spoofed) {
-                spoofVm.clearQuickFixState()
-                showSpoofFix = true
-            } else onLongClick()
+            if (gate.spoofed) gate.openQuickFix() else onLongClick()
         },
-        modifier    = modifier.height(110.dp),
-        shape       = RoundedCornerShape(24.dp), // More squared for grid
+        modifier = modifier.height(112.dp),
+        shape = DashShape.Card,
         containerColor = item.color.copy(alpha = 0.08f),
-        elevation   = 0.dp,
-        border      = null,
+        elevation = 0.dp,
+        border = null,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
-                modifier            = Modifier.fillMaxSize().padding(16.dp),
+                modifier = Modifier.fillMaxSize().padding(DashSpace.L),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Surface(
-                    modifier = Modifier.size(36.dp),
-                    shape    = MediumExpressiveShape,
-                    color    = item.color.copy(alpha = 0.15f)
-                ) {
+                Surface(Modifier.size(40.dp), DashShape.Tile, color = item.color.copy(alpha = 0.15f)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(item.icon, null, tint = item.color, modifier = Modifier.size(20.dp))
                     }
                 }
-                Text(stringResource(item.titleRes),
-                    style         = MaterialTheme.typography.labelLarge,
-                    fontWeight    = FontWeight.Black,
+                Text(
+                    stringResource(item.titleRes),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Black,
                     letterSpacing = 0.5.sp,
-                    maxLines      = 1,
-                    overflow      = TextOverflow.Ellipsis)
-            }
-            if (spoofed) {
-                // DEV-SPOOF: top-right red star — this card's data is fake.
-                SpoofSandboxStar(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+            }
+            if (gate.spoofed) {
+                SpoofSandboxStar(Modifier.align(Alignment.TopEnd).padding(DashSpace.M))
             }
         }
     }
@@ -2337,9 +2644,9 @@ fun ToolListSection(
     onNavigate: (String) -> Unit,
     onLongClick: (ToolItem) -> Unit = {},
 ) {
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        items.forEach { item ->
-            ToolListCard(item, onNavigate) { onLongClick(item) }
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DashSpace.M)) {
+        items.forEachIndexed { i, item ->
+            Box(Modifier.dashEntrance(i)) { ToolListCard(item, onNavigate) { onLongClick(item) } }
         }
     }
 }
@@ -2351,76 +2658,53 @@ fun ToolListCard(
     onLongClick: () -> Unit = {},
 ) {
     val vibrationManager = LocalVibrationManager.current
-
-    // DEV-SPOOF: sandboxed tool → accent star (right center) + long-press
-    // quick-fix ("this data is fake") instead of the default action.
-    val spoofVm: SpoofQuickFixViewModel = hiltViewModel()
-    val sandboxes by spoofVm.activeSandboxes.collectAsStateWithLifecycle()
-    val quickFix by spoofVm.quickFixState.collectAsStateWithLifecycle()
-    val devTool = remember(item.route) { routeToDevTool(item.route) }
-    val spoofed = devTool != null && devTool in sandboxes
-    var showSpoofFix by remember { mutableStateOf(false) }
-    LaunchedEffect(spoofed) {
-        if (!spoofed) {
-            showSpoofFix = false
-            spoofVm.clearQuickFixState()
-        }
-    }
-    if (showSpoofFix && devTool != null && spoofed) {
-        SpoofQuickFixDialog(
-            tool = devTool,
-            busy = quickFix.busy,
-            error = quickFix.error,
-            onDismiss = {
-                showSpoofFix = false
-                spoofVm.clearQuickFixState()
-            },
-            onDisable = { spoofVm.disableSandbox(devTool) },
-            onOpenDeveloperOptions = { onNavigate("developer_mode") },
-        )
-    }
+    val gate = rememberSpoofGate(item.route, onNavigate)
 
     ExpressiveCard(
-        onClick     = { vibrationManager?.vibrateClick(); onNavigate(item.route) },
+        onClick = { vibrationManager?.vibrateClick(); onNavigate(item.route) },
         onLongClick = {
             vibrationManager?.vibrateLongClick()
-            if (spoofed) {
-                spoofVm.clearQuickFixState()
-                showSpoofFix = true
-            } else onLongClick()
+            if (gate.spoofed) gate.openQuickFix() else onLongClick()
         },
-        modifier    = Modifier.fillMaxWidth().height(84.dp),
-        shape       = ExtraLargeExpressiveShape, // Matching grid cards
-        containerColor = item.color.copy(alpha = 0.08f), // Use tool color subtly
-        elevation   = 0.dp,
-        border      = null,
+        modifier = Modifier.fillMaxWidth().height(80.dp),
+        shape = DashShape.Card,
+        containerColor = item.color.copy(alpha = 0.08f),
+        elevation = 0.dp,
+        border = null,
     ) {
         Row(
-            modifier          = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = DashSpace.L),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(Modifier.size(52.dp), MediumExpressiveShape, color = item.color.copy(alpha = 0.15f)) {
+            Surface(Modifier.size(48.dp), DashShape.Tile, color = item.color.copy(alpha = 0.15f)) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(item.icon, null, tint = item.color, modifier = Modifier.size(26.dp))
+                    Icon(item.icon, null, tint = item.color, modifier = Modifier.size(24.dp))
                 }
             }
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(DashSpace.L))
             Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(item.titleRes), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
-                Text(stringResource(item.descriptionRes),
-                    style      = MaterialTheme.typography.bodySmall,
-                    color      = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f),
-                    maxLines   = 1,
-                    overflow   = TextOverflow.Ellipsis,
-                    fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(item.titleRes),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Black
+                )
+                Text(
+                    stringResource(item.descriptionRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.Bold
+                )
             }
-            if (spoofed) {
-                // DEV-SPOOF: red star, right center — this card's data is fake.
+            if (gate.spoofed) {
                 SpoofSandboxStar()
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(DashSpace.S))
             }
-            Icon(Icons.AutoMirrored.Rounded.ArrowForwardIos, null,
-                modifier = Modifier.size(14.dp).alpha(0.26f))
+            Icon(
+                Icons.AutoMirrored.Rounded.ArrowForwardIos, null,
+                modifier = Modifier.size(14.dp).alpha(0.26f)
+            )
         }
     }
 }
@@ -2443,78 +2727,72 @@ fun UpdateBannerRich(
     onDismiss: () -> Unit
 ) {
     val vibrationManager = LocalVibrationManager.current
+    val cs = MaterialTheme.colorScheme
+    val onColor = if (isCritical) cs.onErrorContainer else cs.onPrimaryContainer
+
     ExpressiveCard(
-        onClick    = { vibrationManager?.vibrateClick(); onUpdate() },
-        modifier   = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-        shape      = MediumExpressiveShape,
-        containerColor = if (isCritical) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.95f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
-        elevation  = 0.dp,
-        border     = null,
+        onClick = { vibrationManager?.vibrateClick(); onUpdate() },
+        modifier = Modifier.fillMaxWidth().padding(bottom = DashSpace.L),
+        shape = DashShape.Card,
+        containerColor = if (isCritical) cs.errorContainer.copy(alpha = 0.95f) else cs.primaryContainer.copy(alpha = 0.9f),
+        elevation = 0.dp,
+        border = null,
     ) {
-        Column(Modifier.padding(18.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(DashSpace.L).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DashSpace.M)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment     = Alignment.CenterVertically,
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(
-                    verticalAlignment     = Alignment.CenterVertically,
-                    modifier              = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(DashSpace.L),
                 ) {
-                    Surface(Modifier.size(48.dp), SmallExpressiveShape, color = if (isCritical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) {
+                    Surface(Modifier.size(48.dp), DashShape.Tile, color = if (isCritical) cs.error else cs.primary) {
                         Box(contentAlignment = Alignment.Center) {
-                            com.frerox.toolz.ui.components.CurrentToolzMark(
-                                modifier = Modifier.size(48.dp).clip(SmallExpressiveShape),
-                            )
+                            CurrentToolzMark(modifier = Modifier.size(48.dp).clip(DashShape.Tile))
                         }
                     }
                     Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = stringResource(
-                                    if (isCritical) R.string.st_Update_CriticalUpdate
-                                    else R.string.st_Update_DashboardAvailable
-                                ),
-                                style         = MaterialTheme.typography.labelMedium,
-                                fontWeight    = FontWeight.SemiBold,
-                                color         = if (isCritical) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
+                        Text(
+                            text = stringResource(
+                                if (isCritical) R.string.st_Update_CriticalUpdate
+                                else R.string.st_Update_DashboardAvailable
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = onColor,
+                        )
                         Text(
                             text = stringResource(R.string.st_Update_DashboardReady, version),
-                            style      = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color      = (if (isCritical) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer).copy(alpha = 0.9f))
+                            color = onColor.copy(alpha = 0.9f)
+                        )
                         Text(
                             text = if (downloadProgress != null) {
-                                stringResource(
-                                    R.string.st_Update_OverlayDownloading,
-                                    downloadProgress.toInt(),
-                                )
+                                stringResource(R.string.st_Update_OverlayDownloading, downloadProgress.toInt())
                             } else {
                                 stringResource(R.string.st_Update_DashboardTap)
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = (if (isCritical) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer).copy(alpha = 0.7f)
+                            color = onColor.copy(alpha = 0.7f)
                         )
                     }
                 }
                 IconButton(
-                    onClick  = { vibrationManager?.vibrateClick(); onDismiss() },
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background((if (isCritical) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer).copy(alpha = 0.08f)),
+                    onClick = { vibrationManager?.vibrateClick(); onDismiss() },
+                    modifier = Modifier.clip(CircleShape).background(onColor.copy(alpha = 0.08f)),
                 ) {
-                    Icon(Icons.Rounded.Close, null,
-                        tint     = if (isCritical) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Close, null, tint = onColor, modifier = Modifier.size(20.dp))
                 }
             }
             if (downloadProgress != null) {
+                val animated by animateFloatAsState((downloadProgress / 100f).coerceIn(0f, 1f), label = "updateDl")
                 LinearProgressIndicator(
-                    progress = { (downloadProgress / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                    progress = { animated },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
                 )
             }
         }
@@ -2545,6 +2823,11 @@ fun UniversalPill(
     todoViewModel: TodoViewModel,
     caffeinateViewModel: CaffeinateViewModel,
     focusViewModel: FocusFlowViewModel,
+    pillCustomActions: List<com.frerox.toolz.data.dashboard.CustomActionEntity> = emptyList(),
+    onExecuteAction: (com.frerox.toolz.data.dashboard.CustomActionEntity) -> Unit = {},
+    featuredSuggestions: List<com.frerox.toolz.data.dashboard.FeaturedSuggestion> = emptyList(),
+    batteryLevel: Int = 100,
+    isBatteryCharging: Boolean = false,
     fillThePill: Boolean,
     onNavigate: (String) -> Unit,
     offlineState: OfflineState,
@@ -2571,10 +2854,11 @@ fun UniversalPill(
             focusViewModel.refreshStats()
         }
     }
-    
+
     val flashlightRepository = com.frerox.toolz.MainActivity.LocalFlashlightRepository.current
     val isFlashlightOn by flashlightRepository?.isOn?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
-    val flashlightMode by flashlightRepository?.mode?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(com.frerox.toolz.ui.screens.light.FlashlightMode.STEADY) }
+    val flashlightMode by flashlightRepository?.mode?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(com.frerox.toolz.ui.screens.light.FlashlightMode.STEADY) }
     val flashlightBrightness by flashlightRepository?.brightness?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(1.0f) }
 
     val pillFocusEnabled by settingsRepository.pillFocusEnabled.collectAsState(initial = true)
@@ -2588,6 +2872,8 @@ fun UniversalPill(
     val pillCaffeinateEnabled by settingsRepository.pillCaffeinateEnabled.collectAsState(initial = true)
     val pillFlashlightEnabled by settingsRepository.pillFlashlightEnabled.collectAsState(initial = true)
     val pillCatalogDownloadEnabled by settingsRepository.pillCatalogDownloadEnabled.collectAsState(initial = true)
+    val pillBatteryEnabled by settingsRepository.pillBatteryEnabled.collectAsState(initial = true)
+    val pillActionsEnabled by settingsRepository.pillActionsEnabled.collectAsState(initial = true)
 
     val appTips = remember(offlineState) {
         listOfNotNull(
@@ -2595,13 +2881,13 @@ fun UniversalPill(
                 AppTip(R.string.st_Pill_Tip_Ai_Title, R.string.st_Pill_Tip_Ai_Desc, Icons.Rounded.AutoAwesome,
                     Screen.AiAssistant.route, Color(0xFF9C27B0))
             else null,
-            AppTip(R.string.st_Pill_Tip_Notepad_Title,  R.string.st_Pill_Tip_Notepad_Desc,       Icons.Rounded.EditNote,           Screen.Notepad.route,        Color(0xFFFF9800)),
-            AppTip(R.string.st_Pill_Tip_Converter_Title,  R.string.st_Pill_Tip_Converter_Desc,Icons.Rounded.Transform,           Screen.FileConverter.route,  Color(0xFF2196F3)),
-            AppTip(R.string.st_Pill_Tip_Focus_Title,  R.string.st_Pill_Tip_Focus_Desc,    Icons.Rounded.CenterFocusStrong,   Screen.FocusFlow.route,      Color(0xFF4CAF50)),
-            AppTip(R.string.st_Pill_Tip_Todo_Title,     R.string.st_Pill_Tip_Todo_Desc,    Icons.AutoMirrored.Rounded.PlaylistAddCheck, Screen.Todo.route, Color(0xFF673AB7)),
-            AppTip(R.string.st_Pill_Tip_Pomodoro_Title, R.string.st_Pill_Tip_Pomodoro_Desc,      Icons.Rounded.AvTimer,             Screen.Pomodoro.route,       Color(0xFFF44336)),
-            AppTip(R.string.st_Pill_Tip_Cleaner_Title,     R.string.st_Pill_Tip_Cleaner_Desc,  Icons.Rounded.CleaningServices,    Screen.FileCleaner.route,    Color(0xFF00BCD4)),
-            AppTip(R.string.st_Pill_Tip_Caffeinate_Title,   R.string.st_Pill_Tip_Caffeinate_Desc,    Icons.Rounded.Coffee,              Screen.Caffeinate.route,     Color(0xFF795548)),
+            AppTip(R.string.st_Pill_Tip_Notepad_Title, R.string.st_Pill_Tip_Notepad_Desc, Icons.Rounded.EditNote, Screen.Notepad.route, Color(0xFFFF9800)),
+            AppTip(R.string.st_Pill_Tip_Converter_Title, R.string.st_Pill_Tip_Converter_Desc, Icons.Rounded.Transform, Screen.FileConverter.route, Color(0xFF2196F3)),
+            AppTip(R.string.st_Pill_Tip_Focus_Title, R.string.st_Pill_Tip_Focus_Desc, Icons.Rounded.CenterFocusStrong, Screen.FocusFlow.route, Color(0xFF4CAF50)),
+            AppTip(R.string.st_Pill_Tip_Todo_Title, R.string.st_Pill_Tip_Todo_Desc, Icons.AutoMirrored.Rounded.PlaylistAddCheck, Screen.Todo.route, Color(0xFF673AB7)),
+            AppTip(R.string.st_Pill_Tip_Pomodoro_Title, R.string.st_Pill_Tip_Pomodoro_Desc, Icons.Rounded.AvTimer, Screen.Pomodoro.route, Color(0xFFF44336)),
+            AppTip(R.string.st_Pill_Tip_Cleaner_Title, R.string.st_Pill_Tip_Cleaner_Desc, Icons.Rounded.CleaningServices, Screen.FileCleaner.route, Color(0xFF00BCD4)),
+            AppTip(R.string.st_Pill_Tip_Caffeinate_Title, R.string.st_Pill_Tip_Caffeinate_Desc, Icons.Rounded.Coffee, Screen.Caffeinate.route, Color(0xFF795548)),
         )
     }
 
@@ -2612,7 +2898,9 @@ fun UniversalPill(
         isFlashlightOn, focusScore, isFocusAuthorized, pillFocusEnabled, pillTodoEnabled,
         pillMusicEnabled, pillTimerEnabled, pillStopwatchEnabled, pillPomodoroEnabled,
         pillStepsEnabled, pillRecorderEnabled, pillCaffeinateEnabled, pillFlashlightEnabled,
-        pillCatalogDownloadEnabled, offlineState, appTips
+        pillCatalogDownloadEnabled, pillBatteryEnabled, pillActionsEnabled,
+        pillCustomActions, featuredSuggestions, batteryLevel, isBatteryCharging,
+        offlineState, appTips
     ) {
         buildList {
             if (pillCatalogDownloadEnabled && catalogState.downloadingTracks.isNotEmpty())
@@ -2622,20 +2910,23 @@ fun UniversalPill(
             if (pillMusicEnabled && (musicState.isPlaying || musicState.currentTrack != null)) add(PillPage.Music)
             if (pillTimerEnabled && (timerState.isRunning || timerState.remainingTime > 0 || timerState.isRinging)) add(PillPage.Timer)
             if (pillStopwatchEnabled && (stopwatchState.isRunning || stopwatchState.elapsedTime > 0)) add(PillPage.Stopwatch)
-            if (pillPomodoroEnabled && pomodoroState.isRunning)                                add(PillPage.Pomodoro)
-            if (pillRecorderEnabled && (recordingState.isRecording || recordingState.isPaused))  add(PillPage.Recorder)
-            if (pillTodoEnabled && todoState.tasks.isNotEmpty())        add(PillPage.Todo)
-            if (pillCaffeinateEnabled && isCaffeinated)                                          add(PillPage.Caffeinate)
-            if (pillFlashlightEnabled && isFlashlightOn)                                         add(PillPage.Flashlight)
-            // Focus pill is strictly gated on authorization (usage + overlay +
-            // accessibility via isFullyAuthorized): it shows whenever Focus Flow
-            // is actually working, regardless of the numeric score. The old
-            // `focusScore > 0` gate hid the pill on the initial 0 frame and whenever
-            // the score hadn't been computed yet, even with permissions granted.
-            if (pillFocusEnabled && isFocusAuthorized)                                           add(PillPage.Focus)
+            if (pillPomodoroEnabled && pomodoroState.isRunning) add(PillPage.Pomodoro)
+            if (pillRecorderEnabled && (recordingState.isRecording || recordingState.isPaused)) add(PillPage.Recorder)
+            if (pillTodoEnabled && todoState.tasks.isNotEmpty()) add(PillPage.Todo)
+            if (pillCaffeinateEnabled && isCaffeinated) add(PillPage.Caffeinate)
+            if (pillFlashlightEnabled && isFlashlightOn) add(PillPage.Flashlight)
+            if (pillFocusEnabled && isFocusAuthorized) add(PillPage.Focus)
             if (pillStepsEnabled && stepsState.isSensorPresent && stepsState.isEnabledInSettings) add(PillPage.Steps)
+            if (pillBatteryEnabled && (isBatteryCharging || batteryLevel in 1..15)) add(PillPage.BatteryAlert(batteryLevel, isBatteryCharging))
+            if (pillActionsEnabled && pillCustomActions.isNotEmpty()) {
+                pillCustomActions.forEach { add(PillPage.CustomAction(it)) }
+            }
             if (isEmpty() && fillThePill) {
-                appTips.forEach { add(PillPage.Tip(it)) }
+                if (featuredSuggestions.isNotEmpty()) {
+                    featuredSuggestions.take(4).forEach { add(PillPage.FeaturedTip(it)) }
+                } else {
+                    appTips.forEach { add(PillPage.Tip(it)) }
+                }
             }
         }
     }
@@ -2643,11 +2934,18 @@ fun UniversalPill(
     if (pages.isEmpty()) return
 
     val pagerState = rememberPagerState(pageCount = { pages.size })
-    
+
+    // Soft tick whenever the pill settles on a new page.
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.drop(1).collect {
+            vibrationManager?.vibrateTick()
+        }
+    }
+
     // Auto-scroll to active tools when they start
     LaunchedEffect(pages) {
-        val importantIndex = pages.indexOfFirst { 
-            when(it) {
+        val importantIndex = pages.indexOfFirst {
+            when (it) {
                 is PillPage.Music -> musicState.isPlaying
                 is PillPage.Timer -> timerState.isRunning
                 is PillPage.Stopwatch -> stopwatchState.isRunning
@@ -2663,20 +2961,19 @@ fun UniversalPill(
         }
     }
 
-    val isActive   = (pillMusicEnabled && musicState.isPlaying) || 
+    val isActive = (pillMusicEnabled && musicState.isPlaying) ||
             (pillTimerEnabled && timerState.isRunning) ||
-            (pillStopwatchEnabled && stopwatchState.isRunning) || 
+            (pillStopwatchEnabled && stopwatchState.isRunning) ||
             (pillPomodoroEnabled && pomodoroState.isRunning) ||
-            (pillRecorderEnabled && recordingState.isRecording) || 
-            (pillCaffeinateEnabled && isCaffeinated) || 
+            (pillRecorderEnabled && recordingState.isRecording) ||
+            (pillCaffeinateEnabled && isCaffeinated) ||
             (pillFlashlightEnabled && isFlashlightOn) ||
             (pillCatalogDownloadEnabled && catalogState.downloadingTracks.isNotEmpty()) ||
             (pillStepsEnabled && stepsState.isEnabledInSettings && stepsState.motionStatus != "IDLE")
 
-    val activeColor = remember(pagerState.currentPage, pages, musicState) {
-        val page = pages.getOrNull(pagerState.currentPage)
-        when(page) {
-            is PillPage.Music -> musicState.currentTrack?.let { Color(0xFF2196F3) } ?: Color(0xFF2196F3)
+    val targetAccent = remember(pagerState.currentPage, pages) {
+        when (val page = pages.getOrNull(pagerState.currentPage)) {
+            is PillPage.Music -> Color(0xFF2196F3)
             is PillPage.Timer -> Color(0xFF4CAF50)
             is PillPage.Stopwatch -> Color(0xFF00BCD4)
             is PillPage.Pomodoro -> Color(0xFFF44336)
@@ -2687,73 +2984,107 @@ fun UniversalPill(
             is PillPage.Flashlight -> Color(0xFFFFC107)
             is PillPage.Focus -> Color(0xFF4CAF50)
             is PillPage.CatalogDownload -> Color(0xFF2196F3)
+            is PillPage.CustomAction -> Color(page.action.colorHex)
+            is PillPage.BatteryAlert -> if (page.isCharging) Color(0xFF43A047) else Color(0xFFE53935)
+            is PillPage.FeaturedTip -> page.suggestion.tool.color
             is PillPage.Tip -> page.tip.color
             null -> Color(0xFF2196F3)
         }
     }
-    val primary   = activeColor
-    val secondary = activeColor.copy(alpha = 0.7f)
-    val tertiary  = activeColor.copy(alpha = 0.5f)
+    // Accent glides between pages instead of snapping.
+    val primary by animateColorAsState(targetAccent, tween(350), label = "pillAccent")
+    val secondary = primary.copy(alpha = 0.7f)
+    val tertiary = primary.copy(alpha = 0.5f)
 
     val pulseTransition = rememberInfiniteTransition(label = "pulse")
     val pulseScale by pulseTransition.animateFloat(
-        initialValue = 1f, targetValue = 1.02f,
-        animationSpec = infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = 1f, targetValue = 1.015f,
+        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "pulseScale"
     )
     val glowAlpha by pulseTransition.animateFloat(
         initialValue = 0.3f, targetValue = 0.6f,
-        animationSpec = infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "glowAlpha"
     )
 
-    if (isEmbedded) {
-        Box(modifier = modifier) {
-            HorizontalPager(
-                state    = pagerState,
-                modifier = Modifier.fillMaxSize(),
-            ) { pi ->
-                        when (val page = pages[pi]) {
-                            is PillPage.Music           -> MusicPillContent(musicState, musicViewModel, onNavigate)
-                            is PillPage.Timer           -> TimerPillContent(timerState, timerViewModel, onNavigate)
-                            is PillPage.Stopwatch       -> StopwatchPillContent(stopwatchState, stopwatchViewModel, onNavigate)
-                            is PillPage.Pomodoro        -> PomodoroPillContent(pomodoroState, pomodoroViewModel, onNavigate)
-                            is PillPage.Steps           -> StepsPillContent(stepsState, stepsViewModel, onNavigate)
-                            is PillPage.Recorder        -> RecorderPillContent(recordingState, recorderViewModel, onNavigate)
-                            is PillPage.Todo            -> TodoPillContent(todoState.tasks, onNavigate)
-                            is PillPage.CatalogDownload -> CatalogDownloadPillContent(page.progress, page.count, onNavigate)
-                            is PillPage.Caffeinate      -> CaffeinatePillContent(caffeinateMs, onNavigate)
-                            is PillPage.Tip             -> TipPillContent(page.tip, onNavigate)
-                            is PillPage.Flashlight      -> FlashlightPillContent(flashlightMode, flashlightBrightness, onNavigate)
-                            is PillPage.Focus           -> FocusPillContent(focusScore, onNavigate)
-                        }
+    // Border weight eases in/out when the pill becomes live.
+    val borderWidth by animateDpAsState(if (isActive) 2.dp else 1.dp, DashMotion.spatial(), label = "pillBorder")
+    // Surface is tinted ~5% toward the current accent so the whole pill "belongs" to its page.
+    val surfaceBase = MaterialTheme.colorScheme.surface
+    val pillSurface = remember(surfaceBase, primary) { lerp(surfaceBase, primary, 0.05f).copy(alpha = 0.97f) }
+
+    val renderPage: @Composable (PillPage) -> Unit = { page ->
+        when (page) {
+            is PillPage.Music           -> MusicPillContent(musicState, musicViewModel, onNavigate)
+            is PillPage.Timer           -> TimerPillContent(timerState, timerViewModel, onNavigate)
+            is PillPage.Stopwatch       -> StopwatchPillContent(stopwatchState, stopwatchViewModel, onNavigate)
+            is PillPage.Pomodoro        -> PomodoroPillContent(pomodoroState, pomodoroViewModel, onNavigate)
+            is PillPage.Steps           -> StepsPillContent(stepsState, stepsViewModel, onNavigate)
+            is PillPage.Recorder        -> RecorderPillContent(recordingState, recorderViewModel, onNavigate)
+            is PillPage.Todo            -> TodoPillContent(todoState.tasks, onNavigate)
+            is PillPage.CatalogDownload -> CatalogDownloadPillContent(page.progress, page.count, onNavigate)
+            is PillPage.Caffeinate      -> CaffeinatePillContent(caffeinateMs, onNavigate)
+            is PillPage.Tip             -> TipPillContent(page.tip, onNavigate)
+            is PillPage.Flashlight      -> FlashlightPillContent(flashlightMode, flashlightBrightness, onNavigate)
+            is PillPage.Focus           -> FocusPillContent(focusScore, onNavigate)
+            is PillPage.CustomAction    -> CustomActionPillContent(page.action, onExecuteAction)
+            is PillPage.BatteryAlert    -> BatteryPillContent(page.level, page.isCharging, onNavigate)
+            is PillPage.FeaturedTip     -> FeaturedTipPillContent(page.suggestion, onNavigate)
+        }
+    }
+
+    // Pages fade + shrink slightly as they swipe away: reads as one surface
+    // morphing, not a strip sliding.
+    val pagerContent: @Composable (Modifier) -> Unit = { pagerModifier ->
+        HorizontalPager(state = pagerState, modifier = pagerModifier) { pi ->
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val offset = ((pagerState.currentPage - pi) + pagerState.currentPageOffsetFraction)
+                            .absoluteValue.coerceIn(0f, 1f)
+                        alpha = 1f - offset * 0.7f
+                        val s = 1f - offset * 0.08f
+                        scaleX = s
+                        scaleY = s
+                        translationX = offset * 12.dp.toPx() * (if (pagerState.currentPage > pi) -1f else 1f)
+                    }
+            ) {
+                pages.getOrNull(pi)?.let { renderPage(it) }
             }
         }
+    }
+
+    if (isEmbedded) {
+        Box(modifier = modifier) { pagerContent(Modifier.fillMaxSize()) }
     } else {
         Surface(
-            modifier        = modifier
-                .padding(horizontal = 18.dp)
+            modifier = modifier
+                .padding(horizontal = 16.dp)
                 .fillMaxWidth()
-                .height(92.dp)
+                .height(88.dp)
                 .graphicsLayer {
                     if (isActive && !performanceMode) {
                         scaleX = pulseScale
                         scaleY = pulseScale
                     }
                 },
-            shape           = ExtraLargeExpressiveShape,
-            color           = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
-            tonalElevation  = 12.dp,
-            shadowElevation = if (performanceMode) 0.dp else 32.dp,
-            border          = BorderStroke(
-                width = if (isActive) 2.2.dp else 1.8.dp,
+            shape = DashShape.Pill,
+            color = pillSurface,
+            tonalElevation = 12.dp,
+            shadowElevation = if (performanceMode) 0.dp else 24.dp,
+            border = BorderStroke(
+                width = borderWidth,
                 brush = if (isActive && !performanceMode)
-                    Brush.sweepGradient(listOf(
-                        primary.copy(alpha = 0.9f),
-                        secondary.copy(alpha = 0.55f),
-                        tertiary.copy(alpha = 0.5f),
-                        primary.copy(alpha = 0.9f),
-                    ))
+                    Brush.sweepGradient(
+                        listOf(
+                            primary.copy(alpha = 0.9f),
+                            secondary.copy(alpha = 0.55f),
+                            tertiary.copy(alpha = 0.5f),
+                            primary.copy(alpha = 0.9f),
+                        )
+                    )
                 else SolidColor(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)),
             ),
         ) {
@@ -2771,50 +3102,32 @@ fun UniversalPill(
                     )
                 }
 
-                HorizontalPager(
-                    state    = pagerState,
-                    modifier = Modifier
+                pagerContent(
+                    Modifier
                         .fillMaxSize()
-                        .padding(bottom = if (pages.size > 1) 14.dp else 0.dp),
-                ) { pi ->
-                        when (val page = pages[pi]) {
-                            is PillPage.Music           -> MusicPillContent(musicState, musicViewModel, onNavigate)
-                            is PillPage.Timer           -> TimerPillContent(timerState, timerViewModel, onNavigate)
-                            is PillPage.Stopwatch       -> StopwatchPillContent(stopwatchState, stopwatchViewModel, onNavigate)
-                            is PillPage.Pomodoro        -> PomodoroPillContent(pomodoroState, pomodoroViewModel, onNavigate)
-                            is PillPage.Steps           -> StepsPillContent(stepsState, stepsViewModel, onNavigate)
-                            is PillPage.Recorder        -> RecorderPillContent(recordingState, recorderViewModel, onNavigate)
-                            is PillPage.Todo            -> TodoPillContent(todoState.tasks, onNavigate)
-                            is PillPage.CatalogDownload -> CatalogDownloadPillContent(page.progress, page.count, onNavigate)
-                            is PillPage.Caffeinate      -> CaffeinatePillContent(caffeinateMs, onNavigate)
-                            is PillPage.Tip             -> TipPillContent(page.tip, onNavigate)
-                            is PillPage.Flashlight      -> FlashlightPillContent(flashlightMode, flashlightBrightness, onNavigate)
-                            is PillPage.Focus           -> FocusPillContent(focusScore, onNavigate)
-                        }
-                }
+                        .padding(bottom = if (pages.size > 1) DashSpace.M else 0.dp)
+                )
 
-                // Spring-animated dot indicator
+                // Capsule indicator: active page stretches, springs between pages.
                 if (pages.size > 1) {
                     Row(
-                        modifier              = Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp),
-                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(DashSpace.Xs),
                     ) {
                         repeat(pages.size) { i ->
                             val active = pagerState.currentPage == i
                             val dotWidth by animateDpAsState(
-                                targetValue   = if (active) 20.dp else 5.dp,
+                                targetValue = if (active) 20.dp else 6.dp,
                                 animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow),
-                                label         = "dotW$i",
+                                label = "dotW$i",
                             )
                             val dotColor by animateColorAsState(
-                                targetValue   = if (active) primary
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                targetValue = if (active) primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
                                 animationSpec = tween(260),
-                                label         = "dotC$i",
+                                label = "dotC$i",
                             )
                             Box(
                                 modifier = Modifier
-                                    .padding(horizontal = 2.dp)
                                     .clip(CircleShape)
                                     .background(dotColor)
                                     .size(width = dotWidth, height = 4.dp)
@@ -2823,6 +3136,99 @@ fun UniversalPill(
                     }
                 }
             }
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PILL PAGE BUILDING BLOCKS
+//
+// Every page shares one skeleton: 48dp leading tile · 12dp gap · text column ·
+// 12dp gap · 44dp trailing action. 16dp gutter (concentric with the 32dp pill).
+// ─────────────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun PillRow(
+    onClick: (() -> Unit)?,
+    leading: @Composable () -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (onClick != null) Modifier.bouncyClick { onClick() } else Modifier)
+            .padding(horizontal = DashSpace.L),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        leading()
+        Spacer(Modifier.width(DashSpace.M))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center, content = content)
+        if (trailing != null) {
+            Spacer(Modifier.width(DashSpace.M))
+            trailing()
+        }
+    }
+}
+
+/** 48dp icon tile with proper contrast (container behind, [tint] on top). */
+@Composable
+private fun PillIcon(
+    container: Color,
+    tint: Color,
+    icon: ImageVector,
+    pulse: Boolean = false,
+) {
+    Surface(
+        modifier = Modifier.size(48.dp).breathing(pulse),
+        shape = DashShape.Tile,
+        color = container.copy(alpha = 0.55f),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
+/** 44dp round tonal action on the trailing edge. */
+@Composable
+private fun PillAction(
+    icon: ImageVector,
+    container: Color,
+    tint: Color,
+    onClick: () -> Unit,
+    contentDescription: String? = null,
+) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        modifier = Modifier.size(44.dp),
+        shape = CircleShape,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = container),
+    ) {
+        Icon(icon, contentDescription, tint = tint, modifier = Modifier.size(22.dp))
+    }
+}
+
+/** Play/pause whose glyph crossfades. */
+@Composable
+private fun PillPlayPause(
+    isRunning: Boolean,
+    container: Color,
+    tint: Color,
+    size: Dp = 44.dp,
+    onClick: () -> Unit,
+) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        modifier = Modifier.size(size),
+        shape = CircleShape,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = container, contentColor = tint),
+    ) {
+        Crossfade(targetState = isRunning, animationSpec = tween(150), label = "playPause") { running ->
+            Icon(
+                if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                null, tint = tint, modifier = Modifier.size(24.dp)
+            )
         }
     }
 }
@@ -2838,99 +3244,73 @@ fun FlashlightPillContent(
     onNavigate: (String) -> Unit
 ) {
     val vibrationManager = LocalVibrationManager.current
-    val flashlightRepository = com.frerox.toolz.MainActivity.LocalFlashlightRepository.current
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val animatedBrightness by animateFloatAsState(brightness, DashMotion.spatial(), label = "flashBrightness")
 
-    Row(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)
-            .bouncyClick { onNavigate(Screen.Flashlight.route) },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
+    PillRow(
+        onClick = { onNavigate(Screen.Flashlight.route) },
+        leading = {
             Surface(
-                modifier = Modifier.size(52.dp),
+                modifier = Modifier.size(48.dp).breathing(true, 0.06f),
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                color = cs.primaryContainer.copy(alpha = 0.55f),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.FlashlightOn, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                    Icon(Icons.Rounded.FlashlightOn, null, tint = cs.primary, modifier = Modifier.size(24.dp))
                 }
             }
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.st_DashboardScreen_s5t6),
-                style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val modeLabel = remember(mode) {
-                    mode.name.lowercase().replaceFirstChar { it.uppercase() }
-                }
-                Text(modeLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
-                    fontWeight = FontWeight.SemiBold)
-                
-                when (mode) {
-                    com.frerox.toolz.ui.screens.light.FlashlightMode.STEADY -> {
-                        ToolzWavyLinearProgressIndicator(
-                            progress = { brightness },
-                            modifier = Modifier.width(48.dp).height(6.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                        )
-                    }
-                    com.frerox.toolz.ui.screens.light.FlashlightMode.STROBE -> {
-                        ExpressiveTypingDots(
-                            modifier = Modifier.height(12.dp),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    com.frerox.toolz.ui.screens.light.FlashlightMode.SOS -> {
-                        ExpressivePulseIndicator(
-                            modifier = Modifier.size(16.dp),
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                    com.frerox.toolz.ui.screens.light.FlashlightMode.DISCO -> {
-                        ExpressiveLoadingIndicator(
-                            modifier = Modifier.size(16.dp),
-                            color = Color(0xFFBA68C8) // Vivid purple
-                        )
-                    }
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalIconButton(
-                onClick = {
+        },
+        trailing = {
+            Row(horizontalArrangement = Arrangement.spacedBy(DashSpace.S)) {
+                PillAction(Icons.Rounded.Refresh, cs.primaryContainer, cs.primary, {
                     vibrationManager?.vibrateTick()
-                    val entries = com.frerox.toolz.ui.screens.light.FlashlightMode.entries
-                    val index = entries.indexOf(mode)
                     val intent = Intent(context, com.frerox.toolz.service.FlashlightService::class.java).apply {
                         action = "com.frerox.toolz.FLASHLIGHT_CYCLE_MODE"
                     }
                     context.startService(intent)
-                },
-                modifier = Modifier.size(46.dp),
-                shape = CircleShape,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-            ) {
-                Icon(Icons.Rounded.Refresh, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-            }
-            FilledTonalIconButton(
-                onClick = {
+                })
+                PillAction(Icons.Rounded.PowerSettingsNew, cs.errorContainer, cs.error, {
                     vibrationManager?.vibrateClick()
                     val intent = Intent(context, com.frerox.toolz.service.FlashlightService::class.java).apply {
                         action = com.frerox.toolz.service.FlashlightService.ACTION_STOP
                     }
                     context.startService(intent)
-                },
-                modifier = Modifier.size(46.dp),
-                shape = CircleShape,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-            ) {
-                Icon(Icons.Rounded.PowerSettingsNew, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(22.dp))
+                })
+            }
+        }
+    ) {
+        Text(
+            stringResource(R.string.st_DashboardScreen_s5t6),
+            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DashSpace.S)) {
+            val modeLabel = remember(mode) { mode.name.lowercase().replaceFirstChar { it.uppercase() } }
+            Text(
+                modeLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurface.copy(alpha = 0.62f),
+                fontWeight = FontWeight.SemiBold
+            )
+            when (mode) {
+                com.frerox.toolz.ui.screens.light.FlashlightMode.STEADY -> ToolzWavyLinearProgressIndicator(
+                    progress = { animatedBrightness },
+                    modifier = Modifier.width(48.dp).height(6.dp),
+                    color = cs.primary,
+                    trackColor = cs.primary.copy(alpha = 0.2f)
+                )
+                com.frerox.toolz.ui.screens.light.FlashlightMode.STROBE -> ExpressiveTypingDots(
+                    modifier = Modifier.height(12.dp),
+                    color = cs.primary
+                )
+                com.frerox.toolz.ui.screens.light.FlashlightMode.SOS -> ExpressivePulseIndicator(
+                    modifier = Modifier.size(16.dp),
+                    color = cs.error
+                )
+                com.frerox.toolz.ui.screens.light.FlashlightMode.DISCO -> ExpressiveLoadingIndicator(
+                    modifier = Modifier.size(16.dp),
+                    color = Color(0xFFBA68C8)
+                )
             }
         }
     }
@@ -2939,131 +3319,222 @@ fun FlashlightPillContent(
 @Composable
 fun FocusPillContent(score: Int, onNavigate: (String) -> Unit) {
     val vibrationManager = LocalVibrationManager.current
-    Row(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)
-            .bouncyClick { vibrationManager?.vibrateTick(); onNavigate(Screen.FocusFlow.route) },
-        verticalAlignment = Alignment.CenterVertically,
+    val cs = MaterialTheme.colorScheme
+    val animatedScore by animateFloatAsState(
+        score / 100f,
+        spring(Spring.DampingRatioNoBouncy, Spring.StiffnessLow),
+        label = "focusScore"
+    )
+    PillRow(
+        onClick = { vibrationManager?.vibrateTick(); onNavigate(Screen.FocusFlow.route) },
+        leading = {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(
+                    progress = { animatedScore },
+                    modifier = Modifier.fillMaxSize(),
+                    color = cs.primary,
+                    strokeWidth = 4.dp,
+                    trackColor = cs.primary.copy(alpha = 0.15f),
+                    strokeCap = StrokeCap.Round
+                )
+                Icon(Icons.Rounded.Toll, null, tint = cs.primary, modifier = Modifier.size(22.dp))
+            }
+        },
+        trailing = {
+            Icon(Icons.Rounded.ArrowOutward, null, modifier = Modifier.size(20.dp), tint = cs.primary.copy(alpha = 0.6f))
+        }
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(
-                progress = { score / 100f },
-                modifier = Modifier.size(52.dp),
-                color = MaterialTheme.colorScheme.primary,
-                strokeWidth = 4.dp,
-                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                strokeCap = StrokeCap.Round
-            )
-            Icon(Icons.Rounded.Toll, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.st_DashboardScreen_u7v8),
-                style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black)
-            Text("Flow Score: $score%",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
-                fontWeight = FontWeight.SemiBold)
-        }
-        Icon(Icons.Rounded.ArrowOutward, null,
-            modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
+        Text(stringResource(R.string.st_DashboardScreen_u7v8), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black)
+        Text(
+            "Flow Score: $score%",
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurface.copy(alpha = 0.62f),
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
+
 @Composable
-private fun PillIcon(color: Color, icon: ImageVector) {
-    Surface(
-        modifier = Modifier.size(50.dp),
-        shape    = RoundedCornerShape(22.dp),
-        color    = color.copy(alpha = 0.55f),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = color, modifier = Modifier.size(26.dp))
+fun CustomActionPillContent(
+    action: com.frerox.toolz.data.dashboard.CustomActionEntity,
+    onExecute: (com.frerox.toolz.data.dashboard.CustomActionEntity) -> Unit,
+) {
+    val vibrationManager = LocalVibrationManager.current
+    val accent = Color(action.colorHex)
+    PillRow(
+        onClick = { vibrationManager?.vibrateClick(); onExecute(action) },
+        leading = {
+            Surface(Modifier.size(48.dp), DashShape.Tile, color = accent.copy(alpha = 0.16f)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        com.frerox.toolz.data.dashboard.DashboardIconCatalog.resolve(action.iconName, Icons.Rounded.Bolt),
+                        null, tint = accent, modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+        },
+        trailing = {
+            Surface(shape = CircleShape, color = accent.copy(alpha = 0.16f), modifier = Modifier.size(40.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.PlayArrow, "Run", tint = accent, modifier = Modifier.size(20.dp))
+                }
+            }
         }
+    ) {
+        Text(action.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            action.subtitle ?: "Tap to run action",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun BatteryPillContent(level: Int, isCharging: Boolean, onNavigate: (String) -> Unit) {
+    val vibrationManager = LocalVibrationManager.current
+    val accent = if (isCharging) Color(0xFF43A047) else Color(0xFFE53935)
+    PillRow(
+        onClick = { vibrationManager?.vibrateTick(); onNavigate(Screen.BatteryInfo.route) },
+        leading = {
+            Surface(
+                Modifier.size(48.dp).breathing(isCharging || level <= 5, 0.06f),
+                DashShape.Tile, color = accent.copy(alpha = 0.16f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        if (isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryAlert,
+                        null, tint = accent, modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+        }
+    ) {
+        Text(
+            if (isCharging) "Charging · $level%" else "Low battery · $level%",
+            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1,
+        )
+        Text(
+            if (isCharging) "Tap for battery health & wattage" else "Tap to inspect battery usage",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun FeaturedTipPillContent(
+    suggestion: com.frerox.toolz.data.dashboard.FeaturedSuggestion,
+    onNavigate: (String) -> Unit,
+) {
+    val vibrationManager = LocalVibrationManager.current
+    val tool = suggestion.tool
+    PillRow(
+        onClick = { vibrationManager?.vibrateTick(); onNavigate(tool.route) },
+        leading = {
+            Surface(Modifier.size(48.dp), DashShape.Tile, color = tool.color.copy(alpha = 0.16f)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(24.dp))
+                }
+            }
+        },
+        trailing = {
+            Icon(
+                Icons.Rounded.ArrowForward, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    ) {
+        Text(stringResource(tool.titleRes), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            suggestion.reason,
+            style = MaterialTheme.typography.labelSmall,
+            color = tool.color,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @Composable
 fun TipPillContent(tip: AppTip, onNavigate: (String) -> Unit) {
     val vibrationManager = LocalVibrationManager.current
-    Row(
-        modifier          = Modifier.fillMaxSize().padding(horizontal = 16.dp)
-            .bouncyClick { vibrationManager?.vibrateTick(); onNavigate(tip.route) },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(Modifier.size(50.dp), SmallExpressiveShape, color = tip.color.copy(alpha = 0.14f)) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(tip.icon, null, tint = tip.color, modifier = Modifier.size(25.dp))
+    PillRow(
+        onClick = { vibrationManager?.vibrateTick(); onNavigate(tip.route) },
+        leading = {
+            Surface(Modifier.size(48.dp), DashShape.Tile, color = tip.color.copy(alpha = 0.14f)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(tip.icon, null, tint = tip.color, modifier = Modifier.size(24.dp))
+                }
             }
+        },
+        trailing = {
+            Icon(
+                Icons.Rounded.ArrowOutward, null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+            )
         }
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            @Suppress("DEPRECATION")
-            Text(stringResource(tip.titleRes),
-                style      = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Black,
-                maxLines   = 1,
-                overflow   = TextOverflow.Ellipsis)
-            @Suppress("DEPRECATION")
-            Text(stringResource(tip.descriptionRes),
-                style      = MaterialTheme.typography.labelMedium,
-                color      = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                maxLines   = 1,
-                overflow   = TextOverflow.Ellipsis,
-                fontWeight = FontWeight.SemiBold)
-        }
-        Icon(Icons.Rounded.ArrowOutward, null,
-            modifier = Modifier.size(19.dp),
-            tint     = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+    ) {
+        Text(stringResource(tip.titleRes), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            stringResource(tip.descriptionRes),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold
+        )
     }
 }
 
 @Composable
 fun MusicPillContent(state: MusicUiState, vm: MusicPlayerViewModel, onNavigate: (String) -> Unit) {
-    val tr  = rememberInfiniteTransition(label = "albumRot")
-    val rot by tr.animateFloat(0f, 360f,
-        infiniteRepeatable(tween(12000, easing = LinearEasing), RepeatMode.Restart), label = "rot")
-    val c   = MaterialTheme.colorScheme
-    Row(
-        modifier          = Modifier.fillMaxSize().padding(horizontal = 16.dp)
-            .bouncyClick { onNavigate(Screen.MusicPlayer.route) },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val artShape = if (state.artShape == "CIRCLE") CircleShape else RoundedCornerShape(18.dp)
-        Box(contentAlignment = Alignment.Center) {
-            AsyncImage(
-                model        = state.currentTrack?.thumbnailUri,
-                contentDescription = null,
-                modifier     = Modifier.size(52.dp)
-                    .rotate(if (state.isPlaying && state.rotationEnabled) rot else 0f)
-                    .clip(artShape),
-                contentScale = ContentScale.Crop,
-            )
-            if (state.isPlaying) {
-                Surface(color = Color.Black.copy(alpha = 0.38f),
-                    modifier = Modifier.size(52.dp).clip(artShape)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                    }
-                }
+    val tr = rememberInfiniteTransition(label = "albumRot")
+    val rot by tr.animateFloat(
+        0f, 360f,
+        infiniteRepeatable(tween(12000, easing = LinearEasing), RepeatMode.Restart), label = "rot"
+    )
+    val c = MaterialTheme.colorScheme
+    val artShape = if (state.artShape == "CIRCLE") CircleShape else DashShape.Tile
+    val title = state.currentTrack?.title ?: stringResource(R.string.st_Music_NotPlaying)
+    val artist = state.currentTrack?.artist ?: stringResource(R.string.st_Music_UnknownArtist)
+    val scrimAlpha by animateFloatAsState(if (state.isPlaying) 0.38f else 0f, DashMotion.effects(), label = "artScrim")
+
+    PillRow(
+        onClick = { onNavigate(Screen.MusicPlayer.route) },
+        leading = {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                AsyncImage(
+                    model = state.currentTrack?.thumbnailUri,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .rotate(if (state.isPlaying && state.rotationEnabled) rot else 0f)
+                        .clip(artShape),
+                    contentScale = ContentScale.Crop,
+                )
+                Box(Modifier.fillMaxSize().clip(artShape).background(Color.Black.copy(alpha = scrimAlpha)))
+                if (state.isPlaying) MiniEqualizer(color = Color.White)
             }
+        },
+        trailing = {
+            PillPlayPause(state.isPlaying, c.primaryContainer, c.onPrimaryContainer) { vm.togglePlayPause() }
         }
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(state.currentTrack?.title ?: stringResource(R.string.st_Music_NotPlaying),
-                style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(state.currentTrack?.artist ?: stringResource(R.string.st_Music_UnknownArtist),
-                style = MaterialTheme.typography.labelMedium,
+    ) {
+        Crossfade(targetState = title, animationSpec = DashMotion.effects(), label = "musicTitle") { t ->
+            Text(
+                t, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Crossfade(targetState = artist, animationSpec = DashMotion.effects(), label = "musicArtist") { a ->
+            Text(
+                a, style = MaterialTheme.typography.labelMedium,
                 color = c.onSurface.copy(alpha = 0.62f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-        }
-        FilledTonalIconButton(
-            onClick  = { vm.togglePlayPause() },
-            modifier = Modifier.size(46.dp), shape = CircleShape,
-            colors   = IconButtonDefaults.filledTonalIconButtonColors(containerColor = c.primaryContainer),
-        ) {
-            Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null,
-                tint = c.onPrimaryContainer, modifier = Modifier.size(24.dp))
+                maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }
@@ -3085,6 +3556,9 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
         animationSpec = tween(600),
         label = "pillAlpha"
     )
+    // Ring depletes smoothly (linear, matches 1s ticks) instead of stepping.
+    val fraction = if (state.initialTime > 0) (state.remainingTime.toFloat() / state.initialTime).coerceIn(0f, 1f) else 0f
+    val ringFraction by animateFloatAsState(fraction, tween(1000, easing = LinearEasing), label = "timerRing")
 
     if (animatedAlpha <= 0f && isDismissed) return
 
@@ -3101,7 +3575,7 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
                 if (isRinging) {
                     awaitPointerEventScope {
                         while (true) {
-                            val down = awaitFirstDown()
+                            awaitFirstDown()
                             isLongPressing = true
                             val job = scope.launch {
                                 longPressProgress.animateTo(
@@ -3114,32 +3588,26 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
                                     isLongPressing = false
                                 }
                             }
-                            
+
                             var pointerUp = false
                             while (!pointerUp) {
                                 val event = awaitPointerEvent()
-                                if (event.changes.all { !it.pressed }) {
-                                    pointerUp = true
-                                }
+                                if (event.changes.all { !it.pressed }) pointerUp = true
                             }
 
                             isLongPressing = false
                             job.cancel()
                             if (!isDismissed) {
-                                scope.launch {
-                                    longPressProgress.animateTo(0f, tween(300))
-                                }
+                                scope.launch { longPressProgress.animateTo(0f, tween(300)) }
                             }
                         }
                     }
                 } else {
-                    detectTapGestures(
-                        onTap = { onNavigate(Screen.Timer.route) }
-                    )
+                    detectTapGestures(onTap = { onNavigate(Screen.Timer.route) })
                 }
             }
     ) {
-        // Long press progress background fill
+        // Long-press progress fill
         if (longPressProgress.value > 0f) {
             Box(
                 modifier = Modifier
@@ -3152,36 +3620,40 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
                     .fillMaxWidth(longPressProgress.value)
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(
-                                pillAccent.copy(alpha = 0.4f),
-                                pillAccent.copy(alpha = 0.0f)
-                            )
+                            listOf(pillAccent.copy(alpha = 0.4f), pillAccent.copy(alpha = 0.0f))
                         )
                     )
             )
         }
 
         Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = DashSpace.L),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                modifier = Modifier.size(52.dp),
-                shape = SquircleShape,
-                color = if (isRinging) c.error else c.primaryContainer.copy(alpha = 0.55f),
+            // Leading: progress ring around the icon (ringing → solid alert tile)
+            Box(
+                modifier = Modifier.size(52.dp).breathing(isRinging, 0.08f),
+                contentAlignment = Alignment.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        if (isRinging) Icons.Rounded.NotificationsActive else Icons.Rounded.Timer,
-                        null,
-                        tint = if (isRinging) c.onError else c.primary,
-                        modifier = Modifier.size(28.dp)
+                if (isRinging) {
+                    Surface(Modifier.fillMaxSize(), DashShape.Tile, color = c.error) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.NotificationsActive, null, tint = c.onError, modifier = Modifier.size(26.dp))
+                        }
+                    }
+                } else {
+                    CircularProgressIndicator(
+                        progress = { ringFraction },
+                        modifier = Modifier.fillMaxSize(),
+                        color = pillAccent,
+                        strokeWidth = 4.dp,
+                        trackColor = pillAccent.copy(alpha = 0.14f),
+                        strokeCap = StrokeCap.Round
                     )
+                    Icon(Icons.Rounded.Timer, null, tint = pillAccent, modifier = Modifier.size(22.dp))
                 }
             }
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(DashSpace.L))
 
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 if (isRinging) {
@@ -3201,12 +3673,11 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
                 } else {
                     val s = state.remainingTime / 1000
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            String.format("%02d:%02d", s / 60, s % 60),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace,
-                            color = c.onSurface
+                        RollingText(
+                            text = String.format("%02d:%02d", s / 60, s % 60),
+                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Black),
+                            color = c.onSurface,
+                            countsUp = false,
                         )
                         if (state.remainingTime > 0) {
                             Text(
@@ -3214,38 +3685,16 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = c.onSurfaceVariant.copy(alpha = 0.7f),
-                                modifier = Modifier.padding(bottom = 6.dp, start = 4.dp)
+                                modifier = Modifier.padding(bottom = 6.dp, start = DashSpace.Xs)
                             )
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
-                    val p = if (state.initialTime > 0) state.remainingTime.toFloat() / state.initialTime else 0f
-                    ToolzWavyLinearProgressIndicator(
-                        { p },
-                        Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                        color = pillAccent,
-                        trackColor = pillAccent.copy(alpha = 0.12f)
-                    )
                 }
             }
 
             if (!isRinging) {
-                Spacer(Modifier.width(16.dp))
-                FilledTonalIconButton(
-                    onClick = { vm.toggleStartStop() },
-                    modifier = Modifier.size(52.dp),
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = pillContainer,
-                        contentColor = pillAccent
-                    )
-                ) {
-                    Icon(
-                        if (state.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        null,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
+                Spacer(Modifier.width(DashSpace.M))
+                PillPlayPause(state.isRunning, pillContainer, pillAccent, size = 48.dp) { vm.toggleStartStop() }
             }
         }
     }
@@ -3254,93 +3703,113 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
 @Composable
 fun StopwatchPillContent(state: StopwatchState, vm: StopwatchViewModel, onNavigate: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
-    Row(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)
-        .bouncyClick { onNavigate(Screen.Stopwatch.route) }, verticalAlignment = Alignment.CenterVertically) {
-        PillIcon(c.tertiaryContainer, Icons.Rounded.Timer)
-        Spacer(Modifier.width(14.dp))
+    PillRow(
+        onClick = { onNavigate(Screen.Stopwatch.route) },
+        leading = { PillIcon(c.tertiaryContainer, c.tertiary, Icons.Rounded.Timer, pulse = state.isRunning) },
+        trailing = { PillPlayPause(state.isRunning, c.tertiaryContainer, c.tertiary) { vm.toggleStartStop() } }
+    ) {
+        // Tenths update at 10Hz — plain monospace (rolling would flicker).
         Text(
-            String.format("%02d:%02d.%01d",
-                state.elapsedTime / 60000, (state.elapsedTime % 60000) / 1000, (state.elapsedTime % 1000) / 100),
-            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-        FilledTonalIconButton(onClick = { vm.toggleStartStop() }, modifier = Modifier.size(46.dp), shape = CircleShape,
-            colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = c.tertiaryContainer)) {
-            Icon(if (state.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null,
-                tint = c.tertiary, modifier = Modifier.size(24.dp))
-        }
+            String.format(
+                "%02d:%02d.%01d",
+                state.elapsedTime / 60000, (state.elapsedTime % 60000) / 1000, (state.elapsedTime % 1000) / 100
+            ),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+        )
     }
 }
 
 @Composable
 fun PomodoroPillContent(state: PomodoroState, vm: PomodoroViewModel, onNavigate: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
-    Row(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)
-        .bouncyClick { onNavigate(Screen.Pomodoro.route) }, verticalAlignment = Alignment.CenterVertically) {
-        PillIcon(c.errorContainer, Icons.Rounded.AvTimer)
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(if (state.mode != PomodoroMode.WORK) "Break Time" else "Deep Focus",
-                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, color = c.error)
-            val s = state.remainingTime / 1000
-            Text(String.format("%02d:%02d", s / 60, s % 60),
-                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+    PillRow(
+        onClick = { onNavigate(Screen.Pomodoro.route) },
+        leading = { PillIcon(c.errorContainer, c.error, Icons.Rounded.AvTimer, pulse = state.isRunning) },
+        trailing = { PillPlayPause(state.isRunning, c.errorContainer, c.error) { vm.toggleStartStop() } }
+    ) {
+        Crossfade(
+            targetState = state.mode != PomodoroMode.WORK,
+            animationSpec = DashMotion.effects(),
+            label = "pomodoroMode"
+        ) { isBreak ->
+            Text(
+                if (isBreak) "Break Time" else "Deep Focus",
+                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, color = c.error
+            )
         }
-        FilledTonalIconButton(onClick = { vm.toggleStartStop() }, modifier = Modifier.size(46.dp), shape = CircleShape,
-            colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = c.errorContainer)) {
-            Icon(if (state.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null,
-                tint = c.error, modifier = Modifier.size(24.dp))
-        }
+        val s = state.remainingTime / 1000
+        RollingText(
+            text = String.format("%02d:%02d", s / 60, s % 60),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
+            countsUp = false,
+        )
     }
 }
 
 @Composable
 fun StepsPillContent(state: StepState, vm: StepCounterViewModel, onNavigate: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
-    Row(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)
-        .bouncyClick { onNavigate(Screen.StepCounter.route) }, verticalAlignment = Alignment.CenterVertically) {
-        PillIcon(c.primaryContainer, Icons.AutoMirrored.Rounded.DirectionsRun)
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${state.steps}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
-                Text(
-                    String.format(Locale.US, "%.1f %s", state.distanceDisplay, state.distanceUnit),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = c.outline
-                )
-            }
-            val progress = if (state.goal > 0) (state.steps.toFloat() / state.goal.toFloat()) else 0f
-            ExpressiveLinearProgressIndicator(
-                { progress.coerceIn(0f, 1f) },
-                Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
-                color = c.primary, trackColor = c.primary.copy(alpha = 0.13f))
+    val progress = if (state.goal > 0) (state.steps.toFloat() / state.goal.toFloat()) else 0f
+    val animated by animateFloatAsState(progress.coerceIn(0f, 1f), DashMotion.spatial(), label = "stepsProgress")
+    PillRow(
+        onClick = { onNavigate(Screen.StepCounter.route) },
+        leading = { PillIcon(c.primaryContainer, c.primary, Icons.AutoMirrored.Rounded.DirectionsRun) },
+        trailing = {
+            PillAction(Icons.Rounded.ArrowOutward, c.primaryContainer.copy(alpha = 0.55f), c.primary, { onNavigate(Screen.StepCounter.route) })
         }
-        Spacer(Modifier.width(10.dp))
-        FilledTonalIconButton(onClick = { onNavigate(Screen.StepCounter.route) }, modifier = Modifier.size(46.dp),
-            shape = CircleShape, colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = c.primaryContainer.copy(alpha = 0.55f))) {
-            Icon(Icons.Rounded.ArrowOutward, null, tint = c.primary, modifier = Modifier.size(22.dp))
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DashSpace.S)) {
+            RollingText(
+                text = "${state.steps}",
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
+                countsUp = true,
+            )
+            Text(
+                String.format(Locale.US, "%.1f %s", state.distanceDisplay, state.distanceUnit),
+                style = MaterialTheme.typography.labelSmall,
+                color = c.outline
+            )
         }
+        Spacer(Modifier.height(DashSpace.Xs))
+        ExpressiveLinearProgressIndicator(
+            { animated },
+            Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+            color = c.primary, trackColor = c.primary.copy(alpha = 0.13f)
+        )
     }
 }
 
 @Composable
 fun RecorderPillContent(state: RecordingState, vm: VoiceRecorderViewModel, onNavigate: (String) -> Unit) {
-    val c   = MaterialTheme.colorScheme
-    val tr  = rememberInfiniteTransition(label = "recBlip")
-    val bAlpha by tr.animateFloat(1f, 0.25f,
-        infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "blip")
-    Row(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)
-        .bouncyClick { onNavigate(Screen.VoiceRecorder.route) }, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(50.dp).background(c.errorContainer.copy(alpha = 0.55f), RoundedCornerShape(22.dp)),
-            contentAlignment = Alignment.Center) {
-            Box(Modifier.size(18.dp).graphicsLayer { alpha = bAlpha }.background(c.error, CircleShape))
-        }
-        Spacer(Modifier.width(14.dp))
-        Text(if (state.isRecording) "Recording…" else "Paused",
-            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-        FilledTonalIconButton(onClick = { vm.stopRecording() }, modifier = Modifier.size(46.dp), shape = CircleShape,
-            colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = c.errorContainer)) {
-            Icon(Icons.Rounded.Stop, null, tint = c.error, modifier = Modifier.size(24.dp))
+    val c = MaterialTheme.colorScheme
+    val tr = rememberInfiniteTransition(label = "recBlip")
+    val bAlpha by tr.animateFloat(
+        1f, 0.25f,
+        infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "blip"
+    )
+    PillRow(
+        onClick = { onNavigate(Screen.VoiceRecorder.route) },
+        leading = {
+            Box(
+                Modifier.size(48.dp).background(c.errorContainer.copy(alpha = 0.55f), DashShape.Tile),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.size(16.dp)
+                        .graphicsLayer { alpha = if (state.isRecording) bAlpha else 1f }
+                        .background(c.error, CircleShape)
+                )
+            }
+        },
+        trailing = { PillAction(Icons.Rounded.Stop, c.errorContainer, c.error, { vm.stopRecording() }) }
+    ) {
+        Crossfade(targetState = state.isRecording, animationSpec = DashMotion.effects(), label = "recState") { rec ->
+            Text(
+                if (rec) "Recording…" else "Paused",
+                style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black
+            )
         }
     }
 }
@@ -3348,8 +3817,8 @@ fun RecorderPillContent(state: RecordingState, vm: VoiceRecorderViewModel, onNav
 @Composable
 fun TodoPillContent(tasks: List<com.frerox.toolz.data.todo.TaskEntry>, onNavigate: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
-    // D-P2-01 (needs T-P0-01 first): earliest-due wins, overdue first; undated
-    // sink; Critical breaks ties (priority ASC = 1 first). Never first().
+    // Earliest-due wins, overdue first; undated sink; Critical breaks ties
+    // (priority ASC = 1 first). Never first().
     val now = System.currentTimeMillis()
     val best = tasks.filter { !it.isCompleted }.minWithOrNull(
         compareBy(
@@ -3360,11 +3829,11 @@ fun TodoPillContent(tasks: List<com.frerox.toolz.data.todo.TaskEntry>, onNavigat
     )
     val overdueN = tasks.count {
         !it.isCompleted && it.dueDate != null &&
-            it.dueDate < now && !com.frerox.toolz.util.CalendarUtils.isSameDay(it.dueDate, now)
+                it.dueDate < now && !com.frerox.toolz.util.CalendarUtils.isSameDay(it.dueDate, now)
     }
     val dueTodayN = tasks.count {
         !it.isCompleted && it.dueDate != null &&
-            com.frerox.toolz.util.CalendarUtils.isSameDay(it.dueDate, now)
+                com.frerox.toolz.util.CalendarUtils.isSameDay(it.dueDate, now)
     }
     val label = when {
         overdueN > 0 && dueTodayN > 0 -> "$overdueN overdue · $dueTodayN due today"
@@ -3372,57 +3841,64 @@ fun TodoPillContent(tasks: List<com.frerox.toolz.data.todo.TaskEntry>, onNavigat
         dueTodayN > 0 -> if (dueTodayN == 1) "1 due today" else "$dueTodayN due today"
         else -> "Next Priority"
     }
-    Row(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)
-        .bouncyClick { onNavigate(Screen.Todo.route) }, verticalAlignment = Alignment.CenterVertically) {
-        PillIcon(c.primaryContainer, Icons.Rounded.TaskAlt)
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Black,
-                color = if (overdueN > 0) c.error else c.primary)
-            Text(best?.title ?: stringResource(R.string.st_Todo_NothingPlanned), style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val labelColor by animateColorAsState(if (overdueN > 0) c.error else c.primary, DashMotion.effects(), label = "todoLabel")
+    val title = best?.title ?: stringResource(R.string.st_Todo_NothingPlanned)
+    PillRow(
+        onClick = { onNavigate(Screen.Todo.route) },
+        leading = { PillIcon(c.primaryContainer, c.primary, Icons.Rounded.TaskAlt) },
+        trailing = {
+            PillAction(Icons.Rounded.ArrowOutward, c.primaryContainer.copy(alpha = 0.55f), c.primary, { onNavigate(Screen.Todo.route) })
         }
-        FilledTonalIconButton(onClick = { onNavigate(Screen.Todo.route) }, modifier = Modifier.size(46.dp),
-            shape = CircleShape, colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = c.primaryContainer.copy(alpha = 0.55f))) {
-            Icon(Icons.Rounded.ArrowOutward, null, tint = c.primary, modifier = Modifier.size(22.dp))
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, color = labelColor)
+        Crossfade(targetState = title, animationSpec = DashMotion.effects(), label = "todoTitle") { t ->
+            Text(
+                t, style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
 
 @Composable
 fun CatalogDownloadPillContent(progress: Float, count: Int, onNavigate: (String) -> Unit) {
-    val c   = MaterialTheme.colorScheme
-    val tr  = rememberInfiniteTransition(label = "dlPulse")
-    val pls by tr.animateFloat(1f, 1.12f,
-        infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "p")
-    Row(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)
-        .bouncyClick { onNavigate(Screen.MusicPlayer.route) }, verticalAlignment = Alignment.CenterVertically) {
-        Surface(Modifier.size(50.dp).graphicsLayer { scaleX = pls; scaleY = pls },
-            RoundedCornerShape(22.dp), color = c.primaryContainer.copy(alpha = 0.55f)) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.FileDownload, null, tint = c.primary, modifier = Modifier.size(26.dp))
+    val c = MaterialTheme.colorScheme
+    val animated by animateFloatAsState(progress.coerceIn(0f, 1f), tween(300), label = "dlProgress")
+    PillRow(
+        onClick = { onNavigate(Screen.MusicPlayer.route) },
+        leading = {
+            Surface(
+                Modifier.size(48.dp).breathing(true, 0.08f),
+                DashShape.Tile, color = c.primaryContainer.copy(alpha = 0.55f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.FileDownload, null, tint = c.primary, modifier = Modifier.size(24.dp))
+                }
+            }
+        },
+        trailing = {
+            Surface(Modifier.size(32.dp), CircleShape, color = c.primary) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        count.toString(), color = c.onPrimary,
+                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Black
+                    )
+                }
             }
         }
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("DOWNLOADING", style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Black, color = c.primary, letterSpacing = 0.5.sp)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ExpressiveLinearProgressIndicator({ progress },
-                    Modifier.weight(1f).height(4.dp).clip(CircleShape),
-                    color = c.primary, trackColor = c.primary.copy(alpha = 0.13f))
-                Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Black)
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        Surface(Modifier.size(28.dp), CircleShape, color = c.primary) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(count.toString(), color = c.onPrimary,
-                    style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
-            }
+    ) {
+        Text(
+            "DOWNLOADING", style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Black, color = c.primary, letterSpacing = 0.5.sp
+        )
+        Spacer(Modifier.height(DashSpace.S))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DashSpace.M)) {
+            ExpressiveLinearProgressIndicator(
+                { animated },
+                Modifier.weight(1f).height(4.dp).clip(CircleShape),
+                color = c.primary, trackColor = c.primary.copy(alpha = 0.13f)
+            )
+            Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Black)
         }
     }
 }
@@ -3430,28 +3906,61 @@ fun CatalogDownloadPillContent(progress: Float, count: Int, onNavigate: (String)
 @Composable
 fun CaffeinatePillContent(ms: Long, onNavigate: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
-    Row(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)
-        .bouncyClick { onNavigate(Screen.Caffeinate.route) }, verticalAlignment = Alignment.CenterVertically) {
-        PillIcon(c.secondaryContainer, Icons.Rounded.Coffee)
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text("Awake Mode", style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Black, color = c.secondary)
-            val h = ms / 3600000; val m = (ms % 3600000) / 60000; val s = (ms % 60000) / 1000
-            Text(if (h > 0) String.format("%02d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s),
-                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+    PillRow(
+        onClick = { onNavigate(Screen.Caffeinate.route) },
+        leading = { PillIcon(c.secondaryContainer, c.secondary, Icons.Rounded.Coffee, pulse = true) },
+        trailing = {
+            PillAction(Icons.Rounded.ArrowOutward, c.secondaryContainer.copy(alpha = 0.55f), c.secondary, { onNavigate(Screen.Caffeinate.route) })
         }
-        FilledTonalIconButton(onClick = { onNavigate(Screen.Caffeinate.route) }, modifier = Modifier.size(46.dp),
-            shape = CircleShape, colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = c.secondaryContainer.copy(alpha = 0.55f))) {
-            Icon(Icons.Rounded.ArrowOutward, null, tint = c.secondary, modifier = Modifier.size(22.dp))
-        }
+    ) {
+        Text("Awake Mode", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, color = c.secondary)
+        val h = ms / 3600000; val m = (ms % 3600000) / 60000; val s = (ms % 60000) / 1000
+        RollingText(
+            text = if (h > 0) String.format("%02d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
+            countsUp = true,
+        )
     }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// TOOL DETAIL BOTTOM SHEET
+// SHEETS
 // ─────────────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun SheetHandle(bottom: Dp = DashSpace.Xs) {
+    Box(
+        Modifier
+            .padding(top = DashSpace.M, bottom = bottom)
+            .size(36.dp, 4.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f))
+    )
+}
+
+/** Full-width 64dp tappable row used for sheet actions. */
+@Composable
+private fun SheetActionRow(
+    onClick: () -> Unit,
+    color: Color,
+    borderColor: Color,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().height(64.dp),
+        shape = DashShape.Card,
+        color = color,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = DashSpace.Xl),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            content = content,
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -3463,244 +3972,187 @@ fun ToolDetailSheet(
     onTogglePin: () -> Unit,
 ) {
     val vibrationManager = LocalVibrationManager.current
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val shortcutDef = remember(tool.route) {
+        com.frerox.toolz.shortcuts.ToolShortcutDefinitions.findByRoute(tool.route)
+    }
+
+    val pinContainer by animateColorAsState(
+        if (isPinned) cs.primary.copy(alpha = 0.08f) else cs.surfaceContainerHigh.copy(alpha = 0.5f),
+        DashMotion.effects(), label = "pinBg"
+    )
+    val pinTint by animateColorAsState(
+        if (isPinned) cs.primary else cs.onSurfaceVariant, DashMotion.effects(), label = "pinTint"
+    )
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState       = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape            = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        containerColor   = MaterialTheme.colorScheme.surface,
-        dragHandle       = {
-            Box(
-                Modifier
-                    .padding(top = 12.dp, bottom = 4.dp)
-                    .size(36.dp, 4.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f))
-            )
-        },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = DashShape.Sheet,
+        containerColor = cs.surface,
+        dragHandle = { SheetHandle() },
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 48.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = DashSpace.Xxl).padding(bottom = 48.dp),
         ) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(DashSpace.S))
 
-            // Icon + title row
             Row(
-                verticalAlignment     = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                modifier              = Modifier.padding(bottom = 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DashSpace.L),
+                modifier = Modifier.padding(bottom = DashSpace.Xxl),
             ) {
-                Surface(Modifier.size(64.dp), MediumExpressiveShape, color = tool.color.copy(alpha = 0.13f)) {
+                Surface(Modifier.size(64.dp), DashShape.Card, color = tool.color.copy(alpha = 0.13f)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(32.dp))
                     }
                 }
                 Column {
-                    Text(stringResource(tool.titleRes),
-                        style      = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Black)
-                    Text(stringResource(tool.descriptionRes),
-                        style      = MaterialTheme.typography.bodyMedium,
-                        color      = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                        fontWeight = FontWeight.Medium)
-                }
-            }
-
-            // Pin toggle
-            Surface(
-                onClick  = { vibrationManager?.vibrateTick(); onTogglePin() },
-                modifier = Modifier.fillMaxWidth().height(64.dp),
-                shape    = SquircleShape,
-                color    = if (isPinned)
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                else
-                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f),
-                border   = BorderStroke(
-                    1.dp,
-                    if (isPinned) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
-                ),
-            ) {
-                Row(
-                    modifier              = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-                    verticalAlignment     = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        verticalAlignment     = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Icon(
-                            Icons.Rounded.PushPin, null,
-                            tint = if (isPinned) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            if (isPinned) "Pinned to Quick Access" else "Pin to Quick Access",
-                            style      = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Black,
-                            color      = if (isPinned) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    com.frerox.toolz.ui.components.ExpressiveSwitch(
-                        checked         = isPinned,
-                        onCheckedChange = { vibrationManager?.vibrateTick(); onTogglePin() },
+                    Text(
+                        stringResource(tool.titleRes),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Black
+                    )
+                    Text(
+                        stringResource(tool.descriptionRes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant.copy(alpha = 0.72f),
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
-
-            // Add to Home Screen (Pinned Shortcut) – 49 tools
-            val context = LocalContext.current
-            val shortcutDef = remember(tool.route) {
-                com.frerox.toolz.shortcuts.ToolShortcutDefinitions.findByRoute(tool.route)
+            // Pin toggle
+            SheetActionRow(
+                onClick = { vibrationManager?.vibrateTick(); onTogglePin() },
+                color = pinContainer,
+                borderColor = if (isPinned) cs.primary.copy(alpha = 0.25f) else cs.outlineVariant.copy(alpha = 0.16f),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DashSpace.L)) {
+                    Icon(Icons.Rounded.PushPin, null, tint = pinTint)
+                    Text(
+                        if (isPinned) "Pinned to Quick Access" else "Pin to Quick Access",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Black,
+                        color = pinTint,
+                    )
+                }
+                ExpressiveSwitch(
+                    checked = isPinned,
+                    onCheckedChange = { vibrationManager?.vibrateTick(); onTogglePin() },
+                )
             }
-            Surface(
+
+            Spacer(Modifier.height(DashSpace.M))
+
+            // Add to Home Screen (pinned shortcut)
+            SheetActionRow(
                 onClick = {
                     vibrationManager?.vibrateTick()
                     shortcutDef?.let { def ->
                         com.frerox.toolz.shortcuts.ToolShortcutManager.requestPinShortcut(context, def)
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(64.dp),
-                shape = SquircleShape,
-                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)),
+                color = cs.tertiaryContainer.copy(alpha = 0.45f),
+                borderColor = cs.tertiary.copy(alpha = 0.18f),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(38.dp),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Rounded.AddToHomeScreen, null,
-                                    tint = MaterialTheme.colorScheme.tertiary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                        Column {
-                            Text(
-                                stringResource(R.string.st_Shortcut_AddToHome),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Black,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            )
-                            Text(
-                                stringResource(R.string.st_Shortcut_AddToHome_Desc),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.62f),
-                            )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DashSpace.L)) {
+                    Surface(Modifier.size(40.dp), CircleShape, color = cs.tertiary.copy(alpha = 0.15f)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.AddToHomeScreen, null, tint = cs.tertiary, modifier = Modifier.size(20.dp))
                         }
                     }
-                    Icon(
-                        Icons.Rounded.OpenInNew, null,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Column {
+                        Text(
+                            stringResource(R.string.st_Shortcut_AddToHome),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Black,
+                            color = cs.onTertiaryContainer,
+                        )
+                        Text(
+                            stringResource(R.string.st_Shortcut_AddToHome_Desc),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onTertiaryContainer.copy(alpha = 0.62f),
+                        )
+                    }
                 }
+                Icon(Icons.Rounded.OpenInNew, null, tint = cs.tertiary, modifier = Modifier.size(20.dp))
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(DashSpace.M))
 
-            // Open button
             ToolzExpressiveButton(
-                onClick  = { vibrationManager?.vibrateClick(); onNavigate(tool.route) },
-                modifier = Modifier.fillMaxWidth().height(62.dp),
-                shape    = SquircleShape,
+                onClick = { vibrationManager?.vibrateClick(); onNavigate(tool.route) },
+                modifier = Modifier.fillMaxWidth().height(64.dp),
+                shape = DashShape.Card,
             ) {
                 Text("OPEN UTILITY", fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                Spacer(Modifier.width(8.dp))
-                Icon(Icons.Rounded.ArrowOutward, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(DashSpace.S))
+                Icon(Icons.Rounded.ArrowOutward, null, modifier = Modifier.size(20.dp))
             }
 
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                Text("DISMISS", fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = DashSpace.Xs)) {
+                Text("DISMISS", fontWeight = FontWeight.Black, color = cs.onSurfaceVariant.copy(alpha = 0.5f))
             }
         }
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// OFFLINE BOTTOM SHEET
-// ─────────────────────────────────────────────────────────────────────────────
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OfflineSheet(onDismiss: () -> Unit, onGoOnline: () -> Unit) {
     val vibrationManager = LocalVibrationManager.current
+    val cs = MaterialTheme.colorScheme
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState       = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape            = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        containerColor   = MaterialTheme.colorScheme.surface,
-        dragHandle       = {
-            Box(
-                Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
-                    .size(36.dp, 4.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f))
-            )
-        },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = DashShape.Sheet,
+        containerColor = cs.surface,
+        dragHandle = { SheetHandle(bottom = DashSpace.S) },
     ) {
         Column(
-            modifier            = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 48.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = DashSpace.Xxl).padding(bottom = 48.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(16.dp))
-            Surface(Modifier.size(80.dp), MediumExpressiveShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Spacer(Modifier.height(DashSpace.L))
+            Surface(Modifier.size(80.dp), DashShape.Card, color = cs.surfaceContainerHigh) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.CloudOff, null,
-                        modifier = Modifier.size(40.dp),
-                        tint     = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Rounded.CloudOff, null, modifier = Modifier.size(40.dp), tint = cs.primary)
                 }
             }
-            Spacer(Modifier.height(22.dp))
-            Text(stringResource(R.string.st_DashboardScreen_w9x0),
-                style      = MaterialTheme.typography.headlineSmall,
+            Spacer(Modifier.height(DashSpace.Xxl))
+            Text(
+                stringResource(R.string.st_DashboardScreen_w9x0),
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Black,
-                textAlign  = TextAlign.Center)
-            Spacer(Modifier.height(10.dp))
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(DashSpace.M))
             Text(
                 stringResource(R.string.st_DashboardScreen_a7b9),
-                style     = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
-                color     = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = cs.onSurfaceVariant,
                 lineHeight = 24.sp,
             )
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(DashSpace.Section))
             ToolzExpressiveButton(
-                onClick  = { vibrationManager?.vibrateClick(); onGoOnline() },
-                modifier = Modifier.fillMaxWidth().height(62.dp),
+                onClick = { vibrationManager?.vibrateClick(); onGoOnline() },
+                modifier = Modifier.fillMaxWidth().height(64.dp),
+                shape = DashShape.Card,
             ) {
                 Icon(Icons.Rounded.Cloud, null)
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(DashSpace.M))
                 Text(stringResource(R.string.st_DashboardScreen_y1z2), fontWeight = FontWeight.Black, letterSpacing = 1.sp)
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(DashSpace.S))
             TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Text(stringResource(R.string.st_DashboardScreen_a3b4), fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                Text(
+                    stringResource(R.string.st_DashboardScreen_a3b4),
+                    fontWeight = FontWeight.Black,
+                    color = cs.onSurfaceVariant.copy(alpha = 0.5f)
+                )
             }
         }
     }
@@ -3711,103 +4163,109 @@ fun OfflineSheet(onDismiss: () -> Unit, onGoOnline: () -> Unit) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Preview(name = "Dashboard — Light", showBackground = true, backgroundColor = 0xFFF8F9FA)
-@Composable private fun DashboardPreviewLight() { ToolzTheme(darkTheme = false) { _PreviewScaffold() } }
+@Composable private fun DashboardPreviewLight() { ToolzTheme(darkTheme = false) { PreviewScaffold() } }
 
 @Preview(
     name = "Dashboard — Dark", showBackground = true,
     uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES or android.content.res.Configuration.UI_MODE_NIGHT_MASK,
 )
-@Composable private fun DashboardPreviewDark() { ToolzTheme(darkTheme = true) { _PreviewScaffold() } }
+@Composable private fun DashboardPreviewDark() { ToolzTheme(darkTheme = true) { PreviewScaffold() } }
 
 @Composable
-private fun _PreviewScaffold() {
+private fun PreviewScaffold() {
     val cats = listOf(
         ToolCategory(R.string.st_Dashboard_Cat_SmartFlow, listOf(
-            ToolItem(R.string.st_Tool_AiAssistant,  Icons.Rounded.AutoAwesome, "ai",    R.string.st_Tool_AiAssistant_Desc,  Color(0xFF8E24AA)),
-            ToolItem(R.string.st_Tool_FocusFlow,    Icons.Rounded.Toll,        "focus", R.string.st_Tool_FocusFlow_Desc,    Color(0xFF1976D2)),
-            ToolItem(R.string.st_Tool_TodoList,     Icons.Rounded.TaskAlt,     "todo",  R.string.st_Tool_TodoList_Desc,     Color(0xFF43A047)),
-            ToolItem(R.string.st_Tool_Notepad,       Icons.Rounded.Description, "note",  R.string.st_Tool_Notepad_Desc,      Color(0xFFFDD835)),
+            ToolItem(R.string.st_Tool_AiAssistant, Icons.Rounded.AutoAwesome, "ai", R.string.st_Tool_AiAssistant_Desc, Color(0xFF8E24AA)),
+            ToolItem(R.string.st_Tool_FocusFlow, Icons.Rounded.Toll, "focus", R.string.st_Tool_FocusFlow_Desc, Color(0xFF1976D2)),
+            ToolItem(R.string.st_Tool_TodoList, Icons.Rounded.TaskAlt, "todo", R.string.st_Tool_TodoList_Desc, Color(0xFF43A047)),
+            ToolItem(R.string.st_Tool_Notepad, Icons.Rounded.Description, "note", R.string.st_Tool_Notepad_Desc, Color(0xFFFDD835)),
         )),
         ToolCategory(R.string.st_Dashboard_Cat_Sensors, listOf(
-            ToolItem(R.string.st_Tool_Compass,       Icons.Rounded.Explore,     "compass", R.string.st_Tool_Compass_Desc,      Color(0xFF00897B)),
-            ToolItem(R.string.st_Tool_Speedometer,   Icons.Rounded.Speed,       "speed", R.string.st_Tool_Speedometer_Desc,   Color(0xFF1976D2)),
-            ToolItem(R.string.st_Tool_BubbleLevel,  Icons.Rounded.Architecture, "level", R.string.st_Tool_BubbleLevel_Desc,  Color(0xFF7CB342)),
-            ToolItem(R.string.st_Tool_Altimeter,     Icons.Rounded.Terrain,     "alt",   R.string.st_Tool_Altimeter_Desc,    Color(0xFF795548)),
+            ToolItem(R.string.st_Tool_Compass, Icons.Rounded.Explore, "compass", R.string.st_Tool_Compass_Desc, Color(0xFF00897B)),
+            ToolItem(R.string.st_Tool_Speedometer, Icons.Rounded.Speed, "speed", R.string.st_Tool_Speedometer_Desc, Color(0xFF1976D2)),
+            ToolItem(R.string.st_Tool_BubbleLevel, Icons.Rounded.Architecture, "level", R.string.st_Tool_BubbleLevel_Desc, Color(0xFF7CB342)),
+            ToolItem(R.string.st_Tool_Altimeter, Icons.Rounded.Terrain, "alt", R.string.st_Tool_Altimeter_Desc, Color(0xFF795548)),
         )),
     )
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Column(modifier = Modifier.fillMaxSize()) {
             DashboardTopBar(
-                searchQuery    = "",
+                searchQuery = "",
                 onSearchChange = {},
-                isAiSearching  = false,
-                isAiThinking   = false,
-                aiResponse     = null,
-                aiRoutes       = emptyList(),
-                onNavigate     = {},
+                isAiSearching = false,
+                isAiThinking = false,
+                aiResponse = null,
+                aiRoutes = emptyList(),
+                onNavigate = {},
                 onTransferToAi = {},
-                categories     = cats,
-                offlineState   = OfflineState.ONLINE,
-                manualOffline  = false,
+                categories = cats,
+                offlineState = OfflineState.ONLINE,
+                manualOffline = false,
                 onOfflineClick = {},
                 onSettingsClick = {},
             )
             LazyColumn(
-                modifier       = Modifier.weight(1f).fadingEdges(bottom = 100.dp),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f).fadingEdges(bottom = 100.dp),
+                contentPadding = PaddingValues(horizontal = DashSpace.Xl, vertical = DashSpace.S),
             ) {
                 item { DashboardHeader("Explorer", OfflineState.ONLINE, {}, {}) }
                 item {
-                    StatsRow(DashboardStats(
-                        batteryLevel         = 72,
-                        isBatteryCharging    = true,
-                        storageUsedPercentage = 0.6f,
-                        storageAvailableGb   = 28.4,
-                    ), {})
+                    StatsRow(
+                        DashboardStats(
+                            batteryLevel = 72,
+                            isBatteryCharging = true,
+                            storageUsedPercentage = 0.6f,
+                            storageAvailableGb = 28.4,
+                        ), {}
+                    )
                 }
                 item { AllToolsHeader(cats.sumOf { it.items.size }, "DEFAULT", {}) }
                 cats.forEach { cat ->
                     item { SectionHeader(stringResource(cat.titleRes)) }
-                    item { ToolGridSection(cat.items, {}); Spacer(Modifier.height(4.dp)) }
+                    item { ToolGridSection(cat.items, {}) }
                 }
                 item { Spacer(Modifier.height(120.dp)) }
             }
         }
         // Static pill preview
         Surface(
-            modifier        = Modifier
+            modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 18.dp, vertical = 20.dp)
+                .padding(horizontal = 16.dp, vertical = DashSpace.Xl)
                 .fillMaxWidth()
                 .height(88.dp),
-            shape           = SquircleShape,
-            color           = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
-            tonalElevation  = 12.dp,
-            border          = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+            shape = DashShape.Pill,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+            tonalElevation = 12.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
         ) {
             Row(
-                modifier          = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = DashSpace.L),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(Modifier.size(50.dp), SmallExpressiveShape,
-                    color = MaterialTheme.colorScheme.primaryContainer) {
+                Surface(Modifier.size(48.dp), DashShape.Tile, color = MaterialTheme.colorScheme.primaryContainer) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.AutoAwesome, null,
-                            tint     = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(25.dp))
+                        Icon(
+                            Icons.Rounded.AutoAwesome, null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(24.dp)
+                        )
                     }
                 }
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(DashSpace.M))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Talk to AI agents",
-                        style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black)
-                    Text("AI Assistant",
+                    Text("Talk to AI agents", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black)
+                    Text(
+                        "AI Assistant",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
                 }
-                Icon(Icons.Rounded.ArrowOutward, null,
-                    modifier = Modifier.size(19.dp),
-                    tint     = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+                Icon(
+                    Icons.Rounded.ArrowOutward, null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                )
             }
         }
     }

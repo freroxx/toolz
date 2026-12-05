@@ -31,6 +31,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.frerox.toolz.data.ai.ChatRepository
+import com.frerox.toolz.data.dashboard.CustomActionEntity
+import com.frerox.toolz.data.dashboard.DashboardDao
+import com.frerox.toolz.data.dashboard.DashboardGridItemEntity
+import com.frerox.toolz.data.dashboard.DashboardHomeEntity
+import com.frerox.toolz.data.dashboard.DashboardLayoutRepository
+import com.frerox.toolz.data.dashboard.FeaturedSuggestion
+import com.frerox.toolz.data.dashboard.GridItemType
+import com.frerox.toolz.data.dashboard.LocalRecommendationEngine
+import com.frerox.toolz.data.dashboard.RecommendationContext
+import com.frerox.toolz.data.dashboard.ToolActionExecutor
 import com.frerox.toolz.data.notepad.NoteDao
 import com.frerox.toolz.data.todo.TaskDao
 import com.frerox.toolz.data.settings.SettingsRepository
@@ -96,6 +106,10 @@ class DashboardViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val updateManager: UpdateManager,
     private val offlineManager: OfflineManager,
+    private val dashboardDao: DashboardDao,
+    private val layoutRepository: DashboardLayoutRepository,
+    private val recommendationEngine: LocalRecommendationEngine,
+    private val actionExecutor: ToolActionExecutor,
 ) : ViewModel() {
 
     // ── Search ────────────────────────────────────────────────────────────────
@@ -114,13 +128,44 @@ class DashboardViewModel @Inject constructor(
     private val _aiSuggestedRoutes = MutableStateFlow<List<String>>(emptyList())
     val aiSuggestedRoutes = _aiSuggestedRoutes.asStateFlow()
 
-    // ── Navigation ────────────────────────────────────────────────────────────
+    // ── Navigation & Dynamic Homes ───────────────────────────────────────────
     private val _selectedTab = MutableStateFlow(DashboardTab.HOME)
     val selectedTab = _selectedTab.asStateFlow()
 
     fun setSelectedTab(tab: DashboardTab) {
         _selectedTab.value = tab
     }
+
+    val homes: StateFlow<List<DashboardHomeEntity>> = layoutRepository.homes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _selectedHomeId = MutableStateFlow(DashboardLayoutRepository.HOME_ID_MAIN)
+    val selectedHomeId = _selectedHomeId.asStateFlow()
+
+    fun selectHome(homeId: String) {
+        _selectedHomeId.value = homeId
+    }
+
+    val allGridItems: StateFlow<List<DashboardGridItemEntity>> = layoutRepository.allGridItems
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val customActions: StateFlow<List<CustomActionEntity>> = layoutRepository.customActions
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val pillCustomActions: StateFlow<List<CustomActionEntity>> = layoutRepository.pillCustomActions
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _isEditMode = MutableStateFlow(false)
+    val isEditMode = _isEditMode.asStateFlow()
+
+    fun setEditMode(enabled: Boolean) {
+        _isEditMode.value = enabled
+    }
+
+    private val _actionFeedback = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val actionFeedback = _actionFeedback.asSharedFlow()
+
+    private var lastRecordedRoute: String? = null
 
     // ── Stats ─────────────────────────────────────────────────────────────────
     private val _dashboardStats = MutableStateFlow(DashboardStats())
@@ -200,11 +245,43 @@ class DashboardViewModel @Inject constructor(
 
     private var searchJob: Job? = null
 
-    // ── Spotlight ─────────────────────────────────────────────────────────────
+    // ── Spotlight & Offline Featured ("For You") ─────────────────────────────
     private val _spotlightTool = MutableStateFlow<ToolItem?>(null)
     val spotlightTool = _spotlightTool.asStateFlow()
 
+    val featuredSuggestions: StateFlow<List<FeaturedSuggestion>> = combine(
+        dashboardDao.observeRecentUsageEvents(2000),
+        dashboardDao.observeRecommendationFeedback(),
+        _dashboardStats,
+        offlineState,
+        settingsRepository.featuredExplorationRate,
+    ) { events, feedback, stats, offState, explorationRate ->
+        val allTools = getDashboardCategories().flatMap { it.items }
+        val activeTasks = runCatching { taskDao.getActiveTasks().first().size }.getOrDefault(0)
+        val recentNotes = runCatching { noteDao.getAllNotes().first().size }.getOrDefault(0)
+        val ctx = RecommendationContext(
+            isOffline = offState == OfflineState.OFFLINE,
+            batteryLevel = stats.batteryLevel,
+            isCharging = stats.isBatteryCharging,
+            storageUsedPct = stats.storageUsedPercentage,
+            activeTaskCount = activeTasks,
+            recentNoteCount = recentNotes,
+            lastUsedRoute = lastRecordedRoute,
+        )
+        recommendationEngine.rankTools(
+            allTools = allTools,
+            events = events,
+            feedbackList = feedback,
+            context = ctx,
+            limit = 6,
+            explorationRate = explorationRate,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     init {
+        viewModelScope.launch {
+            layoutRepository.ensureInitialized(getDashboardCategories())
+        }
         setupSearchDebounce()
         checkForUpdates()
         startStatsUpdate()
@@ -405,7 +482,160 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun addRecentTool(route: String) {
-        viewModelScope.launch { settingsRepository.addRecentTool(route) }
+        viewModelScope.launch {
+            settingsRepository.addRecentTool(route)
+            val prev = lastRecordedRoute
+            lastRecordedRoute = route
+            recommendationEngine.recordUsage(
+                route = route,
+                previousRoute = prev,
+                wasOffline = offlineState.value == OfflineState.OFFLINE,
+                batteryLevel = _dashboardStats.value.batteryLevel,
+            )
+        }
+    }
+
+    fun dismissFeaturedTool(route: String) {
+        viewModelScope.launch { recommendationEngine.dismissSuggestion(route) }
+    }
+
+    // ── Homes & Grid Customization ────────────────────────────────────────────
+
+    fun createHome(title: String, iconName: String, accentColorHex: Long? = null) {
+        viewModelScope.launch {
+            val created = layoutRepository.createHome(title, iconName, accentColorHex)
+            _selectedHomeId.value = created.id
+        }
+    }
+
+    fun updateHome(home: DashboardHomeEntity) {
+        viewModelScope.launch { layoutRepository.updateHome(home) }
+    }
+
+    fun reorderHomes(orderedIds: List<String>) {
+        viewModelScope.launch { layoutRepository.reorderHomes(orderedIds) }
+    }
+
+    fun deleteHome(homeId: String) {
+        viewModelScope.launch {
+            val deleted = layoutRepository.deleteHome(homeId)
+            if (deleted && _selectedHomeId.value == homeId) {
+                val first = layoutRepository.homes.first().firstOrNull()
+                if (first != null) _selectedHomeId.value = first.id
+            }
+        }
+    }
+
+    fun addItemToHome(
+        homeId: String,
+        itemType: String,
+        refId: String,
+        spanX: Int = 2,
+        spanY: Int = 2,
+        customLabel: String? = null,
+    ) {
+        viewModelScope.launch {
+            layoutRepository.addItemToHome(homeId, itemType, refId, spanX, spanY, customLabel)
+        }
+    }
+
+    fun resizeGridItem(itemId: String, newSpanX: Int, newSpanY: Int, maxCols: Int = 4) {
+        viewModelScope.launch { layoutRepository.resizeGridItem(itemId, newSpanX, newSpanY, maxCols) }
+    }
+
+    fun moveItemToHome(itemId: String, targetHomeId: String) {
+        viewModelScope.launch { layoutRepository.moveItemToHome(itemId, targetHomeId) }
+    }
+
+    fun moveItemStep(homeId: String, itemId: String, delta: Int) {
+        viewModelScope.launch {
+            val current = allGridItems.value.filter { it.homeId == homeId }.sortedBy { it.sortOrder }.map { it.id }.toMutableList()
+            val idx = current.indexOf(itemId)
+            val targetIdx = (idx + delta).coerceIn(0, current.lastIndex.coerceAtLeast(0))
+            if (idx != -1 && idx != targetIdx) {
+                val moved = current.removeAt(idx)
+                current.add(targetIdx, moved)
+                layoutRepository.reorderItemsInHome(homeId, current)
+            }
+        }
+    }
+
+    fun swapGridItems(homeId: String, firstId: String, secondId: String) {
+        viewModelScope.launch { layoutRepository.swapItemsInHome(homeId, firstId, secondId) }
+    }
+
+    fun removeGridItem(itemId: String) {
+        viewModelScope.launch { layoutRepository.removeGridItem(itemId) }
+    }
+
+    fun resetDashboardLayout() {
+        viewModelScope.launch {
+            layoutRepository.resetToDefaults(getDashboardCategories())
+            _selectedHomeId.value = DashboardLayoutRepository.HOME_ID_MAIN
+            _isEditMode.value = false
+        }
+    }
+
+    // ── Custom Actions ────────────────────────────────────────────────────────
+
+    fun saveCustomAction(
+        action: CustomActionEntity,
+        placeOnHomeId: String? = null,
+        asWidget: Boolean = false,
+    ) {
+        viewModelScope.launch {
+            dashboardDao.upsertCustomAction(action)
+            if (placeOnHomeId != null) {
+                layoutRepository.addItemToHome(
+                    homeId = placeOnHomeId,
+                    itemType = if (asWidget) GridItemType.ACTION_WIDGET else GridItemType.ACTION_BUTTON,
+                    refId = action.id,
+                    spanX = if (asWidget) 2 else 1,
+                    spanY = if (asWidget) 2 else 1,
+                )
+            }
+            _actionFeedback.tryEmit("Saved \"${action.title}\"")
+        }
+    }
+
+    fun deleteCustomAction(actionId: String) {
+        viewModelScope.launch {
+            dashboardDao.deleteGridItemsForAction(actionId)
+            dashboardDao.deleteCustomAction(actionId)
+        }
+    }
+
+    fun executeCustomAction(
+        action: CustomActionEntity,
+        timerViewModel: com.frerox.toolz.ui.screens.time.TimerViewModel? = null,
+        stopwatchViewModel: com.frerox.toolz.ui.screens.time.StopwatchViewModel? = null,
+        pomodoroViewModel: com.frerox.toolz.ui.screens.time.PomodoroViewModel? = null,
+        musicViewModel: com.frerox.toolz.ui.screens.media.MusicPlayerViewModel? = null,
+        recorderViewModel: com.frerox.toolz.ui.screens.sensors.VoiceRecorderViewModel? = null,
+        caffeinateViewModel: com.frerox.toolz.ui.screens.focus.CaffeinateViewModel? = null,
+        onNavigate: (String) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            val result = actionExecutor.execute(
+                action = action,
+                timerViewModel = timerViewModel,
+                stopwatchViewModel = stopwatchViewModel,
+                pomodoroViewModel = pomodoroViewModel,
+                musicViewModel = musicViewModel,
+                recorderViewModel = recorderViewModel,
+                caffeinateViewModel = caffeinateViewModel,
+            )
+            recommendationEngine.recordUsage(
+                route = action.toolRoute,
+                actionId = action.id,
+                previousRoute = lastRecordedRoute,
+                wasOffline = offlineState.value == OfflineState.OFFLINE,
+                batteryLevel = _dashboardStats.value.batteryLevel,
+            )
+            lastRecordedRoute = action.toolRoute
+            _actionFeedback.tryEmit(result.feedbackMessage)
+            result.navigateRoute?.let(onNavigate)
+        }
     }
 
     fun toggleOfflineMode(enabled: Boolean) {
