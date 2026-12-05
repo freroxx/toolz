@@ -27,6 +27,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -80,3 +82,11 @@ object DashMotion {
     val expandIn = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(200))
     val shrinkOut = shrinkVertically(spring(stiffness = Spring.StiffnessMedium)) + fadeOut(tween(150))
 }
+
+/**
+ * Ink colour for text/icons sitting on an accent fill. Keeps light accents
+ * (yellow, lime, mint) readable instead of forcing white everywhere.
+ */
+fun onAccent(color: Color): Color =
+    if (color.luminance() > 0.55f) Color(0xFF1B1408) else Color.White
+

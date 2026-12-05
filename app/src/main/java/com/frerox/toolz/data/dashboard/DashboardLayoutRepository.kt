@@ -124,6 +124,7 @@ class DashboardLayoutRepository @Inject constructor(
     }
 
     private suspend fun seedDefaultLayout(categories: List<ToolCategory>) {
+        val density = settingsRepository.dashboardDensity.first()
         val defaultHomes = listOf(
             DashboardHomeEntity(
                 id = HOME_ID_MAIN,
@@ -195,13 +196,14 @@ class DashboardLayoutRepository @Inject constructor(
                 customLabel = "Pinned",
             )
             pinned.forEach { route ->
+                val (spanX, spanY) = DashboardDensity.spanFor(GridItemType.TOOL, route, density)
                 items += newGridItem(
                     homeId = HOME_ID_MAIN,
                     itemType = GridItemType.TOOL,
                     refId = route,
                     sortOrder = mainOrder++,
-                    spanX = 2,
-                    spanY = 2,
+                    spanX = spanX,
+                    spanY = spanY,
                 )
             }
         }
@@ -267,13 +269,14 @@ class DashboardLayoutRepository @Inject constructor(
                 } else {
                     items.count { it.homeId == targetHomeId }
                 }
+                val (spanX, spanY) = DashboardDensity.spanFor(GridItemType.TOOL, tool.route, density)
                 items += newGridItem(
                     homeId = targetHomeId,
                     itemType = GridItemType.TOOL,
                     refId = tool.route,
                     sortOrder = order,
-                    spanX = 2,
-                    spanY = 2,
+                    spanX = spanX,
+                    spanY = spanY,
                 )
             }
         }
