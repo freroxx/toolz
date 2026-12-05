@@ -90,20 +90,44 @@ class WebAppPrivilegedManager @Inject constructor(
     }
 
     suspend fun installApkPrivileged(apkFile: File): Result<String> = withContext(Dispatchers.IO) {
-        if (!getStatus().isPrivilegedReady) {
+        val status = getStatus()
+        if (!status.isPrivilegedReady) {
             return@withContext Result.failure(IllegalStateException("Privileged access is not ready"))
         }
         if (!apkFile.exists()) {
             return@withContext Result.failure(IllegalArgumentException("APK file not found"))
         }
-        // Stage in externalCacheDir so both UID 2000 (Shizuku ADB) and UID 0 (Root/Sui) can read it.
+        val size = apkFile.length()
+        val isRootLike = status.backendMode == ShizukuHelper.BackendMode.ROOT_SU ||
+            status.backendMode == ShizukuHelper.BackendMode.SUI ||
+            status.backendMode == ShizukuHelper.BackendMode.SHIZUKU_ROOT
+
+        if (isRootLike) {
+            val directPath = apkFile.absolutePath.replace("'", "'\\''")
+            val rootRes = shellExecutor.executeForResult(
+                "cat '$directPath' | pm install -r -d -S $size",
+                timeoutMs = 60_000L,
+            )
+            if (rootRes.stdout.contains("Success", ignoreCase = true)) {
+                return@withContext Result.success("Installed silently")
+            }
+        }
+
+        // Stage in externalCacheDir and stream via stdin (`pm install -S`) so system_server
+        // does not need direct FUSE/storage access to Android/data.
         val stageDir = context.externalCacheDir ?: context.cacheDir
         val staged = File(stageDir, "toolz_install_${System.currentTimeMillis()}.apk")
         try {
             apkFile.copyTo(staged, overwrite = true)
             val safePath = staged.absolutePath.replace("'", "'\\''")
-            val res = shellExecutor.executeForResult("pm install -r -d '$safePath'", timeoutMs = 45_000L)
-            if (res.isSuccess && res.stdout.contains("Success", ignoreCase = true)) {
+            var res = shellExecutor.executeForResult(
+                "cat '$safePath' | pm install -r -d -S ${staged.length()}",
+                timeoutMs = 60_000L,
+            )
+            if (!res.stdout.contains("Success", ignoreCase = true)) {
+                res = shellExecutor.executeForResult("pm install -r -d '$safePath'", timeoutMs = 60_000L)
+            }
+            if (res.stdout.contains("Success", ignoreCase = true)) {
                 Result.success("Installed silently")
             } else {
                 val msg = res.stderr.ifBlank { res.stdout }.ifBlank { "pm install failed (exit ${res.exitCode})" }
@@ -121,9 +145,16 @@ class WebAppPrivilegedManager @Inject constructor(
         if (!getStatus().isPrivilegedReady) {
             return@withContext Result.failure(IllegalStateException("Privileged access is not ready"))
         }
-        val res = shellExecutor.executeForResult("pm uninstall $packageName", timeoutMs = 20_000L)
-        if (res.isSuccess) Result.success("Uninstalled $packageName")
-        else Result.failure(IllegalStateException(res.stderr.ifBlank { res.stdout }.ifBlank { "Uninstall failed" }))
+        var res = shellExecutor.executeForResult("pm uninstall $packageName", timeoutMs = 25_000L)
+        if (!res.stdout.contains("Success", ignoreCase = true)) {
+            res = shellExecutor.executeForResult("pm uninstall --user 0 $packageName", timeoutMs = 25_000L)
+        }
+        if (res.stdout.contains("Success", ignoreCase = true)) {
+            Result.success("Uninstalled $packageName")
+        } else {
+            val msg = res.stderr.ifBlank { res.stdout }.ifBlank { "Uninstall failed (exit ${res.exitCode})" }
+            Result.failure(IllegalStateException(msg))
+        }
     }
 
     suspend fun forceStopApp(packageName: String): Result<String> = withContext(Dispatchers.IO) {

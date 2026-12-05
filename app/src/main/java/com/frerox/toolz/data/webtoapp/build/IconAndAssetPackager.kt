@@ -171,6 +171,16 @@ object IconAndAssetPackager {
             put("remoteJsInjectionEnabled", project.remoteJsInjectionEnabled)
             put("pinnedToolzCertSha256", BuildConfig.TOOLZ_PINNED_SIGNER_SHA256)
             put("debugTrustedCertSha256", debugTrustedSha)
+            put("themeMode", wv.themeMode.name)
+            put("cachePolicy", wv.cachePolicy.name)
+            put("loadingStyle", wv.loadingScreen.style.name)
+            put("loadingTitle", wv.loadingScreen.title)
+            put("loadingCustomHtml", wv.loadingScreen.customHtml)
+            put("loadingBgColorHex", wv.loadingScreen.backgroundColorHex)
+            put("loadingAccentColorHex", wv.loadingScreen.accentColorHex)
+            put("enableJsConsole", wv.enableJsConsole)
+            put("enableInAppCacheMenu", wv.enableInAppCacheMenu)
+            put("pwaDisplayMode", wv.pwaDisplayMode)
         }
         return obj.toString(2).toByteArray(Charsets.UTF_8)
     }

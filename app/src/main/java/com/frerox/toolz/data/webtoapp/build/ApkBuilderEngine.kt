@@ -11,6 +11,8 @@ package com.frerox.toolz.data.webtoapp.build
 
 import android.Manifest
 import android.content.Context
+import com.frerox.toolz.data.webtoapp.BuildLogEntry
+import com.frerox.toolz.data.webtoapp.BuildLogLevel
 import com.frerox.toolz.data.webtoapp.BuildStage
 import com.frerox.toolz.data.webtoapp.NativeFeaturesConfig
 import com.frerox.toolz.data.webtoapp.PackageIdValidator
@@ -29,6 +31,7 @@ import javax.inject.Singleton
 
 sealed interface ApkBuildEvent {
     data class Progress(val stage: BuildStage) : ApkBuildEvent
+    data class Log(val entry: BuildLogEntry) : ApkBuildEvent
     data class Completed(val apkFile: File, val sizeBytes: Long) : ApkBuildEvent
     data class Failed(val message: String) : ApkBuildEvent
 }
@@ -43,6 +46,8 @@ class ApkBuilderEngine @Inject constructor(
     fun buildApk(
         project: WebAppProjectEntity,
         signingMaterial: SigningMaterial,
+        minSdkVersion: Int = 26,
+        targetSdkVersion: Int = 36,
     ): Flow<ApkBuildEvent> = flow {
         try {
             require(PackageIdValidator.isValid(project.packageId)) {
@@ -63,6 +68,7 @@ class ApkBuilderEngine @Inject constructor(
             }
 
             emit(ApkBuildEvent.Progress(BuildStage.PREPARING))
+            emit(ApkBuildEvent.Log(BuildLogEntry(stage = "PREPARE", message = "Building ${project.packageId} v${project.versionName} (${project.versionCode})")))
             val workDir = File(context.cacheDir, "webtoapp_build_${project.id}").apply {
                 deleteRecursively()
                 mkdirs()
@@ -88,6 +94,7 @@ class ApkBuilderEngine @Inject constructor(
             }
 
             emit(ApkBuildEvent.Progress(BuildStage.PATCHING_MANIFEST))
+            emit(ApkBuildEvent.Log(BuildLogEntry(stage = "MANIFEST", message = "Patching AndroidManifest.xml (${allowedPerms.size} permissions)")))
             val templateEntries = mutableListOf<ApkEntryData>()
             context.assets.open("webtoapp_template.apk").use { tplStream ->
                 ZipInputStream(tplStream.buffered()).use { zis ->
@@ -131,6 +138,8 @@ class ApkBuilderEngine @Inject constructor(
                                 remoteControlEnabled = project.remoteControlEnabled,
                                 remoteJsInjectionEnabled = project.remoteJsInjectionEnabled,
                                 allowedPermissions = allowedPerms,
+                                minSdkVersion = minSdkVersion,
+                                targetSdkVersion = targetSdkVersion,
                             ),
                         )
                         entries.add(ApkEntryData(tpl.name, patched, stored = false))
@@ -148,6 +157,7 @@ class ApkBuilderEngine @Inject constructor(
             }
 
             emit(ApkBuildEvent.Progress(BuildStage.PACKAGING_ASSETS))
+            emit(ApkBuildEvent.Log(BuildLogEntry(stage = "ASSETS", message = "Packaging ${iconReplacements.size} icon/res entries and ${webAssets.size} web assets")))
             if ("assets/webtoapp_config.json" !in replacedNames) {
                 entries.add(ApkEntryData("assets/webtoapp_config.json", configBytes, stored = true))
             }
@@ -156,17 +166,22 @@ class ApkBuilderEngine @Inject constructor(
             }
 
             emit(ApkBuildEvent.Progress(BuildStage.ZIPALIGNING))
+            emit(ApkBuildEvent.Log(BuildLogEntry(stage = "ZIPALIGN", message = "Aligning ${entries.size} APK entries")))
             ZipAligner.writeAlignedApk(unsignedAlignedApk, entries)
 
             emit(ApkBuildEvent.Progress(BuildStage.SIGNING))
+            emit(ApkBuildEvent.Log(BuildLogEntry(stage = "SIGN", message = "Signing APK with ${signingMaterial.javaClass.simpleName}")))
             signerService.signApk(unsignedAlignedApk, finalApk, signingMaterial)
             workDir.deleteRecursively()
 
             emit(ApkBuildEvent.Progress(BuildStage.READY))
+            emit(ApkBuildEvent.Log(BuildLogEntry(stage = "DONE", message = "APK ready (${finalApk.length()} bytes): ${finalApk.name}")))
             emit(ApkBuildEvent.Completed(finalApk, finalApk.length()))
         } catch (t: Throwable) {
             val detail = listOfNotNull(t.message, t.cause?.message).distinct().joinToString(" — ")
-            emit(ApkBuildEvent.Failed(detail.ifBlank { "APK build failed" }))
+            val msg = detail.ifBlank { "APK build failed" }
+            emit(ApkBuildEvent.Log(BuildLogEntry(level = BuildLogLevel.ERROR, stage = "ERROR", message = msg)))
+            emit(ApkBuildEvent.Failed(msg))
         }
     }.flowOn(Dispatchers.IO)
 }

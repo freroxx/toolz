@@ -54,6 +54,8 @@ object BinaryAxmlPatcher {
         val remoteControlEnabled: Boolean,
         val remoteJsInjectionEnabled: Boolean,
         val allowedPermissions: Set<String>,
+        val minSdkVersion: Int = 26,
+        val targetSdkVersion: Int = 36,
     )
 
     private data class AxmlAttr(
@@ -242,6 +244,24 @@ object BinaryAxmlPatcher {
                                     attr.valueData = config.versionCode
                                 }
                                 "versionName" -> setStringAttr(attr, config.versionName)
+                            }
+                        }
+                    }
+                    "uses-sdk" -> {
+                        val safeTarget = config.targetSdkVersion.coerceIn(26, 37)
+                        val safeMin = config.minSdkVersion.coerceIn(26, safeTarget)
+                        chunk.attrs.forEach { attr ->
+                            when (attrName(attr)) {
+                                "minSdkVersion" -> {
+                                    attr.rawValueIdx = -1
+                                    attr.valueType = TYPE_INT_DEC
+                                    attr.valueData = safeMin
+                                }
+                                "targetSdkVersion" -> {
+                                    attr.rawValueIdx = -1
+                                    attr.valueType = TYPE_INT_DEC
+                                    attr.valueData = safeTarget
+                                }
                             }
                         }
                     }

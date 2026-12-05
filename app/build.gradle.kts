@@ -405,6 +405,9 @@ abstract class CopyWebToAppTemplateTask : DefaultTask() {
     @get:InputFile
     abstract val templateApk: RegularFileProperty
 
+    @get:InputDirectory
+    abstract val runtimeSrcDir: DirectoryProperty
+
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
@@ -413,15 +416,28 @@ abstract class CopyWebToAppTemplateTask : DefaultTask() {
         val out = outputDir.get().asFile
         out.mkdirs()
         templateApk.get().asFile.copyTo(out.resolve("webtoapp_template.apk"), overwrite = true)
+
+        val srcOut = out.resolve("webtoapp_runtime_src").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        runtimeSrcDir.get().asFile.listFiles()
+            ?.filter { it.isFile && it.extension == "kt" }
+            ?.forEach { file ->
+                file.copyTo(srcOut.resolve(file.name), overwrite = true)
+            }
     }
 }
 
 val webToAppRuntimeApk = rootProject.layout.projectDirectory
     .file("webtoapp-runtime/build/outputs/apk/release/webtoapp-runtime-release-unsigned.apk")
+val webToAppRuntimeSrcDir = rootProject.layout.projectDirectory
+    .dir("webtoapp-runtime/src/main/java/com/frerox/webtoapp/template")
 
 val copyWebToAppTemplate = tasks.register<CopyWebToAppTemplateTask>("copyWebToAppTemplate") {
     dependsOn(":webtoapp-runtime:assembleRelease")
     templateApk.set(webToAppRuntimeApk)
+    runtimeSrcDir.set(webToAppRuntimeSrcDir)
 }
 
 androidComponents {
