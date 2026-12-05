@@ -154,6 +154,12 @@ fun SettingsScreen(
     val pillCaffeinateEnabled by viewModel.pillCaffeinateEnabled.collectAsState(initial = true)
     val pillFlashlightEnabled by viewModel.pillFlashlightEnabled.collectAsState(initial = true)
     val pillCatalogDownloadEnabled by viewModel.pillCatalogDownloadEnabled.collectAsState(initial = true)
+    val pillLiquidGlassEnabled by viewModel.pillLiquidGlassEnabled.collectAsState(initial = true)
+    val pillBatteryEnabled by viewModel.pillBatteryEnabled.collectAsState(initial = true)
+    val pillActionsEnabled by viewModel.pillActionsEnabled.collectAsState(initial = true)
+    val dashboardGridColumns by viewModel.dashboardGridColumns.collectAsState(initial = 4)
+    val featuredEngineEnabled by viewModel.featuredEngineEnabled.collectAsState(initial = true)
+    val featuredShowReasons by viewModel.featuredShowReasons.collectAsState(initial = true)
 
     val showDashboardStats by viewModel.showDashboardStats.collectAsState(initial = true)
     val showRecentTools by viewModel.showRecentTools.collectAsState(initial = true)
@@ -676,6 +682,30 @@ fun SettingsScreen(
                                         onCheckedChange = { viewModel.setFillThePillEnabled(it) }
                                     )
 
+                                    SettingsToggleItem(
+                                        title = "Pill Liquid Glass",
+                                        subtitle = "Refract scrolling dashboard content through the floating pill",
+                                        icon = Icons.Rounded.BlurOn,
+                                        checked = pillLiquidGlassEnabled,
+                                        onCheckedChange = { viewModel.setPillLiquidGlassEnabled(it) }
+                                    )
+
+                                    SettingsToggleItem(
+                                        title = "Custom Actions in Pill",
+                                        subtitle = "Show pinned custom actions inside the Universal Pill",
+                                        icon = Icons.Rounded.Bolt,
+                                        checked = pillActionsEnabled,
+                                        onCheckedChange = { viewModel.setPillActionsEnabled(it) }
+                                    )
+
+                                    SettingsToggleItem(
+                                        title = "Battery Alerts in Pill",
+                                        subtitle = "Show charging & low-battery status in the Universal Pill",
+                                        icon = Icons.Rounded.BatteryChargingFull,
+                                        checked = pillBatteryEnabled,
+                                        onCheckedChange = { viewModel.setPillBatteryEnabled(it) }
+                                    )
+
                                     SettingsItem(
                                         title = stringResource(R.string.st_SettingsScreen_q5r7),
                                         subtitle = stringResource(R.string.st_SettingsScreen_s7t9),
@@ -683,6 +713,34 @@ fun SettingsScreen(
                                         onClick = {
                                             vibrationManager?.vibrateClick()
                                             showPillTweaksPopup = true
+                                        }
+                                    )
+                                }
+                            }
+
+                            if (matches(searchQuery, "featured", "for you", "recommendations", "homes", "grid", "columns")) {
+                                SettingsToggleItem(
+                                    title = "Featured (For You)",
+                                    subtitle = "Offline local engine that learns your routines and suggests tools",
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    checked = featuredEngineEnabled,
+                                    onCheckedChange = { viewModel.setFeaturedEngineEnabled(it) }
+                                )
+                                if (featuredEngineEnabled) {
+                                    SettingsToggleItem(
+                                        title = "Show suggestion reasons",
+                                        subtitle = "Display why a tool is featured (e.g. Morning routine)",
+                                        icon = Icons.Rounded.Info,
+                                        checked = featuredShowReasons,
+                                        onCheckedChange = { viewModel.setFeaturedShowReasons(it) }
+                                    )
+                                    SettingsItem(
+                                        title = "Reset learned habits",
+                                        subtitle = "Clear local tool usage history used by Featured",
+                                        icon = Icons.Rounded.RestartAlt,
+                                        onClick = {
+                                            vibrationManager?.vibrateClick()
+                                            viewModel.clearFeaturedLearningHistory()
                                         }
                                     )
                                 }
@@ -2628,6 +2686,12 @@ fun PillTweaksPopup(
     val pillFlashlightEnabled by viewModel.pillFlashlightEnabled.collectAsState(initial = true)
     val pillFocusEnabled by viewModel.pillFocusEnabled.collectAsState(initial = true)
     val pillCatalogDownloadEnabled by viewModel.pillCatalogDownloadEnabled.collectAsState(initial = true)
+    val pillLiquidGlassEnabled by viewModel.pillLiquidGlassEnabled.collectAsState(initial = true)
+    val pillBatteryEnabled by viewModel.pillBatteryEnabled.collectAsState(initial = true)
+    val pillActionsEnabled by viewModel.pillActionsEnabled.collectAsState(initial = true)
+    val dashboardGridColumns by viewModel.dashboardGridColumns.collectAsState(initial = 4)
+    val featuredEngineEnabled by viewModel.featuredEngineEnabled.collectAsState(initial = true)
+    val featuredShowReasons by viewModel.featuredShowReasons.collectAsState(initial = true)
 
     Dialog(
         onDismissRequest = onDismiss,

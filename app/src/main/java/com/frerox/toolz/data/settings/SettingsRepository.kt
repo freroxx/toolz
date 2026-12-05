@@ -491,6 +491,20 @@ class SettingsRepository @Inject constructor(
     private val PILL_CAFFEINATE_ENABLED = booleanPreferencesKey("pill_caffeinate_enabled")
     private val PILL_FLASHLIGHT_ENABLED = booleanPreferencesKey("pill_flashlight_enabled")
     private val PILL_CATALOG_DOWNLOAD_ENABLED = booleanPreferencesKey("pill_catalog_download_enabled")
+    private val PILL_LIQUID_GLASS_ENABLED = booleanPreferencesKey("pill_liquid_glass_enabled")
+    private val PILL_COLLAPSED = booleanPreferencesKey("pill_collapsed")
+    private val PILL_BATTERY_ENABLED = booleanPreferencesKey("pill_battery_enabled")
+    private val PILL_CLIPBOARD_ENABLED = booleanPreferencesKey("pill_clipboard_enabled")
+    private val PILL_CALENDAR_ENABLED = booleanPreferencesKey("pill_calendar_enabled")
+    private val PILL_ACTIONS_ENABLED = booleanPreferencesKey("pill_actions_enabled")
+
+    // Dashboard Homes, Grid & Featured Engine
+    private val DASHBOARD_GRID_COLUMNS = intPreferencesKey("dashboard_grid_columns")
+    private val DASHBOARD_ICON_STYLE = stringPreferencesKey("dashboard_icon_style") // "CARD", "APP_ICON", "COMPACT"
+    private val FEATURED_ENGINE_ENABLED = booleanPreferencesKey("featured_engine_enabled")
+    private val FEATURED_SHOW_REASONS = booleanPreferencesKey("featured_show_reasons")
+    private val FEATURED_EXPLORATION_RATE = floatPreferencesKey("featured_exploration_rate")
+    private val DASHBOARD_MIGRATED_V2 = booleanPreferencesKey("dashboard_migrated_v2")
     private val BACKUP_FREQUENCY = stringPreferencesKey("backup_frequency")
     private val AUTO_BACKUP_CUSTOM_DAYS = intPreferencesKey("auto_backup_custom_days")
 
@@ -1136,6 +1150,19 @@ class SettingsRepository @Inject constructor(
     val pillCaffeinateEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_CAFFEINATE_ENABLED] ?: true }
     val pillFlashlightEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_FLASHLIGHT_ENABLED] ?: true }
     val pillCatalogDownloadEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_CATALOG_DOWNLOAD_ENABLED] ?: true }
+    val pillLiquidGlassEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_LIQUID_GLASS_ENABLED] ?: true }
+    val pillCollapsed: Flow<Boolean> = dataStore.data.map { it[PILL_COLLAPSED] ?: false }
+    val pillBatteryEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_BATTERY_ENABLED] ?: true }
+    val pillClipboardEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_CLIPBOARD_ENABLED] ?: true }
+    val pillCalendarEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_CALENDAR_ENABLED] ?: true }
+    val pillActionsEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_ACTIONS_ENABLED] ?: true }
+
+    val dashboardGridColumns: Flow<Int> = dataStore.data.map { it[DASHBOARD_GRID_COLUMNS] ?: 4 }
+    val dashboardIconStyle: Flow<String> = dataStore.data.map { it[DASHBOARD_ICON_STYLE] ?: "CARD" }
+    val featuredEngineEnabled: Flow<Boolean> = dataStore.data.map { it[FEATURED_ENGINE_ENABLED] ?: true }
+    val featuredShowReasons: Flow<Boolean> = dataStore.data.map { it[FEATURED_SHOW_REASONS] ?: true }
+    val featuredExplorationRate: Flow<Float> = dataStore.data.map { it[FEATURED_EXPLORATION_RATE] ?: 0.2f }
+    val dashboardMigratedV2: Flow<Boolean> = dataStore.data.map { it[DASHBOARD_MIGRATED_V2] ?: false }
     val backupFrequency: Flow<String> = dataStore.data.map { it[BACKUP_FREQUENCY] ?: "Never" }
     val autoBackupCustomDays: Flow<Int> = dataStore.data.map { 
         try {
@@ -2367,5 +2394,55 @@ class SettingsRepository @Inject constructor(
             it.remove(USER_NAME)
             it.remove(ONBOARDING_COMPLETED)
         }
+    }
+
+    // ── Dashboard V2 (Homes, Grid, Featured & Pill) ───────────────────────────
+
+    suspend fun setPillLiquidGlassEnabled(enabled: Boolean) {
+        dataStore.edit { it[PILL_LIQUID_GLASS_ENABLED] = enabled }
+    }
+
+    suspend fun setPillCollapsed(collapsed: Boolean) {
+        dataStore.edit { it[PILL_COLLAPSED] = collapsed }
+    }
+
+    suspend fun setPillBatteryEnabled(enabled: Boolean) {
+        dataStore.edit { it[PILL_BATTERY_ENABLED] = enabled }
+    }
+
+    suspend fun setPillClipboardEnabled(enabled: Boolean) {
+        dataStore.edit { it[PILL_CLIPBOARD_ENABLED] = enabled }
+    }
+
+    suspend fun setPillCalendarEnabled(enabled: Boolean) {
+        dataStore.edit { it[PILL_CALENDAR_ENABLED] = enabled }
+    }
+
+    suspend fun setPillActionsEnabled(enabled: Boolean) {
+        dataStore.edit { it[PILL_ACTIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setDashboardGridColumns(columns: Int) {
+        dataStore.edit { it[DASHBOARD_GRID_COLUMNS] = columns.coerceIn(3, 6) }
+    }
+
+    suspend fun setDashboardIconStyle(style: String) {
+        dataStore.edit { it[DASHBOARD_ICON_STYLE] = style }
+    }
+
+    suspend fun setFeaturedEngineEnabled(enabled: Boolean) {
+        dataStore.edit { it[FEATURED_ENGINE_ENABLED] = enabled }
+    }
+
+    suspend fun setFeaturedShowReasons(show: Boolean) {
+        dataStore.edit { it[FEATURED_SHOW_REASONS] = show }
+    }
+
+    suspend fun setFeaturedExplorationRate(rate: Float) {
+        dataStore.edit { it[FEATURED_EXPLORATION_RATE] = rate.coerceIn(0f, 0.5f) }
+    }
+
+    suspend fun setDashboardMigratedV2(migrated: Boolean) {
+        dataStore.edit { it[DASHBOARD_MIGRATED_V2] = migrated }
     }
 }

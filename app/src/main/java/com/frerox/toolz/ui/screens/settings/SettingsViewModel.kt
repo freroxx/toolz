@@ -129,6 +129,12 @@ class SettingsViewModel @Inject constructor(
     val pillCaffeinateEnabled = repository.pillCaffeinateEnabled
     val pillFlashlightEnabled = repository.pillFlashlightEnabled
     val pillCatalogDownloadEnabled = repository.pillCatalogDownloadEnabled
+    val pillLiquidGlassEnabled = repository.pillLiquidGlassEnabled
+    val pillBatteryEnabled = repository.pillBatteryEnabled
+    val pillActionsEnabled = repository.pillActionsEnabled
+    val dashboardGridColumns = repository.dashboardGridColumns
+    val featuredEngineEnabled = repository.featuredEngineEnabled
+    val featuredShowReasons = repository.featuredShowReasons
     val caffeinateAutoSummaryNotification = repository.caffeinateAutoSummaryNotification
     val caffeinateNotificationsEnabled = repository.caffeinateNotificationsEnabled
 
@@ -249,6 +255,16 @@ class SettingsViewModel @Inject constructor(
     fun setShowQibla(enabled: Boolean) = viewModelScope.launch { repository.setShowQibla(enabled) }
     fun setStepCounterEnabled(enabled: Boolean) = viewModelScope.launch { repository.setStepCounterEnabled(enabled) }
     fun setShowToolzPill(enabled: Boolean) = viewModelScope.launch { repository.setShowToolzPill(enabled) }
+    fun setPillLiquidGlassEnabled(enabled: Boolean) = viewModelScope.launch { repository.setPillLiquidGlassEnabled(enabled) }
+    fun setPillBatteryEnabled(enabled: Boolean) = viewModelScope.launch { repository.setPillBatteryEnabled(enabled) }
+    fun setPillActionsEnabled(enabled: Boolean) = viewModelScope.launch { repository.setPillActionsEnabled(enabled) }
+    fun setDashboardGridColumns(columns: Int) = viewModelScope.launch { repository.setDashboardGridColumns(columns) }
+    fun setFeaturedEngineEnabled(enabled: Boolean) = viewModelScope.launch { repository.setFeaturedEngineEnabled(enabled) }
+    fun setFeaturedShowReasons(show: Boolean) = viewModelScope.launch { repository.setFeaturedShowReasons(show) }
+    fun clearFeaturedLearningHistory() = viewModelScope.launch {
+        database.dashboardDao().deleteAllUsageEvents()
+        database.dashboardDao().deleteAllFeedback()
+    }
     fun setFillThePillEnabled(enabled: Boolean) = viewModelScope.launch { repository.setFillThePillEnabled(enabled) }
     fun setPillTodoEnabled(enabled: Boolean) = viewModelScope.launch { repository.setPillTodoEnabled(enabled) }
     fun setPillFocusEnabled(enabled: Boolean) = viewModelScope.launch { repository.setPillFocusEnabled(enabled) }
