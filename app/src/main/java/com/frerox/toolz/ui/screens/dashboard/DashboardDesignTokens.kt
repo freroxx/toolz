@@ -1,0 +1,82 @@
+/*
+ * Copyright (C) 2026 Toolz Contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.frerox.toolz.ui.screens.dashboard
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UNIFIED DASHBOARD DESIGN TOKENS
+//
+// SHAPE  — concentric scale. A child's radius ≈ parent radius − padding:
+//            Tile 16  → icon tiles, thumbnails, chips, 1×1 compact tiles
+//            Card 28  → cards, grid tiles, rows, dropdowns, search field
+//            Pill 32  → universal pill + floating toolbar
+//            Sheet 32 → modal bottom sheets
+// SPACE  — strict 4dp grid.
+// MOTION — M3 Expressive springs: spatial for position/scale, settled for size,
+//          critically damped effects for color/alpha.
+// ─────────────────────────────────────────────────────────────────────────────
+
+object DashShape {
+    val Tile = RoundedCornerShape(16.dp)
+    val TilePressed = RoundedCornerShape(12.dp)
+    val Card = RoundedCornerShape(28.dp)
+    val CardPressed = RoundedCornerShape(18.dp)
+    val Pill = RoundedCornerShape(32.dp)
+    val Sheet = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+}
+
+object DashSpace {
+    val Xs = 4.dp
+    val S = 8.dp
+    val M = 12.dp
+    val L = 16.dp
+    val Xl = 20.dp
+    val Xxl = 24.dp
+    val Section = 32.dp
+}
+
+object DashMotion {
+    fun <T> spatial(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+
+    fun <T> fastSpatial(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 0.65f, stiffness = 800f)
+
+    fun <T> settled(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 1f, stiffness = 380f)
+
+    fun <T> effects(durationMs: Int = 220): FiniteAnimationSpec<T> =
+        tween(durationMs, easing = FastOutSlowInEasing)
+
+    fun <T> effectsSpring(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 1f, stiffness = 1600f)
+
+    val expandIn = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(200))
+    val shrinkOut = shrinkVertically(spring(stiffness = Spring.StiffnessMedium)) + fadeOut(tween(150))
+}
