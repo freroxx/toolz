@@ -11,6 +11,7 @@ package com.frerox.toolz.ui.screens.webtoapp.components
 
 import android.annotation.SuppressLint
 import android.graphics.BitmapFactory
+import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -34,28 +35,36 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -316,6 +325,10 @@ fun FullscreenLivePreviewDialog(
     var progress by remember { mutableIntStateOf(0) }
     var currentUrl by remember { mutableStateOf(project.sourceUrl) }
     var desktopMode by remember { mutableStateOf(false) }
+    var showConsole by remember { mutableStateOf(false) }
+    var consoleFilter by remember { mutableStateOf("ALL") }
+    var jsEvalInput by remember { mutableStateOf("") }
+    val consoleLogs = remember { mutableStateListOf<Pair<String, String>>() } // (level, text)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -359,6 +372,13 @@ fun FullscreenLivePreviewDialog(
                             color = barInk.copy(alpha = 0.8f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(onClick = { showConsole = !showConsole }) {
+                        Icon(
+                            Icons.Rounded.Terminal,
+                            contentDescription = "JS Console",
+                            tint = if (showConsole) Color(0xFF38BDF8) else barInk,
                         )
                     }
                     IconButton(onClick = {
@@ -441,6 +461,19 @@ fun FullscreenLivePreviewDialog(
                                         override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                             progress = newProgress
                                         }
+
+                                        override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                                            if (consoleMessage != null) {
+                                                val lvl = when (consoleMessage.messageLevel()) {
+                                                    ConsoleMessage.MessageLevel.ERROR -> "ERROR"
+                                                    ConsoleMessage.MessageLevel.WARNING -> "WARN"
+                                                    else -> "LOG"
+                                                }
+                                                if (consoleLogs.size >= 250) consoleLogs.removeAt(0)
+                                                consoleLogs.add(lvl to "${consoleMessage.message()} (L${consoleMessage.lineNumber()})")
+                                            }
+                                            return super.onConsoleMessage(consoleMessage)
+                                        }
                                     }
                                     loadUrl(targetUrl)
                                     webViewRef = this
@@ -463,6 +496,85 @@ fun FullscreenLivePreviewDialog(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    }
+                }
+
+                if (showConsole) {
+                    Surface(
+                        color = Color(0xFF0F172A),
+                        contentColor = Color(0xFFE2E8F0),
+                        modifier = Modifier.fillMaxWidth().height(210.dp),
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    "JS Console",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF38BDF8),
+                                )
+                                listOf("ALL", "LOG", "WARN", "ERROR").forEach { lvl ->
+                                    FilterChip(
+                                        selected = consoleFilter == lvl,
+                                        onClick = { consoleFilter = lvl },
+                                        label = { Text(lvl, style = MaterialTheme.typography.labelSmall) },
+                                    )
+                                }
+                                Spacer(Modifier.weight(1f))
+                                IconButton(
+                                    onClick = { consoleLogs.clear() },
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(Icons.Rounded.DeleteSweep, "Clear", tint = Color(0xFF94A3B8), modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            val visibleLogs = consoleLogs.filter { consoleFilter == "ALL" || it.first == consoleFilter }
+                            LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                items(visibleLogs) { (lvl, msg) ->
+                                    val c = when (lvl) {
+                                        "ERROR" -> Color(0xFFFCA5A5)
+                                        "WARN" -> Color(0xFFFDE047)
+                                        else -> Color(0xFFCBD5E1)
+                                    }
+                                    Text(
+                                        text = "[$lvl] $msg",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                        color = c,
+                                        modifier = Modifier.padding(vertical = 2.dp),
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                OutlinedTextField(
+                                    value = jsEvalInput,
+                                    onValueChange = { jsEvalInput = it },
+                                    placeholder = { Text("Run JS expression...", style = MaterialTheme.typography.labelSmall) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(onClick = {
+                                    val code = jsEvalInput.trim()
+                                    if (code.isNotEmpty()) {
+                                        consoleLogs.add("LOG" to "> $code")
+                                        webViewRef?.evaluateJavascript(code) { res ->
+                                            consoleLogs.add("LOG" to "< ${res ?: "undefined"}")
+                                        }
+                                        jsEvalInput = ""
+                                    }
+                                }) {
+                                    Icon(Icons.AutoMirrored.Rounded.Send, "Eval JS", tint = Color(0xFF38BDF8))
+                                }
+                            }
                         }
                     }
                 }

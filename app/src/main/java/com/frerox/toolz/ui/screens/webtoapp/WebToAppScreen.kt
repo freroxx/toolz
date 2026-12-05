@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -88,11 +89,13 @@ import com.frerox.toolz.ui.components.ExpressiveTopAppBar
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.horizontalFadingEdges
+import com.frerox.toolz.ui.screens.webtoapp.components.BuildSettingsSheet
 import com.frerox.toolz.ui.screens.webtoapp.components.CodeEditorDialog
 import com.frerox.toolz.ui.screens.webtoapp.components.ForgeWizardContent
 import com.frerox.toolz.ui.screens.webtoapp.components.FullscreenLivePreviewDialog
 import com.frerox.toolz.ui.screens.webtoapp.components.PrivilegedStatusSheet
 import com.frerox.toolz.ui.screens.webtoapp.components.RemoteControlSheet
+import com.frerox.toolz.ui.screens.webtoapp.components.WebsiteCompatibilityDialog
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -113,11 +116,15 @@ fun WebToAppScreen(
     val editorFilePath by viewModel.editorFilePath.collectAsStateWithLifecycle()
     val editorContent by viewModel.editorContent.collectAsStateWithLifecycle()
     val privilegedStatus by viewModel.privilegedStatus.collectAsStateWithLifecycle()
+    val compatibilityReport by viewModel.compatibilityReport.collectAsStateWithLifecycle()
+    val buildSettings by viewModel.buildSettings.collectAsStateWithLifecycle()
+    val dismissedUpdateIds by viewModel.dismissedUpdateIds.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var wizardStep by remember { mutableIntStateOf(0) }
     var selectedRemoteApp by remember { mutableStateOf<DetectedWebApp?>(null) }
     var showEditorPreview by remember { mutableStateOf(false) }
+    var showBuildSettingsSheet by remember { mutableStateOf(false) }
     var showPrivilegedSheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -198,6 +205,13 @@ fun WebToAppScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showBuildSettingsSheet = true }) {
+                        Icon(
+                            Icons.Rounded.Tune,
+                            contentDescription = "Build Settings",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     IconButton(onClick = {
                         viewModel.refreshPrivilegedStatus()
                         showPrivilegedSheet = true
@@ -239,12 +253,24 @@ fun WebToAppScreen(
                 modifier = Modifier.padding(padding).imePadding(),
             )
         } else {
-            Column(
+            val pendingUpdateProject = remember(projects, detectedApps, dismissedUpdateIds) {
+                projects.firstOrNull { proj ->
+                    if (proj.id in dismissedUpdateIds) return@firstOrNull false
+                    val installed = detectedApps.firstOrNull { it.packageName == proj.packageId } ?: return@firstOrNull false
+                    (proj.lastBuiltAt > 0L && proj.updatedAt > proj.lastBuiltAt + 1_000L) ||
+                        proj.versionCode > installed.versionCode
+                }
+            }
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 16.dp),
+                    .padding(padding),
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -352,12 +378,14 @@ fun WebToAppScreen(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
+                                            val sizeKb = (proj.lastBuiltApkSizeBytes.takeIf { it > 0L } ?: builtFile?.length() ?: 0L) / 1024
+                                            val sizeBadge = if (sizeKb > 0L) " · ${sizeKb} KB" else ""
                                             val statusText = when {
                                                 installed != null && proj.versionCode > installed.versionCode ->
-                                                    "Installed v${installed.versionName} → Draft v${proj.versionName}"
+                                                    "Installed v${installed.versionName} → Draft v${proj.versionName}$sizeBadge"
                                                 installed != null ->
-                                                    "Installed v${installed.versionName} (${installed.versionCode})"
-                                                builtFile != null -> "APK Built · v${proj.versionName}"
+                                                    "Installed v${installed.versionName} (${installed.versionCode})$sizeBadge"
+                                                builtFile != null -> "APK Built · v${proj.versionName}$sizeBadge"
                                                 else -> "Draft · v${proj.versionName}"
                                             }
                                             Text(
@@ -445,6 +473,54 @@ fun WebToAppScreen(
                         }
                     }
                 }
+                }
+                if (pendingUpdateProject != null) {
+                    androidx.compose.material3.Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        tonalElevation = 8.dp,
+                        shadowElevation = 8.dp,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 84.dp, bottom = 16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Update app?",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Text(
+                                    text = "${pendingUpdateProject.appName} has unbuilt edits",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            androidx.compose.material3.TextButton(
+                                onClick = { viewModel.dismissUpdatePrompt(pendingUpdateProject.id) },
+                            ) {
+                                Text("Later")
+                            }
+                            androidx.compose.material3.FilledTonalButton(
+                                onClick = {
+                                    wizardStep = 3
+                                    viewModel.openProject(pendingUpdateProject)
+                                },
+                            ) {
+                                Text("Update")
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -488,6 +564,22 @@ fun WebToAppScreen(
             onRefresh = { viewModel.refreshPrivilegedStatus() },
             onRequestShizukuPermission = { viewModel.requestShizukuPermission() },
             onOpenPrivilegedSettings = onOpenPrivilegedSettings,
+        )
+    }
+
+    if (showBuildSettingsSheet) {
+        BuildSettingsSheet(
+            settings = buildSettings,
+            hasReleaseKeystore = viewModel.hasReleaseKeystore(),
+            onUpdateSettings = { viewModel.updateBuildSettings(it) },
+            onDismiss = { showBuildSettingsSheet = false },
+        )
+    }
+
+    compatibilityReport?.let { report ->
+        WebsiteCompatibilityDialog(
+            report = report,
+            onDismiss = { viewModel.dismissCompatibilityReport() },
         )
     }
 

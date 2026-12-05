@@ -12,6 +12,7 @@ package com.frerox.toolz.ui.screens.webtoapp.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Save
@@ -54,6 +56,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -161,6 +165,9 @@ fun CodeEditorDialog(
                             Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo")
                         }
                     }
+                    IconButton(onClick = { applyEdit(CodeFormatter.format(draft, ext)) }) {
+                        Icon(Icons.Rounded.AutoFixHigh, contentDescription = "Format Code")
+                    }
                     IconButton(onClick = { showFindBar = !showFindBar }) {
                         Icon(Icons.Rounded.Search, contentDescription = "Find & Replace")
                     }
@@ -243,31 +250,46 @@ fun CodeEditorDialog(
                         .verticalScroll(codeVScroll)
                         .padding(12.dp),
                 ) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
+                    val editorTextStyle = TextStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    )
+                    var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                    val visualLineCount = maxOf(lines.size, textLayout?.lineCount ?: lines.size)
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 36.dp),
+                    ) {
                         Column(
-                            modifier = Modifier.width(34.dp).padding(end = 8.dp),
+                            modifier = Modifier.width(44.dp).padding(end = 10.dp),
                             horizontalAlignment = Alignment.End,
                         ) {
-                            for (i in 1..lines.size) {
+                            for (i in 1..visualLineCount) {
                                 Text(
                                     text = i.toString(),
-                                    style = TextStyle(
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 13.sp,
-                                        lineHeight = 20.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    softWrap = false,
+                                    maxLines = 1,
+                                    style = editorTextStyle.copy(
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                                     ),
                                 )
                             }
                         }
 
+                        val isDark = isSystemInDarkTheme()
+                        val syntaxTransform = remember(ext, isDark) {
+                            CodeSyntaxVisualTransformation(ext, isDark)
+                        }
                         BasicTextField(
                             value = draft,
                             onValueChange = { applyEdit(it) },
-                            textStyle = TextStyle(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp,
-                                lineHeight = 20.sp,
+                            onTextLayout = { textLayout = it },
+                            visualTransformation = syntaxTransform,
+                            textStyle = editorTextStyle.copy(
                                 color = MaterialTheme.colorScheme.onSurface,
                             ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),

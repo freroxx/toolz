@@ -72,6 +72,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.webtoapp.PackageIdValidator
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.frerox.toolz.data.webtoapp.AppThemeMode
+import com.frerox.toolz.data.webtoapp.BuildLogLevel
+import com.frerox.toolz.data.webtoapp.CachePolicy
+import com.frerox.toolz.data.webtoapp.LoadingScreenStyle
 import com.frerox.toolz.data.webtoapp.WebAppPresetMode
 import com.frerox.toolz.data.webtoapp.WebAppProjectEntity
 import com.frerox.toolz.data.webtoapp.build.ApkBuildEvent
@@ -109,8 +118,15 @@ fun ForgeWizardContent(
     modifier: Modifier = Modifier,
 ) {
     val stepTitles = listOf("Source", "Identity", "WebView", "Build")
+    val buildLogs by viewModel.buildLogs.collectAsStateWithLifecycle()
+    val buildSettings by viewModel.buildSettings.collectAsStateWithLifecycle()
+    val isCheckingCompatibility by viewModel.isCheckingCompatibility.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboardManager.current
 
-    var useReleaseKey by remember { mutableStateOf(false) }
+    var useReleaseKey by remember(buildSettings.defaultFlavor) {
+        mutableStateOf(buildSettings.defaultFlavor == "RELEASE" && viewModel.hasReleaseKeystore())
+    }
+    var showBuildLogs by remember { mutableStateOf(false) }
     var releasePassword by remember { mutableStateOf(viewModel.sessionReleasePassword) }
     var releaseAlias by remember { mutableStateOf(viewModel.sessionReleaseAlias) }
     var showAdvancedWebView by remember { mutableStateOf(false) }
@@ -269,12 +285,24 @@ fun ForgeWizardContent(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(16.dp),
                             )
-                            ToolzOutlinedExpressiveButton(
-                                onClick = { viewModel.fetchUrlMetadata(project.sourceUrl) },
-                                enabled = !isFetchingMeta && project.sourceUrl.isNotBlank(),
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(if (isFetchingMeta) "Fetching title…" else "Auto-fill App Name from URL")
+                                ToolzOutlinedExpressiveButton(
+                                    onClick = { viewModel.fetchUrlMetadata(project.sourceUrl) },
+                                    enabled = !isFetchingMeta && project.sourceUrl.isNotBlank(),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(if (isFetchingMeta) "Fetching…" else "Auto-fill Name & Icon")
+                                }
+                                ToolzOutlinedExpressiveButton(
+                                    onClick = { viewModel.checkWebsiteCompatibility(project.sourceUrl) },
+                                    enabled = !isCheckingCompatibility && project.sourceUrl.isNotBlank(),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(if (isCheckingCompatibility) "Checking…" else "Check Site")
+                                }
                             }
                             ToggleRow(
                                 title = "Allow cleartext HTTP",
@@ -573,6 +601,79 @@ fun ForgeWizardContent(
                             }
                         }
 
+                        Text("App Theme", style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AppThemeMode.entries.forEach { mode ->
+                                ExpressiveFilterChip(
+                                    selected = wvCfg.themeMode == mode,
+                                    onClick = {
+                                        viewModel.updateActiveProject {
+                                            it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(themeMode = mode)))
+                                        }
+                                    },
+                                    label = { Text(mode.label) },
+                                )
+                            }
+                        }
+
+                        Text("Loading Screen", style = MaterialTheme.typography.labelLarge)
+                        val loadingScroll = rememberScrollState()
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalFadingEdges(loadingScroll).horizontalScroll(loadingScroll),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            LoadingScreenStyle.entries.forEach { style ->
+                                ExpressiveFilterChip(
+                                    selected = wvCfg.loadingScreen.style == style,
+                                    onClick = {
+                                        viewModel.updateActiveProject {
+                                            it.copy(
+                                                webViewConfigJson = viewModel.encodeWebViewConfig(
+                                                    wvCfg.copy(loadingScreen = wvCfg.loadingScreen.copy(style = style))
+                                                )
+                                            )
+                                        }
+                                    },
+                                    label = { Text(style.label) },
+                                )
+                            }
+                        }
+                        if (wvCfg.loadingScreen.style == LoadingScreenStyle.SPINNER_OVERLAY) {
+                            OutlinedTextField(
+                                value = wvCfg.loadingScreen.title,
+                                onValueChange = { t ->
+                                    viewModel.updateActiveProject {
+                                        it.copy(
+                                            webViewConfigJson = viewModel.encodeWebViewConfig(
+                                                wvCfg.copy(loadingScreen = wvCfg.loadingScreen.copy(title = t))
+                                            )
+                                        )
+                                    }
+                                },
+                                label = { Text("Loading Message") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                            )
+                        } else if (wvCfg.loadingScreen.style == LoadingScreenStyle.CUSTOM_HTML) {
+                            OutlinedTextField(
+                                value = wvCfg.loadingScreen.customHtml,
+                                onValueChange = { html ->
+                                    viewModel.updateActiveProject {
+                                        it.copy(
+                                            webViewConfigJson = viewModel.encodeWebViewConfig(
+                                                wvCfg.copy(loadingScreen = wvCfg.loadingScreen.copy(customHtml = html))
+                                            )
+                                        )
+                                    }
+                                },
+                                label = { Text("Custom Loading HTML") },
+                                minLines = 2,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                            )
+                        }
+
                         ToggleRow(
                             title = "Show Splash Screen",
                             subtitle = "Displays app icon on launch until content paints",
@@ -618,6 +719,31 @@ fun ForgeWizardContent(
                         }
                         ToggleRow("Pinch Zoom", "Allow zoom gestures", wvCfg.zoomEnabled) { c ->
                             viewModel.updateActiveProject { it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(zoomEnabled = c))) }
+                        }
+
+                        Text("Offline Resource Caching", style = MaterialTheme.typography.labelLarge)
+                        val cacheScroll = rememberScrollState()
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalFadingEdges(cacheScroll).horizontalScroll(cacheScroll),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CachePolicy.entries.forEach { policy ->
+                                ExpressiveFilterChip(
+                                    selected = wvCfg.cachePolicy == policy,
+                                    onClick = {
+                                        viewModel.updateActiveProject {
+                                            it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(cachePolicy = policy)))
+                                        }
+                                    },
+                                    label = { Text(policy.label) },
+                                )
+                            }
+                        }
+                        ToggleRow("In-App Cache & Cookie Menu", "Show DEV button to clear cache & cookies inside app", wvCfg.enableInAppCacheMenu) { c ->
+                            viewModel.updateActiveProject { it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(enableInAppCacheMenu = c))) }
+                        }
+                        ToggleRow("In-App JS Console", "Capture console.log & allow JS eval inside app", wvCfg.enableJsConsole) { c ->
+                            viewModel.updateActiveProject { it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(enableJsConsole = c))) }
                         }
 
                         Row(
@@ -965,7 +1091,57 @@ fun ForgeWizardContent(
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    null -> Unit
+                    is ApkBuildEvent.Log, null -> Unit
+                }
+
+                if (buildLogs.isNotEmpty()) {
+                    ExpressiveCard(onClick = { showBuildLogs = !showBuildLogs }, compactGlass = true) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "Build Logs (${buildLogs.size})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = {
+                                            val text = buildLogs.joinToString("\n") { "[${it.level}] [${it.stage}] ${it.message}" }
+                                            clipboard.setText(AnnotatedString(text))
+                                        },
+                                        modifier = Modifier.size(28.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.ContentCopy, "Copy Build Logs", modifier = Modifier.size(16.dp))
+                                    }
+                                    Icon(
+                                        if (showBuildLogs) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                        contentDescription = null,
+                                    )
+                                }
+                            }
+                            AnimatedVisibility(visible = showBuildLogs) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    buildLogs.forEach { entry ->
+                                        val tint = when (entry.level) {
+                                            BuildLogLevel.ERROR -> MaterialTheme.colorScheme.error
+                                            BuildLogLevel.WARN -> Color(0xFFD97706)
+                                            BuildLogLevel.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                        Text(
+                                            text = "[${entry.stage}] ${entry.message}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = tint,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 val installedMatch = remember(detectedApps, project.packageId) {

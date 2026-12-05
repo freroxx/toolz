@@ -18,13 +18,18 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.frerox.toolz.data.webtoapp.BuildLogEntry
+import com.frerox.toolz.data.webtoapp.BuildLogLevel
 import com.frerox.toolz.data.webtoapp.LinkRulesConfig
 import com.frerox.toolz.data.webtoapp.NativeFeaturesConfig
 import com.frerox.toolz.data.webtoapp.PackageIdValidator
 import com.frerox.toolz.data.webtoapp.WebAppPresetMode
 import com.frerox.toolz.data.webtoapp.WebAppProjectDao
 import com.frerox.toolz.data.webtoapp.WebAppProjectEntity
+import com.frerox.toolz.data.webtoapp.WebToAppBuildSettings
 import com.frerox.toolz.data.webtoapp.WebViewBehaviorConfig
+import com.frerox.toolz.data.webtoapp.WebsiteCompatibilityReport
+import com.frerox.toolz.data.webtoapp.WebsiteDiagnostics
 import com.frerox.toolz.data.webtoapp.build.ApkBuildEvent
 import com.frerox.toolz.data.webtoapp.build.ApkBuilderEngine
 import com.frerox.toolz.data.webtoapp.build.ApkSignerService
@@ -95,6 +100,45 @@ class WebToAppViewModel @Inject constructor(
 
     private val _isFetchingMeta = MutableStateFlow(false)
     val isFetchingMeta: StateFlow<Boolean> = _isFetchingMeta.asStateFlow()
+
+    private val _compatibilityReport = MutableStateFlow<WebsiteCompatibilityReport?>(null)
+    val compatibilityReport: StateFlow<WebsiteCompatibilityReport?> = _compatibilityReport.asStateFlow()
+
+    private val _isCheckingCompatibility = MutableStateFlow(false)
+    val isCheckingCompatibility: StateFlow<Boolean> = _isCheckingCompatibility.asStateFlow()
+
+    private val _buildLogs = MutableStateFlow<List<BuildLogEntry>>(emptyList())
+    val buildLogs: StateFlow<List<BuildLogEntry>> = _buildLogs.asStateFlow()
+
+    private val _dismissedUpdateIds = MutableStateFlow<Set<String>>(emptySet())
+    val dismissedUpdateIds: StateFlow<Set<String>> = _dismissedUpdateIds.asStateFlow()
+
+    fun dismissUpdatePrompt(projectId: String) {
+        _dismissedUpdateIds.value = _dismissedUpdateIds.value + projectId
+    }
+
+    private val buildPrefs by lazy {
+        context.getSharedPreferences("webtoapp_build_settings", Context.MODE_PRIVATE)
+    }
+
+    private val _buildSettings = MutableStateFlow(loadBuildSettings())
+    val buildSettings: StateFlow<WebToAppBuildSettings> = _buildSettings.asStateFlow()
+
+    private fun loadBuildSettings(): WebToAppBuildSettings {
+        val raw = buildPrefs.getString("settings_json", null) ?: return WebToAppBuildSettings()
+        return runCatching { json.decodeFromString<WebToAppBuildSettings>(raw) }
+            .getOrElse { WebToAppBuildSettings() }
+    }
+
+    fun updateBuildSettings(transform: (WebToAppBuildSettings) -> WebToAppBuildSettings) {
+        val updated = transform(_buildSettings.value).validated()
+        _buildSettings.value = updated
+        buildPrefs.edit().putString("settings_json", json.encodeToString(updated)).apply()
+    }
+
+    fun clearBuildLogs() {
+        _buildLogs.value = emptyList()
+    }
 
     private val _workspaceFiles = MutableStateFlow<List<WorkspaceFileItem>>(emptyList())
     val workspaceFiles: StateFlow<List<WorkspaceFileItem>> = _workspaceFiles.asStateFlow()
@@ -345,6 +389,7 @@ class WebToAppViewModel @Inject constructor(
         val current = _activeProject.value ?: return
         val updated = transform(current).copy(updatedAt = System.currentTimeMillis())
         _activeProject.value = updated
+        _dismissedUpdateIds.value = _dismissedUpdateIds.value - updated.id
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(300L)
@@ -461,36 +506,74 @@ class WebToAppViewModel @Inject constructor(
     fun encodeLinkRules(cfg: LinkRulesConfig): String = json.encodeToString(cfg)
 
     fun fetchUrlMetadata(rawUrl: String) {
-        val normalized = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
-            rawUrl.trim()
-        } else {
-            "https://${rawUrl.trim()}"
-        }
+        val projectId = _activeProject.value?.id ?: "default"
         viewModelScope.launch {
             _isFetchingMeta.value = true
             try {
-                val title = withContext(Dispatchers.IO) {
-                    val req = Request.Builder().url(normalized).header("User-Agent", "Mozilla/5.0").build()
-                    okHttpClient.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) return@use null
-                        val html = resp.body?.string().orEmpty()
-                        Jsoup.parse(html).title().trim().takeIf { it.isNotBlank() }
-                    }
-                }
-                updateActiveProject { p ->
-                    val newName = title?.take(32) ?: p.appName
-                    p.copy(
-                        sourceUrl = normalized,
-                        appName = newName,
-                        packageId = PackageIdValidator.deriveFromAppName(newName),
+                val iconCacheDir = File(context.filesDir, "webtoapp_icons")
+                val meta = withContext(Dispatchers.IO) {
+                    WebsiteDiagnostics.fetchMetadataAndManifest(
+                        client = okHttpClient,
+                        rawUrl = rawUrl,
+                        iconCacheDir = iconCacheDir,
+                        projectId = projectId,
                     )
                 }
+                updateActiveProject { p ->
+                    val newName = meta.title?.take(32) ?: p.appName
+                    val currentBehavior = runCatching {
+                        json.decodeFromString<WebViewBehaviorConfig>(p.webViewConfigJson)
+                    }.getOrElse { WebViewBehaviorConfig() }
+                    val updatedBehavior = if (meta.pwaDisplayMode != null) {
+                        currentBehavior.copy(pwaDisplayMode = meta.pwaDisplayMode)
+                    } else {
+                        currentBehavior
+                    }
+                    p.copy(
+                        sourceUrl = meta.normalizedUrl,
+                        appName = newName,
+                        packageId = PackageIdValidator.deriveFromAppName(newName),
+                        iconPath = if (p.iconPath.isBlank() && !meta.savedIconPath.isNullOrBlank()) {
+                            meta.savedIconPath
+                        } else {
+                            p.iconPath
+                        },
+                        primaryColorHex = meta.themeColorHex ?: p.primaryColorHex,
+                        statusBarColorHex = meta.themeColorHex ?: p.statusBarColorHex,
+                        splashColorHex = meta.splashColorHex ?: p.splashColorHex,
+                        webViewConfigJson = encodeWebViewConfig(updatedBehavior),
+                    )
+                }
+                val iconNote = if (meta.savedIconPath != null) " + favicon" else ""
+                val pwaNote = if (meta.hasPwaManifest) " + PWA manifest" else ""
+                _statusMessage.value = "Detected metadata$iconNote$pwaNote"
             } catch (t: Throwable) {
-                _statusMessage.value = "Could not fetch page title: ${t.message}"
+                _statusMessage.value = "Could not fetch site metadata: ${t.message}"
             } finally {
                 _isFetchingMeta.value = false
             }
         }
+    }
+
+    fun checkWebsiteCompatibility(rawUrl: String) {
+        if (rawUrl.isBlank()) return
+        viewModelScope.launch {
+            _isCheckingCompatibility.value = true
+            try {
+                val report = withContext(Dispatchers.IO) {
+                    WebsiteDiagnostics.inspectCompatibility(okHttpClient, rawUrl)
+                }
+                _compatibilityReport.value = report
+            } catch (t: Throwable) {
+                _statusMessage.value = "Compatibility check failed: ${t.message}"
+            } finally {
+                _isCheckingCompatibility.value = false
+            }
+        }
+    }
+
+    fun dismissCompatibilityReport() {
+        _compatibilityReport.value = null
     }
 
     fun importLocalBundle(uri: Uri, replaceAll: Boolean = true) {
@@ -628,7 +711,17 @@ class WebToAppViewModel @Inject constructor(
     }
 
     fun buildApk(useReleaseKey: Boolean, releasePassword: String, releaseAlias: String?) {
-        val project = _activeProject.value ?: return
+        val initialProject = _activeProject.value ?: return
+        val settings = _buildSettings.value
+        val project = if (settings.autoBumpVersionCodeOnRebuild && initialProject.lastBuiltAt > 0L) {
+            initialProject.copy(versionCode = initialProject.versionCode + 1)
+        } else {
+            initialProject
+        }
+        if (project != initialProject) {
+            _activeProject.value = project
+        }
+        _buildLogs.value = emptyList()
         viewModelScope.launch {
             projectDao.upsert(project)
             val material = try {
@@ -640,20 +733,43 @@ class WebToAppViewModel @Inject constructor(
                     }
                 }
             } catch (t: Throwable) {
-                _buildEvent.value = ApkBuildEvent.Failed(t.message ?: "Unable to unlock keystore")
+                val msg = t.message ?: "Unable to unlock keystore"
+                _buildLogs.value = _buildLogs.value + BuildLogEntry(
+                    level = BuildLogLevel.ERROR,
+                    stage = "KEYSTORE",
+                    message = msg,
+                )
+                _buildEvent.value = ApkBuildEvent.Failed(msg)
                 return@launch
             }
 
-            builderEngine.buildApk(project, material).collect { ev ->
+            builderEngine.buildApk(
+                project = project,
+                signingMaterial = material,
+                minSdkVersion = settings.minSdk,
+                targetSdkVersion = settings.targetSdk,
+            ).collect { ev ->
+                if (ev is ApkBuildEvent.Log) {
+                    _buildLogs.value = _buildLogs.value + ev.entry
+                    return@collect
+                }
                 _buildEvent.value = ev
                 if (ev is ApkBuildEvent.Completed) {
                     updateActiveProject {
                         it.copy(
                             lastBuiltApkPath = ev.apkFile.absolutePath,
+                            lastBuiltApkSizeBytes = ev.sizeBytes,
                             lastBuiltAt = System.currentTimeMillis(),
                         )
                     }
                     refreshDetectedApps()
+                    if (settings.autoInstallAfterBuild) {
+                        if (_privilegedStatus.value.isPrivilegedReady) {
+                            installApkPrivileged(ev.apkFile)
+                        } else {
+                            installApk(ev.apkFile)
+                        }
+                    }
                 }
             }
         }
@@ -747,7 +863,7 @@ class WebToAppViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching {
                 context.contentResolver.openOutputStream(destUri)?.use { out ->
-                    studioExporter.exportProjectZip(project, out)
+                    studioExporter.exportProjectZip(project, out, _buildSettings.value)
                 } ?: error("Cannot open destination")
             }.onSuccess {
                 _statusMessage.value = "Android Studio project exported (.zip)"
