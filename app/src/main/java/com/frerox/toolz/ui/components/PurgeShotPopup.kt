@@ -28,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -77,9 +78,14 @@ fun PurgeShotPopup(
 ) {
     val haptic = rememberToolzHapticFeedback()
     val isMultiple = screenshotUris.size > 1
+    val performanceMode = LocalPerformanceMode.current
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var showBlockedHint by remember { mutableStateOf(false) }
+    var localBlockPulse by remember { mutableIntStateOf(0) }
     val shakeOffset = remember { Animatable(0f) }
+    // 0 = off-screen bottom, 1 = resting in the centre. Snapped to 1 in
+    // performance mode so the popup appears instantly instead of animating.
+    val enter = remember { Animatable(if (performanceMode) 1f else 0f) }
     val scrimInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val popupDescription = stringResource(R.string.st_PurgeShot_Popup_Desc)
     val keepForeverDescription = stringResource(R.string.st_PurgeShot_KeepForever_Desc)
@@ -87,9 +93,23 @@ fun PurgeShotPopup(
     val deleteNowDescription = stringResource(R.string.st_PurgeShot_DeleteImmediately_Desc)
     val strictModeDescription = stringResource(R.string.st_PurgeShot_StrictMode_Desc)
 
-    // Feedback when strict mode blocks a back gesture.
-    LaunchedEffect(strictBlockPulse) {
-        if (strictBlockPulse > 0 && strictMode) {
+    // Smooth glide from the bottom edge into the centre. A critically-damped
+    // spring avoids an overshoot while still feeling physical; the scrim fades
+    // in underneath it.
+    LaunchedEffect(performanceMode) {
+        if (performanceMode) {
+            enter.snapTo(1f)
+        } else if (enter.value < 1f) {
+            enter.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = 300f),
+            )
+        }
+    }
+
+    // Feedback when strict mode blocks a back gesture or an outside tap.
+    LaunchedEffect(strictBlockPulse, localBlockPulse) {
+        if (strictMode && (strictBlockPulse > 0 || localBlockPulse > 0)) {
             haptic.tick()
             showBlockedHint = true
             repeat(2) {
@@ -102,26 +122,39 @@ fun PurgeShotPopup(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.52f))
+            // Draw the scrim in the draw phase so the entrance animation does
+            // not trigger a recomposition on every frame.
+            .drawBehind { drawRect(Color.Black.copy(alpha = 0.52f * enter.value)) }
             // Consume taps on the scrim. When strict mode is off the scrim is
             // an explicit "tap outside to keep" action; when it is on the tap
-            // does nothing, so the screen is locked until a choice is made.
+            // does nothing except show the locked hint, so the screen stays
+            // locked until a real choice is made.
             .clickable(
                 interactionSource = scrimInteraction,
                 indication = null,
-            ) { if (!strictMode) onDismiss() }
+            ) {
+                if (strictMode) localBlockPulse++ else onDismiss()
+            }
             .semantics { contentDescription = popupDescription },
         contentAlignment = Alignment.Center
     ) {
-        // Card with vertical drag gesture to dismiss
+        // Starts one full screen height below the resting position, so the
+        // card visibly glides in from the bottom edge.
+        val slideDistance = maxHeight
         Box(
             modifier = Modifier
-                .offset(x = shakeOffset.value.dp, y = dragOffsetY.dp)
                 .graphicsLayer {
-                    alpha = (1f - (kotlin.math.abs(dragOffsetY) / 520f)).coerceIn(0.6f, 1f)
+                    val progress = enter.value
+                    translationX = shakeOffset.value.dp.toPx()
+                    translationY = (1f - progress) * slideDistance.toPx() + dragOffsetY.dp.toPx()
+                    val dragFade = (1f - kotlin.math.abs(dragOffsetY) / 520f).coerceIn(0.6f, 1f)
+                    alpha = (progress * dragFade).coerceIn(0f, 1f)
+                    val scale = 0.94f + 0.06f * progress
+                    scaleX = scale
+                    scaleY = scale
                 }
                 .pointerInput(strictMode) {
                     // Swipe-to-dismiss is an implicit action; strict mode keeps
