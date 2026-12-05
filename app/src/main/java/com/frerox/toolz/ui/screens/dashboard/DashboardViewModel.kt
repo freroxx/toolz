@@ -564,6 +564,10 @@ class DashboardViewModel @Inject constructor(
         viewModelScope.launch { layoutRepository.swapItemsInHome(homeId, firstId, secondId) }
     }
 
+    fun reorderGridItems(homeId: String, orderedIds: List<String>) {
+        viewModelScope.launch { layoutRepository.reorderItemsInHome(homeId, orderedIds) }
+    }
+
     fun removeGridItem(itemId: String) {
         viewModelScope.launch { layoutRepository.removeGridItem(itemId) }
     }

@@ -79,7 +79,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.frerox.toolz.R
+import com.frerox.toolz.data.dashboard.DashboardDensity
 import com.frerox.toolz.data.notepad.Note
+import com.frerox.toolz.data.settings.PillPageId
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.ui.components.*
 import com.frerox.toolz.ui.liquidglass.LiquidGlassIconButton
@@ -271,6 +273,24 @@ sealed class PillPage {
     data class  Tip(val tip: AppTip) : PillPage()
 }
 
+/** Stable id used by the Pill Studio priority list. */
+private fun PillPage.orderKey(): String = when (this) {
+    PillPage.Music -> PillPageId.MUSIC
+    PillPage.Timer -> PillPageId.TIMER
+    PillPage.Stopwatch -> PillPageId.STOPWATCH
+    PillPage.Pomodoro -> PillPageId.POMODORO
+    PillPage.Steps -> PillPageId.STEPS
+    PillPage.Recorder -> PillPageId.RECORDER
+    PillPage.Todo -> PillPageId.TODO
+    PillPage.Caffeinate -> PillPageId.CAFFEINATE
+    PillPage.Flashlight -> PillPageId.FLASHLIGHT
+    PillPage.Focus -> PillPageId.FOCUS
+    is PillPage.CatalogDownload -> PillPageId.DOWNLOADS
+    is PillPage.CustomAction -> PillPageId.ACTIONS
+    is PillPage.BatteryAlert -> PillPageId.BATTERY
+    is PillPage.FeaturedTip, is PillPage.Tip -> "fill"
+}
+
 data class AppTip(
     @StringRes val titleRes: Int,
     @StringRes val descriptionRes: Int,
@@ -355,6 +375,8 @@ fun DashboardScreen(
     val featuredSuggestions by viewModel.featuredSuggestions.collectAsStateWithLifecycle()
     val isEditMode by viewModel.isEditMode.collectAsStateWithLifecycle()
     val gridColumns by settingsRepository.dashboardGridColumns.collectAsState(4)
+    val dashboardDensity by settingsRepository.dashboardDensity.collectAsState(DashboardDensity.MIXED)
+    val showToolLabels by settingsRepository.dashboardShowToolLabels.collectAsState(false)
     val featuredShowReasons by settingsRepository.featuredShowReasons.collectAsState(true)
     val featuredEngineEnabled by settingsRepository.featuredEngineEnabled.collectAsState(true)
     val newsUnread by newsViewModel.unreadCount.collectAsStateWithLifecycle()
@@ -461,12 +483,16 @@ fun DashboardScreen(
                 showFeaturedReasons = featuredShowReasons,
                 isEditMode          = isEditMode,
                 gridColumns         = gridColumns,
+                dashboardDensity    = dashboardDensity,
+                showToolLabels      = showToolLabels,
                 onSetEditMode       = viewModel::setEditMode,
                 onExecuteAction     = executeAction,
                 onDismissFeatured   = viewModel::dismissFeaturedTool,
                 onResizeItem        = { id, sx, sy -> viewModel.resizeGridItem(id, sx, sy, gridColumns) },
                 onMoveItemStep      = { id, delta -> viewModel.moveItemStep(selectedHomeId, id, delta) },
                 onSwapItems         = { a, b -> viewModel.swapGridItems(selectedHomeId, a, b) },
+                onReorderItems      = viewModel::reorderGridItems,
+                onMoveItemToHome    = viewModel::moveItemToHome,
                 onRemoveItem        = viewModel::removeGridItem,
                 onInspectItem       = { inspectedGridItem = it },
                 onOpenAddToHome     = { showAddToHome = true },
@@ -483,40 +509,52 @@ fun DashboardScreen(
             )
         }
 
-        ToolzFloatingToolbar(
-            homes = homes,
-            selectedHomeId = selectedHomeId,
-            onHomeSelected = { viewModel.selectHome(it) },
-            onOpenHomeManager = { showHomeManager = true },
+        AnimatedVisibility(
+            visible = showPill && !isEditMode,
             modifier = Modifier.align(Alignment.BottomCenter),
-            backdropOverride = if (liquidGlassEnabled) dashboardBackdrop else null,
-            musicState = musicState,
-            musicViewModel = musicViewModel,
-            timerState = timerState,
-            timerViewModel = timerViewModel,
-            stopwatchState = stopwatchState,
-            stopwatchViewModel = stopwatchViewModel,
-            pomodoroState = pomodoroState,
-            pomodoroViewModel = pomodoroViewModel,
-            stepsState = stepsState,
-            stepsViewModel = stepsViewModel,
-            recordingState = recordingState,
-            recorderViewModel = recorderViewModel,
-            catalogState = catalogState,
-            todoViewModel = todoViewModel,
-            caffeinateViewModel = caffeinateViewModel,
-            focusViewModel = focusViewModel,
-            pillCustomActions = pillCustomActions,
-            onExecuteAction = executeAction,
-            featuredSuggestions = if (featuredEngineEnabled) featuredSuggestions else emptyList(),
-            batteryLevel = stats.batteryLevel,
-            isBatteryCharging = stats.isBatteryCharging,
-            fillThePill = fillThePill,
-            onNavigate = navigate,
-            offlineState = offlineState,
-            settingsRepository = settingsRepository,
-            showToolzPill = showPill
-        )
+            enter = slideInVertically(
+                initialOffsetY = { it },
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+            ) + fadeIn(tween(180)),
+            exit = slideOutVertically(
+                targetOffsetY = { it },
+                animationSpec = tween(220),
+            ) + fadeOut(tween(140)),
+        ) {
+            ToolzFloatingToolbar(
+                homes = homes,
+                selectedHomeId = selectedHomeId,
+                onHomeSelected = { viewModel.selectHome(it) },
+                onOpenHomeManager = { showHomeManager = true },
+                backdropOverride = if (liquidGlassEnabled) dashboardBackdrop else null,
+                musicState = musicState,
+                musicViewModel = musicViewModel,
+                timerState = timerState,
+                timerViewModel = timerViewModel,
+                stopwatchState = stopwatchState,
+                stopwatchViewModel = stopwatchViewModel,
+                pomodoroState = pomodoroState,
+                pomodoroViewModel = pomodoroViewModel,
+                stepsState = stepsState,
+                stepsViewModel = stepsViewModel,
+                recordingState = recordingState,
+                recorderViewModel = recorderViewModel,
+                catalogState = catalogState,
+                todoViewModel = todoViewModel,
+                caffeinateViewModel = caffeinateViewModel,
+                focusViewModel = focusViewModel,
+                pillCustomActions = pillCustomActions,
+                onExecuteAction = executeAction,
+                featuredSuggestions = if (featuredEngineEnabled) featuredSuggestions else emptyList(),
+                batteryLevel = stats.batteryLevel,
+                isBatteryCharging = stats.isBatteryCharging,
+                fillThePill = fillThePill,
+                onNavigate = navigate,
+                offlineState = offlineState,
+                settingsRepository = settingsRepository,
+                showToolzPill = showPill,
+            )
+        }
 
         SnackbarHost(
             hostState = snackbarHostState,
@@ -594,6 +632,7 @@ fun DashboardScreen(
                 viewModel.addItemToHome(activeHome.id, itemType, refId, sx, sy, label)
             },
             onOpenActionsStudio = { showActionsStudio = true },
+            density = dashboardDensity,
         )
     }
 
@@ -672,12 +711,16 @@ fun DashboardContent(
     showFeaturedReasons: Boolean = true,
     isEditMode: Boolean = false,
     gridColumns: Int = 4,
+    dashboardDensity: String = DashboardDensity.MIXED,
+    showToolLabels: Boolean = false,
     onSetEditMode: (Boolean) -> Unit = {},
     onExecuteAction: (com.frerox.toolz.data.dashboard.CustomActionEntity) -> Unit = {},
     onDismissFeatured: (String) -> Unit = {},
     onResizeItem: (String, Int, Int) -> Unit = { _, _, _ -> },
     onMoveItemStep: (String, Int) -> Unit = { _, _ -> },
     onSwapItems: (String, String) -> Unit = { _, _ -> },
+    onReorderItems: (String, List<String>) -> Unit = { _, _ -> },
+    onMoveItemToHome: (itemId: String, targetHomeId: String) -> Unit = { _, _ -> },
     onRemoveItem: (String) -> Unit = {},
     onInspectItem: (com.frerox.toolz.data.dashboard.DashboardGridItemEntity) -> Unit = {},
     onOpenAddToHome: () -> Unit = {},
@@ -763,60 +806,85 @@ fun DashboardContent(
 
                 val allTools = remember(categories) { categories.flatMap { it.items } }
                 val visibleRoutes = remember(allTools) { allTools.map { it.route }.toSet() }
+                val scope = rememberCoroutineScope()
 
-                HorizontalPager(
-                    state = pagerState,
-                    beyondViewportPageCount = 1,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                ) { pageIdx ->
-                    val home = homes[pageIdx]
-                    val homeItems = remember(allGridItems, home.id, visibleRoutes) {
-                        allGridItems
-                            .filter { it.homeId == home.id }
-                            .filter { item ->
-                                item.itemType != com.frerox.toolz.data.dashboard.GridItemType.TOOL ||
-                                        item.refId in visibleRoutes
-                            }
-                            .sortedBy { it.sortOrder }
+                val dragCoordinator = rememberHomeDragCoordinator(
+                    canSwitchHome = { delta -> pagerState.currentPage + delta in homes.indices },
+                    onSwitchHome = { delta ->
+                        scope.launch {
+                            pagerState.animateScrollToPage(
+                                page = (pagerState.currentPage + delta).coerceIn(homes.indices),
+                                animationSpec = tween(520, easing = FastOutSlowInEasing),
+                            )
+                        }
+                    },
+                    onDropOnHome = { itemId, homeId -> onMoveItemToHome(itemId, homeId) },
+                    homeTitle = { id -> homes.firstOrNull { it.id == id }?.title },
+                )
+                LaunchedEffect(pagerState.settledPage, homes) {
+                    dragCoordinator.hoverHomeId = homes.getOrNull(pagerState.settledPage)?.id
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    HorizontalPager(
+                        state = pagerState,
+                        beyondViewportPageCount = 1,
+                        userScrollEnabled = dragCoordinator.item == null,
+                        modifier = Modifier.fillMaxSize(),
+                    ) { pageIdx ->
+                        val home = homes[pageIdx]
+                        val homeItems = remember(allGridItems, home.id, visibleRoutes) {
+                            allGridItems
+                                .filter { it.homeId == home.id }
+                                .filter { item ->
+                                    item.itemType != com.frerox.toolz.data.dashboard.GridItemType.TOOL ||
+                                            item.refId in visibleRoutes
+                                }
+                                .sortedBy { it.sortOrder }
+                        }
+                        HomeGridPage(
+                            home = home,
+                            items = homeItems,
+                            allTools = allTools,
+                            customActions = customActions,
+                            featuredSuggestions = featuredSuggestions,
+                            showFeaturedReasons = showFeaturedReasons,
+                            stats = stats,
+                            recentTools = recentTools,
+                            recentToolsRows = recentToolsRows,
+                            notes = notes,
+                            categories = categories,
+                            userName = userName,
+                            offlineState = offlineState,
+                            newsUnread = newsUnread,
+                            timerState = timerState,
+                            stopwatchState = stopwatchState,
+                            pomodoroState = pomodoroState,
+                            recordingState = recordingState,
+                            musicState = musicState,
+                            musicViewModel = musicViewModel,
+                            pdfViewModel = pdfViewModel,
+                            isEditMode = isEditMode,
+                            gridColumns = gridColumns,
+                            showToolLabels = showToolLabels,
+                            onEnterEditMode = { onSetEditMode(true) },
+                            onNavigate = onNavigate,
+                            onExecuteAction = onExecuteAction,
+                            onDismissFeatured = onDismissFeatured,
+                            onResizeItem = onResizeItem,
+                            onSwapItems = onSwapItems,
+                            onReorderItems = onReorderItems,
+                            onRemoveItem = onRemoveItem,
+                            onInspectItem = onInspectItem,
+                            pinnedTools = pinnedTools,
+                            onTogglePin = onTogglePin,
+                            dragCoordinator = dragCoordinator,
+                            onToggleOffline = onToggleOffline,
+                            onTogglePerformance = onTogglePerformance,
+                            onNewsClick = onNewsClick,
+                        )
                     }
-                    HomeGridPage(
-                        home = home,
-                        items = homeItems,
-                        allTools = allTools,
-                        customActions = customActions,
-                        featuredSuggestions = featuredSuggestions,
-                        showFeaturedReasons = showFeaturedReasons,
-                        stats = stats,
-                        recentTools = recentTools,
-                        recentToolsRows = recentToolsRows,
-                        notes = notes,
-                        categories = categories,
-                        userName = userName,
-                        offlineState = offlineState,
-                        newsUnread = newsUnread,
-                        timerState = timerState,
-                        stopwatchState = stopwatchState,
-                        pomodoroState = pomodoroState,
-                        recordingState = recordingState,
-                        musicState = musicState,
-                        musicViewModel = musicViewModel,
-                        pdfViewModel = pdfViewModel,
-                        isEditMode = isEditMode,
-                        gridColumns = gridColumns,
-                        onEnterEditMode = { onSetEditMode(true) },
-                        onNavigate = onNavigate,
-                        onExecuteAction = onExecuteAction,
-                        onDismissFeatured = onDismissFeatured,
-                        onResizeItem = onResizeItem,
-                        onSwapItems = onSwapItems,
-                        onRemoveItem = onRemoveItem,
-                        onInspectItem = onInspectItem,
-                        pinnedTools = pinnedTools,
-                        onTogglePin = onTogglePin,
-                        onToggleOffline = onToggleOffline,
-                        onTogglePerformance = onTogglePerformance,
-                        onNewsClick = onNewsClick,
-                    )
+                    HomeDragOverlay(dragCoordinator)
                 }
             } else {
                 HomeTabContent(
@@ -2874,6 +2942,7 @@ fun UniversalPill(
     val pillCatalogDownloadEnabled by settingsRepository.pillCatalogDownloadEnabled.collectAsState(initial = true)
     val pillBatteryEnabled by settingsRepository.pillBatteryEnabled.collectAsState(initial = true)
     val pillActionsEnabled by settingsRepository.pillActionsEnabled.collectAsState(initial = true)
+    val pillOrder by settingsRepository.pillPageOrder.collectAsState(initial = PillPageId.DEFAULT_ORDER)
 
     val appTips = remember(offlineState) {
         listOfNotNull(
@@ -2900,9 +2969,9 @@ fun UniversalPill(
         pillStepsEnabled, pillRecorderEnabled, pillCaffeinateEnabled, pillFlashlightEnabled,
         pillCatalogDownloadEnabled, pillBatteryEnabled, pillActionsEnabled,
         pillCustomActions, featuredSuggestions, batteryLevel, isBatteryCharging,
-        offlineState, appTips
+        offlineState, appTips, pillOrder
     ) {
-        buildList {
+        val built = buildList {
             if (pillCatalogDownloadEnabled && catalogState.downloadingTracks.isNotEmpty())
                 add(PillPage.CatalogDownload(
                     catalogState.downloadingTracks.values.average().toFloat(),
@@ -2922,13 +2991,17 @@ fun UniversalPill(
                 pillCustomActions.forEach { add(PillPage.CustomAction(it)) }
             }
             if (isEmpty() && fillThePill) {
+                // Opt-in "fill the pill": at most one calm suggestion, never a
+                // carousel. Featured suggestions win over static tips.
                 if (featuredSuggestions.isNotEmpty()) {
-                    featuredSuggestions.take(4).forEach { add(PillPage.FeaturedTip(it)) }
+                    add(PillPage.FeaturedTip(featuredSuggestions.first()))
                 } else {
-                    appTips.forEach { add(PillPage.Tip(it)) }
+                    appTips.firstOrNull()?.let { add(PillPage.Tip(it)) }
                 }
             }
         }
+        val rank = pillOrder.withIndex().associate { (index, id) -> id to index }
+        built.sortedBy { rank[it.orderKey()] ?: Int.MAX_VALUE }
     }
 
     if (pages.isEmpty()) return
