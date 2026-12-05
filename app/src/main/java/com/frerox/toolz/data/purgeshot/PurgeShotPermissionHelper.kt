@@ -60,13 +60,18 @@ object PurgeShotPermissionHelper {
      *  - Battery optimization whitelist (prevents OS killing background detection)
      */
     suspend fun forceAllPermissionsViaShizuku(context: Context, executor: ShizukuShellExecutor): Boolean = withContext(Dispatchers.IO) {
-        if (!ShizukuHelper.isAuthorized()) {
-            Log.w(TAG, "Cannot force permissions: Shizuku not authorized")
+        val shizukuAuthorized = ShizukuHelper.isAuthorized()
+        val rootAvailable = ShizukuHelper.isRootBinaryAvailable()
+        if (!shizukuAuthorized && !rootAvailable) {
+            Log.w(TAG, "Cannot force permissions: no Shizuku/Sui or root backend")
             return@withContext false
         }
         val pkg = context.packageName
         try {
-            if (!executor.ensureService()) {
+            // Root-only devices do not have a Shizuku user service; the
+            // executor falls back to `su -c` for every command, so binding is
+            // only required when Shizuku itself is the backend.
+            if (shizukuAuthorized && !executor.ensureService() && !rootAvailable) {
                 Log.w(TAG, "Cannot force permissions: Shizuku service unavailable")
                 return@withContext false
             }

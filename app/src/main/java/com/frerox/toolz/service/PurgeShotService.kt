@@ -19,8 +19,11 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.frerox.toolz.R
 import com.frerox.toolz.data.purgeshot.PurgeShotHandler
+import com.frerox.toolz.data.purgeshot.PurgeShotPermissionHelper
 import com.frerox.toolz.data.purgeshot.PurgeShotRepository
 import com.frerox.toolz.data.settings.SettingsRepository
+import com.frerox.toolz.util.shizuku.ShizukuHelper
+import com.frerox.toolz.util.shizuku.ShizukuShellExecutor
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +73,7 @@ class PurgeShotService : Service() {
 
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var repository: PurgeShotRepository
+    @Inject lateinit var shizukuExecutor: ShizukuShellExecutor
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var observer: ContentObserver? = null
@@ -82,6 +86,22 @@ class PurgeShotService : Service() {
         createChannelIfNeeded()
         registerObserver()
         scope.launch { runCatching { repository.ensureRestoredAndRescheduled() } }
+        // Privileged access can silently grant the runtime permissions the
+        // detection query needs. Doing it here (not only in the UI) makes
+        // PurgeShot work outside Toolz even if the user never opens its screen.
+        scope.launch {
+            try {
+                val privileged = settingsRepository.privilegedPurgeShotEnabled.first()
+                val hasBackend = ShizukuHelper.isAuthorized() || ShizukuHelper.isRootBinaryAvailable()
+                if (privileged && hasBackend && !PurgeShotDetector.hasMediaPermission(this@PurgeShotService)) {
+                    PurgeShotPermissionHelper.forceAllPermissionsViaShizuku(
+                        this@PurgeShotService,
+                        shizukuExecutor,
+                    )
+                }
+            } catch (_: Exception) {
+            }
+        }
         // If the process died (or was killed by the OS) after a screenshot was
         // detected but before the user resolved the prompt, re-arm it now.
         scope.launch {

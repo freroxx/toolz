@@ -33,6 +33,8 @@ import com.frerox.toolz.data.clipboard.ClipboardDao
 import com.frerox.toolz.data.clipboard.ClipboardSource
 import com.frerox.toolz.data.clipboard.ClipboardType
 import com.frerox.toolz.data.settings.SettingsRepository
+import com.frerox.toolz.util.shizuku.ShizukuHelper
+import com.frerox.toolz.util.shizuku.ShizukuShellExecutor
 import javax.inject.Singleton
 
 @Singleton
@@ -43,6 +45,7 @@ class PurgeShotRepository @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val clipboardDao: dagger.Lazy<ClipboardDao>,
     private val clipboardBlobStore: dagger.Lazy<ClipboardBlobStore>,
+    private val shizukuExecutor: ShizukuShellExecutor,
 ) {
     companion object {
         private const val TAG = "PurgeShotRepo"
@@ -486,19 +489,52 @@ class PurgeShotRepository @Inject constructor(
             val privAllowed = runCatching {
                 settingsRepository.privilegedPurgeShotEnabled.first()
             }.getOrDefault(true)
-            if (privAllowed && (com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized() ||
-                com.frerox.toolz.util.shizuku.ShizukuHelper.isRootBinaryAvailable())
-            ) {
+            val hasPrivilege = ShizukuHelper.isAuthorized() ||
+                ShizukuHelper.isRootBinaryAvailable()
+            if (privAllowed && hasPrivilege) {
                 try {
                     val path = resolvedPath
+                    var privilegedOk = false
                     if (path != null) {
-                        val executor = com.frerox.toolz.util.shizuku.ShizukuShellExecutor(context)
-                        val esc = path.replace("\"", "\\\"").replace("$", "\\$")
-                        val result = executor.executeForResult("rm -f \"$esc\" && echo OK")
-                        if (result.isSuccess && result.stdout.contains("OK")) {
+                        // `rm -f` is idempotent and returns 0 even if the file
+                        // vanished between our existence check and here. Quote
+                        // the path so spaces / shell metacharacters in
+                        // screenshot names can never inject a command.
+                        val rm = shizukuExecutor.executeForResult(
+                            "rm -f ${shellQuote(path)}",
+                        )
+                        privilegedOk = rm.isSuccess
+                    }
+                    if (privilegedOk) {
+                        // Keep MediaStore in sync. This is the privileged part
+                        // unprivileged apps cannot do on Android 10+: removing
+                        // the row without a per-file consent dialog.
+                        runCatching {
+                            shizukuExecutor.executeForResult(
+                                "content delete --uri ${shellQuote(uri.toString())}",
+                            )
+                        }
+                        runCatching { resolver.delete(uri, null, null) }
+                        val stillThere = privilegedExists(uri, path)
+                        if (stillThere == false ||
+                            (stillThere == null && !fileExistsNow(entity.fileUriString, path))
+                        ) {
                             Log.i(TAG, "Deleted via privileged shell: $path")
-                            // Also clear MediaStore entry
-                            try { resolver.delete(uri, null, null) } catch (_: Exception) {}
+                            return@withContext true
+                        }
+                    }
+                    // No usable file path (scoped storage): let the shell delete
+                    // the MediaStore row directly and verify it disappeared.
+                    val del = shizukuExecutor.executeForResult(
+                        "content delete --uri ${shellQuote(uri.toString())}",
+                    )
+                    if (del.isSuccess) {
+                        runCatching { resolver.delete(uri, null, null) }
+                        val stillThere = privilegedExists(uri, resolvedPath)
+                        if (stillThere == false ||
+                            (stillThere == null && !fileExistsNow(entity.fileUriString, resolvedPath))
+                        ) {
+                            Log.i(TAG, "Deleted via privileged content delete: $uri")
                             return@withContext true
                         }
                     }
@@ -630,6 +666,47 @@ class PurgeShotRepository @Inject constructor(
             }
         }
     } catch (_: Exception) { null }
+
+    /**
+     * POSIX single-quote escaping. Screenshot names are usually safe, but a
+     * path containing `'`, `$`, backticks or newlines must never be able to
+     * break out of the privileged shell command.
+     */
+    private fun shellQuote(value: String): String =
+        "'" + value.replace("'", "'\\''") + "'"
+
+    /**
+     * Existence check through the privileged shell, used to verify a delete
+     * when the app itself may not be able to read the media row (missing
+     * READ_MEDIA_IMAGES). Returns `true` if the file/row is still there,
+     * `false` if the shell confirms it is gone, and `null` when the check is
+     * inconclusive so the caller can fall back to the app-side check.
+     */
+    private suspend fun privilegedExists(uri: Uri, path: String?): Boolean? {
+        if (!path.isNullOrBlank()) {
+            val r = runCatching {
+                shizukuExecutor.executeForResult(
+                    "if [ -e ${shellQuote(path)} ]; then echo PRESENT; else echo ABSENT; fi",
+                    4_000,
+                )
+            }.getOrNull()
+            if (r != null && r.isSuccess) {
+                when {
+                    r.stdout.contains("ABSENT") -> return false
+                    r.stdout.contains("PRESENT") -> return true
+                }
+            }
+        }
+        if (uri.scheme != "content") return null
+        val q = runCatching {
+            shizukuExecutor.executeForResult(
+                "content query --uri ${shellQuote(uri.toString())} --projection _id",
+                4_000,
+            )
+        }.getOrNull() ?: return null
+        if (!q.isSuccess) return null
+        return q.stdout.contains("_id") || q.stdout.contains("Row:")
+    }
 
     private fun scheduleDeletionWork(entity: PurgeShotEntity) {
         try {

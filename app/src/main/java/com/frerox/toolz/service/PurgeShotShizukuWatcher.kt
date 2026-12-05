@@ -125,28 +125,49 @@ class PurgeShotShizukuWatcher @Inject constructor(
                 _isWatching.value = false
                 return
             }
-            if (!ShizukuHelper.isAuthorized() && !executor.isShizukuAvailable()) {
-                Log.w(TAG, "Shizuku not available/authorized")
+            val hasShizuku = executor.isShizukuAvailable() || ShizukuHelper.isAuthorized()
+            val hasRoot = ShizukuHelper.isRootBinaryAvailable()
+            if (!hasShizuku && !hasRoot) {
+                Log.w(TAG, "Shizuku/Sui and root are both unavailable")
                 _isWatching.value = false
                 return
             }
-            if (!executor.ensureService()) {
-                Log.w(TAG, "Shizuku service bind failed")
-                _isWatching.value = false
-                // fallback to poll even without service? try poll via ShizukuHelper? For now just return
-                return
+            // Privileged access can also grant the runtime permissions the
+            // detection query needs. Without this, a Shizuku/root user who
+            // never opened the PurgeShot screen would still be blind outside
+            // Toolz because READ_MEDIA_IMAGES was never granted.
+            if (!PurgeShotDetector.hasMediaPermission(context)) {
+                runCatching {
+                    com.frerox.toolz.data.purgeshot.PurgeShotPermissionHelper
+                        .forceAllPermissionsViaShizuku(context, executor)
+                }
             }
-            // Check inotifywait exists
-            val check = try { executor.executeForResult("which inotifywait", 3000) } catch (e: Exception) { null }
-            val hasInotify = check?.isSuccess == true && check.stdout.isNotBlank()
-            Log.i(TAG, "hasInotify=$hasInotify check=${check?.stdout}")
-
+            if (hasShizuku) {
+                val serviceReady = executor.ensureService()
+                if (!serviceReady) {
+                    Log.w(TAG, "Shizuku service bind failed")
+                    if (!hasRoot) {
+                        _isWatching.value = false
+                        return
+                    }
+                }
+                // inotify is kernel-level and instant, but it needs the
+                // Shizuku user service (root-only devices fall through to
+                // polling below, which uses `executeForResult` + su).
+                if (serviceReady) {
+                    val check = try { executor.executeForResult("which inotifywait", 3000) } catch (e: Exception) { null }
+                    val hasInotify = check?.isSuccess == true && check.stdout.isNotBlank()
+                    Log.i(TAG, "hasInotify=$hasInotify check=${check?.stdout}")
+                    _isWatching.value = true
+                    if (hasInotify) {
+                        runInotify()
+                        return
+                    }
+                }
+            }
+            // Root-only (or no inotifywait): poll through the privileged shell.
             _isWatching.value = true
-            if (hasInotify) {
-                runInotify()
-            } else {
-                runPolling()
-            }
+            runPolling()
         } catch (e: Exception) {
             Log.w(TAG, "runWatcherLoop failed", e)
             _isWatching.value = false
@@ -154,7 +175,7 @@ class PurgeShotShizukuWatcher @Inject constructor(
             delay(5000)
             if (watcherJob?.isActive == true) {
                 try {
-                val enabled = try { settingsRepository.purgeShotEnabled.first() } catch (_: Exception) { false }
+                    val enabled = try { settingsRepository.purgeShotEnabled.first() } catch (_: Exception) { false }
                     if (enabled) runWatcherLoop()
                 } catch (_: Exception) {}
             }
