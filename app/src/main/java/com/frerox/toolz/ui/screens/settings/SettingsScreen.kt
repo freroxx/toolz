@@ -67,6 +67,7 @@ import androidx.core.net.toUri
 import androidx.compose.ui.tooling.preview.Preview
 import com.frerox.toolz.BuildConfig
 import com.frerox.toolz.R
+import com.frerox.toolz.data.dashboard.DashboardDensity
 import com.frerox.toolz.ui.components.*
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.toolzBackground
@@ -142,9 +143,9 @@ fun SettingsScreen(
     val hapticIntensity by viewModel.hapticIntensity.collectAsState(initial = 0.5f)
     val stepCounterEnabled by viewModel.stepCounterEnabled.collectAsState(initial = true)
     val showToolzPill by viewModel.showToolzPill.collectAsState(initial = true)
-    val fillThePillEnabled by viewModel.fillThePillEnabled.collectAsState(initial = true)
+    val fillThePillEnabled by viewModel.fillThePillEnabled.collectAsState(initial = false)
     val pillTodoEnabled by viewModel.pillTodoEnabled.collectAsState(initial = true)
-    val pillFocusEnabled by viewModel.pillFocusEnabled.collectAsState(initial = true)
+    val pillFocusEnabled by viewModel.pillFocusEnabled.collectAsState(initial = false)
     val pillMusicEnabled by viewModel.pillMusicEnabled.collectAsState(initial = true)
     val pillTimerEnabled by viewModel.pillTimerEnabled.collectAsState(initial = true)
     val pillStopwatchEnabled by viewModel.pillStopwatchEnabled.collectAsState(initial = true)
@@ -158,6 +159,8 @@ fun SettingsScreen(
     val pillBatteryEnabled by viewModel.pillBatteryEnabled.collectAsState(initial = true)
     val pillActionsEnabled by viewModel.pillActionsEnabled.collectAsState(initial = true)
     val dashboardGridColumns by viewModel.dashboardGridColumns.collectAsState(initial = 4)
+    val dashboardDensity by viewModel.dashboardDensity.collectAsState(initial = DashboardDensity.MIXED)
+    val dashboardShowToolLabels by viewModel.dashboardShowToolLabels.collectAsState(initial = false)
     val featuredEngineEnabled by viewModel.featuredEngineEnabled.collectAsState(initial = true)
     val featuredShowReasons by viewModel.featuredShowReasons.collectAsState(initial = true)
 
@@ -275,7 +278,7 @@ fun SettingsScreen(
     }
 
     if (showPillTweaksPopup) {
-        PillTweaksPopup(
+        PillStudioSheet(
             viewModel = viewModel,
             onDismiss = { showPillTweaksPopup = false }
         )
@@ -614,32 +617,88 @@ fun SettingsScreen(
                             isExpanded = expandedSection == "INTERACTION" || searchQuery.isNotEmpty(),
                             onExpandToggle = { expandedSection = if (expandedSection == "INTERACTION") null else "INTERACTION" }
                         ) {
-                            // ── Home layout ──
-                            if (matches(searchQuery, "home", "layout", "view", "dashboard", "style", "grid", "list")) {
+                            // ── Dashboard density, labels & columns ──
+                            if (matches(searchQuery, "home", "layout", "view", "dashboard", "style", "grid", "density", "tools", "names", "labels", "columns")) {
                                 SettingsItem(
-                                    title = stringResource(R.string.st_SettingsScreen_i1j3),
-                                    subtitle = "Current style: ${dashboardView.lowercase()}",
-                                    icon = Icons.Rounded.Dashboard
+                                    title = "Grid density",
+                                    subtitle = "Dense: app-style 1×1 tiles · Large: 2×2 tiles",
+                                    icon = Icons.Rounded.GridView
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        listOf("DEFAULT", "LIST").forEach { viewStyle ->
-                                            val isSelected = dashboardView == viewStyle
+                                        DashboardDensity.options.forEach { density ->
+                                            val isSelected = dashboardDensity == density
                                             Surface(
                                                 onClick = {
                                                     vibrationManager?.vibrateClick()
-                                                    viewModel.setDashboardView(viewStyle)
+                                                    viewModel.setDashboardDensity(density)
                                                 },
-                                                modifier = Modifier.weight(1f).height(48.dp).bouncyClick {},
+                                                modifier = Modifier.weight(1f).height(48.dp),
                                                 shape = RoundedCornerShape(16.dp),
-                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                                                border = if (!isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)) else null
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                                border = if (!isSelected) BorderStroke(
+                                                    1.dp,
+                                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
+                                                ) else null
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
-                                                    @Suppress("DEPRECATION")
-                                                    Text(viewStyle, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelSmall, color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text(
+                                                        text = DashboardDensity.label(density),
+                                                        fontWeight = FontWeight.Black,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                SettingsToggleItem(
+                                    title = "Tool names on small tiles",
+                                    subtitle = "Show labels under 1×1 tools. Long names scroll.",
+                                    icon = Icons.Rounded.TextFields,
+                                    checked = dashboardShowToolLabels,
+                                    onCheckedChange = { viewModel.setDashboardShowToolLabels(it) }
+                                )
+
+                                SettingsItem(
+                                    title = "Grid columns",
+                                    subtitle = "Columns on phones. Tablets expand automatically.",
+                                    icon = Icons.Rounded.ViewColumn
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        listOf(3, 4, 5).forEach { cols ->
+                                            val isSelected = dashboardGridColumns == cols
+                                            Surface(
+                                                onClick = {
+                                                    vibrationManager?.vibrateClick()
+                                                    viewModel.setDashboardGridColumns(cols)
+                                                },
+                                                modifier = Modifier.weight(1f).height(48.dp),
+                                                shape = RoundedCornerShape(16.dp),
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                                border = if (!isSelected) BorderStroke(
+                                                    1.dp,
+                                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
+                                                ) else null
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        text = "$cols",
+                                                        fontWeight = FontWeight.Black,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
                                                 }
                                             }
                                         }

@@ -133,6 +133,9 @@ class SettingsViewModel @Inject constructor(
     val pillBatteryEnabled = repository.pillBatteryEnabled
     val pillActionsEnabled = repository.pillActionsEnabled
     val dashboardGridColumns = repository.dashboardGridColumns
+    val dashboardDensity = repository.dashboardDensity
+    val dashboardShowToolLabels = repository.dashboardShowToolLabels
+    val pillPageOrder = repository.pillPageOrder
     val featuredEngineEnabled = repository.featuredEngineEnabled
     val featuredShowReasons = repository.featuredShowReasons
     val caffeinateAutoSummaryNotification = repository.caffeinateAutoSummaryNotification
@@ -259,6 +262,10 @@ class SettingsViewModel @Inject constructor(
     fun setPillBatteryEnabled(enabled: Boolean) = viewModelScope.launch { repository.setPillBatteryEnabled(enabled) }
     fun setPillActionsEnabled(enabled: Boolean) = viewModelScope.launch { repository.setPillActionsEnabled(enabled) }
     fun setDashboardGridColumns(columns: Int) = viewModelScope.launch { repository.setDashboardGridColumns(columns) }
+    fun setDashboardDensity(density: String) = viewModelScope.launch { repository.setDashboardDensity(density) }
+    fun setDashboardShowToolLabels(show: Boolean) = viewModelScope.launch { repository.setDashboardShowToolLabels(show) }
+    fun setPillPageOrder(order: List<String>) = viewModelScope.launch { repository.setPillPageOrder(order) }
+    fun resetPillToDefaults() = viewModelScope.launch { repository.resetPillToDefaults() }
     fun setFeaturedEngineEnabled(enabled: Boolean) = viewModelScope.launch { repository.setFeaturedEngineEnabled(enabled) }
     fun setFeaturedShowReasons(show: Boolean) = viewModelScope.launch { repository.setFeaturedShowReasons(show) }
     fun clearFeaturedLearningHistory() = viewModelScope.launch {

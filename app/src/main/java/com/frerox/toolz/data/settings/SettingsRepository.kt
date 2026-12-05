@@ -20,6 +20,7 @@ package com.frerox.toolz.data.settings
 import android.media.RingtoneManager
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
+import com.frerox.toolz.data.dashboard.DashboardDensity
 import com.frerox.toolz.data.developer.DevToolId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -501,6 +502,9 @@ class SettingsRepository @Inject constructor(
     // Dashboard Homes, Grid & Featured Engine
     private val DASHBOARD_GRID_COLUMNS = intPreferencesKey("dashboard_grid_columns")
     private val DASHBOARD_ICON_STYLE = stringPreferencesKey("dashboard_icon_style") // "CARD", "APP_ICON", "COMPACT"
+    private val DASHBOARD_DENSITY = stringPreferencesKey("dashboard_density")
+    private val DASHBOARD_SHOW_TOOL_LABELS = booleanPreferencesKey("dashboard_show_tool_labels")
+    private val PILL_PAGE_ORDER = stringPreferencesKey("pill_page_order")
     private val FEATURED_ENGINE_ENABLED = booleanPreferencesKey("featured_engine_enabled")
     private val FEATURED_SHOW_REASONS = booleanPreferencesKey("featured_show_reasons")
     private val FEATURED_EXPLORATION_RATE = floatPreferencesKey("featured_exploration_rate")
@@ -1140,7 +1144,7 @@ class SettingsRepository @Inject constructor(
     val showToolzPill: Flow<Boolean> = dataStore.data.map { it[SHOW_TOOLZ_PILL] ?: true }
     val fillThePillEnabled: Flow<Boolean> = dataStore.data.map { it[FILL_THE_PILL_ENABLED] ?: false }
     val pillTodoEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_TODO_ENABLED] ?: true }
-    val pillFocusEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_FOCUS_ENABLED] ?: true }
+    val pillFocusEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_FOCUS_ENABLED] ?: false }
     val pillMusicEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_MUSIC_ENABLED] ?: true }
     val pillTimerEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_TIMER_ENABLED] ?: true }
     val pillStopwatchEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_STOPWATCH_ENABLED] ?: true }
@@ -1156,9 +1160,16 @@ class SettingsRepository @Inject constructor(
     val pillClipboardEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_CLIPBOARD_ENABLED] ?: true }
     val pillCalendarEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_CALENDAR_ENABLED] ?: true }
     val pillActionsEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_ACTIONS_ENABLED] ?: true }
+    val pillPageOrder: Flow<List<String>> = dataStore.data.map {
+        PillPageId.sanitizeOrder(it[PILL_PAGE_ORDER])
+    }
 
     val dashboardGridColumns: Flow<Int> = dataStore.data.map { it[DASHBOARD_GRID_COLUMNS] ?: 4 }
     val dashboardIconStyle: Flow<String> = dataStore.data.map { it[DASHBOARD_ICON_STYLE] ?: "CARD" }
+    val dashboardDensity: Flow<String> = dataStore.data.map {
+        DashboardDensity.sanitize(it[DASHBOARD_DENSITY])
+    }
+    val dashboardShowToolLabels: Flow<Boolean> = dataStore.data.map { it[DASHBOARD_SHOW_TOOL_LABELS] ?: false }
     val featuredEngineEnabled: Flow<Boolean> = dataStore.data.map { it[FEATURED_ENGINE_ENABLED] ?: true }
     val featuredShowReasons: Flow<Boolean> = dataStore.data.map { it[FEATURED_SHOW_REASONS] ?: true }
     val featuredExplorationRate: Flow<Float> = dataStore.data.map { it[FEATURED_EXPLORATION_RATE] ?: 0.2f }
@@ -2422,12 +2433,47 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[PILL_ACTIONS_ENABLED] = enabled }
     }
 
+    suspend fun setPillPageOrder(order: List<String>) {
+        dataStore.edit { it[PILL_PAGE_ORDER] = PillPageId.encode(order) }
+    }
+
+    suspend fun resetPillToDefaults() {
+        dataStore.edit { prefs ->
+            prefs[SHOW_TOOLZ_PILL] = true
+            prefs[FILL_THE_PILL_ENABLED] = false
+            prefs[PILL_TODO_ENABLED] = true
+            prefs[PILL_FOCUS_ENABLED] = false
+            prefs[PILL_MUSIC_ENABLED] = true
+            prefs[PILL_TIMER_ENABLED] = true
+            prefs[PILL_STOPWATCH_ENABLED] = true
+            prefs[PILL_POMODORO_ENABLED] = true
+            prefs[PILL_STEPS_ENABLED] = true
+            prefs[PILL_RECORDER_ENABLED] = true
+            prefs[PILL_CAFFEINATE_ENABLED] = true
+            prefs[PILL_FLASHLIGHT_ENABLED] = true
+            prefs[PILL_CATALOG_DOWNLOAD_ENABLED] = true
+            prefs[PILL_LIQUID_GLASS_ENABLED] = true
+            prefs[PILL_COLLAPSED] = false
+            prefs[PILL_BATTERY_ENABLED] = true
+            prefs[PILL_ACTIONS_ENABLED] = true
+            prefs[PILL_PAGE_ORDER] = ""
+        }
+    }
+
     suspend fun setDashboardGridColumns(columns: Int) {
         dataStore.edit { it[DASHBOARD_GRID_COLUMNS] = columns.coerceIn(3, 6) }
     }
 
     suspend fun setDashboardIconStyle(style: String) {
         dataStore.edit { it[DASHBOARD_ICON_STYLE] = style }
+    }
+
+    suspend fun setDashboardDensity(density: String) {
+        dataStore.edit { it[DASHBOARD_DENSITY] = DashboardDensity.sanitize(density) }
+    }
+
+    suspend fun setDashboardShowToolLabels(show: Boolean) {
+        dataStore.edit { it[DASHBOARD_SHOW_TOOL_LABELS] = show }
     }
 
     suspend fun setFeaturedEngineEnabled(enabled: Boolean) {
