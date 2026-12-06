@@ -397,7 +397,9 @@ fun ToolzFloatingToolbar(
     val activeServicesCount = remember(
         musicState?.isPlaying, timerState?.isRunning, timerState?.isRinging,
         stopwatchState?.isRunning, pomodoroState?.isRunning, recordingState?.isRecording,
-        isCaffeinated, isFlashlightOn, catalogState?.downloadingTracks?.size
+        isCaffeinated, isFlashlightOn, catalogState?.downloadingTracks?.size,
+        pillMusicEnabled, pillTimerEnabled, pillStopwatchEnabled, pillPomodoroEnabled,
+        pillRecorderEnabled, pillCaffeinateEnabled, pillFlashlightEnabled, pillCatalogDownloadEnabled,
     ) {
         listOf(
             pillMusicEnabled && musicState?.isPlaying == true,
