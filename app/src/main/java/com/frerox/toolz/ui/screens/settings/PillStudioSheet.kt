@@ -582,25 +582,27 @@ private fun PageList(
             alpha = { headerBAlpha.value },
         )
         fullOrder.forEach { id ->
-            key(id) {
-                val meta = pageMetaById[id] ?: return@key
-                val slotA = shown.indexOf(id)
-                val active = slotA >= 0
-                val targetY = if (active) {
-                    headerAPx + slotA * rowPx
-                } else {
-                    headerBTop + headerBPx + hidden.indexOf(id) * rowPx
+            val meta = pageMetaById[id]
+            if (meta != null) {
+                key(id) {
+                    val slotA = shown.indexOf(id)
+                    val active = slotA >= 0
+                    val targetY = if (active) {
+                        headerAPx + slotA * rowPx
+                    } else {
+                        headerBTop + headerBPx + hidden.indexOf(id) * rowPx
+                    }
+                    PageRow(
+                        meta = meta,
+                        active = active,
+                        targetY = targetY,
+                        dragged = reorder.draggedId == id,
+                        lifted = reorder.draggedId == id || reorder.settleId == id,
+                        extraOffset = { reorder.extraOffset(id) },
+                        onToggle = { onToggle(id, it) },
+                        onMove = { reorder.moveBy(id, it) },
+                    )
                 }
-                PageRow(
-                    meta = meta,
-                    active = active,
-                    targetY = targetY,
-                    dragged = reorder.draggedId == id,
-                    lifted = reorder.draggedId == id || reorder.settleId == id,
-                    extraOffset = { reorder.extraOffset(id) },
-                    onToggle = { onToggle(id, it) },
-                    onMove = { reorder.moveBy(id, it) },
-                )
             }
         }
     }
