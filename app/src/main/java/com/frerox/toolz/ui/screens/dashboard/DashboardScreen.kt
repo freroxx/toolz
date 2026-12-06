@@ -874,6 +874,7 @@ fun DashboardContent(
                             onResizeItem = onResizeItem,
                             onSwapItems = onSwapItems,
                             onReorderItems = onReorderItems,
+                            onAddItem = onOpenAddToHome,
                             onRemoveItem = onRemoveItem,
                             onInspectItem = onInspectItem,
                             pinnedTools = pinnedTools,
@@ -986,7 +987,14 @@ fun HomeTabContent(
 
         item(key = "dashboard_header") {
             Box(Modifier.dashEntrance(0)) {
-                DashboardHeader(userName, offlineState, onToggleOffline, onTogglePerformance, newsUnread, onNewsClick)
+                DashboardHeader(
+                    userName = userName,
+                    offlineState = offlineState,
+                    onToggleOffline = onToggleOffline,
+                    onTogglePerformance = onTogglePerformance,
+                    newsUnread = newsUnread,
+                    onNewsClick = onNewsClick,
+                )
             }
         }
 
@@ -1702,6 +1710,7 @@ fun DashboardHeader(
     offlineState: OfflineState,
     onToggleOffline: (Boolean) -> Unit,
     onTogglePerformance: (Boolean) -> Unit,
+    onCustomize: (() -> Unit)? = null,
     newsUnread: Int = 0,
     onNewsClick: (() -> Unit)? = null
 ) {
@@ -1729,7 +1738,9 @@ fun DashboardHeader(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = cs.primary.copy(alpha = 0.7f),
-                letterSpacing = 1.sp
+                letterSpacing = 1.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = if (userName.isBlank()) "Explorer" else userName,
@@ -1781,6 +1792,17 @@ fun DashboardHeader(
                         onClick = {
                             vibrationManager?.vibrateTick()
                             onNewsClick()
+                        },
+                    )
+                }
+                if (onCustomize != null) {
+                    HeaderChip(
+                        icon = Icons.Rounded.Tune,
+                        description = "Customize dashboard",
+                        active = false,
+                        onClick = {
+                            vibrationManager?.vibrateTick()
+                            onCustomize()
                         },
                     )
                 }
@@ -3044,24 +3066,25 @@ fun UniversalPill(
             (pillCatalogDownloadEnabled && catalogState.downloadingTracks.isNotEmpty()) ||
             (pillStepsEnabled && stepsState.isEnabledInSettings && stepsState.motionStatus != "IDLE")
 
-    val targetAccent = remember(pagerState.currentPage, pages) {
+    val scheme = MaterialTheme.colorScheme
+    val targetAccent = remember(pagerState.currentPage, pages, scheme) {
         when (val page = pages.getOrNull(pagerState.currentPage)) {
-            is PillPage.Music -> Color(0xFF2196F3)
-            is PillPage.Timer -> Color(0xFF4CAF50)
-            is PillPage.Stopwatch -> Color(0xFF00BCD4)
-            is PillPage.Pomodoro -> Color(0xFFF44336)
-            is PillPage.Steps -> Color(0xFF9C27B0)
-            is PillPage.Recorder -> Color(0xFFE91E63)
-            is PillPage.Todo -> Color(0xFF673AB7)
-            is PillPage.Caffeinate -> Color(0xFF795548)
-            is PillPage.Flashlight -> Color(0xFFFFC107)
-            is PillPage.Focus -> Color(0xFF4CAF50)
-            is PillPage.CatalogDownload -> Color(0xFF2196F3)
+            is PillPage.Music -> scheme.primary
+            is PillPage.Timer -> scheme.tertiary
+            is PillPage.Stopwatch -> scheme.secondary
+            is PillPage.Pomodoro -> scheme.error
+            is PillPage.Steps -> scheme.tertiary
+            is PillPage.Recorder -> scheme.error
+            is PillPage.Todo -> scheme.primary
+            is PillPage.Caffeinate -> scheme.secondary
+            is PillPage.Flashlight -> scheme.tertiary
+            is PillPage.Focus -> scheme.primary
+            is PillPage.CatalogDownload -> scheme.secondary
             is PillPage.CustomAction -> Color(page.action.colorHex)
-            is PillPage.BatteryAlert -> if (page.isCharging) Color(0xFF43A047) else Color(0xFFE53935)
+            is PillPage.BatteryAlert -> if (page.isCharging) scheme.primary else scheme.error
             is PillPage.FeaturedTip -> page.suggestion.tool.color
             is PillPage.Tip -> page.tip.color
-            null -> Color(0xFF2196F3)
+            null -> scheme.primary
         }
     }
     // Accent glides between pages instead of snapping.
