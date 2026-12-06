@@ -42,6 +42,7 @@ import javax.inject.Inject
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val repository: SettingsRepository,
+    private val dashboardLayoutRepository: com.frerox.toolz.data.dashboard.DashboardLayoutRepository,
     private val database: com.frerox.toolz.data.AppDatabase,
     private val deviceSpecsRepository: DeviceSpecsRepository,
     val vibrationManager: VibrationManager,
@@ -262,7 +263,10 @@ class SettingsViewModel @Inject constructor(
     fun setPillBatteryEnabled(enabled: Boolean) = viewModelScope.launch { repository.setPillBatteryEnabled(enabled) }
     fun setPillActionsEnabled(enabled: Boolean) = viewModelScope.launch { repository.setPillActionsEnabled(enabled) }
     fun setDashboardGridColumns(columns: Int) = viewModelScope.launch { repository.setDashboardGridColumns(columns) }
-    fun setDashboardDensity(density: String) = viewModelScope.launch { repository.setDashboardDensity(density) }
+    fun setDashboardDensity(density: String) = viewModelScope.launch {
+        repository.setDashboardDensity(density)
+        dashboardLayoutRepository.applyDensityToDefaultHome(density)
+    }
     fun setDashboardShowToolLabels(show: Boolean) = viewModelScope.launch { repository.setDashboardShowToolLabels(show) }
     fun setPillPageOrder(order: List<String>) = viewModelScope.launch { repository.setPillPageOrder(order) }
     fun resetPillToDefaults() = viewModelScope.launch { repository.resetPillToDefaults() }
