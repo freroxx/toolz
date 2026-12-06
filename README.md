@@ -335,7 +335,7 @@ Toolz is an independent project, made substantially better by early adopters and
 | **Luciano** (`luciano2996`)            | Conceived and suggested the Living Widgets tool                                                          | [Discord Profile](https://discord.com/users/327494558294343680) |
 | **Idk** (`steventhatguy`)              | Conceived & provided detailed feature requirements for the Web to App tool                               | [Discord Profile](https://discord.com/users/1060399964838174770) |
 | **Kreisler** (`itskreisler`)           | Diagnosed critical crashes (MIUI blur & navigation state), reported Notepad UI bugs, & feature ideas (New Clipboard tool) | [Discord Profile](https://discord.com/users/455456141330219009) |
-| **Demo** (`demouser1991`demouser1991)      | Suggested the liquid glass option to Toolz UI/UX                                                        | [Discord Profile](https://discord.com/users/1230816910468452454) |
+| **Demo** (`demouser1991`)      | Suggested the liquid glass option to Toolz UI/UX                                                        | [Discord Profile](https://discord.com/users/1230816910468452454) |
 | **PrncDENZ'_254KE** (`prncdenz_254ke`)  | Helped diagnose & fix an app crash (AI Assistant missing Ktor HttpTimeout dependency)                     | [Discord Profile](https://discord.com/users/971114628883046471) |
 | **MinosPrime** (`tkodrift`)             | Major bug reports and suggestions (OG member)                                                            | [Discord Profile](https://discord.com/users/747397160558919692) |
 
