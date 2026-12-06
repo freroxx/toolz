@@ -6,28 +6,38 @@ import org.junit.Test
 class EngineMigrationTest {
 
     @Test
-    fun `removed legacy engines migrate to META`() {
-        val legacyEngines = listOf(
-            "CUSTOM", "custom", "BRAVE", "GOOGLE", "STARTPAGE",
-            "ECOSIA", "SWISSCOWS", "MOJEEK", "PRESEARCH",
-            "brave", "google", "unknown_engine"
+    fun `unknown engines fall back to DUCKDUCKGO`() {
+        // GOOGLE was retired and never came back; unknown persisted values must
+        // resolve to a real, queryable engine rather than a virtual one.
+        val removed = listOf(
+            "GOOGLE", "google", "unknown_engine", "", "  ", "not-an-engine"
         )
 
-        for (legacy in legacyEngines) {
-            assertEquals(EngineId.META, EngineId.fromString(legacy))
+        for (legacy in removed) {
+            assertEquals(legacy, EngineId.DUCKDUCKGO, EngineId.fromString(legacy))
         }
     }
 
     @Test
     fun `maintained engines parse correctly`() {
-        assertEquals(EngineId.YAHOO, EngineId.fromString("YAHOO"))
-        assertEquals(EngineId.YAHOO, EngineId.fromString("yahoo"))
-        assertEquals(EngineId.QWANT, EngineId.fromString("QWANT"))
-        assertEquals(EngineId.MARGINALIA, EngineId.fromString("MARGINALIA"))
-        assertEquals(EngineId.BING, EngineId.fromString("BING"))
-        // DUCKDUCKGO was retired once, but is a maintained engine again.
-        assertEquals(EngineId.DUCKDUCKGO, EngineId.fromString("DUCKDUCKGO"))
-        assertEquals(EngineId.DUCKDUCKGO, EngineId.fromString("duckduckgo"))
-        assertEquals(EngineId.META, EngineId.fromString("META"))
+        // Every enum entry is reachable by its name, case-insensitively.
+        for (engine in EngineId.entries) {
+            assertEquals(engine, EngineId.fromString(engine.name))
+            assertEquals(engine, EngineId.fromString(engine.name.lowercase()))
+        }
+    }
+
+    @Test
+    fun `previously retired engines are maintained again`() {
+        // These were removed at one point and later restored; keep them honest.
+        val restored = listOf(
+            EngineId.DUCKDUCKGO, EngineId.BRAVE, EngineId.STARTPAGE,
+            EngineId.ECOSIA, EngineId.SWISSCOWS, EngineId.MOJEEK, EngineId.PRESEARCH,
+        )
+
+        for (engine in restored) {
+            assertEquals(engine, EngineId.fromString(engine.name))
+            assertEquals(engine, EngineId.fromString(engine.name.lowercase()))
+        }
     }
 }
