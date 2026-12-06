@@ -495,8 +495,6 @@ class SettingsRepository @Inject constructor(
     private val PILL_LIQUID_GLASS_ENABLED = booleanPreferencesKey("pill_liquid_glass_enabled")
     private val PILL_COLLAPSED = booleanPreferencesKey("pill_collapsed")
     private val PILL_BATTERY_ENABLED = booleanPreferencesKey("pill_battery_enabled")
-    private val PILL_CLIPBOARD_ENABLED = booleanPreferencesKey("pill_clipboard_enabled")
-    private val PILL_CALENDAR_ENABLED = booleanPreferencesKey("pill_calendar_enabled")
     private val PILL_ACTIONS_ENABLED = booleanPreferencesKey("pill_actions_enabled")
 
     // Dashboard Homes, Grid & Featured Engine
@@ -1157,8 +1155,6 @@ class SettingsRepository @Inject constructor(
     val pillLiquidGlassEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_LIQUID_GLASS_ENABLED] ?: true }
     val pillCollapsed: Flow<Boolean> = dataStore.data.map { it[PILL_COLLAPSED] ?: false }
     val pillBatteryEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_BATTERY_ENABLED] ?: true }
-    val pillClipboardEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_CLIPBOARD_ENABLED] ?: true }
-    val pillCalendarEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_CALENDAR_ENABLED] ?: true }
     val pillActionsEnabled: Flow<Boolean> = dataStore.data.map { it[PILL_ACTIONS_ENABLED] ?: true }
     val pillPageOrder: Flow<List<String>> = dataStore.data.map {
         PillPageId.sanitizeOrder(it[PILL_PAGE_ORDER])
@@ -2419,14 +2415,6 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setPillBatteryEnabled(enabled: Boolean) {
         dataStore.edit { it[PILL_BATTERY_ENABLED] = enabled }
-    }
-
-    suspend fun setPillClipboardEnabled(enabled: Boolean) {
-        dataStore.edit { it[PILL_CLIPBOARD_ENABLED] = enabled }
-    }
-
-    suspend fun setPillCalendarEnabled(enabled: Boolean) {
-        dataStore.edit { it[PILL_CALENDAR_ENABLED] = enabled }
     }
 
     suspend fun setPillActionsEnabled(enabled: Boolean) {

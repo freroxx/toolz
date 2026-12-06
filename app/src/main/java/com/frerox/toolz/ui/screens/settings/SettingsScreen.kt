@@ -733,41 +733,16 @@ fun SettingsScreen(
                                 )
 
                                 if (showToolzPill) {
-                                    SettingsToggleItem(
-                                        title = stringResource(R.string.st_SettingsScreen_m1n3),
-                                        subtitle = stringResource(R.string.st_SettingsScreen_o3p5),
-                                        icon = Icons.Rounded.AutoAwesome,
-                                        checked = fillThePillEnabled,
-                                        onCheckedChange = { viewModel.setFillThePillEnabled(it) }
-                                    )
-
-                                    SettingsToggleItem(
-                                        title = "Pill Liquid Glass",
-                                        subtitle = "Refract scrolling dashboard content through the floating pill",
-                                        icon = Icons.Rounded.BlurOn,
-                                        checked = pillLiquidGlassEnabled,
-                                        onCheckedChange = { viewModel.setPillLiquidGlassEnabled(it) }
-                                    )
-
-                                    SettingsToggleItem(
-                                        title = "Custom Actions in Pill",
-                                        subtitle = "Show pinned custom actions inside the Universal Pill",
-                                        icon = Icons.Rounded.Bolt,
-                                        checked = pillActionsEnabled,
-                                        onCheckedChange = { viewModel.setPillActionsEnabled(it) }
-                                    )
-
-                                    SettingsToggleItem(
-                                        title = "Battery Alerts in Pill",
-                                        subtitle = "Show charging & low-battery status in the Universal Pill",
-                                        icon = Icons.Rounded.BatteryChargingFull,
-                                        checked = pillBatteryEnabled,
-                                        onCheckedChange = { viewModel.setPillBatteryEnabled(it) }
-                                    )
-
+                                    val pillIntegrationCount = listOf(
+                                        pillMusicEnabled, pillTimerEnabled, pillStopwatchEnabled,
+                                        pillPomodoroEnabled, pillRecorderEnabled, pillCatalogDownloadEnabled,
+                                        pillTodoEnabled, pillStepsEnabled, pillBatteryEnabled,
+                                        pillCaffeinateEnabled, pillFlashlightEnabled, pillFocusEnabled,
+                                        pillActionsEnabled,
+                                    ).count { it }
                                     SettingsItem(
-                                        title = stringResource(R.string.st_SettingsScreen_q5r7),
-                                        subtitle = stringResource(R.string.st_SettingsScreen_s7t9),
+                                        title = "Pill Studio",
+                                        subtitle = "$pillIntegrationCount of 13 integrations enabled · live, ambient and appearance",
                                         icon = Icons.Rounded.Tune,
                                         onClick = {
                                             vibrationManager?.vibrateClick()
