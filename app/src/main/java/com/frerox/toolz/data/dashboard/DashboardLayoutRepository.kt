@@ -123,6 +123,24 @@ class DashboardLayoutRepository @Inject constructor(
         }
     }
 
+    /**
+     * Re-applies a density preset to the default Home only. Custom Homes keep
+     * their hand-tuned layout; the default page is the shared "canvas" whose
+     * density the setting describes.
+     */
+    suspend fun applyDensityToDefaultHome(density: String) {
+        initMutex.withLock {
+            val defaultHome = dao.getHomesOnce().firstOrNull { it.isDefault } ?: return
+            val items = dao.getAllGridItemsOnce().filter { it.homeId == defaultHome.id }
+            if (items.isEmpty()) return
+            val resized = items.map { item ->
+                val (spanX, spanY) = DashboardDensity.spanFor(item.itemType, item.refId, density)
+                item.copy(spanX = spanX, spanY = spanY)
+            }
+            dao.upsertGridItems(resized)
+        }
+    }
+
     private suspend fun seedDefaultLayout(categories: List<ToolCategory>) {
         val density = settingsRepository.dashboardDensity.first()
         val defaultHomes = listOf(

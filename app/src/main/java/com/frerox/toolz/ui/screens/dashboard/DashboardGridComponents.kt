@@ -1072,6 +1072,7 @@ fun HomeGridPage(
                 offlineState = offlineState,
                 onToggleOffline = onToggleOffline,
                 onTogglePerformance = onTogglePerformance,
+                onCustomize = onEnterEditMode,
                 newsUnread = newsUnread,
                 onNewsClick = onNewsClick,
             )
@@ -2474,6 +2475,7 @@ private fun ResizableActionTile(
     onClick: () -> Unit,
 ) {
     val accent = Color(action.colorHex)
+    val ink = onAccent(accent)
     val icon = DashboardIconCatalog.resolve(action.iconName, Icons.Rounded.Bolt)
     val liveSubtitle = when {
         action.actionTypeId.startsWith("timer") && data.timerState.isRunning ->
@@ -2500,13 +2502,13 @@ private fun ResizableActionTile(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                    Icon(icon, null, tint = ink, modifier = Modifier.size(26.dp))
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = action.title,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
@@ -2520,26 +2522,26 @@ private fun ResizableActionTile(
                         .padding(horizontal = DashSpace.L),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                    Icon(icon, null, tint = ink, modifier = Modifier.size(26.dp))
                     Spacer(Modifier.width(DashSpace.M))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = action.title,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = liveSubtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = ink.copy(alpha = 0.85f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Icon(Icons.Rounded.PlayArrow, null, tint = Color.White)
+                    Icon(Icons.Rounded.PlayArrow, null, tint = ink)
                 }
             }
             TileLayout.Large -> {
@@ -2554,14 +2556,14 @@ private fun ResizableActionTile(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(icon, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                        Icon(icon, null, tint = ink, modifier = Modifier.size(28.dp))
                         Surface(
                             shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.22f),
+                            color = ink.copy(alpha = 0.22f),
                             modifier = Modifier.size(28.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.PlayArrow, null, tint = ink, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -2570,14 +2572,14 @@ private fun ResizableActionTile(
                             text = action.title,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = liveSubtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = ink.copy(alpha = 0.85f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
