@@ -23,6 +23,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -39,10 +40,10 @@ interface DashboardDao {
     @Query("SELECT COUNT(*) FROM dashboard_homes")
     suspend fun getHomeCount(): Int
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertHome(home: DashboardHomeEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertHomes(homes: List<DashboardHomeEntity>)
 
     @Query("DELETE FROM dashboard_homes WHERE id = :homeId")
@@ -50,6 +51,71 @@ interface DashboardDao {
 
     @Query("DELETE FROM dashboard_homes")
     suspend fun deleteAllHomes()
+
+    @Transaction
+    suspend fun reorderHomes(orderedIds: List<String>) {
+        val allHomes = getHomesOnce()
+        if (allHomes.isEmpty()) return
+        val byId = allHomes.associateBy { it.id }
+        val seen = HashSet<String>(allHomes.size)
+        val ordered = mutableListOf<DashboardHomeEntity>()
+        for (id in orderedIds) {
+            val home = byId[id]
+            if (home != null && seen.add(id)) {
+                ordered += home
+            }
+        }
+        for (home in allHomes) {
+            if (seen.add(home.id)) {
+                ordered += home
+            }
+        }
+        val reindexed = ordered.mapIndexed { idx, home -> home.copy(sortOrder = idx) }
+        upsertHomes(reindexed)
+    }
+
+    // ── Sections ──────────────────────────────────────────────────────────────
+
+    @Query("SELECT * FROM dashboard_sections ORDER BY homeId ASC, sortOrder ASC, createdAt ASC")
+    fun observeSections(): Flow<List<DashboardSectionEntity>>
+
+    @Query("SELECT * FROM dashboard_sections WHERE homeId = :homeId ORDER BY sortOrder ASC, createdAt ASC")
+    fun observeSectionsForHome(homeId: String): Flow<List<DashboardSectionEntity>>
+
+    @Query("SELECT * FROM dashboard_sections ORDER BY homeId ASC, sortOrder ASC, createdAt ASC")
+    suspend fun getSectionsOnce(): List<DashboardSectionEntity>
+
+    @Query("SELECT * FROM dashboard_sections WHERE homeId = :homeId ORDER BY sortOrder ASC, createdAt ASC")
+    suspend fun getSectionsForHomeOnce(homeId: String): List<DashboardSectionEntity>
+
+    @Upsert
+    suspend fun upsertSection(section: DashboardSectionEntity)
+
+    @Upsert
+    suspend fun upsertSections(sections: List<DashboardSectionEntity>)
+
+    @Query("DELETE FROM dashboard_sections WHERE id = :sectionId")
+    suspend fun deleteSection(sectionId: String)
+
+    @Query("DELETE FROM dashboard_sections")
+    suspend fun deleteAllSections()
+
+    @Query("DELETE FROM dashboard_grid_items WHERE sectionId = :sectionId")
+    suspend fun deleteGridItemsBySection(sectionId: String)
+
+    @Transaction
+    suspend fun deleteSectionWithItems(sectionId: String) {
+        deleteGridItemsBySection(sectionId)
+        deleteSection(sectionId)
+    }
+
+    @Transaction
+    suspend fun restoreSectionSnapshot(section: DashboardSectionEntity, items: List<DashboardGridItemEntity>) {
+        upsertSection(section)
+        if (items.isNotEmpty()) {
+            upsertGridItems(items)
+        }
+    }
 
     // ── Grid Items ────────────────────────────────────────────────────────────
 
@@ -62,10 +128,10 @@ interface DashboardDao {
     @Query("SELECT * FROM dashboard_grid_items ORDER BY homeId ASC, sortOrder ASC")
     suspend fun getAllGridItemsOnce(): List<DashboardGridItemEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertGridItem(item: DashboardGridItemEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertGridItems(items: List<DashboardGridItemEntity>)
 
     @Query("DELETE FROM dashboard_grid_items WHERE id = :itemId")
@@ -98,10 +164,10 @@ interface DashboardDao {
     @Query("SELECT * FROM custom_actions WHERE id = :actionId LIMIT 1")
     suspend fun getCustomActionById(actionId: String): CustomActionEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertCustomAction(action: CustomActionEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertCustomActions(actions: List<CustomActionEntity>)
 
     @Query("UPDATE custom_actions SET runCount = runCount + 1, lastRunAt = :timestamp WHERE id = :actionId")
@@ -155,13 +221,42 @@ interface DashboardDao {
     @Transaction
     suspend fun restoreBackupPayload(payload: DashboardBackupPayload) {
         deleteAllGridItems()
+        deleteAllSections()
         deleteAllHomes()
         deleteAllCustomActions()
         deleteAllUsageEvents()
         deleteAllFeedback()
 
         if (payload.homes.isNotEmpty()) upsertHomes(payload.homes)
-        if (payload.gridItems.isNotEmpty()) upsertGridItems(payload.gridItems)
+
+        val sectionsToRestore = if (payload.sections.isNotEmpty()) {
+            payload.sections
+        } else {
+            payload.homes.mapIndexed { idx, home ->
+                DashboardSectionEntity(
+                    id = "sec_${home.id}_general",
+                    homeId = home.id,
+                    title = "General",
+                    sortOrder = 0,
+                    isEnabled = true,
+                    isCollapsed = false,
+                )
+            }
+        }
+        if (sectionsToRestore.isNotEmpty()) upsertSections(sectionsToRestore)
+
+        val generalByHome = sectionsToRestore.groupBy { it.homeId }
+            .mapValues { (_, list) -> list.first().id }
+        val validSectionIds = sectionsToRestore.mapTo(HashSet()) { it.id }
+
+        val itemsToRestore = payload.gridItems
+            .filter { it.itemType != GridItemType.SECTION_HEADER }
+            .map { item ->
+                val resolvedSection = item.sectionId?.takeIf { it in validSectionIds }
+                    ?: generalByHome[item.homeId]
+                item.copy(sectionId = resolvedSection)
+            }
+        if (itemsToRestore.isNotEmpty()) upsertGridItems(itemsToRestore)
         if (payload.customActions.isNotEmpty()) upsertCustomActions(payload.customActions)
         if (payload.usageEvents.isNotEmpty()) insertUsageEvents(payload.usageEvents)
         if (payload.recommendationFeedback.isNotEmpty()) upsertFeedbackList(payload.recommendationFeedback)

@@ -708,6 +708,168 @@ object DatabaseModule {
         }
     }
 
+    internal val MIGRATION_73_74 = object : Migration(73, 74) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `dashboard_sections` (
+                    `id` TEXT NOT NULL,
+                    `homeId` TEXT NOT NULL,
+                    `title` TEXT NOT NULL,
+                    `sortOrder` INTEGER NOT NULL,
+                    `isEnabled` INTEGER NOT NULL,
+                    `isCollapsed` INTEGER NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`),
+                    FOREIGN KEY(`homeId`) REFERENCES `dashboard_homes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_dashboard_sections_homeId_sortOrder` ON `dashboard_sections` (`homeId`, `sortOrder`)"
+            )
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `dashboard_grid_items_new` (
+                    `id` TEXT NOT NULL,
+                    `homeId` TEXT NOT NULL,
+                    `itemType` TEXT NOT NULL,
+                    `refId` TEXT NOT NULL,
+                    `sortOrder` INTEGER NOT NULL,
+                    `spanX` INTEGER NOT NULL,
+                    `spanY` INTEGER NOT NULL,
+                    `minSpanX` INTEGER NOT NULL,
+                    `minSpanY` INTEGER NOT NULL,
+                    `maxSpanX` INTEGER NOT NULL,
+                    `maxSpanY` INTEGER NOT NULL,
+                    `customLabel` TEXT,
+                    `customColorHex` INTEGER,
+                    `sectionId` TEXT,
+                    PRIMARY KEY(`id`),
+                    FOREIGN KEY(`homeId`) REFERENCES `dashboard_homes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(`sectionId`) REFERENCES `dashboard_sections`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+
+            val now = System.currentTimeMillis()
+            val homeIds = mutableListOf<String>()
+            db.query("SELECT id FROM dashboard_homes ORDER BY sortOrder ASC").use { c ->
+                while (c.moveToNext()) {
+                    homeIds += c.getString(0)
+                }
+            }
+
+            data class LegacyRow(
+                val id: String,
+                val homeId: String,
+                val itemType: String,
+                val refId: String,
+                val sortOrder: Int,
+                val spanX: Int,
+                val spanY: Int,
+                val minSpanX: Int,
+                val minSpanY: Int,
+                val maxSpanX: Int,
+                val maxSpanY: Int,
+                val customLabel: String?,
+                val customColorHex: Long?,
+            )
+
+            val rowsByHome = mutableMapOf<String, MutableList<LegacyRow>>()
+            db.query(
+                "SELECT id, homeId, itemType, refId, sortOrder, spanX, spanY, minSpanX, minSpanY, maxSpanX, maxSpanY, customLabel, customColorHex FROM dashboard_grid_items ORDER BY homeId ASC, sortOrder ASC"
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val row = LegacyRow(
+                        id = c.getString(0),
+                        homeId = c.getString(1),
+                        itemType = c.getString(2),
+                        refId = c.getString(3),
+                        sortOrder = c.getInt(4),
+                        spanX = c.getInt(5),
+                        spanY = c.getInt(6),
+                        minSpanX = c.getInt(7),
+                        minSpanY = c.getInt(8),
+                        maxSpanX = c.getInt(9),
+                        maxSpanY = c.getInt(10),
+                        customLabel = if (c.isNull(11)) null else c.getString(11),
+                        customColorHex = if (c.isNull(12)) null else c.getLong(12),
+                    )
+                    rowsByHome.getOrPut(row.homeId) { mutableListOf() }.add(row)
+                }
+            }
+
+            for (homeId in homeIds) {
+                val items = rowsByHome[homeId].orEmpty()
+                var sectionOrder = 0
+                var currentSectionId: String? = null
+                var generalSectionId: String? = null
+                var itemOrder = 0
+
+                fun ensureGeneral(): String {
+                    generalSectionId?.let { return it }
+                    val gid = "sec_${homeId}_general"
+                    db.execSQL(
+                        "INSERT OR REPLACE INTO `dashboard_sections` (`id`, `homeId`, `title`, `sortOrder`, `isEnabled`, `isCollapsed`, `createdAt`) VALUES (?, ?, ?, ?, 1, 0, ?)",
+                        arrayOf<Any>(gid, homeId, "General", sectionOrder++, now)
+                    )
+                    generalSectionId = gid
+                    return gid
+                }
+
+                for (row in items) {
+                    if (row.itemType == "SECTION_HEADER") {
+                        val title = row.customLabel?.takeIf { it.isNotBlank() }
+                            ?: row.refId.takeIf { it.isNotBlank() }
+                            ?: "Section"
+                        val secId = "sec_${homeId}_${sectionOrder}"
+                        db.execSQL(
+                            "INSERT OR REPLACE INTO `dashboard_sections` (`id`, `homeId`, `title`, `sortOrder`, `isEnabled`, `isCollapsed`, `createdAt`) VALUES (?, ?, ?, ?, 1, 0, ?)",
+                            arrayOf<Any>(secId, homeId, title, sectionOrder++, now)
+                        )
+                        currentSectionId = secId
+                    } else {
+                        val targetSectionId = currentSectionId ?: ensureGeneral()
+                        db.execSQL(
+                            "INSERT INTO `dashboard_grid_items_new` (`id`, `homeId`, `itemType`, `refId`, `sortOrder`, `spanX`, `spanY`, `minSpanX`, `minSpanY`, `maxSpanX`, `maxSpanY`, `customLabel`, `customColorHex`, `sectionId`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            arrayOf<Any?>(
+                                row.id,
+                                row.homeId,
+                                row.itemType,
+                                row.refId,
+                                itemOrder++,
+                                row.spanX,
+                                row.spanY,
+                                row.minSpanX,
+                                row.minSpanY,
+                                row.maxSpanX,
+                                row.maxSpanY,
+                                row.customLabel,
+                                row.customColorHex,
+                                targetSectionId,
+                            )
+                        )
+                    }
+                }
+
+                if (sectionOrder == 0) {
+                    ensureGeneral()
+                }
+            }
+
+            db.execSQL("DROP TABLE `dashboard_grid_items`")
+            db.execSQL("ALTER TABLE `dashboard_grid_items_new` RENAME TO `dashboard_grid_items`")
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_dashboard_grid_items_homeId_sortOrder` ON `dashboard_grid_items` (`homeId`, `sortOrder`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_dashboard_grid_items_sectionId` ON `dashboard_grid_items` (`sectionId`)"
+            )
+        }
+    }
+
     @Provides
     @Singleton
     fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase {
@@ -729,7 +891,7 @@ object DatabaseModule {
         .openHelperFactory(factory)
         // V2-FIX (reviewwhisper.md) H-10: explicit migrations only — every version bump
         // must ship one (see AppDatabase comment).
-        .addMigrations(MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54, MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62, MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66, MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70, MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73)
+        .addMigrations(MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54, MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62, MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66, MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70, MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74)
         .fallbackToDestructiveMigrationOnDowngrade()
         // NOTE: Add explicit Migration objects here when schema changes. Schemas are now
         // EXPORTED to app/schemas (H-10 fix) so diffs are reviewable — never re-introduce
@@ -793,7 +955,7 @@ object DatabaseModule {
                 // Fresh builder avoids leaking the first helper's connection.
                 return Room.databaseBuilder(context, AppDatabase::class.java, dbName)
                     .openHelperFactory(factory)
-        .addMigrations(MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54, MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62, MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66, MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70, MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73)
+        .addMigrations(MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54, MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62, MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66, MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70, MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74)
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .build()
             }
