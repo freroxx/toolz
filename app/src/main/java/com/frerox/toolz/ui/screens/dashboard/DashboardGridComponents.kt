@@ -17,6 +17,14 @@
 
 package com.frerox.toolz.ui.screens.dashboard
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.layout.boundsInWindow
+import com.frerox.toolz.ui.theme.SquircleShape
+import kotlin.math.absoluteValue
+import kotlinx.coroutines.flow.drop
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -43,6 +51,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
@@ -70,7 +79,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.*
+import com.frerox.toolz.data.dashboard.GridItemCapabilities
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -275,10 +286,10 @@ private fun <T> settledSpring(): SpringSpec<T> = spring(dampingRatio = 1f, stiff
 private fun <T> effectsSpring(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 180f)
 
 /** How long the finger has to rest at a screen edge before the Home page changes. */
-private const val EdgeDwellMillis = 800
+private const val EdgeDwellMillis = 480
 
 /** Pause after a page change before the next one can trigger (lets the pager settle). */
-private const val EdgeCooldownMillis = 950L
+private const val EdgeCooldownMillis = 650L
 
 /** Everything the dashboard widgets / live tiles need, bundled so internal composables stay readable. */
 @Stable
@@ -370,7 +381,10 @@ class HomeDragCoordinator internal constructor(
     private val canSwitchHome: (delta: Int) -> Boolean,
     private val switchHome: (delta: Int) -> Unit,
     private val dropOnHome: (itemId: String, targetHomeId: String) -> Unit,
+    private val dropOnSection: (itemId: String, targetSectionId: String) -> Unit = { _, _ -> },
     private val titleOf: (homeId: String) -> String?,
+    private val targetTitleOf: (delta: Int) -> String? = { null },
+    private val targetIdOf: (delta: Int) -> String? = { null },
 ) {
     /** The tile currently held, or null. */
     var item by mutableStateOf<DashboardGridItemEntity?>(null)
@@ -378,6 +392,9 @@ class HomeDragCoordinator internal constructor(
 
     /** Id of the Home the user is currently looking at. The host keeps this in sync with its pager. */
     var hoverHomeId by mutableStateOf<String?>(null)
+
+    /** Id of the Section the pointer is currently hovering over (on the same Home). */
+    var hoverSectionId by mutableStateOf<String?>(null)
 
     /** Finger position and dragged-tile centre, both in window pixels. */
     var pointer by mutableStateOf(Offset.Zero)
@@ -392,6 +409,13 @@ class HomeDragCoordinator internal constructor(
     /** True for a moment after a cross-home release, while the ghost folds away. */
     var dropping by mutableStateOf(false)
         private set
+
+    fun cancel() {
+        item = null
+        ghost = null
+        dropping = false
+        hoverSectionId = null
+    }
 
     // Owned by HomeDragOverlay.
     /** -1 left, 0 none, 1 right. */
@@ -410,6 +434,22 @@ class HomeDragCoordinator internal constructor(
     fun canSwitch(delta: Int): Boolean = canSwitchHome(delta)
     fun requestSwitch(delta: Int) = switchHome(delta)
     fun titleFor(homeId: String): String? = titleOf(homeId)
+    fun targetTitleFor(delta: Int): String? = targetTitleOf(delta)
+
+    /** Drops the held item onto the adjacent home and ends the drag immediately. */
+    internal fun dropOnEdgeSwitch(delta: Int): Boolean {
+        val held = item ?: return false
+        val targetId = targetIdOf(delta) ?: return false
+        if (targetId == held.homeId) return false
+        item = null
+        edge = 0
+        dwell = 0f
+        pageBusy = false
+        dropping = true
+        dropOnHome(held.id, targetId)
+        switchHome(delta)
+        return true
+    }
 
     internal fun begin(
         item: DashboardGridItemEntity,
@@ -426,6 +466,7 @@ class HomeDragCoordinator internal constructor(
         this.dropping = false
         this.edge = 0
         this.dwell = 0f
+        this.hoverSectionId = item.sectionId
     }
 
     internal fun move(pointer: Offset, tileCenter: Offset) {
@@ -433,23 +474,33 @@ class HomeDragCoordinator internal constructor(
         this.tileCenter = tileCenter
     }
 
-    /** Ends the drag. Returns true when the tile was dropped on a different Home. */
+    /** Ends the drag. Returns true when the tile was dropped on a different Home or Section. */
     internal fun finish(itemId: String): Boolean {
         val held = item ?: return false
         if (held.id != itemId) return false
-        val target = hoverHomeId
-        val crossed = target != null && target != held.homeId
+        val targetHome = hoverHomeId
+        val targetSection = hoverSectionId
+        val crossedHome = targetHome != null && targetHome != held.homeId
+        val crossedSection = !crossedHome && targetSection != null && targetSection != held.sectionId
         item = null
         edge = 0
         dwell = 0f
         pageBusy = false
-        if (crossed) {
-            dropping = true
-            dropOnHome(held.id, target!!)
-        } else {
-            ghost = null
+        hoverSectionId = null
+        when {
+            crossedHome -> {
+                dropping = true
+                dropOnHome(held.id, targetHome!!)
+            }
+            crossedSection -> {
+                dropping = true
+                dropOnSection(held.id, targetSection!!)
+            }
+            else -> {
+                ghost = null
+            }
         }
-        return crossed
+        return crossedHome || crossedSection
     }
 
     internal fun clearGhost() {
@@ -463,18 +514,27 @@ fun rememberHomeDragCoordinator(
     canSwitchHome: (delta: Int) -> Boolean,
     onSwitchHome: (delta: Int) -> Unit,
     onDropOnHome: (itemId: String, targetHomeId: String) -> Unit,
+    onDropOnSection: (itemId: String, targetSectionId: String) -> Unit = { _, _ -> },
     homeTitle: (homeId: String) -> String?,
+    targetHomeTitle: (delta: Int) -> String? = { null },
+    targetHomeId: (delta: Int) -> String? = { null },
 ): HomeDragCoordinator {
     val canSwitch by rememberUpdatedState(canSwitchHome)
     val switch by rememberUpdatedState(onSwitchHome)
     val drop by rememberUpdatedState(onDropOnHome)
+    val dropSec by rememberUpdatedState(onDropOnSection)
     val title by rememberUpdatedState(homeTitle)
+    val targetTitle by rememberUpdatedState(targetHomeTitle)
+    val targetId by rememberUpdatedState(targetHomeId)
     return remember {
         HomeDragCoordinator(
             canSwitchHome = { canSwitch(it) },
             switchHome = { switch(it) },
             dropOnHome = { id, home -> drop(id, home) },
+            dropOnSection = { id, sec -> dropSec(id, sec) },
             titleOf = { title(it) },
+            targetTitleOf = { targetTitle(it) },
+            targetIdOf = { targetId(it) },
         )
     }
 }
@@ -489,9 +549,10 @@ fun HomeDragOverlay(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
+    val vibration = LocalVibrationManager.current
     var origin by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val zonePx = with(density) { 48.dp.toPx() }
+    val zonePx = with(density) { 64.dp.toPx() }
 
     // Edge dwell: rest at an edge → ring fills → page changes → short cooldown → repeat while held.
     LaunchedEffect(coordinator.isDragging, size) {
@@ -507,22 +568,26 @@ fun HomeDragOverlay(
             coordinator.edge = dir
             coordinator.dwell = 0f
             if (dir == 0) return@collectLatest
-            while (coordinator.canSwitch(dir)) {
+            if (coordinator.canSwitch(dir)) {
+                vibration?.vibrateTick()
                 animate(0f, 1f, animationSpec = tween(EdgeDwellMillis, easing = LinearEasing)) { v, _ ->
                     coordinator.dwell = v
                 }
-                coordinator.pageBusy = true
-                coordinator.requestSwitch(dir)
-                coordinator.dwell = 0f
-                delay(EdgeCooldownMillis)
-                coordinator.pageBusy = false
+                vibration?.vibrateClick()
+                if (!coordinator.dropOnEdgeSwitch(dir)) {
+                    coordinator.pageBusy = true
+                    coordinator.requestSwitch(dir)
+                    coordinator.dwell = 0f
+                    delay(EdgeCooldownMillis)
+                    coordinator.pageBusy = false
+                }
             }
         }
     }
 
     LaunchedEffect(coordinator.dropping) {
         if (coordinator.dropping) {
-            delay(280)
+            delay(260)
             coordinator.clearGhost()
         }
     }
@@ -538,53 +603,18 @@ fun HomeDragOverlay(
         EdgeCue(dir = -1, coordinator = coordinator)
         EdgeCue(dir = 1, coordinator = coordinator)
 
-        // "Move to …" hint
-        val hoverTitle = if (coordinator.isOverOtherHome) coordinator.hoverHomeId?.let { coordinator.titleFor(it) } else null
-        var lastTitle by remember { mutableStateOf("") }
-        if (hoverTitle != null) lastTitle = hoverTitle
-        AnimatedVisibility(
-            visible = hoverTitle != null,
-            enter = fadeIn(tween(280)) + scaleIn(spatialSpring(), initialScale = 0.9f),
-            exit = fadeOut(tween(200)) + scaleOut(targetScale = 0.9f),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(top = 88.dp),
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                shadowElevation = 4.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(Icons.Rounded.ViewCarousel, null, modifier = Modifier.size(16.dp))
-                    Text(
-                        text = "Move to $lastTitle",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-
         // The held tile
         val ghost = coordinator.ghost
         val held = coordinator.item
         if (ghost != null && (held != null || coordinator.dropping)) {
             val present by animateFloatAsState(
                 targetValue = if (held != null) 1f else 0f,
-                animationSpec = tween(260, easing = FastOutSlowInEasing),
+                animationSpec = tween(220, easing = FastOutSlowInEasing),
                 label = "ghostPresent",
             )
+            val edgeActive = coordinator.edge != 0 && coordinator.canSwitch(coordinator.edge)
             val lifted by animateFloatAsState(
-                targetValue = 1.06f,
+                targetValue = if (edgeActive) 0.94f else 1.04f,
                 animationSpec = spatialSpring(),
                 label = "ghostLift",
             )
@@ -604,7 +634,7 @@ fun HomeDragOverlay(
                         scaleX = s
                         scaleY = s
                         alpha = present
-                        shadowElevation = 18.dp.toPx() * present
+                        shadowElevation = 14.dp.toPx() * present
                         shape = TileShape
                         clip = false
                     },
@@ -617,60 +647,85 @@ fun HomeDragOverlay(
 private fun BoxScope.EdgeCue(dir: Int, coordinator: HomeDragCoordinator) {
     val available = coordinator.isDragging && coordinator.canSwitch(dir)
     val active = available && coordinator.edge == dir
-    val glow by animateFloatAsState(
-        targetValue = if (active) 1f else if (available) 0.4f else 0f,
-        animationSpec = tween(360, easing = FastOutSlowInEasing),
-        label = "edgeGlow",
+    val visibility by animateFloatAsState(
+        targetValue = if (active) 1f else if (available) 0.35f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "edgeCueVisibility",
     )
-    if (glow <= 0.001f) return
-    val color = MaterialTheme.colorScheme.primary
+    if (visibility <= 0.001f) return
+    val cs = MaterialTheme.colorScheme
+    val color = cs.primary
+    val targetName = coordinator.targetTitleFor(dir)
+
     Box(
         modifier = Modifier
             .align(if (dir < 0) Alignment.CenterStart else Alignment.CenterEnd)
-            .fillMaxHeight()
-            .width(88.dp)
-            .drawBehind {
-                val a = 0.22f * glow
-                val colors = listOf(color.copy(alpha = a), Color.Transparent)
-                drawRect(
-                    Brush.horizontalGradient(if (dir < 0) colors else colors.reversed()),
-                )
-            },
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = 12.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .graphicsLayer {
-                    alpha = glow.coerceAtMost(1f)
-                    translationX = dir * (1f - glow) * 18.dp.toPx()
-                },
-            contentAlignment = Alignment.Center,
+        Surface(
+            shape = CircleShape,
+            color = if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.92f),
+            contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+            shadowElevation = if (active) 4.dp else 1.dp,
+            modifier = Modifier.graphicsLayer {
+                alpha = visibility.coerceIn(0f, 1f)
+            },
         ) {
-            val progress = if (active) coordinator.dwell else 0f
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                val inset = 3.dp.toPx()
-                val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
-                drawCircle(color.copy(alpha = 0.18f), radius = size.minDimension / 2f - inset, style = stroke)
-                if (progress > 0f) {
-                    drawArc(
-                        color = color,
-                        startAngle = -90f,
-                        sweepAngle = 360f * progress,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = arcSize,
-                        style = stroke,
+            Row(
+                modifier = Modifier.padding(horizontal = if (active) 12.dp else 6.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (dir > 0 && active && !targetName.isNullOrBlank()) {
+                    Text(
+                        text = targetName,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(
+                    modifier = Modifier.size(28.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val progress = if (active) coordinator.dwell else 0f
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val stroke = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                        val inset = 2.dp.toPx()
+                        val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+                        if (active) {
+                            drawCircle(color.copy(alpha = 0.16f), radius = size.minDimension / 2f - inset, style = stroke)
+                        }
+                        if (progress > 0f) {
+                            drawArc(
+                                color = color,
+                                startAngle = -90f,
+                                sweepAngle = 360f * progress,
+                                useCenter = false,
+                                topLeft = Offset(inset, inset),
+                                size = arcSize,
+                                style = stroke,
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = if (dir < 0) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                if (dir < 0 && active && !targetName.isNullOrBlank()) {
+                    Text(
+                        text = targetName,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            Icon(
-                imageVector = if (dir < 0) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(22.dp),
-            )
         }
     }
 }
@@ -725,7 +780,13 @@ private fun DashboardWidgetContent(
         )
         DashboardWidgetRef.RECENT_TOOLS -> {
             if (data.recentTools.isNotEmpty()) {
-                RecentSection(data.recentTools, data.categories, onNavigate, data.recentToolsRows)
+                RecentSection(
+                    recentTools = data.recentTools,
+                    categories = data.categories,
+                    onNavigate = onNavigate,
+                    rows = data.recentToolsRows,
+                    showHeader = false,
+                )
             }
         }
         DashboardWidgetRef.QUICK_NOTES -> {
@@ -737,18 +798,167 @@ private fun DashboardWidgetContent(
     }
 }
 
-/** Quiet section label: it should organise the page, not compete with the tiles. */
+/** Unified section label: ALL CAPS, labelLarge, black weight, 1.4sp tracking. */
+@Composable
+fun DashboardSectionHeader(
+    title: String,
+    count: Int? = null,
+    isEnabled: Boolean = true,
+    isCollapsed: Boolean = false,
+    isEditMode: Boolean = false,
+    onToggleCollapse: (() -> Unit)? = null,
+    onToggleEnabled: (() -> Unit)? = null,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
+    onRename: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val vibrationManager = LocalVibrationManager.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (onToggleCollapse != null && !isEditMode) {
+                    Modifier.clickable {
+                        vibrationManager?.vibrateTick()
+                        onToggleCollapse()
+                    }
+                } else Modifier
+            )
+            .padding(top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f),
+        ) {
+            val titleAlpha by animateFloatAsState(
+                targetValue = when {
+                    !isEnabled -> 0.45f
+                    isCollapsed -> 0.72f
+                    else -> 1f
+                },
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                label = "sectionTitleAlpha",
+            )
+            val titleBrush = remember(cs.onSurface, cs.primary, cs.secondary, cs.onSurfaceVariant, isEnabled, titleAlpha) {
+                if (isEnabled) {
+                    val c0 = androidx.compose.ui.graphics.lerp(cs.onSurface, cs.primary, 0.72f)
+                    val c1 = androidx.compose.ui.graphics.lerp(cs.onSurface, cs.secondary, 0.55f)
+                    val c2 = cs.secondary
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            c0.copy(alpha = titleAlpha),
+                            c1.copy(alpha = titleAlpha * 0.85f),
+                            c2.copy(alpha = titleAlpha * 0.36f),
+                        ),
+                    )
+                } else {
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            cs.onSurfaceVariant.copy(alpha = titleAlpha),
+                            cs.onSurfaceVariant.copy(alpha = titleAlpha * 0.45f),
+                        ),
+                    )
+                }
+            }
+            Text(
+                text = title.uppercase(),
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.4.sp,
+                    brush = titleBrush,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!isEnabled && isEditMode) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "HIDDEN",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.error.copy(alpha = 0.85f),
+                )
+            }
+        }
+
+        if (isEditMode) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onMoveUp != null) {
+                    IconButton(onClick = onMoveUp, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowUpward,
+                            contentDescription = "Move section up",
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+                if (onMoveDown != null) {
+                    IconButton(onClick = onMoveDown, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowDownward,
+                            contentDescription = "Move section down",
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+                if (onToggleEnabled != null) {
+                    IconButton(onClick = onToggleEnabled, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            imageVector = if (isEnabled) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                            contentDescription = if (isEnabled) "Hide section" else "Show section",
+                            tint = if (isEnabled) cs.onSurfaceVariant else cs.error,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+                if (onRename != null) {
+                    IconButton(onClick = onRename, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Rename section",
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+                if (onDelete != null) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Delete section",
+                            tint = cs.error,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+        } else if (onToggleCollapse != null) {
+            val rotation by animateFloatAsState(
+                targetValue = if (isCollapsed) -90f else 0f,
+                animationSpec = DashMotion.spatial(),
+                label = "secChevron",
+            )
+            Icon(
+                imageVector = Icons.Rounded.ExpandMore,
+                contentDescription = if (isCollapsed) "Expand" else "Collapse",
+                tint = cs.onSurfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = rotation },
+            )
+        }
+    }
+}
+
 @Composable
 private fun SectionHeaderText(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text.lowercase().replaceFirstChar { it.uppercase() },
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
-    )
+    DashboardSectionHeader(title = text, modifier = modifier)
 }
 
 /** 32dp touch target, 22dp visual. */
@@ -905,7 +1115,7 @@ fun HomeEditTopBar(
                 Icon(Icons.Rounded.ViewCarousel, "Manage homes", modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = onActionsClick) {
-                Icon(Icons.Rounded.Bolt, "Actions", modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.Tune, "Customize control bar", modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(4.dp))
             Button(
@@ -1012,7 +1222,8 @@ fun HomeGridPage(
     onResizeItem: (itemId: String, spanX: Int, spanY: Int) -> Unit,
     onSwapItems: (firstId: String, secondId: String) -> Unit,
     onReorderItems: (homeId: String, orderedIds: List<String>) -> Unit = { _, _ -> },
-    onAddItem: () -> Unit = {},
+    onMoveItemToSection: (itemId: String, targetSectionId: String) -> Unit = { _, _ -> },
+    onAddItem: (sectionId: String?) -> Unit = {},
     onRemoveItem: (itemId: String) -> Unit,
     onInspectItem: (DashboardGridItemEntity) -> Unit,
     pinnedTools: Set<String> = emptySet(),
@@ -1021,6 +1232,14 @@ fun HomeGridPage(
     onToggleOffline: (Boolean) -> Unit,
     onTogglePerformance: (Boolean) -> Unit,
     onNewsClick: (() -> Unit)?,
+    sections: List<com.frerox.toolz.data.dashboard.DashboardSectionEntity> = emptyList(),
+    onToggleSectionEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleSectionCollapsed: (String, Boolean) -> Unit = { _, _ -> },
+    onRenameSection: (String, String) -> Unit = { _, _ -> },
+    onDeleteSection: (com.frerox.toolz.data.dashboard.DashboardSectionEntity, Int) -> Unit = { _, _ -> },
+    onCreateSection: (String) -> Unit = {},
+    onReorderSections: (List<String>) -> Unit = {},
+    topChrome: (@Composable () -> Unit)? = null,
 ) {
     val performanceMode = LocalPerformanceMode.current
     val vibrationManager = LocalVibrationManager.current
@@ -1045,14 +1264,17 @@ fun HomeGridPage(
         pdfViewModel = pdfViewModel,
     )
 
+    var viewportBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { viewportBounds = it.boundsInWindow() }
             .let {
                 if (performanceMode) it
-                else it.fadingEdges(scrollState, top = 16.dp, bottom = 148.dp)
+                else it.fadingEdges(scrollState, top = 22.dp, bottom = 36.dp)
             }
-            .verticalScroll(scrollState)
+            .verticalScroll(scrollState, enabled = dragCoordinator?.isDragging != true)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1063,111 +1285,381 @@ fun HomeGridPage(
                         onEnterEditMode()
                     }
                 },
-            )
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            ),
     ) {
-        if (home.isDefault) {
-            DashboardHeader(
-                userName = userName,
-                offlineState = offlineState,
-                onToggleOffline = onToggleOffline,
-                onTogglePerformance = onTogglePerformance,
-                onCustomize = onEnterEditMode,
-                newsUnread = newsUnread,
-                onNewsClick = onNewsClick,
-            )
+        topChrome?.invoke()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+        ) {
+            if (home.id != com.frerox.toolz.data.dashboard.DashboardLayoutRepository.HOME_ID_MAIN) {
+                CustomHomeHeader(
+                    home = home,
+                    isEditMode = isEditMode,
+                    onCustomize = {
+                        vibrationManager?.vibrateTick()
+                        onEnterEditMode()
+                    },
+                )
+            }
+
+        var renamingSection by remember { mutableStateOf<com.frerox.toolz.data.dashboard.DashboardSectionEntity?>(null) }
+        var renameInput by remember { mutableStateOf("") }
+        var deletingSection by remember { mutableStateOf<Pair<com.frerox.toolz.data.dashboard.DashboardSectionEntity, Int>?>(null) }
+        var creatingSection by remember { mutableStateOf(false) }
+        var newSectionTitle by remember { mutableStateOf("") }
+
+        if (items.isEmpty() && sections.size <= 1 && !isEditMode) {
+            EmptyHomeCard(onClick = onEnterEditMode)
         } else {
-            CustomHomeHeader(
-                home = home,
-                isEditMode = isEditMode,
-                onCustomize = {
-                    vibrationManager?.vibrateTick()
-                    onEnterEditMode()
+            val orderedSections = remember(sections) {
+                sections.sortedWith(
+                    compareBy<com.frerox.toolz.data.dashboard.DashboardSectionEntity>(
+                        { it.sortOrder },
+                        { it.createdAt },
+                        { it.id },
+                    )
+                )
+            }
+            val fallbackSectionId = orderedSections.firstOrNull()?.id
+            val itemsBySection = remember(items, orderedSections) {
+                if (orderedSections.isEmpty()) {
+                    mapOf("default" to items)
+                } else {
+                    val validIds = orderedSections.mapTo(HashSet()) { it.id }
+                    items.groupBy { item ->
+                        item.sectionId?.takeIf { it in validIds } ?: fallbackSectionId ?: "default"
+                    }
+                }
+            }
+
+            val sectionBounds = remember { mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
+            LaunchedEffect(dragCoordinator?.isDragging, dragCoordinator?.pointer, dragCoordinator?.edge, scrollState.value) {
+                val co = dragCoordinator ?: return@LaunchedEffect
+                if (!co.isDragging || co.edge != 0) return@LaunchedEffect
+                val ptr = co.pointer
+                val hit = sectionBounds.entries.firstOrNull { (_, rect) -> rect.contains(ptr) }?.key
+                if (co.hoverSectionId != hit) {
+                    co.hoverSectionId = hit
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                val renderGroups: List<Pair<com.frerox.toolz.data.dashboard.DashboardSectionEntity?, List<DashboardGridItemEntity>>> =
+                    if (orderedSections.isEmpty()) {
+                        listOf(null to items)
+                    } else {
+                        orderedSections.map { sec -> sec to itemsBySection[sec.id].orEmpty() }
+                    }
+
+                renderGroups.forEachIndexed { secIdx, (section, secItems) ->
+                    val isEmptyRecentOnly = !isEditMode &&
+                        recentTools.isEmpty() &&
+                        secItems.isNotEmpty() &&
+                        secItems.all { it.itemType == GridItemType.WIDGET && it.refId == DashboardWidgetRef.RECENT_TOOLS }
+                    val shouldRenderSection = when {
+                        section == null -> true
+                        !section.isEnabled && !isEditMode -> false
+                        isEmptyRecentOnly -> false
+                        secItems.isEmpty() && !isEditMode && orderedSections.size > 1 -> false
+                        else -> true
+                    }
+                    if (shouldRenderSection) {
+                        val isCrossSectionTarget = section != null &&
+                            dragCoordinator?.isDragging == true &&
+                            dragCoordinator.edge == 0 &&
+                            dragCoordinator.hoverSectionId == section.id &&
+                            dragCoordinator.item?.sectionId != section.id
+                        val sectionHighlightColor by animateColorAsState(
+                            targetValue = if (isCrossSectionTarget) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                            } else Color.Transparent,
+                            animationSpec = tween(180),
+                            label = "crossSectionHighlight",
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (section != null) {
+                                        Modifier.onGloballyPositioned { coords ->
+                                            sectionBounds[section.id] = coords.boundsInWindow()
+                                        }
+                                    } else Modifier
+                                )
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(sectionHighlightColor),
+                        ) {
+                        if (section != null && (orderedSections.size > 1 || !section.title.equals("General", ignoreCase = true) || isEditMode)) {
+                            DashboardSectionHeader(
+                                title = section.title,
+                                count = secItems.size,
+                                isEnabled = section.isEnabled,
+                                isCollapsed = section.isCollapsed,
+                                isEditMode = isEditMode,
+                                onToggleCollapse = {
+                                    onToggleSectionCollapsed(section.id, !section.isCollapsed)
+                                },
+                                onToggleEnabled = {
+                                    onToggleSectionEnabled(section.id, !section.isEnabled)
+                                },
+                                onMoveUp = if (isEditMode && secIdx > 0) {
+                                    {
+                                        val ids = orderedSections.map { it.id }.toMutableList()
+                                        val tmp = ids[secIdx]
+                                        ids[secIdx] = ids[secIdx - 1]
+                                        ids[secIdx - 1] = tmp
+                                        onReorderSections(ids)
+                                    }
+                                } else null,
+                                onMoveDown = if (isEditMode && secIdx < orderedSections.lastIndex) {
+                                    {
+                                        val ids = orderedSections.map { it.id }.toMutableList()
+                                        val tmp = ids[secIdx]
+                                        ids[secIdx] = ids[secIdx + 1]
+                                        ids[secIdx + 1] = tmp
+                                        onReorderSections(ids)
+                                    }
+                                } else null,
+                                onRename = {
+                                    renamingSection = section
+                                    renameInput = section.title
+                                },
+                                onDelete = if (orderedSections.size > 1 && !section.title.equals("General", ignoreCase = true)) {
+                                    { deletingSection = section to secItems.size }
+                                } else null,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                        }
+
+                        val showBody = section == null || !section.isCollapsed || isEditMode
+                        val bodyAlpha by animateFloatAsState(
+                            targetValue = if (section != null && !section.isEnabled && isEditMode) 0.45f else 1f,
+                            animationSpec = tween(durationMillis = if (performanceMode) 0 else 200),
+                            label = "sectionBodyAlpha",
+                        )
+                        AnimatedVisibility(
+                            visible = showBody,
+                            enter = if (performanceMode) fadeIn(tween(80)) else expandVertically(
+                                animationSpec = spring(
+                                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                    stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+                                ),
+                            ) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
+                            exit = if (performanceMode) fadeOut(tween(60)) else shrinkVertically(
+                                animationSpec = spring(
+                                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                    stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+                                ),
+                            ) + fadeOut(tween(160, easing = FastOutSlowInEasing)),
+                        ) {
+                        if (secItems.isEmpty() && isEditMode && section != null) {
+                            Surface(
+                                onClick = { onAddItem(section.id) },
+                                shape = DashShape.Tile,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                ),
+                                modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = bodyAlpha },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = "Add items to ${section.title}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        } else if (secItems.isNotEmpty()) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.graphicsLayer { alpha = bodyAlpha },
+                            ) {
+                                val bands = remember(secItems) {
+                                    val result = mutableListOf<Pair<Boolean, List<DashboardGridItemEntity>>>()
+                                    var currentGrid = mutableListOf<DashboardGridItemEntity>()
+                                    for (item in secItems) {
+                                        val isFullBand = item.itemType == GridItemType.SECTION_HEADER ||
+                                            (item.itemType == GridItemType.WIDGET && item.spanX >= 4)
+                                        if (isFullBand) {
+                                            if (currentGrid.isNotEmpty()) {
+                                                result += false to currentGrid
+                                                currentGrid = mutableListOf()
+                                            }
+                                            result += true to listOf(item)
+                                        } else {
+                                            currentGrid += item
+                                        }
+                                    }
+                                    if (currentGrid.isNotEmpty()) result += false to currentGrid
+                                    result
+                                }
+
+                                bands.forEach { (isFullBand, bandItems) ->
+                                    if (isFullBand) {
+                                        val item = bandItems.first()
+                                        key(item.id) {
+                                            FullWidthBandItem(
+                                                item = item,
+                                                data = widgetData,
+                                                isEditMode = isEditMode,
+                                                onNavigate = onNavigate,
+                                                onDismissFeatured = onDismissFeatured,
+                                                onRemoveItem = onRemoveItem,
+                                                onInspectItem = onInspectItem,
+                                            )
+                                        }
+                                    } else {
+                                        ControlCenter2DGrid(
+                                            items = bandItems,
+                                            gridColumns = gridColumns,
+                                            isEditMode = isEditMode,
+                                            showToolLabels = showToolLabels,
+                                            scrollState = scrollState,
+                                            toolsByRoute = toolsByRoute,
+                                            actionsById = actionsById,
+                                            data = widgetData,
+                                            pinnedTools = pinnedTools,
+                                            coordinator = dragCoordinator,
+                                            onTogglePin = onTogglePin,
+                                            onEnterEditMode = onEnterEditMode,
+                                            onNavigate = onNavigate,
+                                            onExecuteAction = onExecuteAction,
+                                            onDismissFeatured = onDismissFeatured,
+                                            onResizeItem = onResizeItem,
+                                            onSwapItems = onSwapItems,
+                                            onCommitOrder = { bandOrder ->
+                                                val byId = items.associateBy { it.id }
+                                                val bandIds = bandOrder.toSet()
+                                                val positions = items.indices.filter { items[it].id in bandIds }
+                                                if (positions.size == bandOrder.size) {
+                                                    val newOrder = items.toMutableList()
+                                                    positions.forEachIndexed { i, pos ->
+                                                        byId[bandOrder[i]]?.let { newOrder[pos] = it }
+                                                    }
+                                                    onReorderItems(home.id, newOrder.map { it.id })
+                                                }
+                                            },
+                                            onAddItem = { onAddItem(section?.id) },
+                                            onRemoveItem = onRemoveItem,
+                                            onInspectItem = onInspectItem,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        }
+                        }
+                    }
+                }
+
+                if (isEditMode) {
+                    OutlinedButton(
+                        onClick = {
+                            newSectionTitle = ""
+                            creatingSection = true
+                        },
+                        shape = DashShape.Tile,
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    ) {
+                        Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("New section")
+                    }
+                }
+            }
+        }
+
+        renamingSection?.let { sec ->
+            AlertDialog(
+                onDismissRequest = { renamingSection = null },
+                title = { Text("Rename section") },
+                text = {
+                    OutlinedTextField(
+                        value = renameInput,
+                        onValueChange = { renameInput = it },
+                        singleLine = true,
+                        label = { Text("Section title") },
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            if (renameInput.isNotBlank()) onRenameSection(sec.id, renameInput.trim())
+                            renamingSection = null
+                        },
+                    ) { Text("Save") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { renamingSection = null }) { Text("Cancel") }
                 },
             )
         }
 
-        if (items.isEmpty()) {
-            EmptyHomeCard(onClick = onEnterEditMode)
-        } else {
-            // Segment items into full-width natural-height bands (SECTION_HEADER & full-width WIDGET)
-            // and 2D square-cell Control Center grid bands (TOOL, ACTION_BUTTON, ACTION_WIDGET, 2x2 WIDGET)
-            val bands = remember(items) {
-                val result = mutableListOf<Pair<Boolean, List<DashboardGridItemEntity>>>()
-                var currentGrid = mutableListOf<DashboardGridItemEntity>()
-                for (item in items) {
-                    val isFullBand = item.itemType == GridItemType.SECTION_HEADER ||
-                            (item.itemType == GridItemType.WIDGET && item.spanX >= 4)
-                    if (isFullBand) {
-                        if (currentGrid.isNotEmpty()) {
-                            result += false to currentGrid
-                            currentGrid = mutableListOf()
-                        }
-                        result += true to listOf(item)
-                    } else {
-                        currentGrid += item
-                    }
-                }
-                if (currentGrid.isNotEmpty()) result += false to currentGrid
-                result
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                bands.forEach { (isFullBand, bandItems) ->
-                    if (isFullBand) {
-                        val item = bandItems.first()
-                        key(item.id) {
-                            FullWidthBandItem(
-                                item = item,
-                                data = widgetData,
-                                isEditMode = isEditMode,
-                                onNavigate = onNavigate,
-                                onDismissFeatured = onDismissFeatured,
-                                onRemoveItem = onRemoveItem,
-                                onInspectItem = onInspectItem,
-                            )
-                        }
-                    } else {
-                        ControlCenter2DGrid(
-                            items = bandItems,
-                            gridColumns = gridColumns,
-                            isEditMode = isEditMode,
-                            showToolLabels = showToolLabels,
-                            scrollState = scrollState,
-                            toolsByRoute = toolsByRoute,
-                            actionsById = actionsById,
-                            data = widgetData,
-                            pinnedTools = pinnedTools,
-                            coordinator = dragCoordinator,
-                            onTogglePin = onTogglePin,
-                            onEnterEditMode = onEnterEditMode,
-                            onNavigate = onNavigate,
-                            onExecuteAction = onExecuteAction,
-                            onDismissFeatured = onDismissFeatured,
-                            onResizeItem = onResizeItem,
-                            onSwapItems = onSwapItems,
-                            onCommitOrder = { bandOrder ->
-                                val byId = items.associateBy { it.id }
-                                val bandIds = bandOrder.toSet()
-                                val positions = items.indices.filter { items[it].id in bandIds }
-                                if (positions.size == bandOrder.size) {
-                                    val newOrder = items.toMutableList()
-                                    positions.forEachIndexed { i, pos ->
-                                        byId[bandOrder[i]]?.let { newOrder[pos] = it }
-                                    }
-                                    onReorderItems(home.id, newOrder.map { it.id })
-                                }
-                            },
-                            onAddItem = onAddItem,
-                            onRemoveItem = onRemoveItem,
-                            onInspectItem = onInspectItem,
-                        )
-                    }
-                }
-            }
+        deletingSection?.let { (sec, count) ->
+            AlertDialog(
+                onDismissRequest = { deletingSection = null },
+                title = { Text("Delete section?") },
+                text = {
+                    val itemText = if (count == 1) "1 item" else "$count items"
+                    Text("Delete \"${sec.title}\" and $itemText inside it? You can undo this right after.")
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            onDeleteSection(sec, count)
+                            deletingSection = null
+                        },
+                    ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deletingSection = null }) { Text("Cancel") }
+                },
+            )
         }
 
-        Spacer(Modifier.height(176.dp))
+        if (creatingSection) {
+            AlertDialog(
+                onDismissRequest = { creatingSection = false },
+                title = { Text("New section") },
+                text = {
+                    OutlinedTextField(
+                        value = newSectionTitle,
+                        onValueChange = { newSectionTitle = it },
+                        singleLine = true,
+                        label = { Text("Section name") },
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            if (newSectionTitle.isNotBlank()) onCreateSection(newSectionTitle.trim())
+                            creatingSection = false
+                        },
+                    ) { Text("Create") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { creatingSection = false }) { Text("Cancel") }
+                },
+            )
+        }
+
+        Spacer(Modifier.navigationBarsPadding().height(204.dp))
+        }
     }
 }
 
@@ -1177,19 +1669,31 @@ private fun CustomHomeHeader(
     isEditMode: Boolean,
     onCustomize: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val accent = home.accentColorHex?.let { Color(it) } ?: cs.primary
+    val titleBrush = remember(cs.onSurface, cs.secondary, accent) {
+        val c0 = androidx.compose.ui.graphics.lerp(cs.onSurface, accent, 0.78f)
+        val c1 = androidx.compose.ui.graphics.lerp(cs.onSurface, cs.secondary, 0.50f)
+        Brush.horizontalGradient(
+            colors = listOf(
+                c0,
+                c1.copy(alpha = 0.88f),
+                accent.copy(alpha = 0.38f),
+            ),
+        )
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 10.dp),
+            .padding(top = 6.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
             modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val accent = home.accentColorHex?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
             Surface(
                 shape = DashShape.Tile,
                 color = accent.copy(alpha = 0.16f),
@@ -1205,9 +1709,13 @@ private fun CustomHomeHeader(
                 }
             }
             Text(
-                text = home.title,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
+                text = home.title.uppercase(),
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.8.sp,
+                    brush = titleBrush,
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1346,8 +1854,29 @@ private fun FullWidthBandItem(
                 refId = item.refId,
                 spanY = item.spanY,
                 data = data,
-                onNavigate = onNavigate,
-                onDismissFeatured = onDismissFeatured,
+                onNavigate = { route ->
+                    if (isEditMode) onInspectItem(item) else onNavigate(route)
+                },
+                onDismissFeatured = { route ->
+                    if (!isEditMode) onDismissFeatured(route)
+                },
+            )
+        }
+
+        if (isEditMode) {
+            // In edit mode, block all child navigation/clicks so tapping any widget opens its options sheet.
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { onInspectItem(item) },
+                        onLongClick = {
+                            vibrationManager?.vibrateLongClick()
+                            onInspectItem(item)
+                        },
+                    ),
             )
         }
 
@@ -1381,7 +1910,7 @@ private fun ControlCenter2DGrid(
     gridColumns: Int,
     isEditMode: Boolean,
     showToolLabels: Boolean,
-    scrollState: ScrollState,
+    scrollState: ScrollState? = null,
     toolsByRoute: Map<String, ToolItem>,
     actionsById: Map<String, CustomActionEntity>,
     data: DashboardWidgetData,
@@ -1404,9 +1933,22 @@ private fun ControlCenter2DGrid(
     val gapDp = 12.dp
     val gestures = remember { GridGestureState() }
 
+    LaunchedEffect(isEditMode) {
+        if (!isEditMode) {
+            gestures.draggingId = null
+            gestures.resizingId = null
+            gestures.settlingId = null
+            gestures.resizePreview = null
+            gestures.probe = null
+            coordinator?.cancel()
+        }
+    }
+
     // Optimistic band order: drags reorder this list immediately (no Room
     // round-trip), and the host persists the final order once on drop.
-    val localItems = remember { mutableStateListOf<DashboardGridItemEntity>() }
+    val localItems = remember {
+        mutableStateListOf<DashboardGridItemEntity>().apply { addAll(items) }
+    }
     LaunchedEffect(items) {
         val canSync = gestures.draggingId == null && gestures.resizingId == null
         if (canSync) {
@@ -1424,7 +1966,7 @@ private fun ControlCenter2DGrid(
 
     val guideColor = MaterialTheme.colorScheme.onSurface
     val performanceMode = LocalPerformanceMode.current
-    val jigglePhase: State<Float> = if (performanceMode) {
+    val jigglePhase: State<Float> = if (performanceMode || !isEditMode) {
         remember { mutableFloatStateOf(0f) }
     } else {
         rememberInfiniteTransition(label = "gridJiggle").animateFloat(
@@ -1466,7 +2008,7 @@ private fun ControlCenter2DGrid(
             }.coerceIn(-1f, 1f)
             val intensity = linear * kotlin.math.abs(linear)
             if (intensity != 0f) {
-                val consumed = scrollState.scrollBy(intensity * maxSpeedPxPerSec * dt)
+                val consumed = scrollState?.scrollBy(intensity * maxSpeedPxPerSec * dt) ?: 0f
                 if (consumed != 0f) {
                     gestures.gridOrigin -= Offset(0f, consumed)
                     gestures.dragCenter += Offset(0f, consumed)
@@ -1677,6 +2219,18 @@ private fun BoxScope.GridCell(
     val currentOnInspect by rememberUpdatedState(onInspectItem)
     val currentOnRemove by rememberUpdatedState(onRemoveItem)
 
+    val wasEditMode = remember { mutableStateOf(isEditMode) }
+    val isExitingEdit = wasEditMode.value && !isEditMode
+    LaunchedEffect(isEditMode) {
+        wasEditMode.value = isEditMode
+    }
+    LaunchedEffect(coordinator?.item?.id) {
+        if (gestures.draggingId == item.id && coordinator?.item?.id != item.id) {
+            gestures.probe = null
+            gestures.draggingId = null
+        }
+    }
+
     val targetOffset = IntOffset(
         (placed.gridX * geometry.stepPx).roundToInt(),
         (placed.gridY * geometry.stepPx).roundToInt(),
@@ -1685,9 +2239,14 @@ private fun BoxScope.GridCell(
         geometry.spanPx(placed.spanX).roundToInt(),
         geometry.spanPx(placed.spanY).roundToInt(),
     )
-    val positionSpec: AnimationSpec<IntOffset> = if (isDragging) snap() else spatialSpring()
+    val positionSpec: AnimationSpec<IntOffset> =
+        if (isDragging || isExitingEdit || !isEditMode) snap() else spatialSpring()
     val animOffset by animateIntOffsetAsState(targetOffset, positionSpec, label = "cellOffset")
-    val animSize by animateIntSizeAsState(targetSize, settledSpring(), label = "cellSize")
+    val animSize by animateIntSizeAsState(
+        targetSize,
+        if (isExitingEdit) snap() else settledSpring(),
+        label = "cellSize",
+    )
 
     val tileScale by animateFloatAsState(
         targetValue = when {
@@ -1759,7 +2318,8 @@ private fun BoxScope.GridCell(
         val co = coordinator
         if (co != null && (co.pageBusy || co.edge != 0 || co.isOverOtherHome)) return
         val g = latestGeometry
-        val c = gestures.dragCenter
+        // Use the user's finger position so large multi-column/multi-row cards target accurately.
+        val c = gestures.dragCenter + gestures.fingerOffset
 
         fun inside(other: PlacedGridItem, insetFraction: Float): Boolean {
             val left = other.gridX * g.stepPx
@@ -1777,10 +2337,10 @@ private fun BoxScope.GridCell(
         }
 
         val hit = latestPlacement.placed.firstOrNull { other ->
-            other.item.id != item.id && other.item.id != swapMemory.blockedId && inside(other, 0.2f)
+            other.item.id != item.id && other.item.id != swapMemory.blockedId && inside(other, 0.12f)
         } ?: return
         val now = System.currentTimeMillis()
-        if (now - swapMemory.clock > 150L) {
+        if (now - swapMemory.clock > 220L) {
             val orderedIds = latestPlacement.placed.map { it.item.id }
             val from = orderedIds.indexOf(item.id)
             val to = orderedIds.indexOf(hit.item.id)
@@ -1852,16 +2412,20 @@ private fun BoxScope.GridCell(
     fun pointerWindow(): Offset = gestures.gridOrigin + gestures.dragCenter + gestures.fingerOffset
     fun tileWindow(): Offset = gestures.gridOrigin + gestures.dragCenter
 
-    val reorderModifier = Modifier.pointerInput(item.id) {
-        var moved = false
-        var startCenter = Offset.Zero
-        detectDragGesturesAfterLongPress(
-            onDragStart = { down ->
-                vibrationManager?.vibrateLongClick()
-                moved = false
-                startCenter = baseCenter()
-                gestures.dragCenter = startCenter
-                gestures.fingerOffset = down - Offset(animSize.width / 2f, animSize.height / 2f)
+    val reorderModifier = if (GridItemCapabilities.forItem(item.itemType, item.refId).canMove) {
+        Modifier.pointerInput(item.id) {
+            var moved = false
+            var wasEditModeOnStart = false
+            var dragBegun = false
+            var startCenter = Offset.Zero
+            var pendingCenter = Offset.Zero
+            var pendingDown = Offset.Zero
+
+            fun beginActiveDrag() {
+                if (dragBegun) return
+                dragBegun = true
+                gestures.dragCenter = pendingCenter
+                gestures.fingerOffset = pendingDown - Offset(animSize.width / 2f, animSize.height / 2f)
                 gestures.draggingId = item.id
                 gestures.probe = { probeReorder() }
                 swapMemory.blockedId = null
@@ -1872,21 +2436,57 @@ private fun BoxScope.GridCell(
                     tileCenter = tileWindow(),
                     ghost = ghostContent,
                 )
-            },
-            onDragEnd = { endDrag(openMenuOrOptions = !moved) },
-            onDragCancel = { endDrag(openMenuOrOptions = false) },
-            onDrag = { change, dragAmount ->
-                change.consume()
-                gestures.dragCenter += dragAmount
-                coordinator?.move(pointerWindow(), tileWindow())
-                if (!moved && (gestures.dragCenter - startCenter).getDistance() > viewConfiguration.touchSlop) {
-                    moved = true
-                    showContextMenu = false
-                    if (!latestEditMode) currentOnEnterEditMode()
-                }
-                if (moved) probeReorder()
-            },
-        )
+            }
+
+            detectDragGesturesAfterLongPress(
+                onDragStart = { down ->
+                    vibrationManager?.vibrateLongClick()
+                    moved = false
+                    dragBegun = false
+                    wasEditModeOnStart = latestEditMode
+                    startCenter = baseCenter()
+                    pendingCenter = startCenter
+                    pendingDown = down
+                    if (wasEditModeOnStart) {
+                        beginActiveDrag()
+                    } else {
+                        // Android Home Screen flow: long-press enters edit mode & opens menu;
+                        // if user keeps finger down and drags, menu closes and drag begins.
+                        onEnterEditMode()
+                        showContextMenu = true
+                    }
+                },
+                onDragEnd = {
+                    if (dragBegun) {
+                        endDrag(openMenuOrOptions = !moved && wasEditModeOnStart)
+                    } else if (!wasEditModeOnStart) {
+                        showContextMenu = true
+                    }
+                },
+                onDragCancel = {
+                    if (dragBegun) {
+                        endDrag(openMenuOrOptions = false)
+                    }
+                },
+                onDrag = { change, dragAmount ->
+                    change.consume()
+                    if (dragBegun && gestures.draggingId != item.id) return@detectDragGesturesAfterLongPress
+                    pendingCenter += dragAmount
+                    if (!moved && (pendingCenter - startCenter).getDistance() > viewConfiguration.touchSlop) {
+                        moved = true
+                        showContextMenu = false
+                        beginActiveDrag()
+                    }
+                    if (dragBegun && gestures.draggingId == item.id) {
+                        gestures.dragCenter = pendingCenter
+                        coordinator?.move(pointerWindow(), tileWindow())
+                        if (moved) probeReorder()
+                    }
+                },
+            )
+        }
+    } else {
+        Modifier
     }
 
     // In edit mode a drag starts after a short press (like a home screen), instead of the full
@@ -1981,13 +2581,35 @@ private fun BoxScope.GridCell(
                     clip = false
                 }
         ) {
+            val tileData = if (item.itemType == GridItemType.WIDGET) {
+                data
+            } else {
+                remember(data.musicViewModel, data.pdfViewModel) {
+                    DashboardWidgetData(
+                        featuredSuggestions = emptyList(),
+                        showFeaturedReasons = false,
+                        stats = DashboardStats(),
+                        recentTools = emptyList(),
+                        recentToolsRows = 1,
+                        notes = emptyList(),
+                        categories = emptyList(),
+                        timerState = TimerState(),
+                        stopwatchState = StopwatchState(),
+                        pomodoroState = PomodoroState(),
+                        recordingState = RecordingState(),
+                        musicState = MusicUiState(),
+                        musicViewModel = data.musicViewModel,
+                        pdfViewModel = data.pdfViewModel,
+                    )
+                }
+            }
             GridTileContent(
                 item = item,
                 overrideSpanX = placed.spanX,
                 overrideSpanY = placed.spanY,
                 tool = tool,
                 action = action,
-                data = data,
+                data = tileData,
                 isEditMode = isEditMode,
                 showToolLabels = showToolLabels,
                 onNavigate = onNavigate,
@@ -2010,7 +2632,10 @@ private fun BoxScope.GridCell(
             }
 
             // Edit mode: bottom-right corner resize handle (backed by a disc so it reads on any tile colour)
-            val canResize = item.maxSpanX > item.minSpanX || item.maxSpanY > item.minSpanY
+            val capabilities = remember(item.itemType, item.refId) {
+                GridItemCapabilities.forItem(item.itemType, item.refId)
+            }
+            val canResize = capabilities.canResize && (item.maxSpanX > item.minSpanX || item.maxSpanY > item.minSpanY)
             AnimatedVisibility(
                 visible = isEditMode && canResize && !isDragging && !removing,
                 enter = scaleIn(fastSpatialSpring()) + fadeIn(tween(260)),
@@ -2096,7 +2721,6 @@ private fun BoxScope.GridCell(
             val shortcutDef = remember(tool?.route) {
                 tool?.route?.let { ToolShortcutDefinitions.findByRoute(it) }
             }
-            val isPinned = tool != null && pinnedTools.contains(tool.route)
             DropdownMenu(
                 expanded = showContextMenu,
                 onDismissRequest = { showContextMenu = false },
@@ -2111,15 +2735,6 @@ private fun BoxScope.GridCell(
                             showContextMenu = false
                             vibrationManager?.vibrateClick()
                             onNavigate(tool.route)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (isPinned) "Unpin from Quick Access" else "Pin to Quick Access") },
-                        leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
-                        onClick = {
-                            showContextMenu = false
-                            vibrationManager?.vibrateTick()
-                            onTogglePin(tool.route)
                         },
                     )
                     if (shortcutDef != null) {
@@ -2598,147 +3213,163 @@ fun FeaturedForYouSection(
     onNavigate: (String) -> Unit,
     onDismiss: (String) -> Unit,
 ) {
-    if (suggestions.isEmpty()) return
+    val items = remember(suggestions) { suggestions.take(4) }
+    if (items.isEmpty()) return
+    val cs = MaterialTheme.colorScheme
     val vibrationManager = LocalVibrationManager.current
     val glassEnabled = LocalLiquidGlassEnabled.current
     val performanceMode = LocalPerformanceMode.current
-    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(pageCount = { items.size })
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        SectionHeaderText(text = "Featured for you", modifier = Modifier.padding(bottom = DashSpace.S))
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.drop(1).collect {
+            vibrationManager?.vibrateTick()
+        }
+    }
 
-        LazyRow(
-            state = listState,
-            flingBehavior = rememberSnapFlingBehavior(listState),
-            horizontalArrangement = Arrangement.spacedBy(DashSpace.M),
-            contentPadding = PaddingValues(end = DashSpace.Xs),
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(DashSpace.S),
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            pageSpacing = DashSpace.M,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (compact) 84.dp else 120.dp)
-                .let {
-                    if (performanceMode) it
-                    else it.horizontalFadingEdges(listState, left = DashSpace.L, right = DashSpace.L)
-                },
-        ) {
-            items(suggestions, key = { it.tool.route }) { item ->
-                val tool = item.tool
-                val cardWidth = if (compact) 196.dp else 164.dp
-                val cardContent: @Composable () -> Unit = {
-                    if (compact) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(start = DashSpace.L, end = DashSpace.Xs),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(26.dp))
-                            Spacer(Modifier.width(DashSpace.M))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(tool.titleRes),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (showReasons) {
-                                    Text(
-                                        text = item.reason,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = tool.color,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = {
-                                    vibrationManager?.vibrateTick()
-                                    onDismiss(tool.route)
-                                },
-                                modifier = Modifier.size(28.dp),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Close,
-                                    "Dismiss",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(DashSpace.L),
-                            verticalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Top,
-                            ) {
-                                Surface(
-                                    shape = DashShape.Tile,
-                                    color = tool.color.copy(alpha = 0.14f),
-                                    modifier = Modifier.size(36.dp),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                            }
-                            Column {
-                                Text(
-                                    text = stringResource(tool.titleRes),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (showReasons) {
-                                    Text(
-                                        text = item.reason,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = tool.color,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
+                .height(if (compact) 76.dp else 96.dp),
+        ) { index ->
+            val item = items[index]
+            val tool = item.tool
+            val cardContent: @Composable () -> Unit = {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = DashSpace.L, end = DashSpace.S),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = SquircleShape,
+                        color = tool.color.copy(alpha = 0.15f),
+                        modifier = Modifier.size(if (compact) 40.dp else 46.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                tool.icon,
+                                contentDescription = null,
+                                tint = tool.color,
+                                modifier = Modifier.size(if (compact) 21.dp else 24.dp),
+                            )
                         }
                     }
+                    Spacer(Modifier.width(DashSpace.M))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(tool.titleRes),
+                            style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (showReasons && item.reason.isNotBlank()) {
+                            Text(
+                                text = item.reason,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = tool.color.copy(alpha = 0.92f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            vibrationManager?.vibrateTick()
+                            onDismiss(tool.route)
+                        },
+                        modifier = Modifier.size(30.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "Dismiss",
+                            tint = cs.onSurfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+
+            val pageModifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    if (!performanceMode) {
+                        val offset = ((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction)
+                            .absoluteValue.coerceIn(0f, 1f)
+                        val scale = 1f - offset * 0.04f
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = 1f - offset * 0.25f
+                    }
+                }
+                .bouncyClick {
+                    vibrationManager?.vibrateClick()
+                    onNavigate(tool.route)
                 }
 
-                if (glassEnabled) {
-                    GlassCard(
-                        modifier = Modifier
-                            .width(cardWidth)
-                            .fillMaxHeight()
-                            .bouncyClick {
-                                vibrationManager?.vibrateClick()
-                                onNavigate(tool.route)
-                            },
-                        shape = DashShape.Card,
-                        tint = tool.color.copy(alpha = 0.10f),
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize()) { cardContent() }
-                    }
-                } else {
-                    Surface(
-                        modifier = Modifier
-                            .width(cardWidth)
-                            .fillMaxHeight()
-                            .bouncyClick {
-                                vibrationManager?.vibrateClick()
-                                onNavigate(tool.route)
-                            },
-                        shape = DashShape.Card,
-                        color = tool.color.copy(alpha = 0.10f),
-                    ) {
-                        cardContent()
-                    }
+            val surfaceTint = tool.color.copy(alpha = 0.08f)
+            val solidColor = androidx.compose.ui.graphics.lerp(cs.surfaceContainerLow, tool.color, 0.07f)
+
+            if (glassEnabled) {
+                GlassCard(
+                    modifier = pageModifier,
+                    shape = DashShape.Card,
+                    tint = surfaceTint,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) { cardContent() }
                 }
+            } else {
+                Surface(
+                    modifier = pageModifier,
+                    shape = DashShape.Card,
+                    color = solidColor,
+                ) {
+                    cardContent()
+                }
+            }
+        }
+
+        // Material 3 Expressive reactive indicator dots (up to 4)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val currentPos = pagerState.currentPage + pagerState.currentPageOffsetFraction
+            items.forEachIndexed { index, item ->
+                val proximity = (1f - (currentPos - index).absoluteValue).coerceIn(0f, 1f)
+                val dotWidth = androidx.compose.ui.unit.lerp(7.dp, 24.dp, proximity)
+                val dotHeight = androidx.compose.ui.unit.lerp(7.dp, 8.dp, proximity)
+                val dotColor = androidx.compose.ui.graphics.lerp(
+                    cs.onSurfaceVariant.copy(alpha = 0.24f),
+                    item.tool.color,
+                    proximity,
+                )
+                Box(
+                    modifier = Modifier
+                        .height(dotHeight)
+                        .width(dotWidth)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                        .clickable {
+                            vibrationManager?.vibrateTick()
+                            coroutineScope.launch {
+                                pagerState.animateScrollToPage(index)
+                            }
+                        },
+                )
             }
         }
     }
@@ -2773,165 +3404,411 @@ private fun SizeGlyph(spanX: Int, spanY: Int, color: Color, cell: Float = 6f) {
 }
 
 /** One selectable size: proportional glyph over its label. Settles up slightly when chosen. */
-@Composable
-private fun SizeOption(
-    spanX: Int,
-    spanY: Int,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val container by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceContainerHigh,
-        animationSpec = effectsSpring(),
-        label = "sizeOptionBg",
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (selected) 1.04f else 1f,
-        animationSpec = fastSpatialSpring(),
-        label = "sizeOptionScale",
-    )
-    val content = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-    else MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
-        shape = DashShape.Tile,
-        color = container,
-        modifier = Modifier
-            .size(width = 68.dp, height = 64.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .bouncyClick { onClick() },
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Box(modifier = Modifier.height(24.dp), contentAlignment = Alignment.Center) {
-                SizeGlyph(spanX, spanY, content, cell = 5.5f)
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "${spanX}×${spanY}",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = content,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun GridItemOptionsSheet(
     item: DashboardGridItemEntity,
     homes: List<DashboardHomeEntity>,
+    sections: List<com.frerox.toolz.data.dashboard.DashboardSectionEntity> = emptyList(),
     maxCols: Int,
+    recentToolsRows: Int = 1,
+    onRecentToolsRowsChange: (Int) -> Unit = {},
+    toolTitle: String? = null,
+    toolItem: ToolItem? = null,
+    actionTitle: String? = null,
+    matchedAction: com.frerox.toolz.data.dashboard.CustomActionEntity? = null,
+    stats: DashboardStats = DashboardStats(),
+    featuredShowReasons: Boolean = true,
+    onToggleFeaturedReasons: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onResize: (spanX: Int, spanY: Int) -> Unit,
     onMoveStep: (delta: Int) -> Unit,
     onMoveToHome: (targetHomeId: String) -> Unit,
+    onMoveToSection: (targetSectionId: String) -> Unit = {},
     onRemove: () -> Unit,
     onEnterEditMode: () -> Unit,
+    onOpenToolOrNotes: (() -> Unit)? = null,
+    onOpenBattery: (() -> Unit)? = null,
+    onOpenDeviceInfo: (() -> Unit)? = null,
+    onExecuteAction: (() -> Unit)? = null,
+    onEditAction: (() -> Unit)? = null,
 ) {
+    val cs = MaterialTheme.colorScheme
     val vibrationManager = LocalVibrationManager.current
-    val presets = remember(item, maxCols) { validSizePresetsFor(item, maxCols) }
+    val capabilities = remember(item.itemType, item.refId) {
+        GridItemCapabilities.forItem(item.itemType, item.refId)
+    }
+    val homeSections = remember(sections, item.homeId) {
+        sections.filter { it.homeId == item.homeId }.sortedBy { it.sortOrder }
+    }
+    val currentSectionTitle = remember(homeSections, item.sectionId) {
+        homeSections.firstOrNull { it.id == item.sectionId }?.title ?: "General"
+    }
+    val currentHomeTitle = remember(homes, item.homeId) {
+        homes.firstOrNull { it.id == item.homeId }?.title ?: "Home"
+    }
+
+    val isStats = item.itemType == GridItemType.WIDGET && item.refId == DashboardWidgetRef.STATS
+    val isNotes = item.itemType == GridItemType.WIDGET && item.refId == DashboardWidgetRef.QUICK_NOTES
+    val isFeatured = item.itemType == GridItemType.WIDGET && item.refId == DashboardWidgetRef.FEATURED
+    val isRecentTools = item.itemType == GridItemType.WIDGET && item.refId == DashboardWidgetRef.RECENT_TOOLS
+    val isTool = item.itemType == GridItemType.TOOL
+    val isAction = item.itemType == GridItemType.ACTION_BUTTON || item.itemType == GridItemType.ACTION_WIDGET
+
+    val sheetTitle = when {
+        isStats -> "System stats"
+        isNotes -> "Quick notes"
+        isFeatured -> "Featured for you"
+        isRecentTools -> "Recently used"
+        isTool -> toolTitle ?: item.customLabel ?: item.refId
+        isAction -> matchedAction?.title ?: actionTitle ?: item.customLabel ?: "Action"
+        else -> item.customLabel ?: item.refId
+    }
+    val sheetSubtitle = when {
+        isStats -> "${stats.batteryLevel}% battery · ${stats.storageAvailableGb.toInt()} GB free"
+        isNotes -> "Synced with Notepad · $currentSectionTitle"
+        isFeatured -> "Local context-aware picks · $currentSectionTitle"
+        isRecentTools -> "$recentToolsRows ${if (recentToolsRows == 1) "row" else "rows"} visible · $currentSectionTitle"
+        isTool && toolItem != null -> stringResource(toolItem.descriptionRes)
+        else -> "$currentHomeTitle · $currentSectionTitle"
+    }
+    val headerIcon = when {
+        isStats -> Icons.Rounded.Insights
+        isNotes -> Icons.Rounded.StickyNote2
+        isFeatured -> Icons.Rounded.AutoAwesome
+        isRecentTools -> Icons.Rounded.History
+        isTool && toolItem != null -> toolItem.icon
+        isAction && matchedAction != null -> DashboardIconCatalog.resolve(matchedAction.iconName)
+        isAction -> Icons.Rounded.Bolt
+        else -> Icons.Rounded.Tune
+    }
+    val accentColor = when {
+        isTool && toolItem != null -> toolItem.color
+        isAction && matchedAction?.colorHex != null -> Color(matchedAction.colorHex)
+        isNotes -> Color(0xFFFBC02D)
+        isStats -> cs.tertiary
+        isRecentTools -> cs.secondary
+        else -> cs.primary
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = DashShape.Sheet,
+        containerColor = cs.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
+                .heightIn(max = 600.dp)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // ── Element-adaptive Hero Header ────────────────────────────────
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "Customize",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                )
-                FilledTonalIconButton(
-                    onClick = {
-                        vibrationManager?.vibrateTick()
-                        onMoveStep(-1)
-                    },
-                ) { Icon(Icons.Rounded.ArrowUpward, "Move earlier", modifier = Modifier.size(20.dp)) }
-                Spacer(Modifier.width(6.dp))
-                FilledTonalIconButton(
-                    onClick = {
-                        vibrationManager?.vibrateTick()
-                        onMoveStep(1)
-                    },
-                ) { Icon(Icons.Rounded.ArrowDownward, "Move later", modifier = Modifier.size(20.dp)) }
+                Surface(
+                    modifier = Modifier.size(48.dp),
+                    shape = SquircleShape,
+                    color = accentColor.copy(alpha = 0.14f),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(headerIcon, null, tint = accentColor, modifier = Modifier.size(24.dp))
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = sheetTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = sheetSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val primaryCta: Pair<String, () -> Unit>? = when {
+                    isTool && onOpenToolOrNotes != null -> "Open" to {
+                        onDismiss()
+                        onOpenToolOrNotes()
+                    }
+                    isNotes && onOpenToolOrNotes != null -> "Open" to {
+                        onDismiss()
+                        onOpenToolOrNotes()
+                    }
+                    isAction && onExecuteAction != null -> "Run" to {
+                        onDismiss()
+                        onExecuteAction()
+                    }
+                    else -> null
+                }
+                if (primaryCta != null) {
+                    Spacer(Modifier.width(10.dp))
+                    FilledTonalButton(
+                        onClick = {
+                            vibrationManager?.vibrateClick()
+                            primaryCta.second()
+                        },
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = accentColor.copy(alpha = 0.16f),
+                            contentColor = accentColor,
+                        ),
+                    ) {
+                        Text(primaryCta.first, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
 
-            if (presets.size > 1) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // ── Element-specific adaptive controls ──────────────────────────
+            if (isRecentTools) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Size",
+                        text = "Visible rows",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onSurfaceVariant,
                     )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Surface(
+                        shape = CircleShape,
+                        color = cs.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        presets.forEach { (sx, sy) ->
-                            SizeOption(
-                                spanX = sx,
-                                spanY = sy,
-                                selected = item.spanX == sx && item.spanY == sy,
-                                onClick = {
+                        Row(
+                            modifier = Modifier.padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            (1..4).forEach { rows ->
+                                val selected = recentToolsRows == rows
+                                Surface(
+                                    onClick = {
+                                        vibrationManager?.vibrateClick()
+                                        onRecentToolsRowsChange(rows)
+                                    },
+                                    modifier = Modifier.weight(1f).height(38.dp),
+                                    shape = CircleShape,
+                                    color = if (selected) cs.primary else Color.Transparent,
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = "$rows",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isFeatured && onToggleFeaturedReasons != null) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = cs.surfaceContainer,
+                ) {
+                    ListItem(
+                        headlineContent = { Text("Show pick reasons", fontWeight = FontWeight.SemiBold) },
+                        supportingContent = { Text("Explain why each tool is suggested") },
+                        trailingContent = {
+                            Switch(
+                                checked = featuredShowReasons,
+                                onCheckedChange = {
                                     vibrationManager?.vibrateTick()
-                                    onResize(sx, sy)
+                                    onToggleFeaturedReasons()
                                 },
                             )
-                        }
-                    }
-                }
-            }
-
-            if (homes.size > 1) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Move to Home",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        homes.filter { it.id != item.homeId }.forEach { home ->
-                            AssistChip(
-                                onClick = {
-                                    vibrationManager?.vibrateClick()
-                                    onMoveToHome(home.id)
-                                    onDismiss()
-                                },
-                                label = { Text(home.title) },
-                                leadingIcon = {
-                                    Icon(
-                                        DashboardIconCatalog.resolve(home.iconName),
-                                        null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                },
-                            )
+                }
+            }
+
+            if (isStats && (onOpenBattery != null || onOpenDeviceInfo != null)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (onOpenBattery != null) {
+                        FilledTonalButton(
+                            onClick = {
+                                vibrationManager?.vibrateClick()
+                                onDismiss()
+                                onOpenBattery()
+                            },
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            shape = DashShape.Tile,
+                        ) {
+                            Icon(Icons.Rounded.BatteryChargingFull, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Battery", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    if (onOpenDeviceInfo != null) {
+                        FilledTonalButton(
+                            onClick = {
+                                vibrationManager?.vibrateClick()
+                                onDismiss()
+                                onOpenDeviceInfo()
+                            },
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            shape = DashShape.Tile,
+                        ) {
+                            Icon(Icons.Rounded.Storage, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Storage", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             }
 
+            if (isAction && onEditAction != null) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = cs.surfaceContainer,
+                ) {
+                    ListItem(
+                        headlineContent = { Text("Edit in Actions Studio", fontWeight = FontWeight.SemiBold) },
+                        supportingContent = { Text("Change trigger, icon, or color") },
+                        leadingContent = { Icon(Icons.Rounded.Tune, null, tint = accentColor) },
+                        trailingContent = { Icon(Icons.Rounded.ChevronRight, null, tint = cs.onSurfaceVariant) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable {
+                            vibrationManager?.vibrateClick()
+                            onDismiss()
+                            onEditAction()
+                        },
+                    )
+                }
+            }
+
+            // ── Placement (Order, Section, Home) ────────────────────────────
+            if (capabilities.canMove || homeSections.size > 1 || homes.size > 1) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = cs.surfaceContainer,
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (capabilities.canMove) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Order", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = "Shift within $currentSectionTitle",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            vibrationManager?.vibrateTick()
+                                            onMoveStep(-1)
+                                        },
+                                        modifier = Modifier.size(36.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.ArrowUpward, "Move earlier", modifier = Modifier.size(18.dp))
+                                    }
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            vibrationManager?.vibrateTick()
+                                            onMoveStep(1)
+                                        },
+                                        modifier = Modifier.size(36.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.ArrowDownward, "Move later", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+
+                        if (homeSections.size > 1) {
+                            if (capabilities.canMove) HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.2f))
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "Section",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = cs.onSurfaceVariant,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    homeSections.forEach { sec ->
+                                        FilterChip(
+                                            selected = item.sectionId == sec.id,
+                                            onClick = {
+                                                vibrationManager?.vibrateClick()
+                                                onMoveToSection(sec.id)
+                                                onDismiss()
+                                            },
+                                            label = { Text(sec.title) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (homes.size > 1) {
+                            if (capabilities.canMove || homeSections.size > 1) {
+                                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.2f))
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "Move to Home",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = cs.onSurfaceVariant,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    homes.filter { it.id != item.homeId }.forEach { home ->
+                                        AssistChip(
+                                            onClick = {
+                                                vibrationManager?.vibrateClick()
+                                                onMoveToHome(home.id)
+                                                onDismiss()
+                                            },
+                                            label = { Text(home.title) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    DashboardIconCatalog.resolve(home.iconName),
+                                                    null,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Bottom Actions: Arrange Grid / Remove ───────────────────────
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2939,29 +3816,39 @@ fun GridItemOptionsSheet(
                 FilledTonalButton(
                     onClick = {
                         vibrationManager?.vibrateClick()
-                        onRemove()
-                        onDismiss()
-                    },
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    ),
-                    shape = DashShape.Tile,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Rounded.DeleteOutline, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Remove")
-                }
-                Button(
-                    onClick = {
                         onEnterEditMode()
                         onDismiss()
                     },
+                    modifier = Modifier.weight(1f).height(46.dp),
                     shape = DashShape.Tile,
-                    modifier = Modifier.weight(1f),
                 ) {
-                    Text("Edit grid")
+                    Icon(Icons.Rounded.DragIndicator, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Arrange grid", fontWeight = FontWeight.SemiBold)
+                }
+
+                if (capabilities.canRemove) {
+                    FilledTonalButton(
+                        onClick = {
+                            vibrationManager?.vibrateClick()
+                            onRemove()
+                            onDismiss()
+                        },
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        shape = DashShape.Tile,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = cs.errorContainer.copy(alpha = 0.72f),
+                            contentColor = cs.onErrorContainer,
+                        ),
+                    ) {
+                        Icon(
+                            if (isNotes) Icons.Rounded.VisibilityOff else Icons.Rounded.DeleteOutline,
+                            null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (isNotes) "Hide" else "Remove", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -3017,40 +3904,56 @@ private fun PickerTile(
     count: Int = 0,
     onClick: () -> Unit,
 ) {
-    val container by animateColorAsState(
-        targetValue = when {
-            count > 0 -> color.copy(alpha = 0.22f)
-            tonal -> color.copy(alpha = 0.14f)
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        animationSpec = effectsSpring(),
-        label = "pickerBg",
-    )
+    val cs = MaterialTheme.colorScheme
+    val isAdded = count > 0
+    val container = when {
+        isAdded -> color.copy(alpha = 0.14f)
+        tonal -> color.copy(alpha = 0.11f)
+        else -> cs.surfaceContainerHigh
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(84.dp)
+            .height(92.dp),
     ) {
         Surface(
             shape = DashShape.Tile,
             color = container,
+            border = BorderStroke(
+                width = if (isAdded) 1.25.dp else 0.75.dp,
+                color = if (isAdded) color.copy(alpha = 0.45f) else cs.outlineVariant.copy(alpha = 0.18f),
+            ),
             modifier = Modifier
                 .fillMaxSize()
-                .bouncyClick { onClick() },
+                .then(if (isAdded) Modifier else Modifier.bouncyClick { onClick() }),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(DashSpace.S),
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(color.copy(alpha = if (isAdded) 0.20f else 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = color,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.height(7.dp))
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = if (isAdded) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (isAdded) cs.onSurface.copy(alpha = 0.78f) else cs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
@@ -3071,31 +3974,53 @@ private fun PickerTile(
 @Composable
 fun AddToHomeSheet(
     home: DashboardHomeEntity,
+    sections: List<com.frerox.toolz.data.dashboard.DashboardSectionEntity> = emptyList(),
+    existingItems: List<DashboardGridItemEntity> = emptyList(),
+    initialSectionId: String? = null,
     allTools: List<ToolItem>,
     customActions: List<CustomActionEntity>,
     onDismiss: () -> Unit,
-    onAddItem: (itemType: String, refId: String, spanX: Int, spanY: Int, customLabel: String?) -> Unit,
+    onAddItem: (itemType: String, refId: String, spanX: Int, spanY: Int, customLabel: String?, sectionId: String?) -> Unit,
     onOpenActionsStudio: () -> Unit,
     density: String = DashboardDensity.MIXED,
 ) {
+    val cs = MaterialTheme.colorScheme
     val vibrationManager = LocalVibrationManager.current
+    val performanceMode = LocalPerformanceMode.current
     val context = LocalContext.current
     var tab by remember { mutableStateOf("TOOLS") }
     var search by remember { mutableStateOf("") }
     val added = remember { mutableStateMapOf<String, Int>() }
     val totalAdded = added.values.sum()
+    val orderedSections = remember(sections) { sections.sortedBy { it.sortOrder } }
+    val existingToolRoutes = remember(existingItems) {
+        existingItems.filter { it.itemType == GridItemType.TOOL }.mapTo(HashSet()) { it.refId }
+    }
+    var selectedSectionId by remember(home.id, initialSectionId) {
+        mutableStateOf(
+            initialSectionId?.takeIf { id -> orderedSections.any { it.id == id } }
+                ?: orderedSections.firstOrNull { it.title.equals("General", ignoreCase = true) }?.id
+                ?: orderedSections.firstOrNull()?.id
+        )
+    }
+    val selectedSectionTitle = remember(orderedSections, selectedSectionId) {
+        orderedSections.firstOrNull { it.id == selectedSectionId }?.title
+    }
 
     fun add(key: String, itemType: String, refId: String, spanX: Int, spanY: Int) {
         vibrationManager?.vibrateClick()
-        onAddItem(itemType, refId, spanX, spanY, null)
+        onAddItem(itemType, refId, spanX, spanY, null, selectedSectionId)
         added[key] = (added[key] ?: 0) + 1
     }
 
-    val filteredTools = remember(allTools, search) {
-        if (search.isBlank()) allTools
-        else allTools.filter {
-            context.getString(it.titleRes).contains(search, ignoreCase = true) ||
-                    it.route.contains(search, ignoreCase = true)
+    val labeledTools = remember(allTools, context) {
+        allTools.map { it to context.getString(it.titleRes) }
+    }
+    val filteredTools = remember(labeledTools, search) {
+        val q = search.trim()
+        if (q.isEmpty()) labeledTools
+        else labeledTools.filter { (tool, title) ->
+            title.contains(q, ignoreCase = true) || tool.route.contains(q, ignoreCase = true)
         }
     }
     val widgetOptions = remember {
@@ -3106,39 +4031,53 @@ fun AddToHomeSheet(
             WidgetOption(DashboardWidgetRef.QUICK_NOTES, "Quick notes", "Your latest notes", Icons.Rounded.StickyNote2, 4, 2),
         )
     }
-    val tabs = listOf("TOOLS" to "Tools", "WIDGETS" to "Widgets", "ACTIONS" to "Actions")
+    val tabs = remember { listOf("TOOLS" to "Tools", "WIDGETS" to "Widgets", "ACTIONS" to "Actions") }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = DashShape.Sheet,
+        containerColor = cs.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
+                .padding(bottom = 24.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Add to ${home.title}",
                         style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Black,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    val targetHint = selectedSectionTitle?.let { "Section: $it" } ?: "Tap to add"
+                    val statusHint = when (totalAdded) {
+                        0 -> "$targetHint · Tap any tile"
+                        1 -> "$targetHint · 1 added"
+                        else -> "$targetHint · $totalAdded added"
+                    }
                     Text(
-                        text = if (totalAdded == 0) "Tap to add. Pick as many as you like."
-                        else if (totalAdded == 1) "1 added" else "$totalAdded added",
+                        text = statusHint,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (totalAdded > 0) cs.primary else cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                TextButton(onClick = onDismiss) {
+                FilledTonalButton(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                ) {
                     Text("Done", fontWeight = FontWeight.Bold)
                 }
             }
@@ -3153,29 +4092,59 @@ fun AddToHomeSheet(
                             tab = k
                         },
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = tabs.size),
-                        label = { Text(label) },
+                        label = { Text(label, fontWeight = FontWeight.SemiBold) },
                     )
+                }
+            }
+
+            if (orderedSections.size > 1) {
+                Spacer(Modifier.height(10.dp))
+                val sectionScroll = rememberScrollState()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .let {
+                            if (performanceMode) it
+                            else it.horizontalFadingEdges(sectionScroll, left = 16.dp, right = 16.dp)
+                        }
+                        .horizontalScroll(sectionScroll),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    orderedSections.forEach { sec ->
+                        val selected = selectedSectionId == sec.id
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                vibrationManager?.vibrateTick()
+                                selectedSectionId = sec.id
+                            },
+                            shape = CircleShape,
+                            label = {
+                                Text(
+                                    text = sec.title,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                )
+                            },
+                        )
+                    }
                 }
             }
 
             AnimatedVisibility(
                 visible = tab == "TOOLS",
-                enter = expandVertically(spatialSpring()) + fadeIn(tween(280)),
-                exit = shrinkVertically(spatialSpring()) + fadeOut(tween(200)),
+                enter = expandVertically(spatialSpring()) + fadeIn(tween(200)),
+                exit = shrinkVertically(spatialSpring()) + fadeOut(tween(150)),
             ) {
                 Column {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = search,
                         onValueChange = { search = it },
                         placeholder = { Text("Search tools") },
-                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
                         trailingIcon = {
-                            AnimatedVisibility(
-                                visible = search.isNotEmpty(),
-                                enter = scaleIn(fastSpatialSpring()) + fadeIn(tween(240)),
-                                exit = scaleOut(tween(200)) + fadeOut(tween(200)),
-                            ) {
+                            if (search.isNotEmpty()) {
                                 IconButton(onClick = { search = "" }) {
                                     Icon(Icons.Rounded.Close, "Clear search")
                                 }
@@ -3190,151 +4159,162 @@ fun AddToHomeSheet(
 
             Spacer(Modifier.height(12.dp))
 
-            Crossfade(
-                targetState = tab,
-                animationSpec = tween(280, easing = FastOutSlowInEasing),
-                label = "addTab",
-            ) { currentTab ->
-                val performanceMode = LocalPerformanceMode.current
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(if (currentTab == "WIDGETS") 2 else 4),
-                    horizontalArrangement = Arrangement.spacedBy(DashSpace.S),
-                    verticalArrangement = Arrangement.spacedBy(DashSpace.S),
-                    contentPadding = PaddingValues(top = DashSpace.Xs, bottom = DashSpace.L),
-                    modifier = Modifier
-                        .heightIn(max = 420.dp)
-                        .let {
-                            if (performanceMode) it
-                            else it.fadingEdges(top = DashSpace.S, bottom = DashSpace.L)
-                        },
-                ) {
-                    when (currentTab) {
-                        "TOOLS" -> {
-                            if (filteredTools.isEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    Text(
-                                        text = "No tools match “$search”",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 28.dp),
-                                    )
-                                }
+            val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(if (tab == "WIDGETS") 2 else 4),
+                horizontalArrangement = Arrangement.spacedBy(DashSpace.S),
+                verticalArrangement = Arrangement.spacedBy(DashSpace.S),
+                contentPadding = PaddingValues(top = DashSpace.Xs, bottom = DashSpace.Xl),
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .let {
+                        if (performanceMode) it
+                        else it.fadingEdges(gridState, top = 16.dp, bottom = 32.dp)
+                    },
+            ) {
+                when (tab) {
+                    "TOOLS" -> {
+                        if (filteredTools.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
+                                Text(
+                                    text = "No tools match “$search”",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 28.dp),
+                                )
                             }
-                            gridItems(filteredTools, key = { it.route }) { tool ->
-                                val key = "tool:${tool.route}"
-                                PickerTile(
-                                    icon = tool.icon,
-                                    color = tool.color,
-                                    label = stringResource(tool.titleRes),
-                                    count = added[key] ?: 0,
-                                    onClick = {
+                        }
+                        gridItems(
+                            items = filteredTools,
+                            key = { (tool, _) -> tool.route },
+                            contentType = { "tool" },
+                        ) { (tool, label) ->
+                            val key = "tool:${tool.route}"
+                            val alreadyAdded = tool.route in existingToolRoutes || added.containsKey(key)
+                            PickerTile(
+                                icon = tool.icon,
+                                color = tool.color,
+                                label = label,
+                                count = if (alreadyAdded) 1 else 0,
+                                onClick = {
+                                    if (!alreadyAdded) {
                                         val (sx, sy) = DashboardDensity.spanFor(GridItemType.TOOL, tool.route, density)
                                         add(key, GridItemType.TOOL, tool.route, sx, sy)
-                                    },
-                                )
-                            }
+                                    }
+                                },
+                            )
                         }
+                    }
 
-                        "WIDGETS" -> {
-                            gridItems(widgetOptions, key = { it.ref }) { option ->
-                                val key = "widget:${option.ref}"
-                                val count = added[key] ?: 0
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                    Surface(
-                                        shape = DashShape.Card,
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .bouncyClick {
-                                                add(key, GridItemType.WIDGET, option.ref, option.spanX, option.spanY)
-                                            },
-                                    ) {
-                                        Column(modifier = Modifier.padding(14.dp)) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Icon(
-                                                    option.icon,
-                                                    null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(26.dp),
-                                                )
-                                                SizeGlyph(
-                                                    spanX = option.spanX,
-                                                    spanY = option.spanY,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                            Spacer(Modifier.height(14.dp))
-                                            Text(
-                                                text = option.label,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
+                    "WIDGETS" -> {
+                        gridItems(
+                            items = widgetOptions,
+                            key = { it.ref },
+                            contentType = { "widget" },
+                        ) { option ->
+                            val key = "widget:${option.ref}"
+                            val count = added[key] ?: 0
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                Surface(
+                                    shape = DashShape.Card,
+                                    color = cs.surfaceContainerHigh,
+                                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.2f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .bouncyClick {
+                                            add(key, GridItemType.WIDGET, option.ref, option.spanX, option.spanY)
+                                        },
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                option.icon,
+                                                null,
+                                                tint = cs.primary,
+                                                modifier = Modifier.size(24.dp),
                                             )
-                                            Text(
-                                                text = option.subtitle,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
+                                            SizeGlyph(
+                                                spanX = option.spanX,
+                                                spanY = option.spanY,
+                                                color = cs.onSurfaceVariant,
                                             )
                                         }
+                                        Spacer(Modifier.height(12.dp))
+                                        Text(
+                                            text = option.label,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(
+                                            text = option.subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
-                                    AddedBadge(
-                                        count = count,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .padding(10.dp),
-                                    )
                                 }
-                            }
-                        }
-
-                        "ACTIONS" -> {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
-                                FilledTonalButton(
-                                    onClick = {
-                                        onDismiss()
-                                        onOpenActionsStudio()
-                                    },
-                                    shape = DashShape.Card,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Icon(Icons.Rounded.Bolt, null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Create custom action")
-                                }
-                            }
-                            if (customActions.isEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    Text(
-                                        text = "Actions you create will show up here.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 20.dp),
-                                    )
-                                }
-                            }
-                            gridItems(customActions, key = { it.id }) { action ->
-                                val key = "action:${action.id}"
-                                PickerTile(
-                                    icon = DashboardIconCatalog.resolve(action.iconName, Icons.Rounded.Bolt),
-                                    color = Color(action.colorHex),
-                                    label = action.title,
-                                    tonal = true,
-                                    count = added[key] ?: 0,
-                                    onClick = { add(key, GridItemType.ACTION_WIDGET, action.id, 2, 2) },
+                                AddedBadge(
+                                    count = count,
+                                    color = cs.primary,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(10.dp),
                                 )
                             }
+                        }
+                    }
+
+                    "ACTIONS" -> {
+                        item(span = { GridItemSpan(maxLineSpan) }, contentType = "create_action") {
+                            FilledTonalButton(
+                                onClick = {
+                                    onDismiss()
+                                    onOpenActionsStudio()
+                                },
+                                shape = DashShape.Card,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Rounded.Bolt, null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Create custom action")
+                            }
+                        }
+                        if (customActions.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty_actions") {
+                                Text(
+                                    text = "Actions you create will show up here.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 20.dp),
+                                )
+                            }
+                        }
+                        gridItems(
+                            items = customActions,
+                            key = { it.id },
+                            contentType = { "action" },
+                        ) { action ->
+                            val key = "action:${action.id}"
+                            PickerTile(
+                                icon = DashboardIconCatalog.resolve(action.iconName, Icons.Rounded.Bolt),
+                                color = Color(action.colorHex),
+                                label = action.title,
+                                tonal = true,
+                                count = added[key] ?: 0,
+                                onClick = { add(key, GridItemType.ACTION_WIDGET, action.id, 2, 2) },
+                            )
                         }
                     }
                 }
