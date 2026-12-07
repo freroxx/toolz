@@ -243,6 +243,7 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         ToolzApplication.setFocused(hasFocus)
+        ToolzForegroundTracker.onWindowFocusChanged(hasFocus)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
