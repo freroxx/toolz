@@ -17,10 +17,21 @@
 
 package com.frerox.toolz.data.notifications
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "notifications")
+@Entity(
+    tableName = "notifications",
+    indices = [
+        Index("timestamp"),
+        Index("deletedAt"),
+        Index("isPinned"),
+        Index("packageName"),
+        Index("category"),
+    ],
+)
 data class NotificationEntry(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val packageName: String,
@@ -28,6 +39,19 @@ data class NotificationEntry(
     val title: String?,
     val text: String?,
     val timestamp: Long,
-    val category: String, // Smart Grouping category
-    val isSpam: Boolean = false
-)
+    val category: String,
+    val isSpam: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val isPinned: Boolean = false,
+    val deletedAt: Long? = null,
+    val subText: String? = null,
+    val bigText: String? = null,
+    val channelName: String? = null,
+    val notificationKey: String? = null,
+    @ColumnInfo(defaultValue = "0") val isRemoved: Boolean = false,
+) {
+    val displayBody: String
+        get() = bigText?.takeIf { it.isNotBlank() } ?: text.orEmpty()
+
+    val isTrashed: Boolean
+        get() = deletedAt != null
+}
