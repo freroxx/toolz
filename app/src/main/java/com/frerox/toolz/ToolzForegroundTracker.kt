@@ -26,8 +26,15 @@ object ToolzForegroundTracker {
     private val _isForeground = MutableStateFlow(false)
     val isForeground: StateFlow<Boolean> = _isForeground.asStateFlow()
 
+    private val _hasWindowFocus = MutableStateFlow(false)
+    val hasWindowFocus: StateFlow<Boolean> = _hasWindowFocus.asStateFlow()
+
     private var resumedCount = 0
     private var registered = false
+
+    fun onWindowFocusChanged(hasFocus: Boolean) {
+        _hasWindowFocus.value = hasFocus
+    }
 
     @Synchronized
     fun register(app: Application) {
@@ -44,6 +51,7 @@ object ToolzForegroundTracker {
                 resumedCount = (resumedCount - 1).coerceAtLeast(0)
                 val fg = resumedCount > 0
                 _isForeground.value = fg
+                if (!fg) _hasWindowFocus.value = false
                 ToolzApplication.setFocused(fg)
             }
 

@@ -307,18 +307,47 @@ class ShizukuShellExecutor @Inject constructor(
      * foreground watcher forever.
      */
     suspend fun getClipboardText(timeoutMs: Long = 4_000): String? = withContext(Dispatchers.IO) {
-        if (!ensureService()) return@withContext null
-        val service = userService ?: return@withContext null
-        try {
-            val future = clipboardReadExecutor.submit<String?> { service.clipboardText }
-            future.get(timeoutMs, TimeUnit.MILLISECONDS)
-        } catch (e: TimeoutException) {
-            android.util.Log.w("ShizukuShellExecutor", "Clipboard read timed out after ${timeoutMs}ms")
-            null
-        } catch (e: Exception) {
-            android.util.Log.w("ShizukuShellExecutor", "Clipboard read failed: ${e.message}")
-            null
+        if (!ShizukuHelper.masterEnabled) return@withContext null
+        if (ensureService()) {
+            val service = userService
+            if (service != null) {
+                try {
+                    val future = clipboardReadExecutor.submit<String?> { service.clipboardText }
+                    val text = future.get(timeoutMs, TimeUnit.MILLISECONDS)
+                    if (!text.isNullOrBlank()) return@withContext text
+                } catch (e: TimeoutException) {
+                    android.util.Log.w("ShizukuShellExecutor", "Clipboard read timed out after ${timeoutMs}ms")
+                } catch (e: Exception) {
+                    android.util.Log.w("ShizukuShellExecutor", "Clipboard read failed: ${e.message}")
+                }
+            }
         }
+        if (ShizukuHelper.isRootBinaryAvailable()) {
+            return@withContext readClipboardViaRootSu()
+        }
+        null
+    }
+
+    private fun readClipboardViaRootSu(): String? {
+        val result = executeViaRootSu("cmd clipboard get 2>/dev/null")
+        val output = result.stdout
+        if (output.isBlank() || output.contains("No primary clip")) return null
+        val items = mutableListOf<String>()
+        var searchFrom = 0
+        while (true) {
+            val tIdx = output.indexOf("T:", searchFrom)
+            if (tIdx < 0) break
+            var end = output.indexOf(" }", tIdx)
+            if (end < 0) end = output.indexOf("})", tIdx)
+            if (end < 0) end = output.length
+            val chunk = output.substring(tIdx + 2, end)
+                .replace("\\n", "\n")
+                .trim()
+            if (chunk.isNotBlank() && chunk != "null") items.add(chunk)
+            searchFrom = end + 2
+            if (searchFrom >= output.length) break
+        }
+        return items.joinToString("\n").ifBlank { null }
     }
 
     /**
