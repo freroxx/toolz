@@ -191,7 +191,9 @@ import com.frerox.toolz.data.dashboard.ToolUsageEventEntity
     // tool_usage_events, and tool_recommendation_feedback (see MIGRATION_72_73).
     // Dashboard V3 (74): adds dashboard_sections and dashboard_grid_items.sectionId FK
     // migrating SECTION_HEADER rows into sections (see MIGRATION_73_74).
-    version = 74,
+    // Notification Vault V2 (75): notifications gains isPinned/deletedAt/subText/
+    // bigText/channelName/notificationKey/isRemoved + indices (see MIGRATION_74_75).
+    version = 75,
     // H-10 FIX (reviewwhisper.md): schemas are now exported to app/schemas (see
     // build.gradle.kts room.schemaLocation). Every future bump MUST ship a Migration —
     // the DatabaseModule comment documents this contract too.
