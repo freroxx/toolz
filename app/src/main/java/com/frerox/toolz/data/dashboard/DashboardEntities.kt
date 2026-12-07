@@ -46,6 +46,29 @@ object DashboardWidgetRef {
 }
 
 /**
+ * What a grid item is allowed to do in edit mode. Fixed-size / fixed-position
+ * surfaces (status bar, control bar) are chrome and never become grid items,
+ * but stats and notes are grid items that must not be resized.
+ */
+data class GridItemCapabilities(
+    val canMove: Boolean = true,
+    val canResize: Boolean = true,
+    val canRemove: Boolean = true,
+) {
+    companion object {
+        fun forItem(itemType: String, refId: String): GridItemCapabilities = when {
+            itemType == GridItemType.WIDGET && refId == DashboardWidgetRef.STATS ->
+                GridItemCapabilities(canMove = true, canResize = false, canRemove = true)
+            itemType == GridItemType.WIDGET && refId == DashboardWidgetRef.QUICK_NOTES ->
+                GridItemCapabilities(canMove = true, canResize = false, canRemove = true)
+            itemType == GridItemType.SECTION_HEADER ->
+                GridItemCapabilities(canMove = false, canResize = false, canRemove = true)
+            else -> GridItemCapabilities()
+        }
+    }
+}
+
+/**
  * Span limits for a grid item, enforced during resize and edit mode.
  */
 data class GridSpanLimits(
@@ -95,6 +118,34 @@ data class DashboardHomeEntity(
 )
 
 /**
+ * A named group of items on a Home. Sections own their tools: disabling a
+ * section hides every item inside it, deleting one cascades its items. Every
+ * item always belongs to exactly one section (a `General` fallback exists).
+ */
+@Serializable
+@Entity(
+    tableName = "dashboard_sections",
+    foreignKeys = [
+        ForeignKey(
+            entity = DashboardHomeEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["homeId"],
+            onDelete = ForeignKey.CASCADE,
+        )
+    ],
+    indices = [Index(value = ["homeId", "sortOrder"])],
+)
+data class DashboardSectionEntity(
+    @PrimaryKey val id: String,
+    val homeId: String,
+    val title: String,
+    val sortOrder: Int,
+    val isEnabled: Boolean = true,
+    val isCollapsed: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/**
  * A single item placed on a [DashboardHomeEntity] grid.
  */
 @Serializable
@@ -106,10 +157,17 @@ data class DashboardHomeEntity(
             parentColumns = ["id"],
             childColumns = ["homeId"],
             onDelete = ForeignKey.CASCADE,
-        )
+        ),
+        ForeignKey(
+            entity = DashboardSectionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["sectionId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
     ],
     indices = [
         Index(value = ["homeId", "sortOrder"]),
+        Index(value = ["sectionId"]),
     ],
 )
 data class DashboardGridItemEntity(
@@ -126,6 +184,8 @@ data class DashboardGridItemEntity(
     val maxSpanY: Int = 2,
     val customLabel: String? = null,
     val customColorHex: Long? = null,
+    /** Owning section. Null only exists transiently; the repo repairs it. */
+    val sectionId: String? = null,
 )
 
 /**
@@ -193,10 +253,13 @@ data class ToolRecommendationFeedbackEntity(
  */
 @Serializable
 data class DashboardBackupPayload(
-    val version: Int = 1,
+    val version: Int = 2,
     val homes: List<DashboardHomeEntity> = emptyList(),
+    val sections: List<DashboardSectionEntity> = emptyList(),
     val gridItems: List<DashboardGridItemEntity> = emptyList(),
     val customActions: List<CustomActionEntity> = emptyList(),
     val usageEvents: List<ToolUsageEventEntity> = emptyList(),
     val recommendationFeedback: List<ToolRecommendationFeedbackEntity> = emptyList(),
+    val recentToolEntries: List<String> = emptyList(),
+    val recentToolsRows: Int? = null,
 )

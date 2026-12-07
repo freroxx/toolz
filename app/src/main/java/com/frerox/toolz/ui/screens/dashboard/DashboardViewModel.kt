@@ -18,6 +18,8 @@
 package com.frerox.toolz.ui.screens.dashboard
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Environment
 import android.os.StatFs
@@ -36,6 +38,7 @@ import com.frerox.toolz.data.dashboard.DashboardDao
 import com.frerox.toolz.data.dashboard.DashboardGridItemEntity
 import com.frerox.toolz.data.dashboard.DashboardHomeEntity
 import com.frerox.toolz.data.dashboard.DashboardLayoutRepository
+import com.frerox.toolz.data.dashboard.DashboardSectionEntity
 import com.frerox.toolz.data.dashboard.FeaturedSuggestion
 import com.frerox.toolz.data.dashboard.GridItemType
 import com.frerox.toolz.data.dashboard.LocalRecommendationEngine
@@ -85,8 +88,10 @@ data class ToolItem(
 data class DashboardStats(
     val batteryLevel: Int = 0,
     val isBatteryCharging: Boolean = false,
+    val batteryTemperatureC: Float? = null,
     val storageUsedPercentage: Float = 0f,
     val storageAvailableGb: Double = 0.0,
+    val storageTotalGb: Double = 0.0,
 )
 
 // Index sentinel meaning "All categories shown"
@@ -148,6 +153,19 @@ class DashboardViewModel @Inject constructor(
 
     val allGridItems: StateFlow<List<DashboardGridItemEntity>> = layoutRepository.allGridItems
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val sections: StateFlow<List<DashboardSectionEntity>> = layoutRepository.sections
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val dashboardStatusVisible: StateFlow<Boolean> = settingsRepository.dashboardStatusVisible
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val dashboardControlBarItems: StateFlow<List<String>> = settingsRepository.dashboardControlBarItems
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            SettingsRepository.DEFAULT_CONTROL_BAR_IDS,
+        )
 
     val customActions: StateFlow<List<CustomActionEntity>> = layoutRepository.customActions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -273,7 +291,7 @@ class DashboardViewModel @Inject constructor(
             events = events,
             feedbackList = feedback,
             context = ctx,
-            limit = 6,
+            limit = 4,
             explorationRate = explorationRate,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -504,7 +522,9 @@ class DashboardViewModel @Inject constructor(
     fun createHome(title: String, iconName: String, accentColorHex: Long? = null) {
         viewModelScope.launch {
             val created = layoutRepository.createHome(title, iconName, accentColorHex)
-            _selectedHomeId.value = created.id
+            if (created != null) {
+                _selectedHomeId.value = created.id
+            }
         }
     }
 
@@ -516,14 +536,93 @@ class DashboardViewModel @Inject constructor(
         viewModelScope.launch { layoutRepository.reorderHomes(orderedIds) }
     }
 
-    fun deleteHome(homeId: String) {
+    fun duplicateHome(homeId: String) {
         viewModelScope.launch {
-            val deleted = layoutRepository.deleteHome(homeId)
+            val dup = layoutRepository.duplicateHome(homeId)
+            if (dup != null) {
+                _selectedHomeId.value = dup.id
+            }
+        }
+    }
+
+    fun setDefaultHome(homeId: String) {
+        viewModelScope.launch { layoutRepository.setDefaultHome(homeId) }
+    }
+
+    fun deleteHome(homeId: String, moveItemsToHomeId: String? = null) {
+        viewModelScope.launch {
+            val deleted = layoutRepository.deleteHome(homeId, moveItemsToHomeId)
             if (deleted && _selectedHomeId.value == homeId) {
                 val first = layoutRepository.homes.first().firstOrNull()
                 if (first != null) _selectedHomeId.value = first.id
             }
         }
+    }
+
+    fun resetHome(homeId: String) {
+        viewModelScope.launch {
+            layoutRepository.resetHome(homeId, getDashboardCategories())
+        }
+    }
+
+    // ── Chrome Prefs (Status Hero + Control Bar) ──────────────────────────────
+
+    fun setStatusBarVisible(visible: Boolean) {
+        viewModelScope.launch { settingsRepository.setDashboardStatusVisible(visible) }
+    }
+
+    fun setControlBarItems(ids: List<String>) {
+        viewModelScope.launch { settingsRepository.setDashboardControlBarItems(ids) }
+    }
+
+    fun resetControlBarItems() {
+        viewModelScope.launch { settingsRepository.resetDashboardControlBarItems() }
+    }
+
+    // ── Section Management ────────────────────────────────────────────────────
+
+    private var lastDeletedSectionSnapshot: Pair<DashboardSectionEntity, List<DashboardGridItemEntity>>? = null
+
+    fun createSection(homeId: String, title: String) {
+        viewModelScope.launch { layoutRepository.createSection(homeId, title) }
+    }
+
+    fun renameSection(sectionId: String, title: String) {
+        viewModelScope.launch { layoutRepository.renameSection(sectionId, title) }
+    }
+
+    fun setSectionEnabled(sectionId: String, enabled: Boolean) {
+        viewModelScope.launch { layoutRepository.setSectionEnabled(sectionId, enabled) }
+    }
+
+    fun setSectionCollapsed(sectionId: String, collapsed: Boolean) {
+        viewModelScope.launch { layoutRepository.setSectionCollapsed(sectionId, collapsed) }
+    }
+
+    fun reorderSections(homeId: String, orderedSectionIds: List<String>) {
+        viewModelScope.launch { layoutRepository.reorderSections(homeId, orderedSectionIds) }
+    }
+
+    fun deleteSectionWithUndo(sectionId: String, onDeleted: (title: String, itemCount: Int) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
+            val snapshot = layoutRepository.deleteSectionWithCascade(sectionId)
+            if (snapshot != null) {
+                lastDeletedSectionSnapshot = snapshot
+                onDeleted(snapshot.first.title, snapshot.second.size)
+            }
+        }
+    }
+
+    fun undoDeleteSection() {
+        val snapshot = lastDeletedSectionSnapshot ?: return
+        lastDeletedSectionSnapshot = null
+        viewModelScope.launch {
+            layoutRepository.restoreSectionSnapshot(snapshot.first, snapshot.second)
+        }
+    }
+
+    fun moveItemToSection(itemId: String, targetSectionId: String) {
+        viewModelScope.launch { layoutRepository.moveItemToSection(itemId, targetSectionId) }
     }
 
     fun addItemToHome(
@@ -533,9 +632,10 @@ class DashboardViewModel @Inject constructor(
         spanX: Int = 2,
         spanY: Int = 2,
         customLabel: String? = null,
+        sectionId: String? = null,
     ) {
         viewModelScope.launch {
-            layoutRepository.addItemToHome(homeId, itemType, refId, spanX, spanY, customLabel)
+            layoutRepository.addItemToHome(homeId, itemType, refId, spanX, spanY, customLabel, sectionId)
         }
     }
 
@@ -672,17 +772,26 @@ class DashboardViewModel @Inject constructor(
         val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
                 status == BatteryManager.BATTERY_STATUS_FULL
 
+        val batteryIntent = runCatching {
+            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        }.getOrNull()
+        val tempTenths = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
+        val tempC = if (tempTenths > 0) tempTenths / 10f else null
+
         val stat = StatFs(Environment.getDataDirectory().path)
         val total = stat.totalBytes
         val available = stat.availableBytes
         val usedPct = if (total > 0) ((total - available).toFloat() / total.toFloat()) else 0f
         val availGb = available.toDouble() / (1024.0 * 1024.0 * 1024.0)
+        val totalGb = total.toDouble() / (1024.0 * 1024.0 * 1024.0)
 
         _dashboardStats.value = DashboardStats(
             batteryLevel = level,
             isBatteryCharging = isCharging,
+            batteryTemperatureC = tempC,
             storageUsedPercentage = usedPct,
             storageAvailableGb = availGb,
+            storageTotalGb = totalGb,
         )
     }
 
