@@ -129,10 +129,11 @@ class LocalRecommendationEngine @Inject constructor(
 
         val eventsByRoute = events.groupBy { it.route }
         val totalEvents = events.size.coerceAtLeast(1)
+        val effectiveLastRoute = context.lastUsedRoute ?: events.maxByOrNull { it.timestamp }?.route
 
-        // Markov transition counts from lastUsedRoute
-        val transitionCounts = if (context.lastUsedRoute != null) {
-            events.filter { it.previousRoute == context.lastUsedRoute }
+        // Markov 1-step transition counts from effectiveLastRoute
+        val transitionCounts = if (effectiveLastRoute != null) {
+            events.filter { it.previousRoute == effectiveLastRoute && it.route != effectiveLastRoute }
                 .groupingBy { it.route }
                 .eachCount()
         } else {
@@ -140,20 +141,37 @@ class LocalRecommendationEngine @Inject constructor(
         }
         val totalTransitions = transitionCounts.values.sum().coerceAtLeast(1)
 
+        // 30-minute session co-occurrence counts around effectiveLastRoute
+        val sessionCoCounts = if (effectiveLastRoute != null) {
+            val anchorTimes = events.filter { it.route == effectiveLastRoute }.map { it.timestamp }
+            if (anchorTimes.isNotEmpty()) {
+                val counts = mutableMapOf<String, Int>()
+                for (ev in events) {
+                    if (ev.route == effectiveLastRoute) continue
+                    val inSession = anchorTimes.any { anchor -> abs(ev.timestamp - anchor) in 1L..1_800_000L }
+                    if (inSession) counts[ev.route] = (counts[ev.route] ?: 0) + 1
+                }
+                counts
+            } else emptyMap()
+        } else emptyMap()
+        val maxSessionCo = sessionCoCounts.values.maxOrNull()?.coerceAtLeast(1) ?: 1
+
         val scored = candidates.map { tool ->
             val toolEvents = eventsByRoute[tool.route].orEmpty()
 
-            // 1. Recency-decayed frequency (EWMA)
+            // 1. Recency-decayed frequency (EWMA) + circadian Gaussian kernel + weekend affinity
             var ewmaScore = 0f
             var circadianScore = 0f
             var weekendMatchScore = 0f
+            var latestEventTs = 0L
 
             for (ev in toolEvents) {
+                if (ev.timestamp > latestEventTs) latestEventTs = ev.timestamp
                 val ageDays = ((context.nowMillis - ev.timestamp).coerceAtLeast(0L) / 86_400_000.0).toFloat()
                 val recencyWeight = exp(-0.08f * ageDays)
                 ewmaScore += recencyWeight
 
-                // 2. Circular Gaussian kernel on hourOfDay (sigma = 2.5h)
+                // Circular Gaussian kernel on hourOfDay (sigma = 2.5h)
                 val rawDiff = abs(context.hourOfDay - ev.hourOfDay)
                 val hourDist = min(rawDiff, 24 - rawDiff).toFloat()
                 val hourKernel = exp(-(hourDist * hourDist) / (2f * 2.5f * 2.5f))
@@ -167,28 +185,37 @@ class LocalRecommendationEngine @Inject constructor(
 
             // Normalize habit scores smoothly
             val habitScore = (ln(1f + ewmaScore) * 1.15f) +
-                (ln(1f + circadianScore) * 1.45f) +
-                (ln(1f + weekendMatchScore) * 0.5f)
+                (ln(1f + circadianScore) * 1.50f) +
+                (ln(1f + weekendMatchScore) * 0.50f)
 
-            // 3. Markov transition affinity
+            // 2. Markov transition + session co-occurrence affinity
             val transCount = transitionCounts[tool.route] ?: 0
             val transitionScore = if (transCount > 0) {
-                (transCount.toFloat() / totalTransitions.toFloat()) * 3.2f
+                (transCount.toFloat() / totalTransitions.toFloat()) * 3.4f
             } else 0f
+            val sessionScore = ((sessionCoCounts[tool.route] ?: 0).toFloat() / maxSessionCo.toFloat()) * 1.15f
+
+            // 3. Recency fatigue: avoid immediately echoing a tool just opened in the last 10 min
+            val minutesSinceUse = if (latestEventTs > 0L) (context.nowMillis - latestEventTs) / 60_000L else Long.MAX_VALUE
+            val fatiguePenalty = if (
+                eventsByRoute.size >= 4 &&
+                minutesSinceUse in 0L..10L &&
+                transitionScore < 1.0f
+            ) 1.25f else 0f
 
             // 4. Contextual & cold-start signals
             val (contextScore, contextReason) = computeContextSignal(tool.route, context)
-
-            // 5. Cold-start circadian priors when user has very little history
             val priorScore = if (events.size < 15) computeColdStartPrior(tool.route, context.hourOfDay) else 0f
 
             val feedbackBoost = feedbackByRoute[tool.route]?.boostScore ?: 0f
-            val totalScore = habitScore + transitionScore + contextScore + priorScore + feedbackBoost
+            val totalScore = (habitScore + transitionScore + sessionScore + contextScore + priorScore + feedbackBoost - fatiguePenalty)
+                .coerceAtLeast(0f)
 
             val reason = pickBestReason(
                 toolEvents = toolEvents,
                 circadianScore = circadianScore,
                 transitionScore = transitionScore,
+                sessionScore = sessionScore,
                 contextScore = contextScore,
                 contextReason = contextReason,
                 priorScore = priorScore,
@@ -207,8 +234,25 @@ class LocalRecommendationEngine @Inject constructor(
             return scored.take(limit)
         }
 
-        // Reserve up to 1 exploration slot for an under-tried tool (UCB-style novelty)
-        val topPrimary = scored.take(limit - 1).toMutableList()
+        // Greedy diversity selection for primary slots so top picks don't cluster in one bucket
+        val primaryTarget = limit - 1
+        val pool = scored.toMutableList()
+        val topPrimary = mutableListOf<FeaturedSuggestion>()
+        val colorBucketCounts = mutableMapOf<Int, Int>()
+
+        while (topPrimary.size < primaryTarget && pool.isNotEmpty()) {
+            val bestIdx = pool.indices.maxByOrNull { idx ->
+                val item = pool[idx]
+                val bucket = item.tool.color.hashCode()
+                val diversityPenalty = (colorBucketCounts[bucket] ?: 0) * 0.45f
+                item.score - diversityPenalty
+            } ?: break
+            val picked = pool.removeAt(bestIdx)
+            val bucket = picked.tool.color.hashCode()
+            colorBucketCounts[bucket] = (colorBucketCounts[bucket] ?: 0) + 1
+            topPrimary += picked
+        }
+
         val chosenRoutes = topPrimary.map { it.tool.route }.toSet()
 
         val explorationCandidate = candidates
@@ -226,7 +270,7 @@ class LocalRecommendationEngine @Inject constructor(
             topPrimary += FeaturedSuggestion(
                 tool = explorationCandidate,
                 score = expScore,
-                reason = "Worth trying",
+                reason = "Rediscover",
                 isExploration = true,
             )
         }
@@ -235,20 +279,27 @@ class LocalRecommendationEngine @Inject constructor(
     }
 
     private fun computeContextSignal(route: String, ctx: RecommendationContext): Pair<Float, String?> {
-        if (!ctx.isCharging && ctx.batteryLevel in 1..19 && route == Screen.BatteryInfo.route) {
+        if (!ctx.isCharging && ctx.batteryLevel in 1..20 && route == Screen.BatteryInfo.route) {
             return 4.5f to "Low battery"
         }
-        if (ctx.storageUsedPct >= 0.85f && (route == Screen.FileCleaner.route || route == Screen.PurgeShot.route)) {
+        if (ctx.storageUsedPct >= 0.80f && (route == Screen.FileCleaner.route || route == Screen.PurgeShot.route)) {
             return 3.4f to "Storage ${(ctx.storageUsedPct * 100).toInt()}% full"
         }
-        if (ctx.activeTaskCount > 0 && (route == Screen.Todo.route || route == Screen.Calendar.route)) {
-            return 1.6f to "${ctx.activeTaskCount} active tasks"
+        if (ctx.activeTaskCount > 0 && (route == Screen.Todo.route || route == Screen.FocusFlow.route)) {
+            return 1.8f to "${ctx.activeTaskCount} pending tasks"
         }
         if (ctx.recentNoteCount > 0 && route == Screen.Notepad.route) {
             return 0.9f to "Recent notes"
         }
-        if (ctx.isOffline && (route == Screen.Notepad.route || route == Screen.Calculator.route || route == Screen.PdfReader.route)) {
-            return 1.0f to "Works offline"
+        if (ctx.isCharging && (ctx.hourOfDay >= 21 || ctx.hourOfDay <= 5) &&
+            (route == Screen.ScreenLight.route || route == Screen.Caffeinate.route)
+        ) {
+            return 1.1f to "Night utility"
+        }
+        if (ctx.isOffline && (route == Screen.Notepad.route || route == Screen.Calculator.route ||
+                route == Screen.UnitConverter.route || route == Screen.PdfReader.route || route == Screen.Flashlight.route)
+        ) {
+            return 1.0f to "Available offline"
         }
         return 0f to null
     }
@@ -278,6 +329,7 @@ class LocalRecommendationEngine @Inject constructor(
         toolEvents: List<ToolUsageEventEntity>,
         circadianScore: Float,
         transitionScore: Float,
+        sessionScore: Float,
         contextScore: Float,
         contextReason: String?,
         priorScore: Float,
@@ -285,15 +337,16 @@ class LocalRecommendationEngine @Inject constructor(
     ): String {
         if (contextReason != null && contextScore >= 1.5f) return contextReason
         if (transitionScore >= 1.0f) return "Often next"
+        if (sessionScore >= 0.7f) return "Used together"
         if (circadianScore >= 1.2f) {
             return when (hourOfDay) {
-                in 5..11 -> "Morning routine"
-                in 12..17 -> "Afternoon staple"
-                in 18..21 -> "Evening pick"
+                in 5..11 -> "Morning staple"
+                in 12..17 -> "Afternoon pick"
+                in 18..21 -> "Evening staple"
                 else -> "Late-night pick"
             }
         }
-        if (toolEvents.size >= 3) return "Frequently used"
+        if (toolEvents.size >= 3) return "Frequent go-to"
         if (contextReason != null) return contextReason
         if (priorScore >= 1.0f) {
             return when (hourOfDay) {
@@ -302,6 +355,6 @@ class LocalRecommendationEngine @Inject constructor(
                 else -> "Evening utility"
             }
         }
-        return "Suggested for you"
+        return "Picked for you"
     }
 }

@@ -446,11 +446,15 @@ class LocalBackupManager @Inject constructor(
             runCatching {
                 val dao = database.dashboardDao()
                 val payload = com.frerox.toolz.data.dashboard.DashboardBackupPayload(
+                    version = 2,
                     homes = dao.getHomesOnce(),
+                    sections = dao.getSectionsOnce(),
                     gridItems = dao.getAllGridItemsOnce(),
                     customActions = dao.getCustomActionsOnce(),
                     usageEvents = dao.getRecentUsageEventsOnce(2000),
                     recommendationFeedback = dao.getRecommendationFeedbackOnce(),
+                    recentToolEntries = settingsRepository.getRecentToolsRawOnce().toList(),
+                    recentToolsRows = settingsRepository.recentToolsRows.first(),
                 )
                 val jsonStr = kotlinx.serialization.json.Json.encodeToString(
                     com.frerox.toolz.data.dashboard.DashboardBackupPayload.serializer(),
@@ -961,6 +965,12 @@ class LocalBackupManager @Inject constructor(
                     json,
                 )
                 database.dashboardDao().restoreBackupPayload(payload)
+                if (payload.recentToolEntries.isNotEmpty() || payload.recentToolsRows != null) {
+                    settingsRepository.restoreRecentToolsRaw(
+                        entries = payload.recentToolEntries,
+                        rows = payload.recentToolsRows,
+                    )
+                }
                 true
             } else false
             // Remake V2: pdf_annotations dropped — old backups containing the entry
