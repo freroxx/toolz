@@ -432,6 +432,7 @@ fun ClipboardScreen(
         viewModel.refreshClipboard(notify = false)
         viewModel.refreshGate()
         viewModel.refreshStats()
+        if (mediaPermissionGranted) viewModel.onMediaPermissionGranted()
         delay(450)
         refreshing = false
     }
@@ -2365,8 +2366,12 @@ private fun ClipDetailSheet(
             }
         }
 
+        val detailListState = rememberLazyListState()
         LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
+            state = detailListState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .fadingEdges(detailListState, top = 12.dp, bottom = 28.dp),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
@@ -2468,7 +2473,10 @@ private fun ClipDetailSheet(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionTitle(stringResource(R.string.st_ClipboardScreen_detail_images))
+                        val imagesRowState = rememberLazyListState()
                         LazyRow(
+                            state = imagesRowState,
+                            modifier = Modifier.horizontalFadingEdges(imagesRowState, left = 12.dp, right = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(vertical = 2.dp),
                         ) {
