@@ -16,291 +16,903 @@
  */
 
 package com.frerox.toolz.ui.screens.notifications
-import com.frerox.toolz.R
 
-import android.widget.Toast
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.frerox.toolz.data.developer.DevToolId
+import com.frerox.toolz.data.developer.FakeNotificationSandbox
+import com.frerox.toolz.data.developer.SpoofGate
 import com.frerox.toolz.data.notifications.NotificationEntry
+import com.frerox.toolz.data.notifications.NotificationGate
 import com.frerox.toolz.data.notifications.NotificationRepository
 import com.frerox.toolz.data.settings.SettingsRepository
+import com.frerox.toolz.service.NotificationVaultService
+import com.frerox.toolz.util.shizuku.ShizukuHelper
+import com.frerox.toolz.util.shizuku.ShizukuShellExecutor
 import com.squareup.moshi.Moshi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
+
+enum class NotificationDateGroup { PINNED, TODAY, YESTERDAY, OLDER }
+
+enum class NotificationQuickFilter { ALL, TODAY, YESTERDAY, WEEK, SPAM }
+
+data class NotificationGroup(
+    val group: NotificationDateGroup,
+    val entries: List<NotificationEntry>,
+)
 
 data class AppDetails(
     val appName: String,
     val packageName: String,
     val totalNotifications: Int,
-    val lastNotification: NotificationEntry?
+    val lastNotification: NotificationEntry?,
 )
+
+data class NotificationSettings(
+    val vaultEnabled: Boolean = true,
+    val privilegedEnabled: Boolean = true,
+    val retentionDays: Int = 30,
+)
+
+data class NotificationGateInfo(
+    val status: NotificationGate.Status = NotificationGate.Status.SETUP_REQUIRED,
+    val capabilities: NotificationGate.Capabilities = NotificationGate.Capabilities(),
+)
+
+data class NotificationUiState(
+    val entries: List<NotificationEntry> = emptyList(),
+    val spamEntries: List<NotificationEntry> = emptyList(),
+    val trashed: List<NotificationEntry> = emptyList(),
+    val visibleEntries: List<NotificationEntry> = emptyList(),
+    val quickFilter: NotificationQuickFilter = NotificationQuickFilter.ALL,
+    val selectedCategory: String = "All",
+    val categories: List<String> = listOf("All", "Social", "Finance", "Work", "General"),
+    val quickFilterCounts: Map<NotificationQuickFilter, Int> = emptyMap(),
+    val categoryCounts: Map<String, Int> = emptyMap(),
+    val hiddenApps: Set<String> = emptySet(),
+    val appMappings: Map<String, String> = emptyMap(),
+    val distinctPackages: List<String> = emptyList(),
+    val query: String = "",
+    val showTrash: Boolean = false,
+    val selection: Set<Long> = emptySet(),
+    val busy: Boolean = false,
+    val gate: NotificationGateInfo = NotificationGateInfo(),
+    val settings: NotificationSettings = NotificationSettings(),
+    val sandboxActive: Boolean = false,
+    val loaded: Boolean = false,
+) {
+    val isSelectionMode: Boolean get() = selection.isNotEmpty()
+    val showSetupBanner: Boolean
+        get() = loaded && settings.vaultEnabled && !gate.capabilities.listenerEnabled
+}
+
+enum class NotificationMessage {
+    COPIED,
+    SELECTION_COPIED,
+    PINNED,
+    UNPINNED,
+    DELETED,
+    DELETED_FOREVER,
+    RESTORED,
+    TRASH_EMPTY,
+    CLEARED,
+    SYNCED,
+    SYNC_EMPTY,
+    LISTENER_GRANTED,
+    LISTENER_FAILED,
+    SHIZUKU_GRANTED,
+    SHIZUKU_DENIED,
+    SHIZUKU_NOT_RUNNING,
+    ALREADY_AUTHORIZED,
+    APP_HIDDEN,
+    APP_UNHIDDEN,
+    CATEGORY_UPDATED,
+    DISMISSED_ACTIVE,
+    EXPORTED,
+    EXPORT_FAILED,
+    SANDBOX,
+}
+
+sealed interface NotificationEvent {
+    data class Message(
+        val type: NotificationMessage,
+        val count: Int = 0,
+        val detail: String? = null,
+        val entryId: Long? = null,
+    ) : NotificationEvent
+}
 
 @HiltViewModel
 class NotificationVaultViewModel @Inject constructor(
+    private val application: Application,
     private val repository: NotificationRepository,
     private val settingsRepository: SettingsRepository,
     private val moshi: Moshi,
-    private val shizukuExecutor: com.frerox.toolz.util.shizuku.ShizukuShellExecutor,
-    private val gate: com.frerox.toolz.data.developer.SpoofGate
-) : ViewModel() {
+    private val shizukuExecutor: ShizukuShellExecutor,
+    private val gate: SpoofGate,
+) : AndroidViewModel(application) {
 
-    // DEV-SPOOF: the vault demo swap — a RAM backlog replaces the Room feed,
-    // Shizuku is faked authorized and listener grants never run.
-    private val NOTIFICATIONS = com.frerox.toolz.data.developer.DevToolId.NOTIFICATIONS
-    private val gateActive = gate.active(NOTIFICATIONS)
+    private val toolId = DevToolId.NOTIFICATIONS
+    private val gateActive = gate.active(toolId)
 
-    private val _shizukuAuthorized = MutableStateFlow(com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized())
-    val shizukuAuthorized: StateFlow<Boolean> = _shizukuAuthorized
-        .combine(gateActive) { granted, demo -> demo || granted }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    private val _gateInfo = MutableStateFlow(NotificationGateInfo())
+    private val _events = Channel<NotificationEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
 
-    private val fixtureHidden = com.frerox.toolz.data.developer.FakeNotificationSandbox.fixtureHidden
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet<String>())
+    private var lastDeletedIds: List<Long> = emptyList()
 
-    init {
-        // DEV-SPOOF: fresh backlog per demo arm; fixtures always RAM-only.
-        viewModelScope.launch {
-            com.frerox.toolz.data.developer.FakeNotificationSandbox.reset()
-            gateActive.collect { demo ->
-                if (demo) {
-                    com.frerox.toolz.data.developer.FakeNotificationSandbox.arm()
-                    android.util.Log.w("DevSpoof", "Notification vault sandbox on — RAM backlog only")
-                } else {
-                    com.frerox.toolz.data.developer.FakeNotificationSandbox.reset()
-                }
-            }
-        }
-        // Grant notification listener permission immediately if Shizuku is already authorized.
-        // This avoids requiring a navigate-away-and-back to trigger ON_RESUME.
-        if (com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized()) {
-            grantNotificationPermissionWithShizuku()
-        }
+    private data class Extras(
+        val query: String = "",
+        val quickFilter: NotificationQuickFilter = NotificationQuickFilter.ALL,
+        val selectedCategory: String = "All",
+        val showTrash: Boolean = false,
+        val selection: Set<Long> = emptySet(),
+        val busy: Boolean = false,
+        val loaded: Boolean = false,
+    )
+
+    private val _extras = MutableStateFlow(Extras())
+
+    private val settingsFlow: Flow<NotificationSettings> = combine(
+        settingsRepository.notificationVaultEnabled,
+        settingsRepository.privilegedNotificationsEnabled,
+        settingsRepository.notificationRetentionDays,
+    ) { vaultEnabled, privEnabled, retentionDays ->
+        NotificationSettings(
+            vaultEnabled = vaultEnabled,
+            privilegedEnabled = privEnabled,
+            retentionDays = retentionDays,
+        )
     }
 
-    fun refreshShizukuStatus() {
-        // DEV-SPOOF: demo reports Shizuku authorized without any grant.
-        if (gate.sandboxed(NOTIFICATIONS)) {
-            _shizukuAuthorized.value = true
-            return
-        }
-        val authorized = com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized()
-        _shizukuAuthorized.value = authorized
-        if (authorized) {
-            grantNotificationPermissionWithShizuku()
-        }
-    }
-
-    private fun grantNotificationPermissionWithShizuku() {
-        // DEV-SPOOF: no `cmd notification allow_listener` shells in demo mode.
-        if (gate.sandboxed(NOTIFICATIONS)) return
-        viewModelScope.launch {
-            try {
-                val command = "cmd notification allow_listener com.frerox.toolz/com.frerox.toolz.service.NotificationVaultService"
-                shizukuExecutor.executeSingle(command)
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-    }
-
-    private val _searchQuery = MutableStateFlow("")
-    val searchQuery = _searchQuery.asStateFlow()
-
-    private val _selectedCategory = MutableStateFlow("All")
-    val selectedCategory = _selectedCategory.asStateFlow()
-
-    private val _selectedDateFilter = MutableStateFlow("Anytime")
-    val selectedDateFilter = _selectedDateFilter.asStateFlow()
-
-    val hiddenApps: StateFlow<Set<String>> = combine(
+    private val hiddenAppsFlow: Flow<Set<String>> = combine(
         settingsRepository.hiddenNotificationApps,
         gateActive,
-        fixtureHidden,
-    ) { real, demo, demoSet ->
-        if (demo) demoSet else real
+        FakeNotificationSandbox.fixtureHidden,
+    ) { real, demo, fakeHidden ->
+        if (demo) fakeHidden else real
     }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
-    val appMappings = settingsRepository.appCategoryMappings
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    private val appMappingsFlow: Flow<Map<String, String>> = settingsRepository.appCategoryMappings
 
-    val categories = combine(
+    private val categoriesFlow: Flow<List<String>> = combine(
         settingsRepository.customNotificationCategories,
-        appMappings
+        appMappingsFlow,
     ) { custom, mappings ->
-        val allMappedCategories = mappings.values.toSet()
-        (custom + allMappedCategories + "General")
-            .toList()
-            .filter { it != "All" }
+        val mapped = mappings.values.toSet()
+        (custom + mapped + listOf("Social", "Finance", "Work", "General"))
+            .filter { it.isNotBlank() && it != "All" }
+            .distinct()
             .sorted()
             .let { listOf("All") + it }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), listOf("All", "Social", "Finance", "Work", "General"))
-
-    val distinctPackages: StateFlow<List<String>> = combine(
-        repository.getDistinctPackages(),
-        gateActive,
-        com.frerox.toolz.data.developer.FakeNotificationSandbox.fixtureNotifications,
-    ) { real, demo, fixture ->
-        // DEV-SPOOF: fixture-only package list while demo is armed.
-        if (demo) fixture.distinctBy { it.packageName }.map { it.packageName }
-        else real
     }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // DEV-SPOOF: RAM backlog swaps in at the source so every filter/
-    // search/category date logic below runs on the same shapes.
-    private val sourceNotifications: Flow<List<NotificationEntry>> =
-        combine(repository.allNotifications, com.frerox.toolz.data.developer.FakeNotificationSandbox.fixtureNotifications, gateActive) { real, fixture, demo ->
-            if (demo) fixture else real
+    private data class DataSnapshot(
+        val active: List<NotificationEntry>,
+        val spam: List<NotificationEntry>,
+        val trashed: List<NotificationEntry>,
+        val distinctPackages: List<String>,
+        val hiddenApps: Set<String>,
+        val appMappings: Map<String, String>,
+        val categories: List<String>,
+    )
+
+    private val activeFlow: Flow<List<NotificationEntry>> = combine(
+        repository.allNotifications,
+        FakeNotificationSandbox.fixtureNotifications,
+        gateActive,
+    ) { real, fake, demo ->
+        if (demo) fake.filter { !it.isSpam && it.deletedAt == null } else real
+    }
+
+    private val spamFlow: Flow<List<NotificationEntry>> = combine(
+        repository.spamNotifications,
+        FakeNotificationSandbox.fixtureNotifications,
+        gateActive,
+    ) { real, fake, demo ->
+        if (demo) fake.filter { it.isSpam && it.deletedAt == null } else real
+    }
+
+    private val trashedFlow: Flow<List<NotificationEntry>> = combine(
+        repository.trashedNotifications,
+        FakeNotificationSandbox.fixtureNotifications,
+        gateActive,
+    ) { real, fake, demo ->
+        if (demo) fake.filter { it.deletedAt != null } else real
+    }
+
+    private val distinctPackagesFlow: Flow<List<String>> = combine(
+        repository.getDistinctPackages(),
+        FakeNotificationSandbox.fixtureNotifications,
+        gateActive,
+    ) { real, fake, demo ->
+        if (demo) fake.distinctBy { it.packageName }.map { it.packageName } else real
+    }
+
+    private val dataSnapshot: Flow<DataSnapshot> = combine(
+        combine(activeFlow, spamFlow, trashedFlow, distinctPackagesFlow) { a, s, t, p ->
+            arrayOf(a, s, t, p)
+        },
+        combine(hiddenAppsFlow, appMappingsFlow, categoriesFlow) { h, m, c ->
+            Triple(h, m, c)
+        },
+    ) { lists, meta ->
+        @Suppress("UNCHECKED_CAST")
+        DataSnapshot(
+            active = lists[0] as List<NotificationEntry>,
+            spam = lists[1] as List<NotificationEntry>,
+            trashed = lists[2] as List<NotificationEntry>,
+            distinctPackages = lists[3] as List<String>,
+            hiddenApps = meta.first,
+            appMappings = meta.second,
+            categories = meta.third,
+        )
+    }
+
+    val uiState: StateFlow<NotificationUiState> = combine(
+        dataSnapshot,
+        settingsFlow,
+        _gateInfo,
+        _extras,
+        gateActive,
+    ) { data, settings, gateInfo, extras, sandboxed ->
+        val nonHiddenActive = data.active.filter { !data.hiddenApps.contains(it.packageName) }
+        val nonHiddenSpam = data.spam.filter { !data.hiddenApps.contains(it.packageName) }
+
+        val baseList = when {
+            extras.showTrash -> data.trashed
+            extras.quickFilter == NotificationQuickFilter.SPAM -> nonHiddenSpam
+            else -> nonHiddenActive
         }
 
-    val notifications: StateFlow<List<NotificationEntry>> = combine(
-        sourceNotifications,
-        _searchQuery,
-        _selectedCategory,
-        hiddenApps,
-        selectedDateFilter
-    ) { list, query, category, hidden, dateFilter ->
-        val now = System.currentTimeMillis()
-        val dayMillis = 24 * 60 * 60 * 1000L
+        val visibleIds = baseList.mapTo(HashSet()) { it.id }
+        val selection = extras.selection intersect visibleIds
 
-        list.filter {
-            !hidden.contains(it.packageName) &&
-            (category == "All" || it.category == category) &&
-            (query.isEmpty() || it.appName.contains(query, ignoreCase = true) ||
-             (it.title?.contains(query, ignoreCase = true) == true) ||
-             (it.text?.contains(query, ignoreCase = true) == true)) &&
-            when(dateFilter) {
-                "Today" -> it.timestamp >= now - dayMillis
-                "Yesterday" -> it.timestamp >= now - 2 * dayMillis && it.timestamp < now - dayMillis
-                "Last 7 Days" -> it.timestamp >= now - 7 * dayMillis
-                else -> true
+        val filtered = filterEntries(
+            list = baseList,
+            query = extras.query,
+            quickFilter = if (extras.showTrash) NotificationQuickFilter.ALL else extras.quickFilter,
+            category = if (extras.showTrash) "All" else extras.selectedCategory,
+        )
+
+        val quickCounts = if (extras.showTrash) {
+            emptyMap()
+        } else {
+            val todayStart = startOfTodayMs()
+            val yesterdayStart = todayStart - DAY_MS
+            val weekStart = todayStart - 6 * DAY_MS
+            mapOf(
+                NotificationQuickFilter.ALL to nonHiddenActive.size,
+                NotificationQuickFilter.TODAY to nonHiddenActive.count { it.timestamp >= todayStart },
+                NotificationQuickFilter.YESTERDAY to nonHiddenActive.count { it.timestamp in yesterdayStart until todayStart },
+                NotificationQuickFilter.WEEK to nonHiddenActive.count { it.timestamp >= weekStart },
+                NotificationQuickFilter.SPAM to nonHiddenSpam.size,
+            )
+        }
+
+        val catSource = if (extras.quickFilter == NotificationQuickFilter.SPAM) nonHiddenSpam else nonHiddenActive
+        val categoryCounts = data.categories.associateWith { cat ->
+            if (cat == "All") catSource.size
+            else catSource.count { it.category.equals(cat, ignoreCase = true) }
+        }
+
+        NotificationUiState(
+            entries = nonHiddenActive,
+            spamEntries = nonHiddenSpam,
+            trashed = data.trashed,
+            visibleEntries = filtered,
+            quickFilter = extras.quickFilter,
+            selectedCategory = extras.selectedCategory,
+            categories = data.categories,
+            quickFilterCounts = quickCounts,
+            categoryCounts = categoryCounts,
+            hiddenApps = data.hiddenApps,
+            appMappings = data.appMappings,
+            distinctPackages = data.distinctPackages,
+            query = extras.query,
+            showTrash = extras.showTrash,
+            selection = selection,
+            busy = extras.busy,
+            gate = gateInfo,
+            settings = settings,
+            sandboxActive = sandboxed,
+            loaded = extras.loaded,
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        NotificationUiState(),
+    )
+
+    init {
+        viewModelScope.launch {
+            FakeNotificationSandbox.reset()
+            gateActive.collect { demo ->
+                if (demo) {
+                    FakeNotificationSandbox.arm()
+                } else {
+                    FakeNotificationSandbox.reset()
+                }
+                refreshGate()
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        viewModelScope.launch {
+            settingsFlow.collect { settings ->
+                syncGate(settings)
+                autoGrantIfPrivileged(settings)
+            }
+        }
+        viewModelScope.launch {
+            NotificationVaultService.isConnected.collect {
+                syncGate(settingsFlow.first())
+            }
+        }
+        viewModelScope.launch {
+            try {
+                settingsFlow.first()
+                dataSnapshot.first()
+            } catch (_: Exception) {
+            } finally {
+                _extras.update { it.copy(loaded = true) }
+            }
+        }
+    }
 
-    fun setSearchQuery(query: String) {
-        _searchQuery.value = query
+    fun refreshGate() {
+        viewModelScope.launch {
+            val settings = settingsFlow.first()
+            syncGate(settings)
+            autoGrantIfPrivileged(settings)
+        }
+    }
+
+    private fun syncGate(settings: NotificationSettings) {
+        if (gate.sandboxed(toolId)) {
+            _gateInfo.value = NotificationGateInfo(
+                status = NotificationGate.Status.ACTIVE_PRIVILEGED,
+                capabilities = NotificationGate.Capabilities(
+                    shizukuInstalled = true,
+                    shizukuRunning = true,
+                    shizukuAuthorized = true,
+                    listenerEnabled = true,
+                    serviceConnected = true,
+                ),
+            )
+            return
+        }
+        val status = NotificationGate.evaluate(
+            context = application,
+            vaultEnabled = settings.vaultEnabled,
+            privilegedNotificationsEnabled = settings.privilegedEnabled,
+        )
+        val caps = NotificationGate.capabilities(
+            context = application,
+            privilegedNotificationsEnabled = settings.privilegedEnabled,
+        )
+        _gateInfo.value = NotificationGateInfo(status = status, capabilities = caps)
+    }
+
+    private suspend fun autoGrantIfPrivileged(settings: NotificationSettings) {
+        if (gate.sandboxed(toolId)) return
+        if (!settings.vaultEnabled || !settings.privilegedEnabled) return
+        if (NotificationGate.isListenerEnabled(application)) return
+        val caps = NotificationGate.capabilities(application, settings.privilegedEnabled)
+        if (!caps.hasPrivilegedBackend) return
+        val result = shizukuExecutor.executeForResult(NotificationGate.allowListenerCommand(application))
+        if (result.isSuccess || NotificationGate.isListenerEnabled(application)) {
+            syncGate(settings)
+        }
+    }
+
+    fun grantListenerViaPrivileged() {
+        viewModelScope.launch {
+            if (gate.sandboxed(toolId)) {
+                emit(NotificationMessage.SANDBOX)
+                return@launch
+            }
+            val caps = NotificationGate.capabilities(application, settingsFlow.first().privilegedEnabled)
+            if (!caps.hasPrivilegedBackend) {
+                emit(NotificationMessage.LISTENER_FAILED)
+                return@launch
+            }
+            val result = shizukuExecutor.executeForResult(NotificationGate.allowListenerCommand(application))
+            val enabled = NotificationGate.isListenerEnabled(application)
+            syncGate(settingsFlow.first())
+            emit(
+                if (result.isSuccess || enabled) NotificationMessage.LISTENER_GRANTED
+                else NotificationMessage.LISTENER_FAILED,
+                detail = result.combinedOutput.takeIf { it.isNotBlank() && !enabled },
+            )
+        }
+    }
+
+    fun requestShizukuAuthorization() {
+        if (ShizukuHelper.isAuthorized()) {
+            viewModelScope.launch {
+                emit(NotificationMessage.ALREADY_AUTHORIZED)
+                grantListenerViaPrivileged()
+            }
+            return
+        }
+        if (!ShizukuHelper.isRunning()) {
+            viewModelScope.launch { emit(NotificationMessage.SHIZUKU_NOT_RUNNING) }
+            return
+        }
+        ShizukuHelper.requestAuthorization { granted ->
+            viewModelScope.launch {
+                emit(if (granted) NotificationMessage.SHIZUKU_GRANTED else NotificationMessage.SHIZUKU_DENIED)
+                if (granted) grantListenerViaPrivileged()
+                refreshGate()
+            }
+        }
+    }
+
+    fun syncActiveNotifications(notify: Boolean = true) {
+        viewModelScope.launch {
+            if (gate.sandboxed(toolId)) {
+                if (notify) emit(NotificationMessage.SANDBOX)
+                return@launch
+            }
+            _extras.update { it.copy(busy = true) }
+            try {
+                val count = NotificationVaultService.syncActiveNotifications()
+                refreshGate()
+                if (notify) {
+                    emit(
+                        if (count > 0) NotificationMessage.SYNCED else NotificationMessage.SYNC_EMPTY,
+                        count = count,
+                    )
+                }
+            } finally {
+                _extras.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    fun onScreenResumed() {
+        refreshGate()
+        syncActiveNotifications(notify = false)
+    }
+
+    // ── Search / filters / selection ──────────────────────────────────────
+
+    fun onSearchQueryChanged(query: String) {
+        _extras.update { it.copy(query = query) }
+    }
+
+    fun setQuickFilter(filter: NotificationQuickFilter) {
+        _extras.update { it.copy(quickFilter = filter) }
     }
 
     fun setCategory(category: String) {
-        _selectedCategory.value = category
+        _extras.update { it.copy(selectedCategory = category) }
     }
 
-    fun setDateFilter(filter: String) {
-        _selectedDateFilter.value = filter
+    fun setShowTrash(show: Boolean) {
+        _extras.update {
+            it.copy(
+                showTrash = show,
+                query = "",
+                quickFilter = NotificationQuickFilter.ALL,
+                selectedCategory = "All",
+                selection = emptySet(),
+            )
+        }
     }
 
-    fun deleteNotification(id: Long) {
-        // DEV-SPOOF: RAM delete while demo is armed.
-        if (gate.sandboxed(NOTIFICATIONS)) {
-            com.frerox.toolz.data.developer.FakeNotificationSandbox.delete(id)
+    fun toggleSelection(id: Long) {
+        _extras.update { current ->
+            val next = if (id in current.selection) current.selection - id else current.selection + id
+            current.copy(selection = next)
+        }
+    }
+
+    fun selectAllVisible() {
+        val visible = uiState.value.visibleEntries.map { it.id }.toSet()
+        _extras.update { it.copy(selection = visible) }
+    }
+
+    fun clearSelection() {
+        _extras.update { it.copy(selection = emptySet()) }
+    }
+
+    // ── Entry actions ─────────────────────────────────────────────────────
+
+    fun copyEntry(entry: NotificationEntry) {
+        val text = buildString {
+            if (!entry.title.isNullOrBlank()) append(entry.title)
+            val body = entry.displayBody
+            if (body.isNotBlank()) {
+                if (isNotEmpty()) append("\n")
+                append(body)
+            }
+        }.ifBlank { entry.appName }
+
+        val cm = application.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText(entry.appName, text))
+        viewModelScope.launch {
+            emit(NotificationMessage.COPIED, entryId = entry.id)
+        }
+    }
+
+    fun copySelected() {
+        val state = uiState.value
+        val selected = state.visibleEntries.filter { it.id in state.selection }
+        if (selected.isEmpty()) return
+        val combined = selected.joinToString("\n\n") { entry ->
+            val head = listOfNotNull(entry.appName, entry.title?.takeIf { it.isNotBlank() })
+                .joinToString(" - ")
+            val body = entry.displayBody
+            if (body.isNotBlank()) "$head\n$body" else head
+        }
+        val cm = application.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("Notifications", combined))
+        clearSelection()
+        viewModelScope.launch {
+            emit(NotificationMessage.SELECTION_COPIED, count = selected.size)
+        }
+    }
+
+    fun togglePin(entry: NotificationEntry) {
+        if (gate.sandboxed(toolId)) {
+            viewModelScope.launch { emit(NotificationMessage.SANDBOX) }
             return
         }
         viewModelScope.launch {
-            repository.deleteById(id)
+            repository.togglePin(entry.id)
+            emit(if (!entry.isPinned) NotificationMessage.PINNED else NotificationMessage.UNPINNED)
+        }
+    }
+
+    fun pinSelected() {
+        val state = uiState.value
+        val ids = state.selection.toList()
+        if (ids.isEmpty()) return
+        val targetPinned = state.visibleEntries.filter { it.id in state.selection }.any { !it.isPinned }
+        if (gate.sandboxed(toolId)) {
+            clearSelection()
+            viewModelScope.launch { emit(NotificationMessage.SANDBOX) }
+            return
+        }
+        viewModelScope.launch {
+            ids.forEach { repository.setPinned(it, targetPinned) }
+            clearSelection()
+            emit(if (targetPinned) NotificationMessage.PINNED else NotificationMessage.UNPINNED)
+        }
+    }
+
+    fun deleteEntry(entry: NotificationEntry) {
+        if (gate.sandboxed(toolId)) {
+            FakeNotificationSandbox.delete(entry.id)
+            viewModelScope.launch { emit(NotificationMessage.DELETED, count = 1) }
+            return
+        }
+        viewModelScope.launch {
+            lastDeletedIds = listOf(entry.id)
+            repository.softDelete(entry.id)
+            emit(NotificationMessage.DELETED, count = 1)
+        }
+    }
+
+    fun deleteSelected() {
+        val ids = uiState.value.selection.toList()
+        if (ids.isEmpty()) return
+        if (gate.sandboxed(toolId)) {
+            ids.forEach { FakeNotificationSandbox.delete(it) }
+            clearSelection()
+            viewModelScope.launch { emit(NotificationMessage.DELETED, count = ids.size) }
+            return
+        }
+        viewModelScope.launch {
+            lastDeletedIds = ids
+            repository.softDeleteMany(ids)
+            clearSelection()
+            emit(NotificationMessage.DELETED, count = ids.size)
+        }
+    }
+
+    fun undoLastDelete() {
+        val ids = lastDeletedIds
+        if (ids.isEmpty()) return
+        lastDeletedIds = emptyList()
+        viewModelScope.launch {
+            repository.restoreMany(ids)
+            emit(NotificationMessage.RESTORED, count = ids.size)
+        }
+    }
+
+    fun restoreEntry(entry: NotificationEntry) {
+        if (gate.sandboxed(toolId)) return
+        viewModelScope.launch {
+            repository.restore(entry.id)
+            emit(NotificationMessage.RESTORED, count = 1)
+        }
+    }
+
+    fun restoreSelected() {
+        val ids = uiState.value.selection.toList()
+        if (ids.isEmpty() || gate.sandboxed(toolId)) return
+        viewModelScope.launch {
+            repository.restoreMany(ids)
+            clearSelection()
+            emit(NotificationMessage.RESTORED, count = ids.size)
+        }
+    }
+
+    fun deleteForever(entry: NotificationEntry) {
+        if (gate.sandboxed(toolId)) {
+            FakeNotificationSandbox.delete(entry.id)
+            return
+        }
+        viewModelScope.launch {
+            repository.deleteById(entry.id)
+            emit(NotificationMessage.DELETED_FOREVER, count = 1)
+        }
+    }
+
+    fun deleteSelectedForever() {
+        val ids = uiState.value.selection.toList()
+        if (ids.isEmpty()) return
+        if (gate.sandboxed(toolId)) {
+            ids.forEach { FakeNotificationSandbox.delete(it) }
+            clearSelection()
+            return
+        }
+        viewModelScope.launch {
+            repository.deleteMany(ids)
+            clearSelection()
+            emit(NotificationMessage.DELETED_FOREVER, count = ids.size)
+        }
+    }
+
+    fun emptyTrash() {
+        if (gate.sandboxed(toolId)) return
+        viewModelScope.launch {
+            repository.emptyTrash()
+            emit(NotificationMessage.TRASH_EMPTY)
         }
     }
 
     fun clearAll() {
-        if (gate.sandboxed(NOTIFICATIONS)) {
-            com.frerox.toolz.data.developer.FakeNotificationSandbox.clearAll()
+        if (gate.sandboxed(toolId)) {
+            FakeNotificationSandbox.clearAll()
+            viewModelScope.launch { emit(NotificationMessage.CLEARED) }
             return
         }
         viewModelScope.launch {
-            repository.deleteAll()
+            repository.softDeleteAllUnpinned()
+            emit(NotificationMessage.CLEARED)
         }
     }
 
+    fun dismissFromShade(entry: NotificationEntry) {
+        val ok = NotificationVaultService.dismissActiveNotification(entry.notificationKey)
+        if (ok) {
+            viewModelScope.launch {
+                repository.markRemovedByKey(entry.notificationKey.orEmpty())
+                emit(NotificationMessage.DISMISSED_ACTIVE)
+            }
+        }
+    }
+
+    // ── App / category / settings actions ─────────────────────────────────
+
     fun hideApp(packageName: String) {
-        if (gate.sandboxed(NOTIFICATIONS)) {
-            com.frerox.toolz.data.developer.FakeNotificationSandbox.hideApp(packageName)
+        if (gate.sandboxed(toolId)) {
+            FakeNotificationSandbox.hideApp(packageName)
             return
         }
         viewModelScope.launch {
             settingsRepository.addHiddenNotificationApp(packageName)
+            emit(NotificationMessage.APP_HIDDEN)
         }
     }
 
     fun unhideApp(packageName: String) {
-        if (gate.sandboxed(NOTIFICATIONS)) {
-            com.frerox.toolz.data.developer.FakeNotificationSandbox.unhideApp(packageName)
+        if (gate.sandboxed(toolId)) {
+            FakeNotificationSandbox.unhideApp(packageName)
             return
         }
         viewModelScope.launch {
             settingsRepository.removeHiddenNotificationApp(packageName)
+            emit(NotificationMessage.APP_UNHIDDEN)
+        }
+    }
+
+    fun updateAppCategory(packageName: String, category: String) {
+        viewModelScope.launch {
+            settingsRepository.setAppCategoryMapping(packageName, category)
+            emit(NotificationMessage.CATEGORY_UPDATED)
+        }
+    }
+
+    fun addCustomCategory(category: String) {
+        val trimmed = category.trim()
+        if (trimmed.isBlank() || trimmed.equals("All", ignoreCase = true)) return
+        viewModelScope.launch {
+            val current = settingsRepository.customNotificationCategories.first()
+            settingsRepository.setNotificationCategories(current + trimmed)
+        }
+    }
+
+    fun removeCustomCategory(category: String) {
+        viewModelScope.launch {
+            val current = settingsRepository.customNotificationCategories.first()
+            settingsRepository.setNotificationCategories(current - category)
+        }
+    }
+
+    fun setVaultEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setNotificationVaultEnabled(enabled)
+            refreshGate()
+        }
+    }
+
+    fun setPrivilegedEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setPrivilegedNotificationsEnabled(enabled)
+            refreshGate()
+        }
+    }
+
+    fun setRetentionDays(days: Int) {
+        viewModelScope.launch {
+            settingsRepository.setNotificationRetentionDays(days)
+            if (days > 0) {
+                repository.clearOldNotifications(days)
+            }
         }
     }
 
     suspend fun getAppDetails(packageName: String): AppDetails {
-        // DEV-SPOOF: counts/last-notif answer from the fixture.
-        if (gate.sandboxed(NOTIFICATIONS)) {
-            val fake = com.frerox.toolz.data.developer.FakeNotificationSandbox
-            val last = fake.lastForPackage(packageName)
-            return AppDetails(last?.appName ?: packageName, packageName, fake.countForPackage(packageName), last)
+        if (gate.sandboxed(toolId)) {
+            val last = FakeNotificationSandbox.lastForPackage(packageName)
+            return AppDetails(
+                appName = last?.appName ?: packageName,
+                packageName = packageName,
+                totalNotifications = FakeNotificationSandbox.countForPackage(packageName),
+                lastNotification = last,
+            )
         }
         val count = repository.getNotificationCountForPackage(packageName)
         val last = repository.getLastNotificationForPackage(packageName)
-        val appName = last?.appName ?: packageName
-        return AppDetails(appName, packageName, count, last)
+        return AppDetails(
+            appName = last?.appName ?: packageName,
+            packageName = packageName,
+            totalNotifications = count,
+            lastNotification = last,
+        )
     }
 
-    fun addCategory(category: String) {
+    fun exportHistory(onComplete: (String?) -> Unit) {
         viewModelScope.launch {
-            val current = categories.value.toSet()
-            settingsRepository.setNotificationCategories(current + category)
+            val list = uiState.value.entries
+            val path = withContext(Dispatchers.IO) {
+                try {
+                    val adapter = moshi.adapter<List<NotificationEntry>>(
+                        com.squareup.moshi.Types.newParameterizedType(
+                            List::class.java,
+                            NotificationEntry::class.java,
+                        ),
+                    )
+                    val json = adapter.toJson(list)
+                    val exportDir = File(application.getExternalFilesDir(null), "Exports").apply { mkdirs() }
+                    val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                    val file = File(exportDir, "notification_history_$timestamp.json")
+                    file.writeText(json)
+                    file.absolutePath
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (path != null) {
+                emit(NotificationMessage.EXPORTED, detail = path)
+            } else {
+                emit(NotificationMessage.EXPORT_FAILED)
+            }
+            onComplete(path)
         }
     }
 
-    fun removeCategory(category: String) {
-        if (category == "All" || category == "General") return
-        viewModelScope.launch {
-            val current = categories.value.toSet()
-            settingsRepository.setNotificationCategories(current - category)
-            if (_selectedCategory.value == category) {
-                _selectedCategory.value = "All"
+    fun listenerSettingsIntent(): Intent = NotificationGate.listenerSettingsIntent()
+    fun shizukuInstallIntent(): Intent = NotificationGate.shizukuInstallIntent()
+    fun appDetailsIntent(): Intent = NotificationGate.appDetailsIntent(application)
+
+    fun groupedEntries(entries: List<NotificationEntry>): List<NotificationGroup> {
+        if (entries.isEmpty()) return emptyList()
+        val todayStart = startOfTodayMs()
+        val yesterdayStart = todayStart - DAY_MS
+        val pinned = mutableListOf<NotificationEntry>()
+        val today = mutableListOf<NotificationEntry>()
+        val yesterday = mutableListOf<NotificationEntry>()
+        val older = mutableListOf<NotificationEntry>()
+        for (entry in entries) {
+            when {
+                entry.isPinned -> pinned.add(entry)
+                entry.timestamp >= todayStart -> today.add(entry)
+                entry.timestamp >= yesterdayStart -> yesterday.add(entry)
+                else -> older.add(entry)
             }
         }
-    }
-
-    fun mapAppToCategory(packageName: String, category: String) {
-        viewModelScope.launch {
-            settingsRepository.setAppCategoryMapping(packageName, category)
+        return buildList {
+            if (pinned.isNotEmpty()) add(NotificationGroup(NotificationDateGroup.PINNED, pinned))
+            if (today.isNotEmpty()) add(NotificationGroup(NotificationDateGroup.TODAY, today))
+            if (yesterday.isNotEmpty()) add(NotificationGroup(NotificationDateGroup.YESTERDAY, yesterday))
+            if (older.isNotEmpty()) add(NotificationGroup(NotificationDateGroup.OLDER, older))
         }
     }
 
-    fun exportLogs(context: android.content.Context, format: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val data = notifications.value
-                val content = if (format == "JSON") {
-                    val listType = com.squareup.moshi.Types.newParameterizedType(List::class.java, NotificationEntry::class.java)
-                    val adapter = moshi.adapter<List<NotificationEntry>>(listType)
-                    adapter.toJson(data)
-                } else {
-                    data.joinToString("\n\n") { 
-                        "[${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(it.timestamp))}] " +
-                        "${it.appName}: ${it.title} - ${it.text}"
-                    }
-                }
-
-                val fileName = "toolz_notifications_${System.currentTimeMillis()}.${format.lowercase()}"
-                val file = File(File(context.getExternalFilesDir(null), "Exports").apply { mkdirs() }, fileName)
-                file.writeText(content)
-
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, context.getString(R.string.toast_logs_exported, file.name), Toast.LENGTH_LONG).show()
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
+    private fun filterEntries(
+        list: List<NotificationEntry>,
+        query: String,
+        quickFilter: NotificationQuickFilter,
+        category: String,
+    ): List<NotificationEntry> {
+        val todayStart = startOfTodayMs()
+        val yesterdayStart = todayStart - DAY_MS
+        val weekStart = todayStart - 6 * DAY_MS
+        return list.filter { entry ->
+            val matchesQuick = when (quickFilter) {
+                NotificationQuickFilter.ALL, NotificationQuickFilter.SPAM -> true
+                NotificationQuickFilter.TODAY -> entry.timestamp >= todayStart
+                NotificationQuickFilter.YESTERDAY -> entry.timestamp in yesterdayStart until todayStart
+                NotificationQuickFilter.WEEK -> entry.timestamp >= weekStart
             }
+            val matchesCat = category == "All" || entry.category.equals(category, ignoreCase = true)
+            val matchesQuery = query.isBlank() ||
+                entry.appName.contains(query, ignoreCase = true) ||
+                entry.packageName.contains(query, ignoreCase = true) ||
+                (entry.title?.contains(query, ignoreCase = true) == true) ||
+                (entry.text?.contains(query, ignoreCase = true) == true) ||
+                (entry.bigText?.contains(query, ignoreCase = true) == true)
+            matchesQuick && matchesCat && matchesQuery
         }
+    }
+
+    private fun startOfTodayMs(): Long {
+        val cal = Calendar.getInstance()
+        cal.set(Calendar.HOUR_OF_DAY, 0)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
+    }
+
+    private suspend fun emit(
+        type: NotificationMessage,
+        count: Int = 0,
+        detail: String? = null,
+        entryId: Long? = null,
+    ) {
+        _events.send(NotificationEvent.Message(type = type, count = count, detail = detail, entryId = entryId))
+    }
+
+    private companion object {
+        const val DAY_MS = 24L * 60L * 60L * 1000L
     }
 }
