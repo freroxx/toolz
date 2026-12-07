@@ -127,6 +127,9 @@ fun ClipboardPopup(
     // "Paste current" button stays available as a fallback.
     LaunchedEffect(Unit) {
         com.frerox.toolz.ToolzForegroundTracker.isForeground.first { it }
+        kotlinx.coroutines.withTimeoutOrNull(500L) {
+            com.frerox.toolz.ToolzForegroundTracker.hasWindowFocus.first { it }
+        }
         viewModel.refreshClipboard(notify = false)
     }
 
