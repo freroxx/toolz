@@ -260,6 +260,42 @@ class SettingsRepository @Inject constructor(
         val SEARCH_AUTOFILL_ENABLED = booleanPreferencesKey("search_autofill_enabled")
         val LAST_BIOMETRIC_VERIFICATION_TIME = longPreferencesKey("last_biometric_verification_time")
 
+        const val CONTROL_BAR_MAX_ITEMS = 6
+        val DEFAULT_CONTROL_BAR_IDS: List<String> = listOf(
+            "EDIT",
+            "ACTIONS",
+            "TOOL_SHORTCUTS",
+            "OFFLINE",
+            "PERFORMANCE",
+            "SETTINGS",
+        )
+        val ALL_CONTROL_BAR_IDS: Set<String> = setOf(
+            "OFFLINE",
+            "PERFORMANCE",
+            "ACTIONS",
+            "NEWS",
+            "EDIT",
+            "UPDATER",
+            "BACKUP_RESTORE",
+            "TOOL_SHORTCUTS",
+            "DEVELOPER",
+            "SETTINGS",
+        )
+
+        fun sanitizeControlBarItems(csv: String?): List<String> {
+            if (csv.isNullOrBlank()) return DEFAULT_CONTROL_BAR_IDS
+            return sanitizeControlBarItemsList(csv.split(","))
+        }
+
+        fun sanitizeControlBarItemsList(ids: List<String>): List<String> {
+            val result = ids
+                .map { it.trim().uppercase() }
+                .filter { it in ALL_CONTROL_BAR_IDS }
+                .distinct()
+                .take(CONTROL_BAR_MAX_ITEMS)
+            return result.ifEmpty { DEFAULT_CONTROL_BAR_IDS }
+        }
+
         /** Cap for persisted/in-memory stopwatch laps (S-P1-02): block beyond this. */
         const val STOPWATCH_MAX_LAPS = 200
 
@@ -502,6 +538,8 @@ class SettingsRepository @Inject constructor(
     private val DASHBOARD_ICON_STYLE = stringPreferencesKey("dashboard_icon_style") // "CARD", "APP_ICON", "COMPACT"
     private val DASHBOARD_DENSITY = stringPreferencesKey("dashboard_density")
     private val DASHBOARD_SHOW_TOOL_LABELS = booleanPreferencesKey("dashboard_show_tool_labels")
+    private val DASHBOARD_STATUS_VISIBLE = booleanPreferencesKey("dashboard_status_visible")
+    private val DASHBOARD_CONTROL_BAR_ITEMS = stringPreferencesKey("dashboard_control_bar_items")
     private val PILL_PAGE_ORDER = stringPreferencesKey("pill_page_order")
     private val FEATURED_ENGINE_ENABLED = booleanPreferencesKey("featured_engine_enabled")
     private val FEATURED_SHOW_REASONS = booleanPreferencesKey("featured_show_reasons")
@@ -1165,7 +1203,11 @@ class SettingsRepository @Inject constructor(
     val dashboardDensity: Flow<String> = dataStore.data.map {
         DashboardDensity.sanitize(it[DASHBOARD_DENSITY])
     }
-    val dashboardShowToolLabels: Flow<Boolean> = dataStore.data.map { it[DASHBOARD_SHOW_TOOL_LABELS] ?: false }
+    val dashboardShowToolLabels: Flow<Boolean> = dataStore.data.map { it[DASHBOARD_SHOW_TOOL_LABELS] ?: true }
+    val dashboardStatusVisible: Flow<Boolean> = dataStore.data.map { it[DASHBOARD_STATUS_VISIBLE] ?: true }
+    val dashboardControlBarItems: Flow<List<String>> = dataStore.data.map {
+        sanitizeControlBarItems(it[DASHBOARD_CONTROL_BAR_ITEMS])
+    }
     val featuredEngineEnabled: Flow<Boolean> = dataStore.data.map { it[FEATURED_ENGINE_ENABLED] ?: true }
     val featuredShowReasons: Flow<Boolean> = dataStore.data.map { it[FEATURED_SHOW_REASONS] ?: true }
     val featuredExplorationRate: Flow<Float> = dataStore.data.map { it[FEATURED_EXPLORATION_RATE] ?: 0.2f }
@@ -1558,11 +1600,50 @@ class SettingsRepository @Inject constructor(
     }
 
     suspend fun addRecentTool(route: String) {
+        if (route.isBlank()) return
         dataStore.edit { pref ->
             val current = pref[RECENT_TOOLS] ?: emptySet()
             val timestamp = System.currentTimeMillis()
-            val filtered = current.filterNot { it.endsWith(":$route") }.toSet()
-            pref[RECENT_TOOLS] = filtered + "$timestamp:$route"
+            val retained = current.asSequence()
+                .mapNotNull { entry ->
+                    val parts = entry.split(":", limit = 2)
+                    val ts = parts.getOrNull(0)?.toLongOrNull()
+                    val r = parts.getOrNull(1)
+                    if (ts != null && !r.isNullOrBlank() && r != route) ts to r else null
+                }
+                .sortedByDescending { it.first }
+                .take(31)
+                .map { "${it.first}:${it.second}" }
+                .toSet()
+            pref[RECENT_TOOLS] = retained + "$timestamp:$route"
+        }
+    }
+
+    suspend fun getRecentToolsRawOnce(): Set<String> = dataStore.data.first()[RECENT_TOOLS] ?: emptySet()
+
+    suspend fun restoreRecentToolsRaw(entries: Collection<String>, rows: Int? = null) {
+        dataStore.edit { pref ->
+            if (entries.isNotEmpty()) {
+                val merged = linkedMapOf<String, Long>()
+                val existing = pref[RECENT_TOOLS] ?: emptySet()
+                (existing + entries).forEach { raw ->
+                    val parts = raw.split(":", limit = 2)
+                    val ts = parts.getOrNull(0)?.toLongOrNull() ?: return@forEach
+                    val route = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: return@forEach
+                    val prev = merged[route]
+                    if (prev == null || ts > prev) {
+                        merged[route] = ts
+                    }
+                }
+                pref[RECENT_TOOLS] = merged.entries
+                    .sortedByDescending { it.value }
+                    .take(32)
+                    .map { "${it.value}:${it.key}" }
+                    .toSet()
+            }
+            if (rows != null) {
+                pref[RECENT_TOOLS_ROWS] = rows.coerceIn(1, 4)
+            }
         }
     }
     
@@ -2478,5 +2559,18 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setDashboardMigratedV2(migrated: Boolean) {
         dataStore.edit { it[DASHBOARD_MIGRATED_V2] = migrated }
+    }
+
+    suspend fun setDashboardStatusVisible(visible: Boolean) {
+        dataStore.edit { it[DASHBOARD_STATUS_VISIBLE] = visible }
+    }
+
+    suspend fun setDashboardControlBarItems(ids: List<String>) {
+        val sanitized = sanitizeControlBarItemsList(ids)
+        dataStore.edit { it[DASHBOARD_CONTROL_BAR_ITEMS] = sanitized.joinToString(",") }
+    }
+
+    suspend fun resetDashboardControlBarItems() {
+        dataStore.edit { it[DASHBOARD_CONTROL_BAR_ITEMS] = DEFAULT_CONTROL_BAR_IDS.joinToString(",") }
     }
 }
