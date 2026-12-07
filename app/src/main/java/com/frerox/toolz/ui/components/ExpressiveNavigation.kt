@@ -63,6 +63,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.util.lerp
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.stringResource
@@ -347,6 +356,7 @@ fun ToolzFloatingToolbar(
     offlineState: com.frerox.toolz.util.OfflineState = com.frerox.toolz.util.OfflineState.ONLINE,
     settingsRepository: com.frerox.toolz.data.settings.SettingsRepository? = null,
     showToolzPill: Boolean = true,
+    pagerPositionProvider: (() -> Float)? = null,
 ) {
     // Master switch: render nothing at all so the homes strip never floats on
     // its own when the user has turned the pill off.
@@ -394,19 +404,27 @@ fun ToolzFloatingToolbar(
     val pillBatteryEnabled by settingsRepository?.pillBatteryEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
     val pillActionsEnabled by settingsRepository?.pillActionsEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
 
+    val pomodoroPausedOrActive = pomodoroState != null && (
+        pomodoroState.isRunning ||
+            (!pomodoroState.isFinished && pomodoroState.remainingTime in 1L until pomodoroState.totalTime)
+        )
+
     val activeServicesCount = remember(
-        musicState?.isPlaying, timerState?.isRunning, timerState?.isRinging,
-        stopwatchState?.isRunning, pomodoroState?.isRunning, recordingState?.isRecording,
+        musicState?.isPlaying, musicState?.currentTrack,
+        timerState?.isRunning, timerState?.isRinging, timerState?.remainingTime,
+        stopwatchState?.isRunning, stopwatchState?.elapsedTime,
+        pomodoroPausedOrActive,
+        recordingState?.isRecording, recordingState?.isPaused,
         isCaffeinated, isFlashlightOn, catalogState?.downloadingTracks?.size,
         pillMusicEnabled, pillTimerEnabled, pillStopwatchEnabled, pillPomodoroEnabled,
         pillRecorderEnabled, pillCaffeinateEnabled, pillFlashlightEnabled, pillCatalogDownloadEnabled,
     ) {
         listOf(
-            pillMusicEnabled && musicState?.isPlaying == true,
-            pillTimerEnabled && (timerState?.isRunning == true || timerState?.isRinging == true),
-            pillStopwatchEnabled && stopwatchState?.isRunning == true,
-            pillPomodoroEnabled && pomodoroState?.isRunning == true,
-            pillRecorderEnabled && recordingState?.isRecording == true,
+            pillMusicEnabled && (musicState?.isPlaying == true || musicState?.currentTrack != null),
+            pillTimerEnabled && (timerState?.isRunning == true || timerState?.isRinging == true || (timerState?.remainingTime ?: 0L) > 0L),
+            pillStopwatchEnabled && (stopwatchState?.isRunning == true || (stopwatchState?.elapsedTime ?: 0L) > 0L),
+            pillPomodoroEnabled && pomodoroPausedOrActive,
+            pillRecorderEnabled && (recordingState?.isRecording == true || recordingState?.isPaused == true),
             pillCaffeinateEnabled && isCaffeinated,
             pillFlashlightEnabled && isFlashlightOn,
             pillCatalogDownloadEnabled && catalogState?.downloadingTracks?.isNotEmpty() == true,
@@ -417,7 +435,7 @@ fun ToolzFloatingToolbar(
             (pillMusicEnabled && (musicState?.isPlaying == true || musicState?.currentTrack != null)) ||
             (pillTimerEnabled && (timerState?.isRunning == true || timerState?.isRinging == true || (timerState?.remainingTime ?: 0L) > 0L)) ||
             (pillStopwatchEnabled && (stopwatchState?.isRunning == true || (stopwatchState?.elapsedTime ?: 0L) > 0L)) ||
-            (pillPomodoroEnabled && pomodoroState?.isRunning == true) ||
+            (pillPomodoroEnabled && pomodoroPausedOrActive) ||
             (pillRecorderEnabled && (recordingState?.isRecording == true || recordingState?.isPaused == true)) ||
             (pillTodoEnabled && todoState?.tasks?.isNotEmpty() == true) ||
             (pillCaffeinateEnabled && isCaffeinated) ||
@@ -459,9 +477,72 @@ fun ToolzFloatingToolbar(
         label = "toolbarCorner"
     )
     val toolbarShape = com.frerox.toolz.ui.screens.dashboard.DashShape.Pill
-    val uiSensor = if (useLiquidGlass) com.kyant.backdrop.catalog.utils.rememberUISensor() else null
+    val gravityAngle = if (useLiquidGlass && !performanceMode) {
+        com.frerox.toolz.ui.liquidglass.LocalLiquidGlassGravityAngle.current
+    } else 135f
+    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
+
+    val musicArtworkColors = rememberTrackArtworkColors(
+        trackKey = if (musicState?.isPlaying == true) musicState.currentTrack?.uri else null,
+        artworkUri = if (musicState?.isPlaying == true) musicState.currentTrack?.thumbnailUri else null,
+        fallbackPrimary = primaryColor,
+        fallbackSecondary = secondaryColor,
+        fallbackTertiary = tertiaryColor,
+    )
+    val activeHomeAccent = homes.firstOrNull { it.id == selectedHomeId }?.accentColorHex?.let { Color(it) }
+    val hasPausedService = !hasActiveService && (
+        (pillMusicEnabled && musicState?.isPlaying == false && musicState.currentTrack != null) ||
+            (pillTimerEnabled && timerState?.isRunning == false && (timerState.remainingTime > 0L)) ||
+            (pillStopwatchEnabled && stopwatchState?.isRunning == false && (stopwatchState.elapsedTime > 0L)) ||
+            (pillPomodoroEnabled && pomodoroState?.isRunning == false && pomodoroPausedOrActive) ||
+            (pillRecorderEnabled && recordingState?.isPaused == true)
+        )
+    val fallbackPillColors = remember(
+        musicState?.isPlaying,
+        musicState?.currentTrack,
+        musicArtworkColors,
+        timerState?.isRunning,
+        timerState?.isRinging,
+        pomodoroState?.isRunning,
+        recordingState?.isRecording,
+        recordingState?.isPaused,
+        isCaffeinated,
+        isFlashlightOn,
+        isFocusAuthorized,
+        isBatteryCharging,
+        batteryLevel,
+        activeHomeAccent,
+        primaryColor,
+        secondaryColor,
+        tertiaryColor,
+    ) {
+        when {
+            musicState?.isPlaying == true && musicState.currentTrack != null -> musicArtworkColors
+            recordingState?.isRecording == true -> listOf(Color(0xFFFF453A), Color(0xFFFF9F0A), primaryColor, secondaryColor)
+            pomodoroState?.isRunning == true -> listOf(Color(0xFF9C27B0), tertiaryColor, primaryColor, secondaryColor)
+            timerState?.isRinging == true -> listOf(Color(0xFFFF453A), Color(0xFFFF9F0A), tertiaryColor, primaryColor)
+            timerState?.isRunning == true -> listOf(Color(0xFF32ADE6), primaryColor, secondaryColor, tertiaryColor)
+            isCaffeinated -> listOf(Color(0xFFFFB300), Color(0xFFD84315), tertiaryColor, primaryColor)
+            isFlashlightOn -> listOf(Color(0xFFFFE082), primaryColor, tertiaryColor, secondaryColor)
+            isBatteryCharging -> listOf(Color(0xFF30D158), Color(0xFF32ADE6), primaryColor, tertiaryColor)
+            batteryLevel in 1..15 -> listOf(Color(0xFFFF453A), Color(0xFFFF9F0A), primaryColor, secondaryColor)
+            activeHomeAccent != null -> listOf(activeHomeAccent, primaryColor, secondaryColor, tertiaryColor)
+            else -> listOf(primaryColor, secondaryColor, tertiaryColor, primaryColor)
+        }
+    }
+    var livePillColors by remember { mutableStateOf<List<Color>?>(null) }
+    var livePillActive by remember { mutableStateOf<Boolean?>(null) }
+    var livePillPaused by remember { mutableStateOf<Boolean?>(null) }
+    val pillAccentColors = if (showExpandedPill && livePillColors != null) {
+        livePillColors!!
+    } else {
+        fallbackPillColors
+    }
+    val effectiveBorderActive = (showExpandedPill && livePillActive == true) || hasActiveService
+    val effectiveBorderPaused = !effectiveBorderActive && ((showExpandedPill && livePillPaused == true) || hasPausedService)
 
     val baseModifier = modifier
         .padding(bottom = 20.dp)
@@ -488,6 +569,21 @@ fun ToolzFloatingToolbar(
             )
         }
 
+    val animatedGlassTint by animateColorAsState(
+        targetValue = if (hasActiveService) primaryColor.copy(alpha = 0.11f) else primaryColor.copy(alpha = 0.03f),
+        animationSpec = tween(durationMillis = if (performanceMode) 0 else 360),
+        label = "pillGlassTint",
+    )
+    val solidSurfaceColor by animateColorAsState(
+        targetValue = androidx.compose.ui.graphics.lerp(
+            MaterialTheme.colorScheme.surfaceContainerHigh,
+            primaryColor,
+            if (hasActiveService) 0.09f else 0.02f,
+        ).copy(alpha = 0.96f),
+        animationSpec = tween(durationMillis = if (performanceMode) 0 else 360),
+        label = "pillSolidColor",
+    )
+
     val surfaceModifier = if (useLiquidGlass && activeBackdrop != null) {
         val effBlur = if (performanceMode || glassConfig.performanceMode) 4f else glassConfig.blurRadiusDp.coerceIn(6f, 18f)
         val effRefract = if (performanceMode || glassConfig.performanceMode) 8f else glassConfig.refractionDp.coerceIn(10f, 26f)
@@ -508,36 +604,52 @@ fun ToolzFloatingToolbar(
                 highlight = {
                     Highlight(
                         style = HighlightStyle.Default(
-                            color = Color.White.copy(alpha = if (performanceMode) 0.35f else 0.6f),
-                            angle = if (performanceMode || uiSensor == null) 135f else uiSensor.gravityAngle,
+                            color = Color.White.copy(alpha = if (performanceMode) 0.35f else if (isDarkSurface) 0.38f else 0.65f),
+                            angle = gravityAngle,
                             falloff = 1.4f,
                         )
                     )
                 },
-                shadow = { Shadow(radius = if (performanceMode) 8.dp else 18.dp, color = Color.Black.copy(alpha = 0.22f)) },
-                innerShadow = { InnerShadow(radius = 4.dp, color = Color.White.copy(alpha = 0.16f)) },
+                shadow = { Shadow(radius = if (performanceMode) 6.dp else 16.dp, color = Color.Black.copy(alpha = 0.20f)) },
+                innerShadow = {
+                    if (!performanceMode) {
+                        InnerShadow(radius = 3.dp, color = Color.White.copy(alpha = if (isDarkSurface) 0.14f else 0.22f))
+                    } else null
+                },
                 onDrawSurface = {
-                    drawRect(Color.White.copy(alpha = glassConfig.tintAlpha.coerceIn(0.12f, 0.42f)))
+                    val baseTint = if (isDarkSurface) {
+                        Color(0xFF141822).copy(alpha = (glassConfig.tintAlpha * 1.15f).coerceIn(0.18f, 0.44f))
+                    } else {
+                        Color.White.copy(alpha = (glassConfig.tintAlpha * 0.88f).coerceIn(0.16f, 0.38f))
+                    }
+                    drawRect(baseTint)
+                    drawRect(animatedGlassTint)
                 },
             )
             .then(
-                if (hasActiveService) {
-                    Modifier.border(
-                        width = 1.6.dp,
-                        brush = Brush.sweepGradient(listOf(primaryColor, secondaryColor, primaryColor)),
+                if (effectiveBorderActive || effectiveBorderPaused) {
+                    Modifier.expressivePillBorder(
                         shape = toolbarShape,
+                        accentColors = pillAccentColors,
+                        isActive = effectiveBorderActive,
+                        isPaused = effectiveBorderPaused,
+                        performanceMode = performanceMode,
+                        activeWidth = 2.8.dp,
                     )
                 } else Modifier
             )
     } else {
         baseModifier
             .clip(toolbarShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f))
-            .border(
-                width = if (hasActiveService) 1.8.dp else 1.dp,
-                brush = if (hasActiveService) Brush.sweepGradient(listOf(primaryColor, secondaryColor, primaryColor))
-                else SolidColor(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+            .background(solidSurfaceColor)
+            .expressivePillBorder(
                 shape = toolbarShape,
+                accentColors = pillAccentColors,
+                isActive = effectiveBorderActive,
+                isPaused = effectiveBorderPaused,
+                performanceMode = performanceMode,
+                activeWidth = 2.8.dp,
+                idleWidth = 1.2.dp,
             )
     }
 
@@ -634,6 +746,11 @@ fun ToolzFloatingToolbar(
                             settingsRepository = settingsRepository,
                             modifier = Modifier.fillMaxSize(),
                             isEmbedded = true,
+                            onPillVisualStateChanged = { colors, active, paused ->
+                                livePillColors = colors
+                                livePillActive = active
+                                livePillPaused = paused
+                            },
                         )
                     }
                 }
@@ -648,85 +765,136 @@ fun ToolzFloatingToolbar(
                 )
             }
             Box(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        // Track viewport width for centered auto-scrolling when > 6 Homes
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 val homesScrollState = rememberScrollState()
-                Row(
-                    modifier = Modifier
-                        .let {
-                            if (performanceMode) it
-                            else it.horizontalFadingEdges(homesScrollState, left = 14.dp, right = 14.dp)
-                        }
-                        .horizontalScroll(homesScrollState)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                homes.forEach { home ->
-                    val selected = selectedHomeId == home.id
-                    val accent = home.accentColorHex?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
-                    val iconColor by animateColorAsState(
-                        targetValue = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                        animationSpec = tween(240),
-                        label = "homeTabColor",
-                    )
-                    val containerColor by animateColorAsState(
-                        targetValue = if (selected) accent.copy(alpha = 0.16f) else Color.Transparent,
-                        animationSpec = tween(240),
-                        label = "homeTabBg",
-                    )
-                    val scale by animateFloatAsState(
-                        targetValue = if (selected) 1.08f else 1f,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-                        label = "homeTabScale",
-                    )
+                val density = LocalDensity.current
+                val selectedHomeIndex = remember(homes, selectedHomeId) {
+                    homes.indexOfFirst { it.id == selectedHomeId }.coerceAtLeast(0)
+                }
+                val fallbackPos by animateFloatAsState(
+                    targetValue = selectedHomeIndex.toFloat(),
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = 420f,
+                    ),
+                    label = "homeStripFallbackPos",
+                )
+                val tabBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+                var viewportWidthPx by remember { mutableFloatStateOf(0f) }
 
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(containerColor)
-                            .combinedClickable(
-                                onClick = {
-                                    haptic.tick()
-                                    onHomeSelected(home.id)
-                                },
-                                onLongClick = {
-                                    haptic.tick()
-                                    onOpenHomeManager()
-                                },
-                            )
-                            .padding(horizontal = if (selected) 12.dp else 9.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = DashboardIconCatalog.resolve(home.iconName),
-                            contentDescription = home.title,
-                            tint = iconColor,
-                            modifier = Modifier
-                                .size(21.dp)
-                                .graphicsLayer {
-                                    scaleX = scale
-                                    scaleY = scale
-                                },
-                        )
-                        AnimatedVisibility(
-                            visible = selected && homes.size <= 6,
-                            enter = expandHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-                            exit = shrinkHorizontally(spring(stiffness = Spring.StiffnessMedium)) + fadeOut(),
-                        ) {
-                            Text(
-                                text = home.title,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = accent,
-                                maxLines = 1,
+                LaunchedEffect(selectedHomeIndex, homes.size, tabBounds.size, viewportWidthPx) {
+                    if (homes.size > 1 && homesScrollState.maxValue > 0 && viewportWidthPx > 0f) {
+                        val bounds = tabBounds[selectedHomeIndex]
+                        if (bounds != null) {
+                            val center = bounds.first + bounds.second * 0.5f
+                            val target = (center - viewportWidthPx * 0.5f)
+                                .toInt()
+                                .coerceIn(0, homesScrollState.maxValue)
+                            homesScrollState.animateScrollTo(
+                                target,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = 420f,
+                                ),
                             )
                         }
                     }
                 }
-            }
+
+                Box(
+                    modifier = Modifier
+                        .onGloballyPositioned { viewportWidthPx = it.size.width.toFloat() }
+                        .let {
+                            if (performanceMode) it
+                            else it.horizontalFadingEdges(homesScrollState, left = 18.dp, right = 18.dp)
+                        }
+                        .horizontalScroll(homesScrollState)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    val primaryDefault = MaterialTheme.colorScheme.primary
+                    val capsuleHeight = 34.dp
+                    val tabBoundsReady = homes.isNotEmpty() && tabBounds.containsKey(0)
+
+                    if (tabBoundsReady) {
+                        val rawPos = (pagerPositionProvider?.invoke() ?: fallbackPos)
+                            .coerceIn(0f, (homes.size - 1).coerceAtLeast(0).toFloat())
+                        val floorIdx = rawPos.toInt().coerceIn(0, (homes.size - 1).coerceAtLeast(0))
+                        val ceilIdx = (floorIdx + 1).coerceAtMost((homes.size - 1).coerceAtLeast(0))
+                        val frac = (rawPos - floorIdx).coerceIn(0f, 1f)
+                        val bA = tabBounds[floorIdx] ?: (0f to 0f)
+                        val bB = tabBounds[ceilIdx] ?: bA
+                        val indicatorX = lerp(bA.first, bB.first, frac)
+                        val indicatorW = lerp(bA.second, bB.second, frac).coerceAtLeast(1f)
+                        val accentA = homes.getOrNull(floorIdx)?.accentColorHex?.let { Color(it) } ?: primaryDefault
+                        val accentB = homes.getOrNull(ceilIdx)?.accentColorHex?.let { Color(it) } ?: primaryDefault
+                        val capsuleAccent = lerp(accentA, accentB, frac)
+
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .height(capsuleHeight)
+                                .width(with(density) { indicatorW.toDp() })
+                                .graphicsLayer { translationX = indicatorX }
+                                .clip(CircleShape)
+                                .background(capsuleAccent.copy(alpha = 0.14f)),
+                        )
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        homes.forEachIndexed { index, home ->
+                            key(home.id) {
+                                val accent = home.accentColorHex?.let { Color(it) } ?: primaryDefault
+                                val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.54f)
+                                val rawPos = (pagerPositionProvider?.invoke() ?: fallbackPos)
+                                    .coerceIn(0f, (homes.size - 1).coerceAtLeast(0).toFloat())
+                                val proximity = (1f - abs(rawPos - index)).coerceIn(0f, 1f)
+                                val iconColor = lerp(inactiveColor, accent, proximity)
+
+                                Box(
+                                    modifier = Modifier
+                                        .height(capsuleHeight)
+                                        .widthIn(min = 42.dp)
+                                        .onGloballyPositioned { coords ->
+                                            val x = coords.positionInParent().x
+                                            val w = coords.size.width.toFloat()
+                                            if (tabBounds[index] != (x to w)) {
+                                                tabBounds[index] = x to w
+                                            }
+                                        }
+                                        .clip(CircleShape)
+                                        .combinedClickable(
+                                            onClick = {
+                                                haptic.tick()
+                                                onHomeSelected(home.id)
+                                            },
+                                            onLongClick = {
+                                                haptic.tick()
+                                                onOpenHomeManager()
+                                            },
+                                        )
+                                        .padding(horizontal = 11.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = DashboardIconCatalog.resolve(home.iconName),
+                                        contentDescription = home.title,
+                                        tint = iconColor,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
