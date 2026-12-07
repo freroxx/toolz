@@ -212,21 +212,23 @@ class PurgeShotRepository @Inject constructor(
         label: String,
         filePath: String? = null
     ): PurgeShotEntity {
+        val resolvedPath = filePath
+            ?: if (fileUri.scheme == "file") fileUri.path else queryPathFromUri(fileUri)
         // Dedup: skip if same uri or same filePath already pending
         val uriStr = fileUri.toString()
         val existingByUri = dao.findPendingByUri(uriStr)
         if (existingByUri != null) {
             Log.w(TAG, "skip duplicate enqueue uri=$uriStr already pending id=${existingByUri.id}")
             PurgeShotHandler.markUriHandled(uriStr)
-            if (filePath != null) PurgeShotHandler.markUriHandled(filePath)
+            if (resolvedPath != null) PurgeShotHandler.markUriHandled(resolvedPath)
             return existingByUri
         }
-        if (filePath != null) {
-            val existingByPath = dao.findPendingByPath(filePath)
+        if (resolvedPath != null) {
+            val existingByPath = dao.findPendingByPath(resolvedPath)
             if (existingByPath != null) {
-                Log.w(TAG, "skip duplicate enqueue path=$filePath already pending id=${existingByPath.id} uri=$uriStr")
+                Log.w(TAG, "skip duplicate enqueue path=$resolvedPath already pending id=${existingByPath.id} uri=$uriStr")
                 PurgeShotHandler.markUriHandled(uriStr)
-                PurgeShotHandler.markUriHandled(filePath)
+                PurgeShotHandler.markUriHandled(resolvedPath)
                 return existingByPath
             }
         }
@@ -234,7 +236,7 @@ class PurgeShotRepository @Inject constructor(
         val entity = PurgeShotEntity(
             fileUriString = uriStr,
             displayName = displayName,
-            filePath = filePath,
+            filePath = resolvedPath,
             createdAtMs = now,
             scheduledDeleteAtMs = now + durationMillis,
             durationMillis = durationMillis,
@@ -891,15 +893,17 @@ class PurgeShotRepository @Inject constructor(
         try {
             val cDao = clipboardDao.get()
             val entries = cDao.getAllEntriesSync()
+            val entityMediaId = runCatching { Uri.parse(entity.fileUriString).lastPathSegment }
+                .getOrNull()?.takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
             var removed = 0
             for (entry in entries) {
                 val uris = entry.sourceUris()
                 val uriMatch = uris.any { uri ->
                     uri == entity.fileUriString ||
-                        (entity.filePath != null && uri == entity.filePath)
+                        (entity.filePath != null && uri == entity.filePath) ||
+                        (entityMediaId != null && runCatching { Uri.parse(uri).lastPathSegment }.getOrNull() == entityMediaId)
                 }
-                val screenshotNameMatch = entry.source == ClipboardSource.SCREENSHOT &&
-                    entry.type == ClipboardType.IMAGE &&
+                val screenshotNameMatch = (entry.source == ClipboardSource.SCREENSHOT || entry.type == ClipboardType.IMAGE) &&
                     entity.displayName.isNotBlank() &&
                     entry.content == entity.displayName
                 if (uriMatch || screenshotNameMatch) {

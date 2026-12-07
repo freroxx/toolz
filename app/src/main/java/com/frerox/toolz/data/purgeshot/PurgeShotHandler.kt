@@ -457,6 +457,12 @@ object PurgeShotHandler {
         }
     }
 
+    @dagger.hilt.EntryPoint
+    @dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+    interface ClipboardIngestEntryPoint {
+        fun clipboardScreenshotIngestor(): com.frerox.toolz.data.clipboard.ClipboardScreenshotIngestor
+    }
+
     suspend fun handleNewScreenshot(
         context: Context,
         repository: PurgeShotRepository,
@@ -465,6 +471,19 @@ object PurgeShotHandler {
     ) {
         val uriStr = candidate.uri.toString()
         val path = candidate.filePath
+
+        // Ingest into Clipboard history in parallel (if enabled) so the
+        // screenshot is preserved even if ClipboardService is stopped or
+        // PurgeShot deletes the original before the next poll.
+        fallbackScope.launch {
+            runCatching {
+                val ingestor = dagger.hilt.android.EntryPointAccessors.fromApplication(
+                    context.applicationContext,
+                    ClipboardIngestEntryPoint::class.java,
+                ).clipboardScreenshotIngestor()
+                ingestor.ingest(candidate, isPoll = false)
+            }
+        }
 
         // 1. Memory check: already handled recently? (check both uri and filePath)
         if (isAnyHandled(uriStr, path)) {
