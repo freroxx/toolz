@@ -136,6 +136,10 @@ class SettingsViewModel @Inject constructor(
     val dashboardGridColumns = repository.dashboardGridColumns
     val dashboardDensity = repository.dashboardDensity
     val dashboardShowToolLabels = repository.dashboardShowToolLabels
+    val dashboardStatusVisible = repository.dashboardStatusVisible
+    val dashboardControlBarItems = repository.dashboardControlBarItems
+    val dashboardHomes = dashboardLayoutRepository.homes
+    val dashboardSections = dashboardLayoutRepository.sections
     val pillPageOrder = repository.pillPageOrder
     val featuredEngineEnabled = repository.featuredEngineEnabled
     val featuredShowReasons = repository.featuredShowReasons
@@ -268,6 +272,12 @@ class SettingsViewModel @Inject constructor(
         dashboardLayoutRepository.applyDensityToDefaultHome(density)
     }
     fun setDashboardShowToolLabels(show: Boolean) = viewModelScope.launch { repository.setDashboardShowToolLabels(show) }
+    fun setDashboardStatusVisible(visible: Boolean) = viewModelScope.launch { repository.setDashboardStatusVisible(visible) }
+    fun setDashboardControlBarItems(ids: List<String>) = viewModelScope.launch { repository.setDashboardControlBarItems(ids) }
+    fun resetDashboardControlBarItems() = viewModelScope.launch { repository.resetDashboardControlBarItems() }
+    fun setSectionEnabled(sectionId: String, enabled: Boolean) = viewModelScope.launch {
+        dashboardLayoutRepository.setSectionEnabled(sectionId, enabled)
+    }
     fun setPillPageOrder(order: List<String>) = viewModelScope.launch { repository.setPillPageOrder(order) }
     fun resetPillToDefaults() = viewModelScope.launch { repository.resetPillToDefaults() }
     fun setFeaturedEngineEnabled(enabled: Boolean) = viewModelScope.launch { repository.setFeaturedEngineEnabled(enabled) }

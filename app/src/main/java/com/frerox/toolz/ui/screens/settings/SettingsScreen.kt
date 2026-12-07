@@ -158,9 +158,15 @@ fun SettingsScreen(
     val pillLiquidGlassEnabled by viewModel.pillLiquidGlassEnabled.collectAsState(initial = true)
     val pillBatteryEnabled by viewModel.pillBatteryEnabled.collectAsState(initial = true)
     val pillActionsEnabled by viewModel.pillActionsEnabled.collectAsState(initial = true)
-    val dashboardGridColumns by viewModel.dashboardGridColumns.collectAsState(initial = 4)
     val dashboardDensity by viewModel.dashboardDensity.collectAsState(initial = DashboardDensity.MIXED)
     val dashboardShowToolLabels by viewModel.dashboardShowToolLabels.collectAsState(initial = false)
+    val dashboardStatusVisible by viewModel.dashboardStatusVisible.collectAsState(initial = true)
+    val dashboardControlBarItems by viewModel.dashboardControlBarItems.collectAsState(
+        initial = com.frerox.toolz.data.settings.SettingsRepository.DEFAULT_CONTROL_BAR_IDS
+    )
+    val dashboardHomes by viewModel.dashboardHomes.collectAsState(initial = emptyList())
+    val dashboardSections by viewModel.dashboardSections.collectAsState(initial = emptyList())
+    var showControlBarEditorInSettings by remember { mutableStateOf(false) }
     val featuredEngineEnabled by viewModel.featuredEngineEnabled.collectAsState(initial = true)
     val featuredShowReasons by viewModel.featuredShowReasons.collectAsState(initial = true)
 
@@ -617,15 +623,19 @@ fun SettingsScreen(
                             isExpanded = expandedSection == "INTERACTION" || searchQuery.isNotEmpty(),
                             onExpandToggle = { expandedSection = if (expandedSection == "INTERACTION") null else "INTERACTION" }
                         ) {
-                            // ── Dashboard density, labels & columns ──
-                            if (matches(searchQuery, "home", "layout", "view", "dashboard", "style", "grid", "density", "tools", "names", "labels", "columns")) {
+                            // ── Home & Grid ──
+                            if (matches(searchQuery, "home", "layout", "view", "dashboard", "style", "grid", "density", "tools", "names", "labels", "recent", "quick notes", "rows", "stats", "battery", "storage", "info")) {
+                                HudGroupHeader("HOME & GRID")
+                            }
+
+                            if (matches(searchQuery, "home", "layout", "view", "dashboard", "style", "grid", "density", "tools", "names", "labels")) {
                                 SettingsItem(
                                     title = "Grid density",
-                                    subtitle = "Dense: app-style 1×1 tiles · Large: 2×2 tiles",
+                                    subtitle = "Dense: 1×1 app tiles · Mixed: balanced · Large: 2×2 tiles",
                                     icon = Icons.Rounded.GridView
                                 ) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         DashboardDensity.options.forEach { density ->
@@ -635,21 +645,22 @@ fun SettingsScreen(
                                                     vibrationManager?.vibrateClick()
                                                     viewModel.setDashboardDensity(density)
                                                 },
-                                                modifier = Modifier.weight(1f).height(48.dp),
-                                                shape = RoundedCornerShape(16.dp),
-                                                color = if (isSelected) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                                                border = if (!isSelected) BorderStroke(
+                                                modifier = Modifier.weight(1f).height(44.dp),
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                border = BorderStroke(
                                                     1.dp,
-                                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
-                                                ) else null
+                                                    if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
+                                                )
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Text(
                                                         text = DashboardDensity.label(density),
-                                                        fontWeight = FontWeight.Black,
+                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                                         style = MaterialTheme.typography.labelMedium,
-                                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
                                                         else MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
@@ -665,48 +676,9 @@ fun SettingsScreen(
                                     checked = dashboardShowToolLabels,
                                     onCheckedChange = { viewModel.setDashboardShowToolLabels(it) }
                                 )
-
-                                SettingsItem(
-                                    title = "Grid columns",
-                                    subtitle = "Columns on phones. Tablets expand automatically.",
-                                    icon = Icons.Rounded.ViewColumn
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        listOf(3, 4, 5).forEach { cols ->
-                                            val isSelected = dashboardGridColumns == cols
-                                            Surface(
-                                                onClick = {
-                                                    vibrationManager?.vibrateClick()
-                                                    viewModel.setDashboardGridColumns(cols)
-                                                },
-                                                modifier = Modifier.weight(1f).height(48.dp),
-                                                shape = RoundedCornerShape(16.dp),
-                                                color = if (isSelected) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                                                border = if (!isSelected) BorderStroke(
-                                                    1.dp,
-                                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
-                                                ) else null
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Text(
-                                                        text = "$cols",
-                                                        fontWeight = FontWeight.Black,
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary
-                                                        else MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
                             }
 
-                            if (matches(searchQuery, "recent", "quick notes", "home", "dashboard", "sections", "visibility")) {
+                            if (matches(searchQuery, "recent", "quick notes", "home", "dashboard", "sections", "visibility", "rows", "tools")) {
                                 SettingsToggleItem(
                                     title = "Recent tools",
                                     subtitle = "Show recently used tools on Home",
@@ -714,6 +686,47 @@ fun SettingsScreen(
                                     checked = showRecentTools,
                                     onCheckedChange = { viewModel.setShowRecentTools(it) }
                                 )
+                                if (showRecentTools) {
+                                    SettingsItem(
+                                        title = "Recent tools rows",
+                                        subtitle = "Display $recentToolsRows ${if (recentToolsRows == 1) "row" else "rows"} in Home & Grid mode",
+                                        icon = Icons.Rounded.ViewAgenda
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            (1..4).forEach { rows ->
+                                                val isSelected = recentToolsRows == rows
+                                                Surface(
+                                                    onClick = {
+                                                        vibrationManager?.vibrateClick()
+                                                        viewModel.setRecentToolsRows(rows)
+                                                    },
+                                                    modifier = Modifier.weight(1f).height(42.dp),
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
+                                                    )
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Text(
+                                                            text = "$rows ${if (rows == 1) "Row" else "Rows"}",
+                                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 SettingsToggleItem(
                                     title = "Quick notes",
                                     subtitle = "Show quick notes on Home",
@@ -721,6 +734,21 @@ fun SettingsScreen(
                                     checked = showQuickNotes,
                                     onCheckedChange = { viewModel.setShowQuickNotes(it) }
                                 )
+                            }
+
+                            if (matches(searchQuery, "dashboard", "stats", "battery", "storage", "info")) {
+                                SettingsToggleItem(
+                                    title = stringResource(R.string.st_SettingsScreen_u9v1),
+                                    subtitle = stringResource(R.string.st_SettingsScreen_w1x3),
+                                    icon = Icons.Rounded.BarChart,
+                                    checked = showDashboardStats,
+                                    onCheckedChange = { viewModel.setShowDashboardStats(it) }
+                                )
+                            }
+
+                            // ── Smart Pill & Recommendations ──
+                            if (matches(searchQuery, "pill", "smart", "overlay", "todo", "focus", "fill", "hud", "featured", "for you", "recommendations")) {
+                                HudGroupHeader("SMART PILL & FOR YOU")
                             }
 
                             if (matches(searchQuery, "pill", "smart", "overlay", "todo", "focus", "fill", "hud")) {
@@ -742,7 +770,7 @@ fun SettingsScreen(
                                     ).count { it }
                                     SettingsItem(
                                         title = "Pill Studio",
-                                        subtitle = "$pillIntegrationCount of 13 integrations enabled · live, ambient and appearance",
+                                        subtitle = "$pillIntegrationCount of 13 live modules active",
                                         icon = Icons.Rounded.Tune,
                                         onClick = {
                                             vibrationManager?.vibrateClick()
@@ -752,10 +780,10 @@ fun SettingsScreen(
                                 }
                             }
 
-                            if (matches(searchQuery, "featured", "for you", "recommendations", "homes", "grid", "columns")) {
+                            if (matches(searchQuery, "featured", "for you", "recommendations", "homes")) {
                                 SettingsToggleItem(
                                     title = "Featured (For You)",
-                                    subtitle = "Offline local engine that learns your routines and suggests tools",
+                                    subtitle = "On-device routine engine that suggests timely tools",
                                     icon = Icons.Rounded.AutoAwesome,
                                     checked = featuredEngineEnabled,
                                     onCheckedChange = { viewModel.setFeaturedEngineEnabled(it) }
@@ -763,14 +791,14 @@ fun SettingsScreen(
                                 if (featuredEngineEnabled) {
                                     SettingsToggleItem(
                                         title = "Show suggestion reasons",
-                                        subtitle = "Display why a tool is featured (e.g. Morning routine)",
+                                        subtitle = "Display why a tool is featured",
                                         icon = Icons.Rounded.Info,
                                         checked = featuredShowReasons,
                                         onCheckedChange = { viewModel.setFeaturedShowReasons(it) }
                                     )
                                     SettingsItem(
                                         title = "Reset learned habits",
-                                        subtitle = "Clear local tool usage history used by Featured",
+                                        subtitle = "Clear local usage history used by Featured",
                                         icon = Icons.Rounded.RestartAlt,
                                         onClick = {
                                             vibrationManager?.vibrateClick()
@@ -780,34 +808,66 @@ fun SettingsScreen(
                                 }
                             }
 
-                            if (matches(searchQuery, "recent", "tools", "rows", "hud", "interaction", "dashboard")) {
+                            // ── Chrome, Sections & Popups ──
+                            if (matches(searchQuery, "status", "greeting", "hero", "dashboard", "control", "bar", "sections", "offline", "online", "popup", "overlay", "transition", "banner", "hud")) {
+                                HudGroupHeader("CHROME, SECTIONS & POPUPS")
+                            }
+
+                            if (matches(searchQuery, "status", "greeting", "hero", "dashboard", "control", "bar", "sections")) {
+                                SettingsToggleItem(
+                                    title = "Status bar",
+                                    subtitle = "Live activity & greeting above the control bar on Home",
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    checked = dashboardStatusVisible,
+                                    onCheckedChange = { viewModel.setDashboardStatusVisible(it) },
+                                )
                                 SettingsItem(
-                                    title = "Recent Tools Rows",
-                                    subtitle = "Display $recentToolsRows ${if (recentToolsRows == 1) "row" else "rows"} (up to ${recentToolsRows * 4} tools, 4 per row)",
-                                    icon = Icons.Rounded.History
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    title = "Control bar",
+                                    subtitle = "${dashboardControlBarItems.size} of 6 buttons · " +
+                                        dashboardControlBarItems.joinToString(", ") { id ->
+                                            com.frerox.toolz.ui.screens.dashboard.ControlBarAction.fromId(id)?.label ?: id
+                                        },
+                                    icon = Icons.Rounded.Tune,
+                                    onClick = { showControlBarEditorInSettings = true },
+                                )
+                                if (dashboardSections.isNotEmpty()) {
+                                    SettingsItem(
+                                        title = "Dashboard sections",
+                                        subtitle = "Show or hide sections without removing their tools",
+                                        icon = Icons.Rounded.ViewAgenda,
                                     ) {
-                                        (1..4).forEach { rows ->
-                                            val isSelected = recentToolsRows == rows
-                                            Surface(
-                                                onClick = {
-                                                    vibrationManager?.vibrateClick()
-                                                    viewModel.setRecentToolsRows(rows)
-                                                },
-                                                modifier = Modifier.weight(1f).height(44.dp).bouncyClick {},
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                                                border = if (!isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)) else null
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Text(
-                                                        text = "$rows ${if (rows == 1) "Row" else "Rows"}",
-                                                        fontWeight = FontWeight.Black,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        Column(
+                                            modifier = Modifier.padding(top = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            val homeNames = remember(dashboardHomes) {
+                                                dashboardHomes.associate { it.id to it.title }
+                                            }
+                                            dashboardSections.forEach { sec ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(vertical = 2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = sec.title,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                        )
+                                                        homeNames[sec.homeId]?.let { hName ->
+                                                            Text(
+                                                                text = hName,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            )
+                                                        }
+                                                    }
+                                                    Switch(
+                                                        checked = sec.isEnabled,
+                                                        onCheckedChange = { viewModel.setSectionEnabled(sec.id, it) },
                                                     )
                                                 }
                                             }
@@ -816,17 +876,19 @@ fun SettingsScreen(
                                 }
                             }
 
-                            if (matches(searchQuery, "dashboard", "stats", "battery", "storage", "info")) {
+                            if (matches(searchQuery, "offline", "online", "popup", "overlay", "transition", "banner", "hud")) {
                                 SettingsToggleItem(
-                                    title = stringResource(R.string.st_SettingsScreen_u9v1),
-                                    subtitle = stringResource(R.string.st_SettingsScreen_w1x3),
-                                    icon = Icons.Rounded.BarChart,
-                                    checked = showDashboardStats,
-                                    onCheckedChange = { viewModel.setShowDashboardStats(it) }
+                                    title = "Offline / Online popup",
+                                    subtitle = "Show the transition banner when connection changes",
+                                    icon = Icons.Rounded.CloudOff,
+                                    checked = offlinePopupEnabled,
+                                    onCheckedChange = { viewModel.setOfflinePopupEnabled(it) }
                                 )
                             }
 
+                            // ── Haptics & Feedback ──
                             if (matches(searchQuery, "vibration", "haptic", "intensity", "feedback", "tuner")) {
+                                HudGroupHeader("HAPTICS & FEEDBACK")
                                 SettingsToggleItem(
                                     title = stringResource(R.string.st_SettingsScreen_y3z5),
                                     subtitle = stringResource(R.string.st_SettingsScreen_a5b7),
@@ -838,31 +900,17 @@ fun SettingsScreen(
                                 if (hapticFeedback) {
                                     SettingsItem(
                                         title = stringResource(R.string.st_SettingsScreen_c7d9),
-                                        subtitle = "Intensity: ${(hapticIntensity * 100).toInt()}%",
+                                        subtitle = "Fine-tune vibration strength & feel",
                                         icon = Icons.Rounded.Tune
                                     ) {
                                         Column(modifier = Modifier.padding(top = 12.dp)) {
                                             HapticTuner(
                                                 intensity = hapticIntensity,
-                                                onIntensityChange = { 
-                                                    viewModel.setHapticIntensity(it)
-                                                    vibrationManager?.vibrateClick()
-                                                }
+                                                onIntensityChange = { viewModel.setHapticIntensity(it) }
                                             )
                                         }
                                     }
                                 }
-                            }
-
-                            // ── Popups ──
-                            if (matches(searchQuery, "offline", "online", "popup", "overlay", "transition", "banner", "hud")) {
-                                SettingsToggleItem(
-                                    title = "Offline / Online popup",
-                                    subtitle = "Show the transition popup when connection changes",
-                                    icon = Icons.Rounded.CloudOff,
-                                    checked = offlinePopupEnabled,
-                                    onCheckedChange = { viewModel.setOfflinePopupEnabled(it) }
-                                )
                             }
                         }
                     }
@@ -1819,6 +1867,15 @@ fun SettingsScreen(
                 }
             }
         }
+        if (showControlBarEditorInSettings) {
+            com.frerox.toolz.ui.screens.dashboard.ControlBarEditorSheet(
+                visible = true,
+                currentIds = dashboardControlBarItems,
+                onUpdateIds = viewModel::setDashboardControlBarItems,
+                onResetDefaults = viewModel::resetDashboardControlBarItems,
+                onDismiss = { showControlBarEditorInSettings = false },
+            )
+        }
     }
 }
 
@@ -2359,80 +2416,163 @@ fun AboutSection(
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
+private fun HudGroupHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Black,
+        letterSpacing = 1.2.sp,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp),
+    )
+}
+
+@Composable
 fun HapticTuner(
     intensity: Float,
     onIntensityChange: (Float) -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
+    val vibrationManager = LocalVibrationManager.current
     val haptic = rememberToolzHapticFeedback()
+    var sliderValue by remember(intensity) { mutableStateOf(intensity.coerceIn(0.1f, 1f)) }
+    var lastDetent by remember { mutableIntStateOf((intensity * 10f).toInt()) }
+    var pulseTrigger by remember { mutableIntStateOf(0) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val pulseScale by animateFloatAsState(
+        targetValue = if (pulseTrigger % 2 == 1) 1.06f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 480f),
+        label = "hapticPulse",
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Live intensity header + waveform meter
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            @Suppress("DEPRECATION")
-            Text(
-                stringResource(R.string.st_Haptic_Intensity),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 1.sp
-            )
-            Text(
-                "${(intensity * 100).toInt()}%",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Black,
-                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Column {
+                @Suppress("DEPRECATION")
+                Text(
+                    stringResource(R.string.st_Haptic_Intensity),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Black,
+                    color = cs.onSurfaceVariant,
+                    letterSpacing = 1.sp,
+                )
+                Text(
+                    "${(sliderValue * 100).toInt()}%",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Black,
+                    color = cs.primary,
+                )
+            }
+
+            // 10-bar tactile strength meter
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier
+                    .height(28.dp)
+                    .graphicsLayer {
+                        scaleX = pulseScale
+                        scaleY = pulseScale
+                    },
+            ) {
+                val activeBars = ((sliderValue - 0.05f) / 0.95f * 10f).toInt().coerceIn(1, 10)
+                for (bar in 1..10) {
+                    val active = bar <= activeBars
+                    val barHeight = (8 + bar * 2).dp
+                    Box(
+                        modifier = Modifier
+                            .width(5.dp)
+                            .height(barHeight)
+                            .clip(CircleShape)
+                            .background(
+                                if (active) cs.primary
+                                else cs.outlineVariant.copy(alpha = 0.28f),
+                            ),
+                    )
+                }
+            }
         }
 
         ExpressiveSlider(
-            value = intensity,
-            onValueChange = { 
-                onIntensityChange(it)
+            value = sliderValue,
+            onValueChange = { next ->
+                sliderValue = next
+                val detent = (next * 10f).toInt()
+                if (detent != lastDetent) {
+                    lastDetent = detent
+                    vibrationManager?.vibrateTick()
+                }
             },
-            onValueChangeFinished = { haptic.click() },
+            onValueChangeFinished = {
+                onIntensityChange(sliderValue)
+                pulseTrigger++
+                haptic.click()
+            },
             valueRange = 0.1f..1f,
             colors = SliderDefaults.colors(
-                thumbColor = MaterialTheme.colorScheme.primary,
-                activeTrackColor = MaterialTheme.colorScheme.primary,
-                inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
+                thumbColor = cs.primary,
+                activeTrackColor = cs.primary,
+                inactiveTrackColor = cs.surfaceVariant,
+            ),
         )
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             listOf(
-                R.string.st_Haptic_Soft to 0.1f,
+                R.string.st_Haptic_Soft to 0.2f,
                 R.string.st_Haptic_Crisp to 0.5f,
-                R.string.st_Haptic_Strong to 1.0f
+                R.string.st_Haptic_Strong to 1.0f,
             ).forEach { (labelRes, target) ->
-                val isSelected = (intensity - target).let { if (it < 0) -it else it } < 0.2f
-                
+                val isSelected = kotlin.math.abs(sliderValue - target) < 0.14f
                 Surface(
-                    onClick = { 
+                    onClick = {
+                        sliderValue = target
+                        lastDetent = (target * 10f).toInt()
                         onIntensityChange(target)
-                        haptic.click()
+                        pulseTrigger++
+                        vibrationManager?.vibrateClick()
                     },
-                    modifier = Modifier.weight(1f).height(44.dp).bouncyClick {},
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                    border = if (!isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f)) else null
+                    modifier = Modifier.weight(1f).height(40.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isSelected) cs.primaryContainer else cs.surfaceContainerHigh,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSelected) cs.primary.copy(alpha = 0.45f)
+                        else cs.outlineVariant.copy(alpha = 0.2f),
+                    ),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         @Suppress("DEPRECATION")
                         Text(
                             stringResource(labelRes),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Black,
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
                         )
                     }
                 }
+            }
+
+            FilledTonalButton(
+                onClick = {
+                    pulseTrigger++
+                    vibrationManager?.vibrateClick() ?: haptic.click()
+                },
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                modifier = Modifier.height(40.dp),
+            ) {
+                Icon(Icons.Rounded.Vibration, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Test", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -2723,7 +2863,6 @@ fun PillTweaksPopup(
     val pillLiquidGlassEnabled by viewModel.pillLiquidGlassEnabled.collectAsState(initial = true)
     val pillBatteryEnabled by viewModel.pillBatteryEnabled.collectAsState(initial = true)
     val pillActionsEnabled by viewModel.pillActionsEnabled.collectAsState(initial = true)
-    val dashboardGridColumns by viewModel.dashboardGridColumns.collectAsState(initial = 4)
     val featuredEngineEnabled by viewModel.featuredEngineEnabled.collectAsState(initial = true)
     val featuredShowReasons by viewModel.featuredShowReasons.collectAsState(initial = true)
 
