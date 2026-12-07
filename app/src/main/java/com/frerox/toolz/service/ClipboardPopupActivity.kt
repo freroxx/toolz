@@ -33,6 +33,11 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class ClipboardPopupActivity : AppCompatActivity() {
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        com.frerox.toolz.ToolzForegroundTracker.onWindowFocusChanged(hasFocus)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
