@@ -932,16 +932,29 @@ class WebToAppViewModel @Inject constructor(
     }
 
     fun launchInstalledApp(packageName: String) {
-        val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return
+        val intent = context.packageManager.getLaunchIntentForPackage(packageName)
+        if (intent == null) {
+            _statusMessage.value = "App is not installed or has no launcher activity"
+            return
+        }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+        runCatching { context.startActivity(intent) }
+            .onFailure { _statusMessage.value = "Unable to launch app: ${it.message}" }
     }
 
     fun uninstallInstalledApp(packageName: String) {
-        val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName")).apply {
+        val deleteIntent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
+        runCatching {
+            context.startActivity(deleteIntent)
+        }.onFailure {
+            val detailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching { context.startActivity(detailsIntent) }
+                .onFailure { err -> _statusMessage.value = "Unable to open uninstaller: ${err.message}" }
+        }
     }
 
     private fun queryFileName(uri: Uri): String? {
