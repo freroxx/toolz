@@ -350,8 +350,8 @@ class WebToAppViewModel @Inject constructor(
             webViewConfigJson = json.encodeToString(WebViewBehaviorConfig()),
             nativeFeaturesJson = json.encodeToString(NativeFeaturesConfig()),
             linkRulesJson = json.encodeToString(LinkRulesConfig()),
-            remoteControlEnabled = false,
-            remoteJsInjectionEnabled = false,
+            remoteControlEnabled = true,
+            remoteJsInjectionEnabled = true,
         )
     }
 
@@ -466,7 +466,14 @@ class WebToAppViewModel @Inject constructor(
         viewModelScope.launch {
             workspaceManager.deleteFile(project.id, relativePath)
             if (_editorFilePath.value == relativePath) _editorFilePath.value = null
-            refreshWorkspaceFiles(project.id)
+            val remaining = workspaceManager.listFiles(project.id)
+            _workspaceFiles.value = remaining
+            if (project.entryFile == relativePath) {
+                val fallbackEntry = remaining
+                    .firstOrNull { it.name.lowercase().endsWith(".html") || it.name.lowercase().endsWith(".htm") }
+                    ?.relativePath ?: "index.html"
+                updateActiveProject { it.copy(entryFile = fallbackEntry) }
+            }
         }
     }
 
@@ -533,7 +540,7 @@ class WebToAppViewModel @Inject constructor(
                         sourceUrl = meta.normalizedUrl,
                         appName = newName,
                         packageId = PackageIdValidator.deriveFromAppName(newName),
-                        iconPath = if (p.iconPath.isBlank() && !meta.savedIconPath.isNullOrBlank()) {
+                        iconPath = if ((p.iconPath.isBlank() || p.iconPath.contains("webtoapp_icons")) && !meta.savedIconPath.isNullOrBlank()) {
                             meta.savedIconPath
                         } else {
                             p.iconPath
