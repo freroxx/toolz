@@ -18,29 +18,55 @@
 @file:OptIn(
     ExperimentalMaterial3Api::class,
     ExperimentalMaterial3ExpressiveApi::class,
-    ExperimentalMaterial3AdaptiveApi::class,
     ExperimentalFoundationApi::class,
     ExperimentalLayoutApi::class,
 )
 
 package com.frerox.toolz.ui.screens.notifications
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
+import android.net.Uri
 import android.provider.Settings
-import android.widget.Toast
+import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -52,541 +78,301 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Launch
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
-import androidx.compose.material3.adaptive.layout.AnimatedPane
-import androidx.compose.material3.adaptive.layout.PaneAdaptedValue
-import androidx.compose.material3.adaptive.layout.SupportingPaneScaffold
-import androidx.compose.material3.adaptive.layout.SupportingPaneScaffoldRole
-import androidx.compose.material3.adaptive.navigation.rememberSupportingPaneScaffoldNavigator
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.NotificationsPaused
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestoreFromTrash
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import androidx.compose.ui.res.stringResource
 import com.frerox.toolz.R
 import com.frerox.toolz.data.notifications.NotificationEntry
-import com.frerox.toolz.ui.components.*
-import com.frerox.toolz.ui.theme.LocalPerformanceMode
-import com.frerox.toolz.ui.theme.LocalVibrationManager
-import com.frerox.toolz.ui.theme.ToolzTheme
+import com.frerox.toolz.data.notifications.NotificationGate
+import com.frerox.toolz.ui.components.ExpressiveFilterChip
+import com.frerox.toolz.ui.components.ExpressivePulseIndicator
+import com.frerox.toolz.ui.components.ExpressiveRefreshIndicator
+import com.frerox.toolz.ui.components.ExpressiveSearchField
+import com.frerox.toolz.ui.components.ToolzExpressiveButton
+import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveButton
+import com.frerox.toolz.ui.components.fadingEdges
+import com.frerox.toolz.ui.components.horizontalFadingEdges
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.theme.toolzBackground
+import com.frerox.toolz.util.shizuku.ShizukuHelper
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import java.util.*
-import kotlin.math.abs
+import java.util.Date
+import java.util.Locale
 
-// ─── Private Helpers ──────────────────────────────────────────────────────────
+// ── Design tokens (shared with Clipboard) ───────────────────────────────────
 
-private val kAppAccentPalette = listOf(
-    Color(0xFF6750A4), Color(0xFF984061), Color(0xFF006874),
-    Color(0xFF6A6200), Color(0xFF1B6CA8), Color(0xFF006E2C),
-    Color(0xFFAD3000), Color(0xFF7D5260), Color(0xFF00629B),
+private val ScreenGutter = 16.dp
+private val OuterRadius = 20.dp
+private val InnerRadius = 6.dp
+private val SelectedRadius = 28.dp
+private val SegmentGap = 2.dp
+private val ControlHeight = 40.dp
+private val CardPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 8.dp, bottom = 12.dp)
+
+private fun <T> spatialSpring(): SpringSpec<T> = spring(dampingRatio = 0.82f, stiffness = 380f)
+private fun <T> effectsSpring(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 1600f)
+private fun <T> playfulSpring(): SpringSpec<T> = spring(dampingRatio = 0.55f, stiffness = 520f)
+
+private fun segmentShape(index: Int, count: Int): RoundedCornerShape {
+    val top = if (index == 0) OuterRadius else InnerRadius
+    val bottom = if (index == count - 1) OuterRadius else InnerRadius
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+private data class TransientNotifMessage(
+    val text: String,
+    val undoable: Boolean = false,
 )
 
-private fun String.toAppAccentColor(): Color =
-    kAppAccentPalette[abs(hashCode()) % kAppAccentPalette.size]
+private val RetentionPresets = listOf(1, 3, 7, 14, 30, 60, 90, 180, 365, 0)
+
+private fun stepRetention(current: Int, up: Boolean): Int {
+    fun rank(days: Int) = if (days == 0) Int.MAX_VALUE else days
+    val sorted = RetentionPresets.sortedBy(::rank)
+    return if (up) {
+        sorted.firstOrNull { rank(it) > rank(current) } ?: current
+    } else {
+        sorted.lastOrNull { rank(it) < rank(current) } ?: current
+    }
+}
 
 @Composable
-private fun Long.toRelativeTime(): String {
-    val diff = System.currentTimeMillis() - this
+private fun rememberNow(intervalMs: Long = 30_000L): Long {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(intervalMs)
+            now = System.currentTimeMillis()
+        }
+    }
+    return now
+}
+
+private fun formatRelativeTime(timestamp: Long, now: Long): String {
+    val diff = (now - timestamp).coerceAtLeast(0L)
     return when {
         diff < 60_000L -> "Just now"
-        diff < 3_600_000L -> "${diff / 60_000}m ago"
-        diff < 86_400_000L -> "${diff / 3_600_000}h ago"
-        diff < 604_800_000L -> "${diff / 86_400_000}d ago"
-        else -> SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(this))
+        diff < 3_600_000L -> "${diff / 60_000L}m ago"
+        diff < 86_400_000L -> "${diff / 3_600_000L}h ago"
+        else -> DateUtils.getRelativeTimeSpanString(
+            timestamp,
+            now,
+            DateUtils.DAY_IN_MILLIS,
+            DateUtils.FORMAT_ABBREV_RELATIVE,
+        ).toString()
     }
 }
 
-private fun Long.toFullDateTime(): String =
-    SimpleDateFormat("EEEE, MMM d 'at' HH:mm", Locale.getDefault()).format(Date(this))
-
-private fun NotificationEntry.dateGroup(): String {
-    val now = System.currentTimeMillis()
-    val day = 86_400_000L
-    return when {
-        timestamp >= now - day -> "Today"
-        timestamp >= now - 2 * day -> "Yesterday"
-        timestamp >= now - 7 * day -> "This Week"
-        else -> "Older"
-    }
-}
-
-private val kDateGroups = listOf("Today", "Yesterday", "This Week", "Older")
-private val kDateFilterLabels = listOf("All", "Today", "Yest.", "7 Days")
-private val kDateFilterValues = listOf("Anytime", "Today", "Yesterday", "Last 7 Days")
-
-// ─── Main Screen ──────────────────────────────────────────────────────────────
+private fun formatFullDateTime(timestamp: Long): String =
+    SimpleDateFormat("EEEE, MMM d 'at' HH:mm", Locale.getDefault()).format(Date(timestamp))
 
 @Composable
 fun NotificationVaultScreen(
     onNavigateBack: () -> Unit,
     viewModel: NotificationVaultViewModel = hiltViewModel(),
 ) {
-    val notifications by viewModel.notifications.collectAsStateWithLifecycle()
-    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
-    val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
-    val selectedDateFilter by viewModel.selectedDateFilter.collectAsStateWithLifecycle()
-    val categories by viewModel.categories.collectAsStateWithLifecycle()
-    val hiddenApps by viewModel.hiddenApps.collectAsStateWithLifecycle()
-    val appMappings by viewModel.appMappings.collectAsStateWithLifecycle()
-
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
-    val vibrationManager = LocalVibrationManager.current
-    val scope = rememberCoroutineScope()
-    
-    val copiedMsg = stringResource(R.string.st_FileConverterScreen_ctc41)
+    val now = rememberNow()
+    var refreshing by remember { mutableStateOf(false) }
+    val pullState = rememberPullToRefreshState()
+    val listState = rememberLazyListState()
+    val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
 
-    // Adaptive navigator
-    val navigator = rememberSupportingPaneScaffoldNavigator()
-    val isSupportingPaneVisible =
-        navigator.scaffoldValue[SupportingPaneScaffoldRole.Supporting] == PaneAdaptedValue.Expanded
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onScreenResumed()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
-    // UI state
-    var selectedNotification by remember { mutableStateOf<NotificationEntry?>(null) }
-    var showSearchBar by remember { mutableStateOf(false) }
-    var showClearAllDialog by remember { mutableStateOf(false) }
-    var showExportDialog by remember { mutableStateOf(false) }
-    var showCategoryManager by remember { mutableStateOf(false) }
-    var showHiddenAppsSheet by remember { mutableStateOf(false) }
-    var showContextSheet by remember { mutableStateOf<NotificationEntry?>(null) }
-    var showAppDetails by remember { mutableStateOf<AppDetails?>(null) }
-    var isPermissionGranted by remember { mutableStateOf(true) }
-    val shizukuAuthorized by viewModel.shizukuAuthorized.collectAsStateWithLifecycle()
-    var showShizukuSetup by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarQueue = remember { Channel<TransientNotifMessage>(Channel.UNLIMITED) }
+    val haptic = rememberToolzHapticFeedback()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
-    val detailSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val showDetailSheet = selectedNotification != null && !isSupportingPaneVisible
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showStatus by rememberSaveable { mutableStateOf(false) }
+    var showHiddenApps by rememberSaveable { mutableStateOf(false) }
+    var showCategories by rememberSaveable { mutableStateOf(false) }
+    var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showClearDialog by rememberSaveable { mutableStateOf(false) }
+    var showEmptyTrashDialog by rememberSaveable { mutableStateOf(false) }
+    var showDeleteForeverDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingDeleteForeverId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showOverflow by rememberSaveable { mutableStateOf(false) }
 
-    // Refresh Shizuku status on resume
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        viewModel.refreshShizukuStatus()
+    var copyFlashEntryId by remember { mutableStateOf<Long?>(null) }
+    var copyFlashToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(copyFlashEntryId, copyFlashToken) {
+        if (copyFlashEntryId != null) {
+            delay(1_400)
+            copyFlashEntryId = null
+        }
+    }
+
+    val detailEntry = remember(detailId, state.entries, state.spamEntries, state.trashed) {
+        detailId?.let { id ->
+            state.entries.firstOrNull { it.id == id }
+                ?: state.spamEntries.firstOrNull { it.id == id }
+                ?: state.trashed.firstOrNull { it.id == id }
+        }
+    }
+
+    val undoLabel = stringResource(R.string.st_ClipboardScreen_action_undo)
+    val undoLabelState by rememberUpdatedState(undoLabel)
+
+    LaunchedEffect(refreshing) {
+        if (!refreshing) return@LaunchedEffect
+        viewModel.syncActiveNotifications(notify = false)
+        delay(450)
+        refreshing = false
     }
 
     LaunchedEffect(Unit) {
-        val listeners = Settings.Secure.getString(
-            context.contentResolver, "enabled_notification_listeners"
-        )
-        isPermissionGranted = listeners != null && listeners.contains(context.packageName)
-    }
-
-    // When a notification is selected on an expanded layout, navigate to supporting pane
-    LaunchedEffect(selectedNotification, isSupportingPaneVisible) {
-        if (selectedNotification != null && isSupportingPaneVisible) {
-            navigator.navigateTo(SupportingPaneScaffoldRole.Supporting)
-        }
-    }
-
-    BackHandler(enabled = navigator.canNavigateBack()) {
-        scope.launch { navigator.navigateBack() }
-    }
-
-    SupportingPaneScaffold(
-        directive = navigator.scaffoldDirective,
-        value = navigator.scaffoldValue,
-        mainPane = {
-            AnimatedPane {
-                NotificationFeedPane(
-                    notifications = notifications,
-                    searchQuery = searchQuery,
-                    selectedCategory = selectedCategory,
-                    selectedDateFilter = selectedDateFilter,
-                    categories = categories,
-                    selectedNotification = selectedNotification,
-                    isPermissionGranted = isPermissionGranted,
-                    showSearchBar = showSearchBar,
-                    shizukuAuthorized = shizukuAuthorized,
-                    onShizukuClick = {
-                        if (com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized()) {
-                            // Already authorized, running permission grant is handled in ON_RESUME/refreshShizukuStatus
-                            viewModel.refreshShizukuStatus()
-                        } else if (com.frerox.toolz.util.shizuku.ShizukuHelper.isAvailable()) {
-                            com.frerox.toolz.util.shizuku.ShizukuHelper.requestPermission(1001)
-                        } else {
-                            showShizukuSetup = true
-                        }
-                    },
-                    onToggleSearch = {
-                        vibrationManager?.vibrateTick()
-                        showSearchBar = !showSearchBar
-                        if (!showSearchBar) viewModel.setSearchQuery("")
-                    },
-                    onSearchQueryChange = viewModel::setSearchQuery,
-                    onCategorySelect = {
-                        vibrationManager?.vibrateTick()
-                        viewModel.setCategory(it)
-                    },
-                    onDateFilterSelect = {
-                        vibrationManager?.vibrateTick()
-                        viewModel.setDateFilter(it)
-                    },
-                    onNotificationClick = { n ->
-                        vibrationManager?.vibrateTick()
-                        selectedNotification = n
-                        if (isSupportingPaneVisible) {
-                            scope.launch { navigator.navigateTo(SupportingPaneScaffoldRole.Supporting) }
-                        }
-                    },
-                    onNotificationLongClick = { n ->
-                        vibrationManager?.vibrateLongClick()
-                        showContextSheet = n
-                    },
-                    onDeleteNotification = { id ->
-                        vibrationManager?.vibrateLongClick()
-                        viewModel.deleteNotification(id)
-                        if (selectedNotification?.id == id) selectedNotification = null
-                    },
-                    onNavigateBack = onNavigateBack,
-                    onClearAll = { showClearAllDialog = true },
-                    onExport = { showExportDialog = true },
-                    onManageCategories = { showCategoryManager = true },
-                    onManageHiddenApps = { showHiddenAppsSheet = true },
-                    onPermissionClick = {
-                        context.startActivity(
-                            Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
-                        )
-                    },
-                )
-            }
-        },
-        supportingPane = {
-            AnimatedPane {
-                selectedNotification?.let { n ->
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        NotificationDetailContent(
-                            notification = n,
-                            categories = categories,
-                            appMappings = appMappings,
-                            isInPanel = true,
-                            onDismiss = {
-                                selectedNotification = null
-                                scope.launch { navigator.navigateBack() }
-                            },
-                            onDelete = {
-                                vibrationManager?.vibrateLongClick()
-                                viewModel.deleteNotification(n.id)
-                                selectedNotification = null
-                                scope.launch { navigator.navigateBack() }
-                            },
-                            onHideApp = {
-                                vibrationManager?.vibrateClick()
-                                viewModel.hideApp(n.packageName)
-                                selectedNotification = null
-                                scope.launch { navigator.navigateBack() }
-                            },
-                            onMapCategory = { cat ->
-                                vibrationManager?.vibrateTick()
-                                viewModel.mapAppToCategory(n.packageName, cat)
-                            },
-                            onViewAppDetails = {
-                                scope.launch { showAppDetails = viewModel.getAppDetails(n.packageName) }
-                            },
-                            onCopy = {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(
-                                    ClipData.newPlainText("Notification", "${n.title}\n${n.text}")
-                                )
-                                Toast.makeText(context, copiedMsg, Toast.LENGTH_SHORT).show()
-                            },
-                        )
-                    }
-                } ?: run {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                Icons.Rounded.TouchApp,
-                                contentDescription = null,
-                                modifier = Modifier.size(48.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                stringResource(R.string.st_NotificationVaultScreen_san5),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                            )
-                        }
-                    }
+        viewModel.events.collect { event ->
+            if (event is NotificationEvent.Message) {
+                if (event.type == NotificationMessage.COPIED && event.entryId != null) {
+                    copyFlashEntryId = event.entryId
+                    copyFlashToken += 1
                 }
-            }
-        },
-    )
-
-    // ── Bottom sheet: detail on compact screens ────────────────────────────
-    if (showDetailSheet) {
-        selectedNotification?.let { n ->
-            ModalBottomSheet(
-                onDismissRequest = { selectedNotification = null },
-                sheetState = detailSheetState,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
-            ) {
-                NotificationDetailContent(
-                    notification = n,
-                    categories = categories,
-                    appMappings = appMappings,
-                    isInPanel = false,
-                    onDismiss = {
-                        scope.launch {
-                            detailSheetState.hide()
-                            selectedNotification = null
-                        }
-                    },
-                    onDelete = {
-                        vibrationManager?.vibrateLongClick()
-                        viewModel.deleteNotification(n.id)
-                        scope.launch {
-                            detailSheetState.hide()
-                            selectedNotification = null
-                        }
-                    },
-                    onHideApp = {
-                        vibrationManager?.vibrateClick()
-                        viewModel.hideApp(n.packageName)
-                        scope.launch {
-                            detailSheetState.hide()
-                            selectedNotification = null
-                        }
-                    },
-                    onMapCategory = { cat ->
-                        vibrationManager?.vibrateTick()
-                        viewModel.mapAppToCategory(n.packageName, cat)
-                    },
-                    onViewAppDetails = {
-                        scope.launch { showAppDetails = viewModel.getAppDetails(n.packageName) }
-                    },
-                    onCopy = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(
-                            ClipData.newPlainText("Notification", "${n.title}\n${n.text}")
-                        )
-                        Toast.makeText(context, context.getString(R.string.toast_copied_clipboard), Toast.LENGTH_SHORT).show()
-                    },
-                )
-            }
-        }
-    }
-
-    // ── Context menu (long-press) ─────────────────────────────────────────
-    showContextSheet?.let { n ->
-        NotificationContextSheet(
-            notification = n,
-            onDismiss = { showContextSheet = null },
-            onCopy = {
-                showContextSheet = null
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Notification", "${n.title}\n${n.text}"))
-                Toast.makeText(context, context.getString(R.string.toast_copied_clipboard), Toast.LENGTH_SHORT).show()
-            },
-            onHideApp = {
-                showContextSheet = null
-                vibrationManager?.vibrateClick()
-                viewModel.hideApp(n.packageName)
-            },
-            onDelete = {
-                showContextSheet = null
-                vibrationManager?.vibrateLongClick()
-                viewModel.deleteNotification(n.id)
-            },
-            onViewAppDetails = {
-                showContextSheet = null
-                scope.launch { showAppDetails = viewModel.getAppDetails(n.packageName) }
-            },
-            onLaunchApp = {
-                showContextSheet = null
-                vibrationManager?.vibrateClick()
-                try {
-                    val launchIntent = context.packageManager.getLaunchIntentForPackage(n.packageName)
-                    if (launchIntent != null) {
-                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(launchIntent)
-                    } else {
-                        Toast.makeText(context, context.getString(R.string.toast_no_launcher), Toast.LENGTH_SHORT).show()
-                    }
-                } catch (e: Exception) {
-                    Toast.makeText(context, context.getString(R.string.toast_launch_failed, e.message ?: ""), Toast.LENGTH_SHORT).show()
-                }
-            },
-        )
-    }
-
-    // ── App details panel ─────────────────────────────────────────────────
-    showAppDetails?.let { details ->
-        AppDetailsSheet(details = details, onDismiss = { showAppDetails = null })
-    }
-
-    // ── Clear-all dialog ──────────────────────────────────────────────────
-    if (showClearAllDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearAllDialog = false },
-            icon = {
-                Icon(
-                    Icons.Rounded.DeleteForever,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                )
-            },
-            title = { Text("Clear All Logs", fontWeight = FontWeight.Black) },
-            text = {
-                Text(
-                    "This will permanently delete all ${notifications.size} captured notifications. " +
-                            "This cannot be undone."
-                )
-            },
-            confirmButton = {
-                ToolzExpressiveButton(
-                    onClick = {
-                        vibrationManager?.vibrateLongClick()
-                        viewModel.clearAll()
-                        selectedNotification = null
-                        showClearAllDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) { Text("Clear All", fontWeight = FontWeight.Black) }
-            },
-            dismissButton = {
-                ToolzOutlinedExpressiveButton(onClick = { showClearAllDialog = false }) {
-                    Text("Cancel")
-                }
-            },
-            shape = BouncyShape,
-        )
-    }
-
-    // ── Export dialog ─────────────────────────────────────────────────────
-    if (showExportDialog) {
-        var exportFormat by remember { mutableIntStateOf(0) }
-        AlertDialog(
-            onDismissRequest = { showExportDialog = false },
-            icon = { Icon(Icons.Rounded.Download, contentDescription = null) },
-            title = { Text("Export Logs", fontWeight = FontWeight.Black) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("Choose a format to export your ${notifications.size} captured notifications.")
-                    ToolzConnectedButtonGroup(
-                        selectedIndex = exportFormat,
-                        options = listOf("JSON", "TXT"),
-                        onOptionSelected = { exportFormat = it },
+                val text = resolveNotificationMessage(event)
+                if (text.isNotBlank()) {
+                    snackbarQueue.trySend(
+                        TransientNotifMessage(
+                            text = text,
+                            undoable = event.type == NotificationMessage.DELETED,
+                        ),
                     )
                 }
-            },
-            confirmButton = {
-                ToolzExpressiveButton(
-                    onClick = {
-                        vibrationManager?.vibrateClick()
-                        viewModel.exportLogs(context, if (exportFormat == 0) "JSON" else "TXT")
-                        showExportDialog = false
-                    },
-                ) { Text("Export") }
-            },
-            dismissButton = {
-                ToolzOutlinedExpressiveButton(onClick = { showExportDialog = false }) {
-                    Text("Cancel")
-                }
-            },
-            shape = BouncyShape,
-        )
+            }
+        }
     }
 
-    // ── Category manager ──────────────────────────────────────────────────
-    if (showCategoryManager) {
-        CategoryManagerDialog(
-            categories = categories,
-            onDismiss = { showCategoryManager = false },
-            onAddCategory = viewModel::addCategory,
-            onRemoveCategory = viewModel::removeCategory,
-        )
+    LaunchedEffect(Unit) {
+        for (item in snackbarQueue) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = item.text,
+                actionLabel = if (item.undoable) undoLabelState else null,
+                duration = if (item.undoable) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (item.undoable && result == SnackbarResult.ActionPerformed) {
+                viewModel.undoLastDelete()
+            }
+        }
     }
 
-    // ── Hidden apps sheet ─────────────────────────────────────────────────
-    if (showHiddenAppsSheet) {
-        HiddenAppsSheet(
-            hiddenApps = hiddenApps,
-            onDismiss = { showHiddenAppsSheet = false },
-            onUnhide = { pkg ->
-                vibrationManager?.vibrateTick()
-                viewModel.unhideApp(pkg)
-            },
-        )
-    }
-
-    if (showShizukuSetup) {
-        com.frerox.toolz.ui.components.ShizukuSetupBottomSheet(
-            onDismiss = { showShizukuSetup = false }
-        )
-    }
-}
-
-// ─── Feed Pane ────────────────────────────────────────────────────────────────
-
-@Composable
-private fun NotificationFeedPane(
-    notifications: List<NotificationEntry>,
-    searchQuery: String,
-    selectedCategory: String,
-    selectedDateFilter: String,
-    categories: List<String>,
-    selectedNotification: NotificationEntry?,
-    isPermissionGranted: Boolean,
-    showSearchBar: Boolean,
-    shizukuAuthorized: Boolean,
-    onShizukuClick: () -> Unit,
-    onToggleSearch: () -> Unit,
-    onSearchQueryChange: (String) -> Unit,
-    onCategorySelect: (String) -> Unit,
-    onDateFilterSelect: (String) -> Unit,
-    onNotificationClick: (NotificationEntry) -> Unit,
-    onNotificationLongClick: (NotificationEntry) -> Unit,
-    onDeleteNotification: (Long) -> Unit,
-    onNavigateBack: () -> Unit,
-    onClearAll: () -> Unit,
-    onExport: () -> Unit,
-    onManageCategories: () -> Unit,
-    onManageHiddenApps: () -> Unit,
-    onPermissionClick: () -> Unit,
-) {
-    val vibrationManager = LocalVibrationManager.current
-    val performanceMode = LocalPerformanceMode.current
-    val listState = rememberLazyListState()
-    var collapsedGroups by rememberSaveable { mutableStateOf(setOf<String>()) }
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(
-        snapAnimationSpec = spring(stiffness = Spring.StiffnessMediumLow)
-    )
-
-    val selectedDateIndex = kDateFilterValues.indexOf(selectedDateFilter).coerceAtLeast(0)
-    val groupedNotifications = remember(notifications) {
-        notifications.groupBy { it.dateGroup() }
-    }
-    val totalApps = remember(notifications) {
-        notifications.map { it.packageName }.distinct().size
-    }
-    val todayCount = remember(notifications) {
-        notifications.count { it.timestamp >= System.currentTimeMillis() - 86_400_000L }
+    BackHandler(enabled = state.isSelectionMode || state.showTrash || state.query.isNotEmpty()) {
+        when {
+            state.isSelectionMode -> viewModel.clearSelection()
+            state.showTrash -> viewModel.setShowTrash(false)
+            state.query.isNotEmpty() -> viewModel.onSearchQueryChanged("")
+        }
     }
 
     Scaffold(
@@ -596,370 +382,735 @@ private fun NotificationFeedPane(
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = Color.Transparent,
         topBar = {
-            Column {
-                ExpressiveTopAppBar(
-                    title = stringResource(R.string.st_NotificationVaultScreen_v1),
-                    subtitle = if (notifications.isEmpty()) "No captures" else "${notifications.size} archived",
-                    navigationIcon = {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.st_FileConverterScreen_b3))
-                        }
-                    },
-                    actions = {
-                        // Shizuku
-                        IconButton(onClick = onShizukuClick) {
-                            Icon(
-                                Icons.Rounded.Memory,
-                                contentDescription = "Shizuku",
-                                tint = if (shizukuAuthorized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                navigationIcon = {
+                    IconButton(
+                        onClick = {
+                            haptic.tick()
+                            when {
+                                state.isSelectionMode -> viewModel.clearSelection()
+                                state.showTrash -> viewModel.setShowTrash(false)
+                                else -> onNavigateBack()
+                            }
+                        },
+                    ) {
+                        Icon(
+                            if (state.isSelectionMode) Icons.Rounded.Clear
+                            else Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                        )
+                    }
+                },
+                title = {
+                    Column {
+                        Text(
+                            text = when {
+                                state.isSelectionMode -> "${state.selection.size} selected"
+                                state.showTrash -> "Trash"
+                                else -> stringResource(R.string.st_NotificationVaultScreen_v1)
+                            },
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!state.isSelectionMode) {
+                            val sub = when {
+                                state.sandboxActive -> "Demo sandbox active"
+                                state.showTrash -> "${state.trashed.size} trashed"
+                                !state.settings.vaultEnabled -> "Capture paused"
+                                state.gate.status == NotificationGate.Status.ACTIVE_PRIVILEGED -> "Live · Privileged"
+                                state.gate.status == NotificationGate.Status.ACTIVE_STANDARD -> "Live · Standard"
+                                else -> "Notification access needed"
+                            }
+                            Text(
+                                text = sub,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        // Animated search toggle
-                        IconButton(onClick = onToggleSearch) {
-                            AnimatedContent(
-                                targetState = showSearchBar,
-                                transitionSpec = {
-                                    (scaleIn(spring(0.5f, Spring.StiffnessMediumLow)) + fadeIn()) togetherWith
-                                            (scaleOut() + fadeOut())
+                    }
+                },
+                actions = {
+                    if (state.isSelectionMode) {
+                        val allSelected = state.visibleEntries.isNotEmpty() &&
+                            state.selection.size == state.visibleEntries.size
+                        IconButton(
+                            onClick = {
+                                haptic.click()
+                                if (allSelected) viewModel.clearSelection() else viewModel.selectAllVisible()
+                            },
+                        ) {
+                            Icon(
+                                if (allSelected) Icons.Rounded.Close else Icons.Rounded.CheckCircle,
+                                contentDescription = if (allSelected) "Clear selection" else "Select all",
+                            )
+                        }
+                    } else {
+                        if (!state.showTrash) {
+                            BadgedBox(
+                                badge = {
+                                    if (state.trashed.isNotEmpty()) {
+                                        Badge {
+                                            Text(
+                                                if (state.trashed.size > 99) "99+"
+                                                else state.trashed.size.toString(),
+                                            )
+                                        }
+                                    }
                                 },
-                                label = "search_icon",
-                            ) { searching ->
-                                Icon(
-                                    if (searching) Icons.Rounded.SearchOff else Icons.Rounded.Search,
-                                    contentDescription = if (searching) "Close search" else "Search",
-                                )
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        haptic.click()
+                                        viewModel.setShowTrash(true)
+                                    },
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Delete,
+                                        contentDescription = "Open trash",
+                                    )
+                                }
                             }
                         }
-                        // Export
-                        IconButton(onClick = {
-                            vibrationManager?.vibrateTick()
-                            onExport()
-                        }) {
-                            Icon(Icons.Rounded.FileUpload, contentDescription = "Export logs")
-                        }
-                        // Overflow menu
-                        var menuExpanded by remember { mutableStateOf(false) }
                         Box {
-                            IconButton(onClick = {
-                                vibrationManager?.vibrateTick()
-                                menuExpanded = true
-                            }) {
-                                Icon(Icons.Rounded.MoreVert, contentDescription = "More")
+                            IconButton(onClick = { haptic.click(); showOverflow = true }) {
+                                Icon(Icons.Rounded.MoreVert, contentDescription = "More options")
                             }
                             DropdownMenu(
-                                expanded = menuExpanded,
-                                onDismissRequest = { menuExpanded = false },
-                                shape = MediumExpressiveShape,
+                                expanded = showOverflow,
+                                onDismissRequest = { showOverflow = false },
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("Manage Categories") },
-                                    leadingIcon = { Icon(Icons.Rounded.Category, null) },
+                                    text = { Text("Select all") },
+                                    leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) },
                                     onClick = {
-                                        menuExpanded = false
-                                        onManageCategories()
+                                        showOverflow = false
+                                        viewModel.selectAllVisible()
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Hidden Apps") },
-                                    leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
+                                    text = { Text("Settings") },
+                                    leadingIcon = { Icon(Icons.Rounded.Settings, null) },
                                     onClick = {
-                                        menuExpanded = false
-                                        onManageHiddenApps()
+                                        showOverflow = false
+                                        showSettings = true
                                     },
                                 )
-                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("Status") },
+                                    leadingIcon = { Icon(Icons.Rounded.Shield, null) },
+                                    onClick = {
+                                        showOverflow = false
+                                        showStatus = true
+                                    },
+                                )
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            "Clear All",
-                                            color = MaterialTheme.colorScheme.error,
+                                            if (state.settings.vaultEnabled) "Pause capture"
+                                            else "Resume capture",
                                         )
                                     },
                                     leadingIcon = {
                                         Icon(
-                                            Icons.Rounded.DeleteForever,
+                                            if (state.settings.vaultEnabled) Icons.Rounded.Pause
+                                            else Icons.Rounded.PlayArrow,
                                             null,
-                                            tint = MaterialTheme.colorScheme.error,
                                         )
                                     },
                                     onClick = {
-                                        menuExpanded = false
-                                        onClearAll()
+                                        showOverflow = false
+                                        viewModel.setVaultEnabled(!state.settings.vaultEnabled)
                                     },
                                 )
-                            }
-                        }
-                    },
-                    scrollBehavior = scrollBehavior,
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                )
-
-                // ── Animated search bar ────────────────────────────────
-                AnimatedVisibility(
-                    visible = showSearchBar,
-                    enter = slideInVertically(spring(dampingRatio = Spring.DampingRatioMediumBouncy)) { -it } +
-                            fadeIn(tween(200)),
-                    exit = slideOutVertically { -it } + fadeOut(tween(150)),
-                ) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .padding(bottom = 8.dp),
-                        placeholder = { Text(stringResource(R.string.st_NotificationVaultScreen_sn_hint2)) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                        trailingIcon = {
-                            AnimatedVisibility(visible = searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { onSearchQueryChange("") }) {
-                                    Icon(Icons.Rounded.Close, null)
+                                DropdownMenuItem(
+                                    text = { Text("Sync active notifications") },
+                                    leadingIcon = { Icon(Icons.Rounded.Sync, null) },
+                                    onClick = {
+                                        showOverflow = false
+                                        viewModel.syncActiveNotifications(notify = true)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Categories") },
+                                    leadingIcon = { Icon(Icons.Rounded.Category, null) },
+                                    onClick = {
+                                        showOverflow = false
+                                        showCategories = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Hidden apps (${state.hiddenApps.size})") },
+                                    leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
+                                    onClick = {
+                                        showOverflow = false
+                                        showHiddenApps = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Export JSON") },
+                                    leadingIcon = { Icon(Icons.Rounded.Download, null) },
+                                    onClick = {
+                                        showOverflow = false
+                                        viewModel.exportHistory {}
+                                    },
+                                )
+                                HorizontalDivider()
+                                if (state.showTrash) {
+                                    DropdownMenuItem(
+                                        text = { Text("Empty trash") },
+                                        leadingIcon = { Icon(Icons.Rounded.DeleteForever, null) },
+                                        onClick = {
+                                            showOverflow = false
+                                            showEmptyTrashDialog = true
+                                        },
+                                    )
+                                } else {
+                                    DropdownMenuItem(
+                                        text = { Text("Clear unpinned") },
+                                        leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                                        onClick = {
+                                            showOverflow = false
+                                            showClearDialog = true
+                                        },
+                                    )
                                 }
                             }
-                        },
-                        singleLine = true,
-                        shape = SmallExpressiveShape,
-                    )
-                }
-
-                // ── Date filter connected group ────────────────────────
-                ToolzConnectedButtonGroup(
-                    selectedIndex = selectedDateIndex,
-                    options = kDateFilterLabels,
-                    onOptionSelected = { idx ->
-                        vibrationManager?.vibrateTick()
-                        onDateFilterSelect(kDateFilterValues[idx])
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 8.dp),
-                )
-
-                // ── Category chips ─────────────────────────────────────
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalFadingEdges(left = 12.dp, right = 12.dp)
-                        .padding(bottom = 4.dp),
-                ) {
-                    items(categories, key = { it }) { category ->
-                        ExpressiveFilterChip(
-                            selected = selectedCategory == category,
-                            onClick = { onCategorySelect(category) },
-                            label = { Text(category) },
-                            leadingIcon = if (selectedCategory == category) {
-                                { Icon(Icons.Rounded.Check, null, Modifier.size(14.dp)) }
-                            } else null,
-                        )
-                    }
-                }
-
-                // ── Permission warning ─────────────────────────────────
-                AnimatedVisibility(visible = !isPermissionGranted) {
-                    Surface(
-                        onClick = onPermissionClick,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        shape = MediumExpressiveShape,
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(
-                                Icons.Rounded.SecurityUpdateWarning,
-                                null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    stringResource(R.string.st_NotificationVaultScreen_ld3),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Black,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                                Text(
-                                    stringResource(R.string.st_NotificationVaultScreen_ttgna4),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                )
-                            }
-                            Icon(
-                                Icons.Rounded.ChevronRight,
-                                null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
                         }
                     }
-                }
-            }
+                },
+                scrollBehavior = scrollBehavior,
+            )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            // ── Stats summary bar ──────────────────────────────────────────
             AnimatedVisibility(
-                visible = notifications.isNotEmpty(),
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut(),
+                visible = state.isSelectionMode,
+                enter = slideInVertically(animationSpec = spatialSpring()) { it } +
+                    fadeIn(animationSpec = effectsSpring()),
+                exit = slideOutVertically(animationSpec = spatialSpring()) { it } +
+                    fadeOut(animationSpec = effectsSpring()),
             ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.95f),
-                    tonalElevation = 6.dp,
-                    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-                    modifier = Modifier.padding(horizontal = 8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 16.dp)
-                            .navigationBarsPadding(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        StatPill(
-                            icon = Icons.Rounded.Notifications,
-                            value = notifications.size.toString(),
-                            label = "Archived",
-                        )
-                        StatPill(
-                            icon = Icons.Rounded.Today,
-                            value = todayCount.toString(),
-                            label = "Today",
-                        )
-                        StatPill(
-                            icon = Icons.Rounded.Apps,
-                            value = totalApps.toString(),
-                            label = "Apps",
-                        )
-                    }
-                }
+                SelectionActionBar(
+                    state = state,
+                    viewModel = viewModel,
+                    onDeleteForever = { showDeleteForeverDialog = true },
+                )
             }
         },
-    ) { paddingValues ->
-        AnimatedContent(
-            targetState = notifications.isEmpty(),
-            transitionSpec = {
-                (fadeIn(tween(300)) + scaleIn(tween(300), 0.95f)) togetherWith
-                        (fadeOut(tween(200)) + scaleOut(tween(200), 0.97f))
-            },
-            label = "feed_content",
+        floatingActionButton = {
+            AnimatedVisibility(
+                visible = !state.isSelectionMode && !state.showTrash,
+                enter = fadeIn(effectsSpring()) + scaleIn(playfulSpring(), initialScale = 0.6f),
+                exit = fadeOut(effectsSpring()) + scaleOut(effectsSpring(), targetScale = 0.6f),
+            ) {
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        if (!state.busy) {
+                            haptic.click()
+                            viewModel.syncActiveNotifications(notify = true)
+                        }
+                    },
+                    expanded = fabExpanded,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    icon = {
+                        if (state.busy) {
+                            ExpressivePulseIndicator(modifier = Modifier.size(20.dp))
+                        } else {
+                            Icon(Icons.Rounded.Sync, null)
+                        }
+                    },
+                    text = { Text("Sync active") },
+                )
+            }
+        },
+    ) { padding ->
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues),
-        ) { isEmpty ->
-            if (isEmpty) {
-                EmptyVaultState(isFiltering = searchQuery.isNotEmpty() || selectedCategory != "All")
-            } else {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        top = 8.dp,
-                        end = 16.dp,
-                        bottom = 16.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .run {
-                            if (!performanceMode) fadingEdges(top = 20.dp, bottom = 20.dp) else this
-                        },
+                .padding(padding),
+        ) {
+            NoticeHost(
+                state = state,
+                onGrantPrivileged = viewModel::grantListenerViaPrivileged,
+                onOpenSystemSettings = {
+                    runCatching { context.startActivity(viewModel.listenerSettingsIntent()) }
+                },
+                onResumeVault = { viewModel.setVaultEnabled(true) },
+                onOpenStatus = { showStatus = true },
+            )
+
+            AnimatedContent(
+                targetState = state.showTrash,
+                transitionSpec = {
+                    (fadeIn(effectsSpring()) + slideInVertically(spatialSpring()) { -it / 4 }) togetherWith
+                        (fadeOut(effectsSpring()) + slideOutVertically(spatialSpring()) { -it / 4 })
+                },
+                label = "notifSearchBarTransition",
+            ) { inTrash ->
+                if (!inTrash) {
+                    SearchAndFilters(
+                        query = state.query,
+                        quickFilter = state.quickFilter,
+                        selectedCategory = state.selectedCategory,
+                        categories = state.categories,
+                        quickCounts = state.quickFilterCounts,
+                        categoryCounts = state.categoryCounts,
+                        onQueryChange = viewModel::onSearchQueryChanged,
+                        onQuickFilterChange = viewModel::setQuickFilter,
+                        onCategoryChange = viewModel::setCategory,
+                    )
+                } else {
+                    SearchOnlyBar(
+                        query = state.query,
+                        onQueryChange = viewModel::onSearchQueryChanged,
+                    )
+                }
+            }
+
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = {
+                    haptic.tick()
+                    refreshing = true
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                state = pullState,
+                indicator = {
+                    ExpressiveRefreshIndicator(
+                        state = pullState,
+                        isRefreshing = refreshing,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                },
+            ) {
+                val bodyState = when {
+                    !state.loaded -> "loading"
+                    state.visibleEntries.isEmpty() && state.query.isNotBlank() -> "empty_search"
+                    state.visibleEntries.isEmpty() && state.showTrash -> "empty_trash"
+                    state.visibleEntries.isEmpty() &&
+                        (state.quickFilter != NotificationQuickFilter.ALL || state.selectedCategory != "All") -> "empty_filter"
+                    state.visibleEntries.isEmpty() -> "empty_all"
+                    else -> "list"
+                }
+                AnimatedContent(
+                    targetState = bodyState,
+                    transitionSpec = {
+                        (fadeIn(effectsSpring()) + scaleIn(spatialSpring(), initialScale = 0.98f)) togetherWith
+                            fadeOut(effectsSpring())
+                    },
+                    label = "notifBodyTransition",
+                ) { target ->
+                    when (target) {
+                        "loading" -> LoadingState()
+                        "empty_search" -> EmptyState(
+                            icon = Icons.Rounded.Search,
+                            title = "No matching notifications",
+                            body = "Nothing matched \"${state.query}\".",
+                            actionLabel = "Clear search",
+                            onAction = { viewModel.onSearchQueryChanged("") },
+                        )
+                        "empty_trash" -> EmptyState(
+                            icon = Icons.Rounded.Delete,
+                            title = "Trash is empty",
+                            body = "Deleted notifications stay here for 7 days before permanent removal.",
+                            actionLabel = "Back to vault",
+                            onAction = { viewModel.setShowTrash(false) },
+                        )
+                        "empty_filter" -> EmptyState(
+                            icon = Icons.Rounded.FilterList,
+                            title = "No notifications in this filter",
+                            body = "Try switching back to All to see your full notification history.",
+                            actionLabel = "Show all",
+                            onAction = {
+                                viewModel.setQuickFilter(NotificationQuickFilter.ALL)
+                                viewModel.setCategory("All")
+                            },
+                        )
+                        "empty_all" -> EmptyState(
+                            icon = Icons.Rounded.NotificationsActive,
+                            title = "Notification Vault is empty",
+                            body = if (state.gate.capabilities.listenerEnabled) {
+                                "Incoming notifications will appear here automatically."
+                            } else {
+                                "Grant Notification Access so Toolz can archive incoming notifications."
+                            },
+                            actionLabel = if (state.gate.capabilities.listenerEnabled) {
+                                "Sync active"
+                            } else {
+                                "Set up access"
+                            },
+                            onAction = {
+                                if (state.gate.capabilities.listenerEnabled) {
+                                    viewModel.syncActiveNotifications(notify = true)
+                                } else {
+                                    showStatus = true
+                                }
+                            },
+                            secondaryLabel = "Settings",
+                            onSecondaryAction = { showSettings = true },
+                        )
+                        else -> NotificationHistoryList(
+                            state = state,
+                            viewModel = viewModel,
+                            listState = listState,
+                            now = now,
+                            copyFlashEntryId = copyFlashEntryId,
+                            copyFlashToken = copyFlashToken,
+                            onOpen = { entry ->
+                                if (state.isSelectionMode) {
+                                    viewModel.toggleSelection(entry.id)
+                                } else {
+                                    detailId = entry.id
+                                }
+                            },
+                            onLongPress = { entry ->
+                                haptic.longClick()
+                                viewModel.toggleSelection(entry.id)
+                            },
+                            onCopy = viewModel::copyEntry,
+                            onPin = viewModel::togglePin,
+                            onDelete = viewModel::deleteEntry,
+                            onRestore = viewModel::restoreEntry,
+                            onDeleteForever = { entry -> pendingDeleteForeverId = entry.id },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    detailEntry?.let { entry ->
+        NotificationDetailSheet(
+            entry = entry,
+            categories = state.categories.filter { it != "All" },
+            now = now,
+            onDismiss = { detailId = null },
+            onCopy = { viewModel.copyEntry(entry) },
+            onPin = { viewModel.togglePin(entry) },
+            onHideApp = {
+                viewModel.hideApp(entry.packageName)
+                detailId = null
+            },
+            onDismissFromShade = { viewModel.dismissFromShade(entry) },
+            onCategoryChange = { cat -> viewModel.updateAppCategory(entry.packageName, cat) },
+            onOpenApp = {
+                val launch = context.packageManager.getLaunchIntentForPackage(entry.packageName)
+                if (launch != null) {
+                    runCatching { context.startActivity(launch) }
+                } else {
+                    val settingsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", entry.packageName, null)
+                    }
+                    runCatching { context.startActivity(settingsIntent) }
+                }
+            },
+            onShare = {
+                val shareBody = buildString {
+                    append(entry.appName)
+                    if (!entry.title.isNullOrBlank()) append(": ").append(entry.title)
+                    val body = entry.displayBody
+                    if (body.isNotBlank()) append("\n").append(body)
+                }
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, shareBody)
+                }
+                runCatching { context.startActivity(Intent.createChooser(intent, "Share notification")) }
+            },
+            onDelete = {
+                viewModel.deleteEntry(entry)
+                detailId = null
+            },
+            onRestore = {
+                viewModel.restoreEntry(entry)
+                detailId = null
+            },
+            onDeleteForever = {
+                pendingDeleteForeverId = entry.id
+                detailId = null
+            },
+        )
+    }
+
+    if (showStatus) {
+        NotificationStatusSheet(
+            state = state,
+            onDismiss = { showStatus = false },
+            onGrantPrivileged = viewModel::grantListenerViaPrivileged,
+            onRequestShizuku = viewModel::requestShizukuAuthorization,
+            onOpenSystemSettings = {
+                runCatching { context.startActivity(viewModel.listenerSettingsIntent()) }
+            },
+            onInstallShizuku = {
+                runCatching { context.startActivity(viewModel.shizukuInstallIntent()) }
+            },
+            onSyncNow = { viewModel.syncActiveNotifications(notify = true) },
+        )
+    }
+
+    if (showSettings) {
+        NotificationSettingsSheet(
+            state = state,
+            onDismiss = { showSettings = false },
+            onToggleVault = viewModel::setVaultEnabled,
+            onTogglePrivileged = viewModel::setPrivilegedEnabled,
+            onRetentionChange = viewModel::setRetentionDays,
+            onOpenCategories = {
+                showSettings = false
+                showCategories = true
+            },
+            onOpenHiddenApps = {
+                showSettings = false
+                showHiddenApps = true
+            },
+            onExport = { viewModel.exportHistory {} },
+            onClearAll = {
+                showSettings = false
+                showClearDialog = true
+            },
+        )
+    }
+
+    if (showHiddenApps) {
+        HiddenAppsSheet(
+            hiddenApps = state.hiddenApps,
+            distinctPackages = state.distinctPackages,
+            onUnhide = viewModel::unhideApp,
+            onHide = viewModel::hideApp,
+            onDismiss = { showHiddenApps = false },
+        )
+    }
+
+    if (showCategories) {
+        CategoryManagerSheet(
+            categories = state.categories.filter { it != "All" },
+            onAddCategory = viewModel::addCustomCategory,
+            onRemoveCategory = viewModel::removeCustomCategory,
+            onDismiss = { showCategories = false },
+        )
+    }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text("Clear unpinned notifications?") },
+            text = { Text("Unpinned notifications will move to Trash. Pinned items stay untouched.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearDialog = false
+                        viewModel.clearAll()
+                    },
                 ) {
-                    kDateGroups.forEach { group ->
-                        val groupItems = groupedNotifications[group] ?: return@forEach
-                        if (groupItems.isEmpty()) return@forEach
+                    Text("Clear", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
 
-                        // Sticky group header
-                        stickyHeader(key = "header_$group") {
-                            val isCollapsed = collapsedGroups.contains(group)
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                tonalElevation = 2.dp,
-                                onClick = {
-                                    vibrationManager?.vibrateTick()
-                                    collapsedGroups = if (isCollapsed) collapsedGroups - group else collapsedGroups + group
-                                }
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Text(
-                                        group,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Black,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.Notifications,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp),
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                            Text(
-                                                "${groupItems.size}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Black,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            )
-                                        }
-                                    }
-                                    HorizontalDivider(
-                                        modifier = Modifier.weight(1f),
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            vibrationManager?.vibrateTick()
-                                            collapsedGroups = if (isCollapsed) collapsedGroups - group else collapsedGroups + group
-                                        },
-                                        modifier = Modifier.size(24.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isCollapsed) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
-                                            contentDescription = if (isCollapsed) "Expand" else "Collapse",
-                                            modifier = Modifier.size(16.dp),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
+    if (showEmptyTrashDialog) {
+        AlertDialog(
+            onDismissRequest = { showEmptyTrashDialog = false },
+            title = { Text("Empty trash?") },
+            text = { Text("All trashed notifications will be permanently deleted.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showEmptyTrashDialog = false
+                        viewModel.emptyTrash()
+                    },
+                ) {
+                    Text("Delete forever", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEmptyTrashDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
 
-                        if (!collapsedGroups.contains(group)) {
-                            itemsIndexed(groupItems, key = { _, item -> item.id }) { index, notification ->
-                                SwipeToDismissNotification(
-                                    notification = notification,
-                                    isSelected = selectedNotification?.id == notification.id,
-                                    onClick = { onNotificationClick(notification) },
-                                    onLongClick = { onNotificationLongClick(notification) },
-                                    onDismiss = { onDeleteNotification(notification.id) },
-                                )
-                            }
-                        }
+    if (showDeleteForeverDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteForeverDialog = false },
+            title = { Text("Delete ${state.selection.size} permanently?") },
+            text = { Text("This cannot be undone.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteForeverDialog = false
+                        viewModel.deleteSelectedForever()
+                    },
+                ) {
+                    Text("Delete forever", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteForeverDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    pendingDeleteForeverId?.let { id ->
+        val entry = state.trashed.firstOrNull { it.id == id }
+            ?: state.entries.firstOrNull { it.id == id }
+        AlertDialog(
+            onDismissRequest = { pendingDeleteForeverId = null },
+            title = { Text("Delete notification permanently?") },
+            text = { Text("This notification will be removed forever.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDeleteForeverId = null
+                        if (entry != null) viewModel.deleteForever(entry)
+                    },
+                ) {
+                    Text("Delete forever", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteForeverId = null }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+private fun resolveNotificationMessage(event: NotificationEvent.Message): String = when (event.type) {
+    NotificationMessage.COPIED -> "Copied to clipboard"
+    NotificationMessage.SELECTION_COPIED -> "Copied ${event.count} notification(s)"
+    NotificationMessage.PINNED -> "Pinned"
+    NotificationMessage.UNPINNED -> "Unpinned"
+    NotificationMessage.DELETED -> "Moved to Trash"
+    NotificationMessage.DELETED_FOREVER -> "Deleted permanently"
+    NotificationMessage.RESTORED -> "Restored"
+    NotificationMessage.TRASH_EMPTY -> "Trash emptied"
+    NotificationMessage.CLEARED -> "Unpinned notifications moved to Trash"
+    NotificationMessage.SYNCED -> "Synced ${event.count} active notification(s)"
+    NotificationMessage.SYNC_EMPTY -> "No new active notifications"
+    NotificationMessage.LISTENER_GRANTED -> "Notification Access enabled"
+    NotificationMessage.LISTENER_FAILED -> event.detail ?: "Could not grant Notification Access"
+    NotificationMessage.SHIZUKU_GRANTED -> "Shizuku authorized"
+    NotificationMessage.SHIZUKU_DENIED -> "Shizuku permission denied"
+    NotificationMessage.SHIZUKU_NOT_RUNNING -> "Shizuku is not running"
+    NotificationMessage.ALREADY_AUTHORIZED -> "Privileged access already authorized"
+    NotificationMessage.APP_HIDDEN -> "App hidden from vault"
+    NotificationMessage.APP_UNHIDDEN -> "App restored to vault"
+    NotificationMessage.CATEGORY_UPDATED -> "App category updated"
+    NotificationMessage.DISMISSED_ACTIVE -> "Dismissed from status bar"
+    NotificationMessage.EXPORTED -> "Exported to ${event.detail ?: "Exports"}"
+    NotificationMessage.EXPORT_FAILED -> "Export failed"
+    NotificationMessage.SANDBOX -> "Demo sandbox active"
+}
+
+@Composable
+private fun NoticeHost(
+    state: NotificationUiState,
+    onGrantPrivileged: () -> Unit,
+    onOpenSystemSettings: () -> Unit,
+    onResumeVault: () -> Unit,
+    onOpenStatus: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    when {
+        !state.loaded -> Unit
+        !state.settings.vaultEnabled -> {
+            NoticeCard(
+                icon = Icons.Rounded.NotificationsPaused,
+                title = "Notification Vault is paused",
+                body = "Incoming notifications are not being archived.",
+                containerColor = scheme.surfaceContainerHigh,
+                contentColor = scheme.onSurface,
+                primaryLabel = "Resume",
+                onPrimary = onResumeVault,
+            )
+        }
+        state.showSetupBanner -> {
+            val hasPriv = state.gate.capabilities.hasPrivilegedBackend
+            NoticeCard(
+                icon = Icons.Rounded.AdminPanelSettings,
+                title = "Notification Access needed",
+                body = if (hasPriv) {
+                    "Privileged access is ready. Enable Notification Access with one tap or open system settings."
+                } else {
+                    "Grant Notification Access in Android settings so Toolz can archive incoming notifications."
+                },
+                containerColor = scheme.errorContainer.copy(alpha = 0.72f),
+                contentColor = scheme.onErrorContainer,
+                primaryLabel = if (hasPriv) "Grant 1-tap" else "Open settings",
+                onPrimary = if (hasPriv) onGrantPrivileged else onOpenSystemSettings,
+                secondaryLabel = if (hasPriv) "System settings" else "Details",
+                onSecondary = if (hasPriv) onOpenSystemSettings else onOpenStatus,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NoticeCard(
+    icon: ImageVector,
+    title: String,
+    body: String,
+    containerColor: Color,
+    contentColor: Color,
+    primaryLabel: String,
+    onPrimary: () -> Unit,
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null,
+) {
+    val haptic = rememberToolzHapticFeedback()
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = ScreenGutter, vertical = 6.dp),
+        shape = RoundedCornerShape(OuterRadius),
+        color = containerColor,
+        contentColor = contentColor,
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        body,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentColor.copy(alpha = 0.85f),
+                    )
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                ToolzExpressiveButton(
+                    onClick = { haptic.click(); onPrimary() },
+                    modifier = Modifier.weight(1f).heightIn(min = ControlHeight),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(primaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (secondaryLabel != null && onSecondary != null) {
+                    ToolzOutlinedExpressiveButton(
+                        onClick = { haptic.tick(); onSecondary() },
+                        modifier = Modifier.weight(1f).heightIn(min = ControlHeight),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -967,911 +1118,1387 @@ private fun NotificationFeedPane(
     }
 }
 
-// ─── Swipe-to-Dismiss ─────────────────────────────────────────────────────────
+@Composable
+private fun SearchOnlyBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = ScreenGutter, vertical = 6.dp),
+    ) {
+        ExpressiveSearchField(
+            query = query,
+            onQueryChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search trashed notifications") },
+            leadingIcon = {
+                Icon(
+                    Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            trailingIcon = {
+                AnimatedVisibility(
+                    visible = query.isNotEmpty(),
+                    enter = fadeIn(effectsSpring()) + scaleIn(playfulSpring(), initialScale = 0.6f),
+                    exit = fadeOut(effectsSpring()) + scaleOut(effectsSpring(), targetScale = 0.6f),
+                ) {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+        )
+    }
+}
 
 @Composable
-private fun SwipeToDismissNotification(
-    notification: NotificationEntry,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onDismiss: () -> Unit,
+private fun SearchAndFilters(
+    query: String,
+    quickFilter: NotificationQuickFilter,
+    selectedCategory: String,
+    categories: List<String>,
+    quickCounts: Map<NotificationQuickFilter, Int>,
+    categoryCounts: Map<String, Int>,
+    onQueryChange: (String) -> Unit,
+    onQuickFilterChange: (NotificationQuickFilter) -> Unit,
+    onCategoryChange: (String) -> Unit,
 ) {
+    val haptic = rememberToolzHapticFeedback()
+    val filterListState = rememberLazyListState()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ExpressiveSearchField(
+            query = query,
+            onQueryChange = onQueryChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = ScreenGutter),
+            placeholder = { Text("Search apps, titles, messages") },
+            leadingIcon = {
+                Icon(
+                    Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            trailingIcon = {
+                AnimatedVisibility(
+                    visible = query.isNotEmpty(),
+                    enter = fadeIn(effectsSpring()) + scaleIn(playfulSpring(), initialScale = 0.6f),
+                    exit = fadeOut(effectsSpring()) + scaleOut(effectsSpring(), targetScale = 0.6f),
+                ) {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+        )
+
+        LazyRow(
+            state = filterListState,
+            modifier = Modifier.horizontalFadingEdges(filterListState, left = 16.dp, right = 16.dp),
+            contentPadding = PaddingValues(horizontal = ScreenGutter),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(NotificationQuickFilter.entries, key = { it.name }) { filter ->
+                val count = quickCounts[filter] ?: 0
+                val label = when (filter) {
+                    NotificationQuickFilter.ALL -> "All ($count)"
+                    NotificationQuickFilter.TODAY -> "Today ($count)"
+                    NotificationQuickFilter.YESTERDAY -> "Yesterday ($count)"
+                    NotificationQuickFilter.WEEK -> "7 Days ($count)"
+                    NotificationQuickFilter.SPAM -> "Spam ($count)"
+                }
+                val isSelected = quickFilter == filter
+                ExpressiveFilterChip(
+                    selected = isSelected,
+                    onClick = {
+                        haptic.tick()
+                        onQuickFilterChange(filter)
+                    },
+                    label = { Text(label) },
+                    leadingIcon = if (isSelected) {
+                        { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }
+                    } else {
+                        null
+                    },
+                )
+            }
+            items(categories.filter { it != "All" }, key = { "cat_$it" }) { cat ->
+                val count = categoryCounts[cat] ?: 0
+                val isSelected = selectedCategory.equals(cat, ignoreCase = true)
+                if (count > 0 || isSelected) {
+                    ExpressiveFilterChip(
+                        selected = isSelected,
+                        onClick = {
+                            haptic.tick()
+                            val next = if (isSelected) "All" else cat
+                            onCategoryChange(next)
+                        },
+                        label = { Text("$cat ($count)") },
+                        leadingIcon = if (isSelected) {
+                            { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionActionBar(
+    state: NotificationUiState,
+    viewModel: NotificationVaultViewModel,
+    onDeleteForever: () -> Unit,
+) {
+    val haptic = rememberToolzHapticFeedback()
+    Surface(
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (state.showTrash) {
+                SelectionAction(
+                    icon = Icons.Rounded.RestoreFromTrash,
+                    label = "Restore",
+                    onClick = { haptic.tick(); viewModel.restoreSelected() },
+                )
+                SelectionAction(
+                    icon = Icons.Rounded.DeleteForever,
+                    label = "Delete forever",
+                    tint = MaterialTheme.colorScheme.error,
+                    onClick = { haptic.tick(); onDeleteForever() },
+                )
+            } else {
+                SelectionAction(
+                    icon = Icons.Rounded.ContentCopy,
+                    label = "Copy",
+                    onClick = { haptic.click(); viewModel.copySelected() },
+                )
+                SelectionAction(
+                    icon = Icons.Rounded.PushPin,
+                    label = "Pin",
+                    onClick = { haptic.tick(); viewModel.pinSelected() },
+                )
+                SelectionAction(
+                    icon = Icons.Rounded.Delete,
+                    label = "Trash",
+                    tint = MaterialTheme.colorScheme.error,
+                    onClick = { haptic.tick(); viewModel.deleteSelected() },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.SelectionAction(
+    icon: ImageVector,
+    label: String,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit,
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier
+            .weight(1f)
+            .heightIn(min = 48.dp),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = tint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NotificationHistoryList(
+    state: NotificationUiState,
+    viewModel: NotificationVaultViewModel,
+    listState: LazyListState,
+    now: Long,
+    copyFlashEntryId: Long?,
+    copyFlashToken: Int,
+    onOpen: (NotificationEntry) -> Unit,
+    onLongPress: (NotificationEntry) -> Unit,
+    onCopy: (NotificationEntry) -> Unit,
+    onPin: (NotificationEntry) -> Unit,
+    onDelete: (NotificationEntry) -> Unit,
+    onRestore: (NotificationEntry) -> Unit,
+    onDeleteForever: (NotificationEntry) -> Unit,
+) {
+    val groups = remember(state.visibleEntries) {
+        viewModel.groupedEntries(state.visibleEntries)
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .fadingEdges(listState, top = 12.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(
+            start = ScreenGutter,
+            end = ScreenGutter,
+            top = 4.dp,
+            bottom = 96.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(SegmentGap),
+    ) {
+        item(key = "history_summary") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                    .animateItem(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "${state.visibleEntries.size} results",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!state.isSelectionMode) {
+                    Text(
+                        text = "Long-press to select",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        groups.forEach { group ->
+            item(key = "header_${group.group.name}") {
+                val groupTitle = when (group.group) {
+                    NotificationDateGroup.PINNED -> "Pinned"
+                    NotificationDateGroup.TODAY -> "Today"
+                    NotificationDateGroup.YESTERDAY -> "Yesterday"
+                    NotificationDateGroup.OLDER -> "Older"
+                }
+                Text(
+                    text = "$groupTitle (${group.entries.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .padding(start = 4.dp, top = 14.dp, bottom = 6.dp)
+                        .animateItem(),
+                )
+            }
+            itemsIndexed(
+                items = group.entries,
+                key = { _, entry -> entry.id },
+            ) { index, entry ->
+                NotificationCard(
+                    entry = entry,
+                    index = index,
+                    count = group.entries.size,
+                    now = now,
+                    selected = entry.id in state.selection,
+                    selectionMode = state.isSelectionMode,
+                    showTrash = state.showTrash,
+                    copiedFlashToken = if (copyFlashEntryId == entry.id) copyFlashToken else 0,
+                    onOpen = { onOpen(entry) },
+                    onLongPress = { onLongPress(entry) },
+                    onCopy = { onCopy(entry) },
+                    onPin = { onPin(entry) },
+                    onDelete = { onDelete(entry) },
+                    onRestore = { onRestore(entry) },
+                    onDeleteForever = { onDeleteForever(entry) },
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = effectsSpring(),
+                        placementSpec = spatialSpring(),
+                        fadeOutSpec = effectsSpring(),
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationCard(
+    entry: NotificationEntry,
+    index: Int,
+    count: Int,
+    now: Long,
+    selected: Boolean,
+    selectionMode: Boolean,
+    showTrash: Boolean,
+    copiedFlashToken: Int,
+    onOpen: () -> Unit,
+    onLongPress: () -> Unit,
+    onCopy: () -> Unit,
+    onPin: () -> Unit,
+    onDelete: () -> Unit,
+    onRestore: () -> Unit,
+    onDeleteForever: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = rememberToolzHapticFeedback()
+    val scheme = MaterialTheme.colorScheme
+    val canSwipe = !selectionMode && !showTrash
     val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value == SwipeToDismissBoxValue.EndToStart) {
-                onDismiss()
-                true
-            } else false
+        confirmValueChange = { it != SwipeToDismissBoxValue.Settled },
+        positionalThreshold = { it * 0.4f },
+    )
+
+    var crossedThreshold by remember { mutableStateOf(false) }
+    LaunchedEffect(dismissState.targetValue) {
+        val active = dismissState.targetValue != SwipeToDismissBoxValue.Settled
+        if (active && !crossedThreshold) {
+            crossedThreshold = true
+            haptic.tick()
+        } else if (!active) {
+            crossedThreshold = false
+        }
+    }
+    LaunchedEffect(dismissState.currentValue) {
+        when (dismissState.currentValue) {
+            SwipeToDismissBoxValue.EndToStart -> {
+                haptic.tick()
+                onDelete()
+                dismissState.reset()
+            }
+            SwipeToDismissBoxValue.StartToEnd -> {
+                haptic.tick()
+                onPin()
+                dismissState.reset()
+            }
+            SwipeToDismissBoxValue.Settled -> Unit
+        }
+    }
+
+    val topRadius by animateDpAsState(
+        targetValue = when {
+            selected -> SelectedRadius
+            index == 0 -> OuterRadius
+            else -> InnerRadius
         },
-        positionalThreshold = { totalDistance -> totalDistance * 0.38f },
+        animationSpec = spatialSpring(),
+        label = "notifTopRadius",
+    )
+    val bottomRadius by animateDpAsState(
+        targetValue = when {
+            selected -> SelectedRadius
+            index == count - 1 -> OuterRadius
+            else -> InnerRadius
+        },
+        animationSpec = spatialSpring(),
+        label = "notifBottomRadius",
+    )
+    val cardShape = RoundedCornerShape(
+        topStart = topRadius.coerceAtLeast(0.dp),
+        topEnd = topRadius.coerceAtLeast(0.dp),
+        bottomStart = bottomRadius.coerceAtLeast(0.dp),
+        bottomEnd = bottomRadius.coerceAtLeast(0.dp),
+    )
+
+    val copiedFlash = copiedFlashToken > 0
+    val containerColor by animateColorAsState(
+        when {
+            copiedFlash -> scheme.primaryContainer
+            selected -> scheme.secondaryContainer
+            else -> scheme.surfaceContainerHigh
+        },
+        animationSpec = effectsSpring(),
+        label = "notifCardColor",
     )
 
     SwipeToDismissBox(
         state = dismissState,
-        enableDismissFromStartToEnd = false,
-        enableDismissFromEndToStart = true,
+        modifier = modifier,
+        enableDismissFromStartToEnd = canSwipe,
+        enableDismissFromEndToStart = canSwipe,
         backgroundContent = {
-            val progress = dismissState.progress
-            val color by animateColorAsState(
-                targetValue = when (dismissState.targetValue) {
-                    SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.errorContainer
-                    else -> MaterialTheme.colorScheme.surfaceContainerLow
+            val direction = dismissState.dismissDirection
+            val pinning = direction == SwipeToDismissBoxValue.StartToEnd
+            val active = dismissState.targetValue != SwipeToDismissBoxValue.Settled
+            val background by animateColorAsState(
+                when {
+                    direction == SwipeToDismissBoxValue.Settled -> Color.Transparent
+                    !active -> scheme.surfaceContainerHighest
+                    pinning -> scheme.primaryContainer
+                    else -> scheme.errorContainer
                 },
-                animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy),
-                label = "swipe_color",
+                animationSpec = effectsSpring(),
+                label = "notifSwipeBg",
             )
             val iconScale by animateFloatAsState(
-                targetValue = if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) 1.25f else 0.75f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
-                label = "swipe_icon_scale",
+                targetValue = if (active) 1.2f else 0.9f,
+                animationSpec = playfulSpring(),
+                label = "notifSwipeIcon",
             )
+            val contentColor = if (pinning) scheme.onPrimaryContainer else scheme.onErrorContainer
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(SquircleShape)
-                    .background(color),
-                contentAlignment = Alignment.CenterEnd,
+                    .clip(cardShape)
+                    .background(background)
+                    .padding(horizontal = 20.dp),
+                contentAlignment = if (pinning) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
-                Icon(
-                    Icons.Rounded.Delete,
-                    contentDescription = "Delete",
-                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier
-                        .padding(end = 28.dp)
-                        .graphicsLayer {
-                            scaleX = iconScale
-                            scaleY = iconScale
-                        },
-                )
+                if (direction != SwipeToDismissBoxValue.Settled) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            if (pinning) Icons.Rounded.PushPin else Icons.Rounded.Delete,
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            },
+                        )
+                        Text(
+                            if (pinning) (if (entry.isPinned) "Unpin" else "Pin") else "Trash",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = contentColor,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
             }
         },
     ) {
-        NotificationCard(
-            notification = notification,
-            isSelected = isSelected,
-            onClick = onClick,
-            onLongClick = onLongClick,
-        )
-    }
-}
-
-// ─── Notification Card ────────────────────────────────────────────────────────
-
-@Composable
-private fun NotificationCard(
-    notification: NotificationEntry,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-) {
-    val context = LocalContext.current
-    val accentColor = notification.packageName.toAppAccentColor()
-
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-        label = "card_border",
-    )
-
-    ExpressiveCard(
-        onClick = onClick,
-        onLongClick = onLongClick,
-        shape = SquircleShape,
-        containerColor = if (isSelected)
-            MaterialTheme.colorScheme.surfaceContainerHighest
-        else
-            MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = if (isSelected) BorderStroke(2.dp, borderColor) else null,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            // Accent left bar
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(52.dp)
-                    .clip(CircleShape)
-                    .background(accentColor)
-                    .align(Alignment.CenterVertically),
-            )
-
-            // App icon with coil
-            Surface(
-                modifier = Modifier.size(44.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = accentColor.copy(alpha = 0.12f),
-            ) {
-                val iconPainter = rememberAsyncImagePainter(
-                    model = ImageRequest.Builder(context)
-                        .data(
-                            try {
-                                context.packageManager.getApplicationIcon(notification.packageName)
-                            } catch (e: Exception) {
-                                null
-                            }
-                        )
-                        .crossfade(true)
-                        .build()
-                )
-                Image(
-                    painter = iconPainter,
-                    contentDescription = null,
-                    modifier = Modifier.padding(8.dp),
-                )
-            }
-
-            // Content
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = notification.appName,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = accentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Text(
-                        text = notification.timestamp.toRelativeTime(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                    )
-                }
-
-                if (!notification.title.isNullOrBlank()) {
-                    Text(
-                        text = notification.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                if (!notification.text.isNullOrBlank()) {
-                    Text(
-                        text = notification.text,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                // Category badge
-                notification.category
-                    ?.takeIf { it.isNotBlank() && it != "General" }
-                    ?.let { cat ->
-                        Spacer(Modifier.height(2.dp))
-                        Surface(
-                            shape = CircleShape,
-                            color = accentColor.copy(alpha = 0.12f),
-                        ) {
-                            Text(
-                                text = cat,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Black,
-                                color = accentColor,
-                            )
-                        }
-                    }
-            }
-        }
-    }
-}
-
-// ─── Notification Detail ──────────────────────────────────────────────────────
-
-@Composable
-private fun NotificationDetailContent(
-    notification: NotificationEntry,
-    categories: List<String>,
-    appMappings: Map<String, String>,
-    isInPanel: Boolean,
-    onDismiss: () -> Unit,
-    onDelete: () -> Unit,
-    onHideApp: () -> Unit,
-    onMapCategory: (String) -> Unit,
-    onViewAppDetails: () -> Unit,
-    onCopy: () -> Unit,
-) {
-    val context = LocalContext.current
-    val accentColor = notification.packageName.toAppAccentColor()
-    val currentMapping = appMappings[notification.packageName]
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(if (isInPanel) 24.dp else 20.dp)
-            .then(if (!isInPanel) Modifier.navigationBarsPadding() else Modifier),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-
-        if (isInPanel) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.st_NotificationVaultScreen_nd6),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Black,
-                )
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.st_CatalogScreen_c3))
-                }
-            }
-        }
-
-        // ── App header ─────────────────────────────────────────────────────
         Surface(
-            shape = LargeExpressiveShape,
-            color = accentColor.copy(alpha = 0.08f),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    modifier = Modifier.size(56.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    color = accentColor.copy(alpha = 0.18f),
-                ) {
-                    val iconPainter = rememberAsyncImagePainter(
-                        model = ImageRequest.Builder(context)
-                            .data(
-                                try {
-                                    context.packageManager.getApplicationIcon(notification.packageName)
-                                } catch (e: Exception) {
-                                    null
-                                }
-                            )
-                            .crossfade(true)
-                            .build()
-                    )
-                    Image(
-                        painter = iconPainter,
-                        contentDescription = null,
-                        modifier = Modifier.padding(10.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        notification.appName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Black,
-                    )
-                    Text(
-                        notification.packageName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                // App details button
-                FilledTonalIconButton(onClick = onViewAppDetails) {
-                    Icon(Icons.Rounded.Info, contentDescription = stringResource(R.string.st_NotepadScreen_sel_icon15))
-                }
-            }
-        }
-
-        // ── Notification body ──────────────────────────────────────────────
-        Surface(
-            shape = LargeExpressiveShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (!notification.title.isNullOrBlank()) {
-                    Text(
-                        notification.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                if (!notification.text.isNullOrBlank()) {
-                    Text(
-                        notification.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (notification.title.isNullOrBlank() && notification.text.isNullOrBlank()) {
-                    Text(
-                        "No content available",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    )
-                }
-            }
-        }
-
-        // ── Metadata ───────────────────────────────────────────────────────
-        Surface(
-            shape = LargeExpressiveShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                MetaRow(
-                    icon = Icons.Rounded.AccessTime,
-                    label = "Received",
-                    value = notification.timestamp.toFullDateTime(),
-                    accent = accentColor,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                MetaRow(
-                    icon = Icons.Rounded.Category,
-                    label = "Category",
-                    value = notification.category ?: "General",
-                    accent = accentColor,
-                )
-                currentMapping?.let {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    MetaRow(
-                        icon = Icons.Rounded.Label,
-                        label = "App mapped to",
-                        value = it,
-                        accent = accentColor,
-                    )
-                }
-            }
-        }
-
-        // ── Remap to category ──────────────────────────────────────────────
-        Text(
-            stringResource(R.string.st_NotificationVaultScreen_matc7),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Black,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 2.dp),
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            categories.filter { it != "All" }.forEach { category ->
-                val isMapped = currentMapping == category
-                ExpressiveFilterChip(
-                    selected = isMapped,
-                    onClick = { onMapCategory(category) },
-                    label = { Text(category) },
-                    leadingIcon = if (isMapped) {
-                        { Icon(Icons.Rounded.Check, null, Modifier.size(14.dp)) }
-                    } else null,
-                )
-            }
-        }
-
-        // ── Action row ─────────────────────────────────────────────────────
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ToolzOutlinedExpressiveButton(
-                onClick = onCopy,
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.st_NotificationVaultScreen_c8))
-            }
-            ToolzOutlinedExpressiveButton(
-                onClick = onHideApp,
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(Icons.Rounded.VisibilityOff, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.st_NotificationVaultScreen_ha9))
-            }
-        }
-        ToolzExpressiveButton(
-            onClick = onDelete,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-            ),
-        ) {
-            Icon(Icons.Rounded.DeleteSweep, null, Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.st_NotificationVaultScreen_dn10), fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
-private fun MetaRow(icon: ImageVector, label: String, value: String, accent: Color) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = accent,
-            modifier = Modifier.size(18.dp),
-        )
-        Column {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            )
-            Text(
-                value,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-    }
-}
-
-// ─── Context Bottom Sheet (long press) ────────────────────────────────────────
-
-@Composable
-private fun NotificationContextSheet(
-    notification: NotificationEntry,
-    onDismiss: () -> Unit,
-    onCopy: () -> Unit,
-    onHideApp: () -> Unit,
-    onDelete: () -> Unit,
-    onViewAppDetails: () -> Unit,
-    onLaunchApp: () -> Unit,
-) {
-    val context = LocalContext.current
-    val accentColor = notification.packageName.toAppAccentColor()
-    val vibrationManager = LocalVibrationManager.current
-    val sheetState = rememberModalBottomSheetState()
-
-    val menuItems = listOf(
-        Triple("Copy content", Icons.Rounded.ContentCopy, onCopy),
-        Triple("View app stats", Icons.Rounded.BarChart, onViewAppDetails),
-        Triple("Launch app", Icons.AutoMirrored.Rounded.Launch, onLaunchApp),
-        Triple("Hide this app", Icons.Rounded.VisibilityOff, onHideApp),
-    )
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(
             modifier = Modifier
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .fillMaxWidth()
+                .clip(cardShape)
+                .combinedClickable(
+                    onClick = onOpen,
+                    onLongClick = onLongPress,
+                ),
+            shape = cardShape,
+            color = containerColor,
         ) {
-            // Header
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(CardPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(bottom = 8.dp),
             ) {
-                Surface(
-                    modifier = Modifier.size(48.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    color = accentColor.copy(alpha = 0.12f),
+                AppLeadingBadge(
+                    packageName = entry.packageName,
+                    appName = entry.appName,
+                    selected = selected,
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    val iconPainter = rememberAsyncImagePainter(
-                        model = ImageRequest.Builder(context)
-                            .data(
-                                try {
-                                    context.packageManager.getApplicationIcon(notification.packageName)
-                                } catch (e: Exception) {
-                                    null
-                                }
-                            )
-                            .crossfade(true)
-                            .build()
-                    )
-                    Image(
-                        painter = iconPainter,
-                        contentDescription = null,
-                        modifier = Modifier.padding(8.dp),
-                    )
-                }
-                Column {
-                    Text(
-                        notification.appName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Black,
-                    )
-                    Text(
-                        notification.title ?: "Notification",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                modifier = Modifier.padding(bottom = 4.dp),
-            )
-
-            // Menu items
-            menuItems.forEachIndexed { idx, (label, icon, action) ->
-                StaggeredEntrance(index = idx) {
-                    Surface(
-                        onClick = {
-                            vibrationManager?.vibrateTick()
-                            action()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        shape = MediumExpressiveShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            Icon(icon, null, tint = accentColor, modifier = Modifier.size(20.dp))
-                            Text(
-                                label,
-                                fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.bodyMedium,
+                        Text(
+                            text = entry.appName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Text(
+                            text = formatRelativeTime(entry.timestamp, now),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                        if (entry.isPinned) {
+                            Icon(
+                                Icons.Rounded.PushPin,
+                                contentDescription = "Pinned",
+                                modifier = Modifier.size(13.dp),
+                                tint = scheme.primary,
                             )
                         }
                     }
-                }
-            }
 
-            // Destructive delete
-            Spacer(Modifier.height(4.dp))
-            ToolzExpressiveButton(
-                onClick = {
-                    vibrationManager?.vibrateLongClick()
-                    onDelete()
-                },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                ),
-            ) {
-                Icon(Icons.Rounded.Delete, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Delete", fontWeight = FontWeight.Black)
-            }
-        }
-    }
-}
-
-// ─── App Details Sheet ────────────────────────────────────────────────────────
-
-@Composable
-fun AppDetailsSheet(details: AppDetails, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val vibrationManager = LocalVibrationManager.current
-    val accentColor = details.packageName.toAppAccentColor()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val lastTime = details.lastNotification?.timestamp?.toFullDateTime() ?: "—"
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(24.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // App header
-            Surface(
-                shape = LargeExpressiveShape,
-                color = accentColor.copy(alpha = 0.08f),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(
-                        modifier = Modifier.size(60.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        color = accentColor.copy(alpha = 0.15f),
-                    ) {
-                        val iconPainter = rememberAsyncImagePainter(
-                            model = ImageRequest.Builder(context)
-                                .data(
-                                    try {
-                                        context.packageManager.getApplicationIcon(details.packageName)
-                                    } catch (e: Exception) {
-                                        null
-                                    }
-                                )
-                                .crossfade(true)
-                                .build()
-                        )
-                        Image(
-                            painter = iconPainter,
-                            contentDescription = null,
-                            modifier = Modifier.padding(10.dp),
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
+                    if (!entry.title.isNullOrBlank()) {
                         Text(
-                            details.appName,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Black,
-                        )
-                        Text(
-                            details.packageName,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = entry.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+
+                    val body = entry.displayBody
+                    if (body.isNotBlank()) {
+                        Text(
+                            text = body,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = scheme.surfaceContainerHighest,
+                        ) {
+                            Text(
+                                text = entry.category,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                        if (entry.isSpam) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = scheme.errorContainer,
+                            ) {
+                                Text(
+                                    text = "Spam",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onErrorContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                        if (!entry.channelName.isNullOrBlank()) {
+                            Text(
+                                text = entry.channelName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
-            }
 
-            // Stats grid
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                StatCard(
-                    modifier = Modifier.weight(1f),
-                    label = "Total Archived",
-                    value = "${details.totalNotifications}",
-                    icon = Icons.Rounded.Notifications,
-                    accent = accentColor,
-                )
-                StatCard(
-                    modifier = Modifier.weight(1f),
-                    label = "Last Received",
-                    value = lastTime.take(12),
-                    icon = Icons.Rounded.AccessTime,
-                    accent = accentColor,
-                )
-            }
-
-            ToolzExpressiveButton(
-                onClick = {
-                    vibrationManager?.vibrateClick()
-                    onDismiss()
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Done", fontWeight = FontWeight.Black)
+                if (showTrash) {
+                    Row {
+                        IconButton(onClick = { haptic.tick(); onRestore() }) {
+                            Icon(Icons.Rounded.RestoreFromTrash, contentDescription = "Restore")
+                        }
+                        IconButton(onClick = { haptic.tick(); onDeleteForever() }) {
+                            Icon(
+                                Icons.Rounded.DeleteForever,
+                                contentDescription = "Delete forever",
+                                tint = scheme.error,
+                            )
+                        }
+                    }
+                } else if (!selectionMode) {
+                    IconButton(onClick = { haptic.click(); onCopy() }) {
+                        Icon(
+                            if (copiedFlash) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                            contentDescription = "Copy notification",
+                            tint = if (copiedFlash) scheme.primary else scheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun StatCard(
-    modifier: Modifier,
-    label: String,
-    value: String,
-    icon: ImageVector,
-    accent: Color,
+private fun AppLeadingBadge(
+    packageName: String,
+    appName: String,
+    selected: Boolean,
 ) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    val appIcon by produceState<android.graphics.drawable.Drawable?>(initialValue = null, packageName) {
+        value = runCatching { context.packageManager.getApplicationIcon(packageName) }.getOrNull()
+    }
+
     Surface(
-        modifier = modifier,
-        shape = MediumExpressiveShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.size(42.dp),
+        shape = CircleShape,
+        color = if (selected) scheme.primary else scheme.surfaceContainerHighest,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (selected) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = "Selected",
+                    tint = scheme.onPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+            } else if (appIcon != null) {
+                Image(
+                    painter = rememberAsyncImagePainter(
+                        ImageRequest.Builder(context)
+                            .data(appIcon)
+                            .crossfade(true)
+                            .build(),
+                    ),
+                    contentDescription = appName,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape),
+                )
+            } else {
+                Text(
+                    text = appName.firstOrNull()?.uppercase() ?: "?",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.primary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoadingState() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        ExpressivePulseIndicator(modifier = Modifier.size(36.dp))
+    }
+}
+
+@Composable
+private fun EmptyState(
+    icon: ImageVector,
+    title: String,
+    body: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+    secondaryLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val haptic = rememberToolzHapticFeedback()
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(icon, null, tint = accent, modifier = Modifier.size(18.dp))
-            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+            Surface(
+                modifier = Modifier.size(64.dp),
+                shape = CircleShape,
+                color = scheme.surfaceContainerHigh,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(30.dp))
+                }
+            }
             Text(
-                label,
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ToolzExpressiveButton(
+                    onClick = { haptic.click(); onAction() },
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Text(actionLabel)
+                }
+                if (secondaryLabel != null && onSecondaryAction != null) {
+                    ToolzOutlinedExpressiveButton(
+                        onClick = { haptic.tick(); onSecondaryAction() },
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text(secondaryLabel)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolzSheet(
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun NotificationDetailSheet(
+    entry: NotificationEntry,
+    categories: List<String>,
+    now: Long,
+    onDismiss: () -> Unit,
+    onCopy: () -> Unit,
+    onPin: () -> Unit,
+    onHideApp: () -> Unit,
+    onDismissFromShade: () -> Unit,
+    onCategoryChange: (String) -> Unit,
+    onOpenApp: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+    onRestore: () -> Unit,
+    onDeleteForever: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val haptic = rememberToolzHapticFeedback()
+    ToolzSheet(onDismiss = onDismiss) {
+        val sheetScrollState = rememberScrollState()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fadingEdges(sheetScrollState, top = 10.dp, bottom = 24.dp)
+                .verticalScroll(sheetScrollState)
+                .padding(horizontal = ScreenGutter)
+                .padding(bottom = 28.dp)
+                .animateContentSize(spatialSpring()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AppLeadingBadge(
+                    packageName = entry.packageName,
+                    appName = entry.appName,
+                    selected = false,
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        entry.appName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "${formatRelativeTime(entry.timestamp, now)} · ${formatFullDateTime(entry.timestamp)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { haptic.tick(); onPin() }) {
+                    Icon(
+                        Icons.Rounded.PushPin,
+                        contentDescription = if (entry.isPinned) "Unpin" else "Pin",
+                        tint = if (entry.isPinned) scheme.primary else scheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(OuterRadius),
+                color = scheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(spatialSpring()),
+            ) {
+                val bodyScrollState = rememberScrollState()
+                Box(
+                    modifier = Modifier
+                        .heightIn(max = 260.dp)
+                        .fadingEdges(bodyScrollState, top = 8.dp, bottom = 14.dp)
+                        .verticalScroll(bodyScrollState),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (!entry.title.isNullOrBlank()) {
+                            Text(
+                                entry.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        val body = entry.displayBody
+                        if (body.isNotBlank()) {
+                            Text(
+                                body,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                        if (!entry.subText.isNullOrBlank()) {
+                            Text(
+                                entry.subText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Primary action bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ToolzExpressiveButton(
+                    onClick = { haptic.click(); onCopy() },
+                    modifier = Modifier.weight(1f).heightIn(min = ControlHeight),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy")
+                }
+                ToolzTonalExpressiveButton(
+                    onClick = { haptic.click(); onOpenApp() },
+                    modifier = Modifier.weight(1f).heightIn(min = ControlHeight),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Launch, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Open app")
+                }
+            }
+
+            // Category picker
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "Category",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.primary,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    categories.forEach { cat ->
+                        val isSelected = entry.category.equals(cat, ignoreCase = true)
+                        ExpressiveFilterChip(
+                            selected = isSelected,
+                            onClick = { haptic.tick(); onCategoryChange(cat) },
+                            label = { Text(cat) },
+                            leadingIcon = if (isSelected) {
+                                { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+            }
+
+            // Metadata
+            Surface(
+                shape = RoundedCornerShape(OuterRadius),
+                color = scheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    DetailMetaRow("Package", entry.packageName)
+                    if (!entry.channelName.isNullOrBlank()) {
+                        DetailMetaRow("Channel", entry.channelName)
+                    }
+                    DetailMetaRow("Shade status", if (entry.isRemoved) "Dismissed" else "Delivered")
+                }
+            }
+
+            // Secondary actions
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ToolzOutlinedExpressiveButton(
+                    onClick = { haptic.tick(); onShare() },
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(Icons.Rounded.Share, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Share")
+                }
+                if (!entry.isRemoved && !entry.notificationKey.isNullOrBlank()) {
+                    ToolzOutlinedExpressiveButton(
+                        onClick = { haptic.tick(); onDismissFromShade() },
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Rounded.NotificationsOff, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Dismiss from shade")
+                    }
+                }
+                ToolzOutlinedExpressiveButton(
+                    onClick = { haptic.tick(); onHideApp() },
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(Icons.Rounded.VisibilityOff, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Hide app")
+                }
+                if (entry.isTrashed) {
+                    ToolzTonalExpressiveButton(
+                        onClick = { haptic.tick(); onRestore() },
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Rounded.RestoreFromTrash, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Restore")
+                    }
+                    ToolzOutlinedExpressiveButton(
+                        onClick = { haptic.tick(); onDeleteForever() },
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Rounded.DeleteForever, null, modifier = Modifier.size(16.dp), tint = scheme.error)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Delete forever", color = scheme.error)
+                    }
+                } else {
+                    ToolzOutlinedExpressiveButton(
+                        onClick = { haptic.tick(); onDelete() },
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(16.dp), tint = scheme.error)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Move to trash", color = scheme.error)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailMetaRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(12.dp))
+        Text(
+            value,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun NotificationStatusSheet(
+    state: NotificationUiState,
+    onDismiss: () -> Unit,
+    onGrantPrivileged: () -> Unit,
+    onRequestShizuku: () -> Unit,
+    onOpenSystemSettings: () -> Unit,
+    onInstallShizuku: () -> Unit,
+    onSyncNow: () -> Unit,
+) {
+    val caps = state.gate.capabilities
+    val haptic = rememberToolzHapticFeedback()
+    val scheme = MaterialTheme.colorScheme
+
+    ToolzSheet(onDismiss = onDismiss) {
+        val statusScrollState = rememberScrollState()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fadingEdges(statusScrollState, top = 8.dp, bottom = 20.dp)
+                .verticalScroll(statusScrollState)
+                .padding(horizontal = ScreenGutter)
+                .padding(bottom = 28.dp)
+                .animateContentSize(spatialSpring()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                "Capture & Privileged Access",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                "Notification Vault works in standard Android mode with Notification Access. " +
+                    "Shizuku, Sui, or Root is optional and enables 1-tap listener grant.",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+
+            Surface(
+                shape = RoundedCornerShape(OuterRadius),
+                color = scheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StatusRow("Notification Access", caps.listenerEnabled)
+                    StatusRow("Listener bound", caps.serviceConnected)
+                    StatusRow("Vault enabled", state.settings.vaultEnabled)
+                    StatusRow("Privileged access enabled", caps.privilegedMasterEnabled && caps.privilegedNotificationsEnabled)
+                    DetailMetaRow(
+                        "Backend",
+                        when (caps.backendMode) {
+                            ShizukuHelper.BackendMode.SUI -> "Sui (Root)"
+                            ShizukuHelper.BackendMode.SHIZUKU_ROOT -> "Shizuku (Root)"
+                            ShizukuHelper.BackendMode.SHIZUKU_ADB -> "Shizuku (ADB)"
+                            ShizukuHelper.BackendMode.ROOT_SU -> "Root (su)"
+                            ShizukuHelper.BackendMode.NONE -> "Standard (Unprivileged)"
+                        },
+                    )
+                    DetailMetaRow("Archived", "${state.entries.size} active · ${state.spamEntries.size} spam · ${state.trashed.size} trash")
+                }
+            }
+
+            if (!caps.listenerEnabled) {
+                if (caps.hasPrivilegedBackend) {
+                    ToolzExpressiveButton(
+                        onClick = { haptic.click(); onGrantPrivileged() },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = ControlHeight),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text("Grant Notification Access (1-tap)")
+                    }
+                } else if (caps.shizukuRunning && !caps.shizukuAuthorized) {
+                    ToolzTonalExpressiveButton(
+                        onClick = { haptic.click(); onRequestShizuku() },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = ControlHeight),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text("Authorize Shizuku")
+                    }
+                }
+                ToolzOutlinedExpressiveButton(
+                    onClick = { haptic.click(); onOpenSystemSettings() },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = ControlHeight),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Text("Open Android Notification Access")
+                }
+                if (!caps.shizukuInstalled && !caps.rootSuAvailable) {
+                    ToolzOutlinedExpressiveButton(
+                        onClick = { haptic.tick(); onInstallShizuku() },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = ControlHeight),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text("Get Shizuku (optional)")
+                    }
+                }
+            } else {
+                ToolzExpressiveButton(
+                    onClick = { haptic.click(); onSyncNow() },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = ControlHeight),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(Icons.Rounded.Sync, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Sync active notifications now")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusRow(label: String, ok: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = if (ok) scheme.primaryContainer else scheme.errorContainer,
+        ) {
+            Text(
+                if (ok) "Ready" else "Off",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (ok) scheme.onPrimaryContainer else scheme.onErrorContainer,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
     }
 }
 
-// ─── Category Manager Dialog ──────────────────────────────────────────────────
-
 @Composable
-private fun CategoryManagerDialog(
-    categories: List<String>,
+private fun NotificationSettingsSheet(
+    state: NotificationUiState,
     onDismiss: () -> Unit,
-    onAddCategory: (String) -> Unit,
-    onRemoveCategory: (String) -> Unit,
+    onToggleVault: (Boolean) -> Unit,
+    onTogglePrivileged: (Boolean) -> Unit,
+    onRetentionChange: (Int) -> Unit,
+    onOpenCategories: () -> Unit,
+    onOpenHiddenApps: () -> Unit,
+    onExport: () -> Unit,
+    onClearAll: () -> Unit,
 ) {
-    val vibrationManager = LocalVibrationManager.current
-    var newCategoryText by remember { mutableStateOf("") }
+    val haptic = rememberToolzHapticFeedback()
+    val scheme = MaterialTheme.colorScheme
+    ToolzSheet(onDismiss = onDismiss) {
+        val settingsScrollState = rememberScrollState()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fadingEdges(settingsScrollState, top = 8.dp, bottom = 20.dp)
+                .verticalScroll(settingsScrollState)
+                .padding(horizontal = ScreenGutter)
+                .padding(bottom = 28.dp)
+                .animateContentSize(spatialSpring()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                "Notification Vault Settings",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.Category, contentDescription = null) },
-        title = { Text("Manage Categories", fontWeight = FontWeight.Black) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Add new category
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedTextField(
-                        value = newCategoryText,
-                        onValueChange = { newCategoryText = it },
-                        placeholder = { Text("New category…") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = SmallExpressiveShape,
-                    )
-                    ToolzExpressiveIconButton(
-                        onClick = {
-                            val trimmed = newCategoryText.trim()
-                            if (trimmed.isNotBlank()) {
-                                vibrationManager?.vibrateTick()
-                                onAddCategory(trimmed)
-                                newCategoryText = ""
-                            }
-                        },
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Add category")
-                    }
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-                // Existing categories
-                categories.forEach { category ->
+            Surface(
+                shape = RoundedCornerShape(OuterRadius),
+                color = scheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            category,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (category == "All" || category == "General") FontWeight.Bold else FontWeight.Normal,
-                            modifier = Modifier.weight(1f),
+                        Column(Modifier.weight(1f)) {
+                            Text("Capture notifications", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Archive incoming notifications into your private vault",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = state.settings.vaultEnabled,
+                            onCheckedChange = { haptic.tick(); onToggleVault(it) },
                         )
-                        if (category != "All" && category != "General") {
-                            IconButton(
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Privileged access (Shizuku / Sui / Root)", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Optional: auto-grant Notification Access when available",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = state.settings.privilegedEnabled,
+                            onCheckedChange = { haptic.tick(); onTogglePrivileged(it) },
+                        )
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Auto-retention", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                if (state.settings.retentionDays == 0) "Keep forever"
+                                else "Keep for ${state.settings.retentionDays} days",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ToolzOutlinedExpressiveButton(
                                 onClick = {
-                                    vibrationManager?.vibrateTick()
-                                    onRemoveCategory(category)
+                                    haptic.tick()
+                                    onRetentionChange(stepRetention(state.settings.retentionDays, up = false))
                                 },
-                            ) {
-                                Icon(
-                                    Icons.Rounded.RemoveCircleOutline,
-                                    contentDescription = "Remove",
-                                    tint = MaterialTheme.colorScheme.error,
-                                )
-                            }
+                                shape = RoundedCornerShape(10.dp),
+                            ) { Text("-") }
+                            ToolzOutlinedExpressiveButton(
+                                onClick = {
+                                    haptic.tick()
+                                    onRetentionChange(stepRetention(state.settings.retentionDays, up = true))
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                            ) { Text("+") }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            ToolzExpressiveButton(onClick = onDismiss) { Text("Done") }
-        },
-        shape = BouncyShape,
-    )
-}
 
-// ─── Hidden Apps Sheet ────────────────────────────────────────────────────────
+            ToolzTonalExpressiveButton(
+                onClick = { haptic.tick(); onOpenCategories() },
+                modifier = Modifier.fillMaxWidth().heightIn(min = ControlHeight),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Icon(Icons.Rounded.Category, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Manage categories")
+            }
+
+            ToolzTonalExpressiveButton(
+                onClick = { haptic.tick(); onOpenHiddenApps() },
+                modifier = Modifier.fillMaxWidth().heightIn(min = ControlHeight),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Icon(Icons.Rounded.Apps, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Manage hidden apps (${state.hiddenApps.size})")
+            }
+
+            ToolzOutlinedExpressiveButton(
+                onClick = { haptic.tick(); onExport() },
+                modifier = Modifier.fillMaxWidth().heightIn(min = ControlHeight),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Icon(Icons.Rounded.Download, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Export history as JSON")
+            }
+
+            ToolzOutlinedExpressiveButton(
+                onClick = { haptic.tick(); onClearAll() },
+                modifier = Modifier.fillMaxWidth().heightIn(min = ControlHeight),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(18.dp), tint = scheme.error)
+                Spacer(Modifier.width(8.dp))
+                Text("Clear unpinned history", color = scheme.error)
+            }
+        }
+    }
+}
 
 @Composable
 private fun HiddenAppsSheet(
     hiddenApps: Set<String>,
-    onDismiss: () -> Unit,
+    distinctPackages: List<String>,
     onUnhide: (String) -> Unit,
+    onHide: (String) -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState()
+    val context = LocalContext.current
+    val haptic = rememberToolzHapticFeedback()
+    val scheme = MaterialTheme.colorScheme
+    val allPkgs = remember(hiddenApps, distinctPackages) {
+        (hiddenApps + distinctPackages).distinct().sorted()
+    }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
+    ToolzSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .fillMaxWidth()
+                .padding(horizontal = ScreenGutter)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                "Hidden Apps",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Black,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-
-            if (hiddenApps.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            Icons.Rounded.Visibility,
-                            null,
-                            Modifier.size(40.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "No hidden apps",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        )
-                    }
-                }
+            Text("Hidden & Tracked Apps", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (allPkgs.isEmpty()) {
+                Text(
+                    "No apps tracked yet. Notifications from apps will list their packages here.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                )
             } else {
-                hiddenApps.forEachIndexed { index, packageName ->
-                    StaggeredEntrance(index = index) {
+                val hiddenListState = rememberLazyListState()
+                LazyColumn(
+                    state = hiddenListState,
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .fadingEdges(hiddenListState, top = 8.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(allPkgs, key = { it }) { pkg ->
+                        val isHidden = pkg in hiddenApps
+                        val label = remember(pkg) {
+                            runCatching {
+                                val ai = context.packageManager.getApplicationInfo(pkg, 0)
+                                context.packageManager.getApplicationLabel(ai).toString()
+                            }.getOrDefault(pkg)
+                        }
                         Surface(
-                            shape = MediumExpressiveShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(14.dp),
+                            color = scheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Text(
-                                    packageName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                TextButton(onClick = { onUnhide(packageName) }) {
-                                    Text("Unhide", fontWeight = FontWeight.Bold)
+                                AppLeadingBadge(packageName = pkg, appName = label, selected = false)
+                                Column(Modifier.weight(1f)) {
+                                    Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(pkg, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                IconButton(
+                                    onClick = {
+                                        haptic.tick()
+                                        if (isHidden) onUnhide(pkg) else onHide(pkg)
+                                    },
+                                ) {
+                                    Icon(
+                                        if (isHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (isHidden) "Unhide" else "Hide",
+                                        tint = if (isHidden) scheme.error else scheme.primary,
+                                    )
                                 }
                             }
                         }
@@ -1882,228 +2509,85 @@ private fun HiddenAppsSheet(
     }
 }
 
-// ─── Empty State ──────────────────────────────────────────────────────────────
-
 @Composable
-private fun EmptyVaultState(isFiltering: Boolean) {
-    val performanceMode = LocalPerformanceMode.current
-    val infiniteTransition = rememberInfiniteTransition(label = "empty_state")
+private fun CategoryManagerSheet(
+    categories: List<String>,
+    onAddCategory: (String) -> Unit,
+    onRemoveCategory: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var newCategory by remember { mutableStateOf("") }
+    val haptic = rememberToolzHapticFeedback()
+    val scheme = MaterialTheme.colorScheme
+    val builtIn = remember { setOf("Social", "Finance", "Work", "General") }
 
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(
-            tween(2200, easing = FastOutSlowInEasing),
-            RepeatMode.Reverse,
-        ),
-        label = "empty_pulse",
-    )
-
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
+    ToolzSheet(onDismiss = onDismiss) {
+        val catScrollState = rememberScrollState()
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .fadingEdges(catScrollState, top = 8.dp, bottom = 20.dp)
+                .verticalScroll(catScrollState)
+                .padding(horizontal = ScreenGutter)
+                .padding(bottom = 28.dp)
+                .animateContentSize(spatialSpring()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                modifier = Modifier
-                    .size(112.dp)
-                    .graphicsLayer {
-                        if (!performanceMode) {
-                            scaleX = pulseScale
-                            scaleY = pulseScale
+            Text("Categories", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = newCategory,
+                    onValueChange = { newCategory = it },
+                    placeholder = { Text("New category name") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                ToolzExpressiveButton(
+                    onClick = {
+                        if (newCategory.isNotBlank()) {
+                            haptic.click()
+                            onAddCategory(newCategory)
+                            newCategory = ""
                         }
                     },
-                shape = ExtraLargeExpressiveShape,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                border = BorderStroke(
-                    1.5.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                ),
-            ) {
-                Icon(
-                    if (isFiltering) Icons.Rounded.SearchOff else Icons.Rounded.Shield,
-                    contentDescription = null,
-                    modifier = Modifier.padding(28.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Text("Add")
+                }
             }
-
-            Text(
-                text = if (isFiltering) stringResource(R.string.st_NotepadScreen_nmf22) else stringResource(R.string.st_NotificationVaultScreen_vis11),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = if (isFiltering)
-                    stringResource(R.string.st_NotepadScreen_tadk25)
-                else
-                    stringResource(R.string.st_NotificationVaultScreen_inwbcaah12),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            )
-        }
-    }
-}
-
-// ─── Stats Pill ───────────────────────────────────────────────────────────────
-
-@Composable
-private fun StatPill(icon: ImageVector, value: String, label: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-        )
-        Text(
-            value,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Black,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-// ─── Previews ─────────────────────────────────────────────────────────────────
-
-private fun fakeSampleNotifications() = listOf(
-    NotificationEntry(
-        1L, "com.whatsapp", "WhatsApp",
-        "Alice", "Are you coming to the meetup tonight?",
-        System.currentTimeMillis() - 120_000L, "Social",
-    ),
-    NotificationEntry(
-        2L, "com.google.android.gm", "Gmail",
-        "Q3 Report Ready", "Your Q3 performance report has been generated and is ready for review.",
-        System.currentTimeMillis() - 3_600_000L, "Work",
-    ),
-    NotificationEntry(
-        3L, "com.spotify.music", "Spotify",
-        "New Release Friday", "Check out new albums from your favourite artists.",
-        System.currentTimeMillis() - 86_400_000L * 2, "General",
-    ),
-    NotificationEntry(
-        4L, "com.bankapp", "My Bank",
-        "Transaction Alert", "You spent \$42.00 at Coffee Co.",
-        System.currentTimeMillis() - 86_400_000L * 4, "Finance",
-    ),
-)
-
-@Preview(name = "Feed · Light", showBackground = true)
-@Composable
-private fun FeedLightPreview() {
-    ToolzTheme {
-        NotificationFeedPane(
-            notifications = fakeSampleNotifications(),
-            searchQuery = "",
-            selectedCategory = "All",
-            selectedDateFilter = "Anytime",
-            categories = listOf("All", "Social", "Finance", "Work", "General"),
-            selectedNotification = null,
-            isPermissionGranted = true,
-            showSearchBar = false,
-            shizukuAuthorized = true,
-            onShizukuClick = {},
-            onToggleSearch = {},
-            onSearchQueryChange = {},
-            onCategorySelect = {},
-            onDateFilterSelect = {},
-            onNotificationClick = {},
-            onNotificationLongClick = {},
-            onDeleteNotification = {},
-            onNavigateBack = {},
-            onClearAll = {},
-            onExport = {},
-            onManageCategories = {},
-            onManageHiddenApps = {},
-            onPermissionClick = {},
-        )
-    }
-}
-
-@Preview(name = "Feed · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun FeedDarkPreview() {
-    ToolzTheme(darkTheme = true) {
-        NotificationFeedPane(
-            notifications = fakeSampleNotifications(),
-            searchQuery = "",
-            selectedCategory = "All",
-            selectedDateFilter = "Anytime",
-            categories = listOf("All", "Social", "Finance", "Work", "General"),
-            selectedNotification = null,
-            isPermissionGranted = false,
-            showSearchBar = true,
-            shizukuAuthorized = true,
-            onShizukuClick = {},
-            onToggleSearch = {},
-            onSearchQueryChange = {},
-            onCategorySelect = {},
-            onDateFilterSelect = {},
-            onNotificationClick = {},
-            onNotificationLongClick = {},
-            onDeleteNotification = {},
-            onNavigateBack = {},
-            onClearAll = {},
-            onExport = {},
-            onManageCategories = {},
-            onManageHiddenApps = {},
-            onPermissionClick = {},
-        )
-    }
-}
-
-@Preview(name = "Empty State · Light", showBackground = true)
-@Composable
-private fun EmptyLightPreview() {
-    ToolzTheme { EmptyVaultState(isFiltering = false) }
-}
-
-@Preview(name = "Empty State · Searching", showBackground = true)
-@Composable
-private fun EmptyFilteringPreview() {
-    ToolzTheme { EmptyVaultState(isFiltering = true) }
-}
-
-@Preview(name = "Notification Card · Light", showBackground = true)
-@Composable
-private fun CardLightPreview() {
-    ToolzTheme {
-        Box(Modifier.padding(16.dp)) {
-            NotificationCard(
-                notification = fakeSampleNotifications().first(),
-                isSelected = false,
-                onClick = {},
-                onLongClick = {},
-            )
-        }
-    }
-}
-
-@Preview(name = "Notification Card · Selected", showBackground = true)
-@Composable
-private fun CardSelectedPreview() {
-    ToolzTheme {
-        Box(Modifier.padding(16.dp)) {
-            NotificationCard(
-                notification = fakeSampleNotifications()[1],
-                isSelected = true,
-                onClick = {},
-                onLongClick = {},
-            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                categories.forEach { cat ->
+                    val removable = cat !in builtIn
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = scheme.surfaceContainerHigh,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(cat, style = MaterialTheme.typography.labelLarge)
+                            if (removable) {
+                                IconButton(
+                                    onClick = { haptic.tick(); onRemoveCategory(cat) },
+                                    modifier = Modifier.size(20.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Clear, contentDescription = "Remove $cat", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
