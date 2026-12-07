@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 73,
-    "identityHash": "e46ceeea050011499235cfe3b78d9865",
+    "identityHash": "e390e3b990f0b98351aa1437eccac758",
     "entities": [
       {
         "tableName": "notes",
@@ -2350,7 +2350,7 @@
       },
       {
         "tableName": "dashboard_grid_items",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `homeId` TEXT NOT NULL, `itemType` TEXT NOT NULL, `refId` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `spanX` INTEGER NOT NULL, `spanY` INTEGER NOT NULL, `minSpanX` INTEGER NOT NULL, `minSpanY` INTEGER NOT NULL, `maxSpanX` INTEGER NOT NULL, `maxSpanY` INTEGER NOT NULL, `customLabel` TEXT, `customColorHex` INTEGER, PRIMARY KEY(`id`), FOREIGN KEY(`homeId`) REFERENCES `dashboard_homes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `homeId` TEXT NOT NULL, `itemType` TEXT NOT NULL, `refId` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `spanX` INTEGER NOT NULL, `spanY` INTEGER NOT NULL, `minSpanX` INTEGER NOT NULL, `minSpanY` INTEGER NOT NULL, `maxSpanX` INTEGER NOT NULL, `maxSpanY` INTEGER NOT NULL, `customLabel` TEXT, `customColorHex` INTEGER, `sectionId` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`homeId`) REFERENCES `dashboard_homes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -2427,6 +2427,11 @@
             "fieldPath": "customColorHex",
             "columnName": "customColorHex",
             "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sectionId",
+            "columnName": "sectionId",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -2445,6 +2450,15 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_dashboard_grid_items_homeId_sortOrder` ON `${TABLE_NAME}` (`homeId`, `sortOrder`)"
+          },
+          {
+            "name": "index_dashboard_grid_items_sectionId",
+            "unique": false,
+            "columnNames": [
+              "sectionId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_dashboard_grid_items_sectionId` ON `${TABLE_NAME}` (`sectionId`)"
           }
         ],
         "foreignKeys": [
@@ -2684,7 +2698,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e46ceeea050011499235cfe3b78d9865')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e390e3b990f0b98351aa1437eccac758')"
     ]
   }
 }
