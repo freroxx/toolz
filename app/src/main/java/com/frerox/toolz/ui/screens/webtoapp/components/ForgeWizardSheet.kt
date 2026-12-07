@@ -12,7 +12,14 @@ package com.frerox.toolz.ui.screens.webtoapp.components
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,6 +63,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -235,7 +243,20 @@ fun ForgeWizardContent(
             }
         }
 
-        when (step) {
+        AnimatedContent(
+            targetState = step,
+            transitionSpec = {
+                if (targetState > initialState) {
+                    (slideInHorizontally(tween(220)) { it / 8 } + fadeIn(tween(180)))
+                        .togetherWith(slideOutHorizontally(tween(180)) { -it / 8 } + fadeOut(tween(120)))
+                } else {
+                    (slideInHorizontally(tween(220)) { -it / 8 } + fadeIn(tween(180)))
+                        .togetherWith(slideOutHorizontally(tween(180)) { it / 8 } + fadeOut(tween(120)))
+                }
+            },
+            label = "wizard_step_transition",
+        ) { currentStep ->
+        when (currentStep) {
             0 -> {
                 // Step 1: Source & Mode
                 ExpressiveCard(onClick = {}, compactGlass = true) {
@@ -346,7 +367,49 @@ fun ForgeWizardContent(
                                 }
                             }
 
-                            if (workspaceFiles.isNotEmpty()) {
+                            if (workspaceFiles.isEmpty()) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = "No workspace files yet. Pick a framework starter above or import an HTML or ZIP bundle.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(14.dp),
+                                    )
+                                }
+                            } else {
+                                val entryMissing = workspaceFiles.none { it.relativePath == project.entryFile }
+                                val firstHtml = workspaceFiles.firstOrNull {
+                                    it.name.lowercase().endsWith(".html") || it.name.lowercase().endsWith(".htm")
+                                }
+                                if (entryMissing) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Text(
+                                                text = "Entry '${project.entryFile}' not found in workspace.",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            if (firstHtml != null) {
+                                                TextButton(
+                                                    onClick = { viewModel.updateActiveProject { it.copy(entryFile = firstHtml.relativePath) } },
+                                                ) { Text("Use ${firstHtml.name}") }
+                                            }
+                                        }
+                                    }
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -360,7 +423,9 @@ fun ForgeWizardContent(
                                         "+ Add Asset",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.clickable { assetAddPicker.launch(arrayOf("*/*")) },
+                                        modifier = Modifier
+                                            .clickable { assetAddPicker.launch(arrayOf("*/*")) }
+                                            .padding(horizontal = 6.dp, vertical = 4.dp),
                                     )
                                 }
 
@@ -638,6 +703,16 @@ fun ForgeWizardContent(
                                 )
                             }
                         }
+                        Text(
+                            text = when (wvCfg.loadingScreen.style) {
+                                LoadingScreenStyle.PROGRESS_BAR -> "Thin progress bar along the top edge while pages load."
+                                LoadingScreenStyle.SPINNER_OVERLAY -> "Centered spinner card over the page until content paints."
+                                LoadingScreenStyle.SKELETON_SHIMMER -> "Animated placeholder layout while pages load."
+                                LoadingScreenStyle.CUSTOM_HTML -> "Render your own offline HTML markup while loading."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         if (wvCfg.loadingScreen.style == LoadingScreenStyle.SPINNER_OVERLAY) {
                             OutlinedTextField(
                                 value = wvCfg.loadingScreen.title,
@@ -655,7 +730,30 @@ fun ForgeWizardContent(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(16.dp),
                             )
-                        } else if (wvCfg.loadingScreen.style == LoadingScreenStyle.CUSTOM_HTML) {
+                        }
+                        if (wvCfg.loadingScreen.style == LoadingScreenStyle.SPINNER_OVERLAY ||
+                            wvCfg.loadingScreen.style == LoadingScreenStyle.SKELETON_SHIMMER
+                        ) {
+                            ColorSwatchRow("Loading Background", wvCfg.loadingScreen.backgroundColorHex) { hex ->
+                                viewModel.updateActiveProject {
+                                    it.copy(
+                                        webViewConfigJson = viewModel.encodeWebViewConfig(
+                                            wvCfg.copy(loadingScreen = wvCfg.loadingScreen.copy(backgroundColorHex = hex))
+                                        )
+                                    )
+                                }
+                            }
+                            ColorSwatchRow("Loading Accent", wvCfg.loadingScreen.accentColorHex) { hex ->
+                                viewModel.updateActiveProject {
+                                    it.copy(
+                                        webViewConfigJson = viewModel.encodeWebViewConfig(
+                                            wvCfg.copy(loadingScreen = wvCfg.loadingScreen.copy(accentColorHex = hex))
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                        if (wvCfg.loadingScreen.style == LoadingScreenStyle.CUSTOM_HTML) {
                             OutlinedTextField(
                                 value = wvCfg.loadingScreen.customHtml,
                                 onValueChange = { html ->
@@ -1210,6 +1308,7 @@ fun ForgeWizardContent(
                 }
             }
         }
+        }
 
         // Bottom step navigation footer for effortless progression
         Row(
@@ -1415,22 +1514,39 @@ private fun ColorSwatchRow(
     var showHexDialog by remember { mutableStateOf(false) }
     var customHex by remember(selectedHex) { mutableStateOf(selectedHex) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val currentColor = runCatching { Color(android.graphics.Color.parseColor(selectedHex)) }
+            .getOrElse { MaterialTheme.colorScheme.primary }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(label, style = MaterialTheme.typography.labelLarge)
-            Text(
-                text = "${selectedHex.uppercase()} (Edit)",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.clickable {
-                    customHex = selectedHex
-                    showHexDialog = true
-                },
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        customHex = selectedHex
+                        showHexDialog = true
+                    }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(currentColor)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                )
+                Text(
+                    text = selectedHex.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
         val swatchScroll = rememberScrollState()
         Row(
@@ -1445,7 +1561,7 @@ private fun ColorSwatchRow(
                 val isSelected = selectedHex.equals(hex, ignoreCase = true)
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(color)
                         .border(
