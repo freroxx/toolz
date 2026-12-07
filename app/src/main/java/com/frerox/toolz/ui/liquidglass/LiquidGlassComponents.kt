@@ -112,7 +112,8 @@ fun GlassCard(
         ?: RoundedCornerShape(28.dp)
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
-    val uiSensor = com.kyant.backdrop.catalog.utils.rememberUISensor()
+    val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
+    val isLight = !isSystemInDarkTheme()
 
     if (backdrop == null) {
         Surface(
@@ -125,9 +126,14 @@ fun GlassCard(
         return
     }
 
-    val effBlur = if (performanceMode) (config.blurRadiusDp * 0.4f).coerceIn(2f, 6f) else config.blurRadiusDp.coerceIn(3f, 16f)
-    val effRefractH = if (performanceMode) (config.refractionDp * 0.25f) else (config.refractionDp * 0.65f)
-    val effRefractAmt = if (performanceMode) (config.refractionDp * 0.35f) else config.refractionDp
+    val effBlur = if (performanceMode) (config.blurRadiusDp * 0.4f).coerceIn(2f, 5f) else config.blurRadiusDp.coerceIn(3f, 14f)
+    val effRefractH = if (performanceMode) (config.refractionDp * 0.22f).coerceIn(3f, 6f) else (config.refractionDp * 0.46f).coerceIn(6f, 14f)
+    val effRefractAmt = if (performanceMode) (config.refractionDp * 0.35f).coerceIn(6f, 12f) else (config.refractionDp * 0.85f).coerceIn(12f, 26f)
+    val baseGlassSurface = if (isLight) {
+        Color.White.copy(alpha = (config.tintAlpha * 0.85f).coerceIn(0.14f, 0.36f))
+    } else {
+        Color(0xFF141822).copy(alpha = (config.tintAlpha * 1.15f).coerceIn(0.18f, 0.42f))
+    }
 
     Column(
         modifier = modifier
@@ -149,18 +155,18 @@ fun GlassCard(
                 highlight = {
                     Highlight(
                         style = HighlightStyle.Default(
-                            color = Color.White.copy(alpha = if (performanceMode) 0.35f else 0.55f),
-                            angle = if (performanceMode) 135f else uiSensor.gravityAngle,
+                            color = Color.White.copy(alpha = if (performanceMode) 0.30f else if (isLight) 0.62f else 0.36f),
+                            angle = gravityAngle,
                             falloff = if (performanceMode) 1.8f else 1.3f,
                         )
                     )
                 },
-                shadow = { Shadow(radius = if (performanceMode) 6.dp else 16.dp, color = Color.Black.copy(alpha = if (performanceMode) 0.12f else 0.20f)) },
+                shadow = { Shadow(radius = if (performanceMode) 5.dp else 14.dp, color = Color.Black.copy(alpha = if (performanceMode) 0.10f else 0.18f)) },
                 innerShadow = {
                     if (!performanceMode) {
                         InnerShadow(
-                            radius = 4.dp,
-                            color = Color.White.copy(alpha = 0.16f),
+                            radius = 3.dp,
+                            color = Color.White.copy(alpha = if (isLight) 0.24f else 0.12f),
                         )
                     } else null
                 },
@@ -168,7 +174,7 @@ fun GlassCard(
                     if (tint.isSpecified) {
                         drawRect(tint)
                     } else {
-                        drawRect(Color.White.copy(alpha = config.tintAlpha))
+                        drawRect(baseGlassSurface)
                     }
                 },
             ),
@@ -192,7 +198,8 @@ fun GlassSettingsRow(
 ) {
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
-    val uiSensor = com.kyant.backdrop.catalog.utils.rememberUISensor()
+    val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
+    val isLight = !isSystemInDarkTheme()
 
     if (backdrop == null) {
         Surface(
@@ -205,9 +212,14 @@ fun GlassSettingsRow(
         return
     }
 
-    val effBlur = if (performanceMode) (config.blurRadiusDp * 0.4f).coerceIn(2f, 6f) else config.blurRadiusDp
-    val effRefractH = if (performanceMode) (config.refractionDp * 0.20f) else (config.refractionDp * 0.5f)
-    val effRefractAmt = if (performanceMode) (config.refractionDp * 0.30f) else (config.refractionDp * 0.75f)
+    val effBlur = if (performanceMode) (config.blurRadiusDp * 0.4f).coerceIn(2f, 5f) else config.blurRadiusDp.coerceIn(3f, 14f)
+    val effRefractH = if (performanceMode) (config.refractionDp * 0.20f).coerceIn(2f, 5f) else (config.refractionDp * 0.42f).coerceIn(5f, 12f)
+    val effRefractAmt = if (performanceMode) (config.refractionDp * 0.30f).coerceIn(5f, 10f) else (config.refractionDp * 0.72f).coerceIn(10f, 22f)
+    val baseGlassSurface = if (isLight) {
+        Color.White.copy(alpha = (config.tintAlpha * 0.85f).coerceIn(0.14f, 0.36f))
+    } else {
+        Color(0xFF141822).copy(alpha = (config.tintAlpha * 1.15f).coerceIn(0.18f, 0.42f))
+    }
 
     Box(
         modifier = modifier
@@ -215,7 +227,7 @@ fun GlassSettingsRow(
                 backdrop = backdrop,
                 shape = { shape },
                 effects = {
-                    vibrancy()
+                    if (!performanceMode) vibrancy()
                     blur(effBlur.dp.toPx())
                     lens(
                         refractionHeight = effRefractH.dp.toPx(),
@@ -227,15 +239,15 @@ fun GlassSettingsRow(
                 highlight = {
                     Highlight(
                         style = HighlightStyle.Default(
-                            color = Color.White.copy(alpha = if (performanceMode) 0.30f else 0.45f),
-                            angle = if (performanceMode) 135f else uiSensor.gravityAngle,
+                            color = Color.White.copy(alpha = if (performanceMode) 0.28f else if (isLight) 0.52f else 0.32f),
+                            angle = gravityAngle,
                             falloff = 1.5f,
                         )
                     )
                 },
                 shadow = { Shadow(radius = if (performanceMode) 4.dp else 10.dp, color = Color.Black.copy(alpha = 0.12f)) },
                 onDrawSurface = {
-                    drawRect(Color.White.copy(alpha = config.tintAlpha))
+                    drawRect(baseGlassSurface)
                 },
             ),
     ) {
@@ -317,7 +329,7 @@ fun LiquidGlassChip(
 ) {
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
-    val uiSensor = com.kyant.backdrop.catalog.utils.rememberUISensor()
+    val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
     val isLight = !isSystemInDarkTheme()
     val accent = MaterialTheme.colorScheme.primary
 
@@ -346,7 +358,7 @@ fun LiquidGlassChip(
                 backdrop = backdrop,
                 shape = { Capsule() },
                 effects = {
-                    vibrancy()
+                    if (!performanceMode) vibrancy()
                     blur(effBlur.dp.toPx())
                     lens(
                         refractionHeight = (if (performanceMode) 4f else 8f).dp.toPx(),
@@ -358,8 +370,8 @@ fun LiquidGlassChip(
                 highlight = {
                     Highlight(
                         style = HighlightStyle.Default(
-                            color = if (selected) accent.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.4f),
-                            angle = if (performanceMode) 135f else uiSensor.gravityAngle,
+                            color = if (selected) accent.copy(alpha = 0.7f) else Color.White.copy(alpha = if (isLight) 0.55f else 0.34f),
+                            angle = gravityAngle,
                             falloff = 1.5f,
                         )
                     )
@@ -406,19 +418,21 @@ fun Modifier.liquidGlassEffect(
     }
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
-    val uiSensor = com.kyant.backdrop.catalog.utils.rememberUISensor()
+    val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
 
-    val effBlur = if (performanceMode) (config.blurRadiusDp * 0.4f).coerceIn(2f, 6f) else config.blurRadiusDp.coerceIn(3f, 16f)
-    val effRefractH = if (performanceMode) (config.refractionDp * 0.20f * refractionFactor) else (config.refractionDp * 0.5f * refractionFactor)
-    val effRefractAmt = if (performanceMode) (config.refractionDp * 0.35f * refractionFactor) else (config.refractionDp * 0.8f * refractionFactor)
+    val effBlur = if (performanceMode) (config.blurRadiusDp * 0.4f).coerceIn(2f, 5f) else config.blurRadiusDp.coerceIn(3f, 14f)
+    val effRefractH = if (performanceMode) (config.refractionDp * 0.20f * refractionFactor) else (config.refractionDp * 0.46f * refractionFactor)
+    val effRefractAmt = if (performanceMode) (config.refractionDp * 0.35f * refractionFactor) else (config.refractionDp * 0.80f * refractionFactor)
     val effShadow = if (performanceMode) shadowRadius * 0.33f else shadowRadius
 
-    // Keep the node itself stable across recompositions. Rebuilding it would
-    // re-create the internal ShapeProvider and every effect lambda, which makes
-    // the draw node re-record its offscreen layers even when nothing changed —
-    // on a calculator that happens on every key press because the screen state
-    // recomposes. Hoisting it means those layers stay cached until the glass
-    // actually changes.
+    val baseGlassSurface = if (isDark) {
+        Color(0xFF141822).copy(alpha = (config.tintAlpha * 1.10f).coerceIn(0.16f, 0.40f))
+    } else {
+        Color.White.copy(alpha = (config.tintAlpha * 0.75f).coerceIn(0.14f, 0.34f))
+    }
+
+    // Keep the node itself stable across recompositions so drawBackdrop offscreen
+    // layers stay cached until structural parameters or gravityAngle change.
     val glassModifier = remember(
         effectiveBackdrop,
         shape,
@@ -428,7 +442,8 @@ fun Modifier.liquidGlassEffect(
         innerGlow,
         performanceMode,
         config,
-        uiSensor,
+        gravityAngle,
+        isDark,
     ) {
         Modifier.drawBackdrop(
             backdrop = effectiveBackdrop,
@@ -448,23 +463,23 @@ fun Modifier.liquidGlassEffect(
             highlight = {
                 Highlight(
                     style = HighlightStyle.Default(
-                        color = Color.White.copy(alpha = if (performanceMode) 0.35f else 0.5f),
-                        angle = if (performanceMode) 135f else uiSensor.gravityAngle,
+                        color = Color.White.copy(alpha = if (performanceMode) 0.32f else if (isDark) 0.36f else 0.60f),
+                        angle = gravityAngle,
                         falloff = 1.3f,
                     )
                 )
             },
-            shadow = { Shadow(radius = effShadow, color = Color.Black.copy(alpha = 0.18f)) },
+            shadow = { Shadow(radius = effShadow, color = Color.Black.copy(alpha = 0.16f)) },
             innerShadow = {
                 if (!performanceMode && innerGlow) {
-                    InnerShadow(radius = 3.dp, color = Color.White.copy(alpha = 0.18f))
+                    InnerShadow(radius = 3.dp, color = Color.White.copy(alpha = if (isDark) 0.12f else 0.22f))
                 } else null
             },
             onDrawSurface = {
                 if (tint.isSpecified) {
                     drawRect(tint)
                 } else {
-                    drawRect(Color.White.copy(alpha = config.tintAlpha * 0.65f))
+                    drawRect(baseGlassSurface)
                 }
             },
         )
@@ -559,7 +574,7 @@ fun LiquidGlassIconButton(
 ) {
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
-    val uiSensor = com.kyant.backdrop.catalog.utils.rememberUISensor()
+    val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
     val isLight = !isSystemInDarkTheme()
     val haptic = rememberToolzHapticFeedback()
     val currentOnClick by rememberUpdatedState(onClick)
@@ -612,15 +627,15 @@ fun LiquidGlassIconButton(
                 highlight = {
                     Highlight(
                         style = HighlightStyle.Default(
-                            color = Color.White.copy(alpha = if (performanceMode) 0.4f else 0.6f),
-                            angle = if (performanceMode) 135f else uiSensor.gravityAngle,
+                            color = Color.White.copy(alpha = if (performanceMode) 0.36f else if (isLight) 0.64f else 0.38f),
+                            angle = gravityAngle,
                             falloff = 1.2f,
                         )
                     )
                 },
-                shadow = { Shadow(radius = if (performanceMode) 3.dp else 8.dp, color = Color.Black.copy(alpha = 0.15f)) },
+                shadow = { Shadow(radius = if (performanceMode) 3.dp else 8.dp, color = Color.Black.copy(alpha = 0.14f)) },
                 onDrawSurface = {
-                    drawRect(if (isLight) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = config.tintAlpha))
+                    drawRect(if (isLight) Color.White.copy(alpha = 0.22f) else Color(0xFF141822).copy(alpha = config.tintAlpha.coerceIn(0.20f, 0.42f)))
                 },
             )
             .clip(shape)

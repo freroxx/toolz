@@ -14,13 +14,16 @@ package com.frerox.toolz.ui.liquidglass
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.catalog.utils.rememberUISensor
 
 /**
  * Customization parameters for Liquid Glass mode (controlled by user sliders).
  */
+@Immutable
 data class LiquidGlassConfig(
     val blurRadiusDp: Float = 8f,
     val tintAlpha: Float = 0.25f,
@@ -29,6 +32,12 @@ data class LiquidGlassConfig(
 )
 
 val LocalLiquidGlassConfig = compositionLocalOf { LiquidGlassConfig() }
+
+/**
+ * Shared specular highlight gravity angle from a single UISensor at the scene root.
+ * Eliminates N-1 duplicate accelerometer listeners across glass components.
+ */
+val LocalLiquidGlassGravityAngle = compositionLocalOf { 135f }
 
 /**
  * Whether Liquid Glass mode is active.
@@ -59,10 +68,16 @@ fun LiquidGlassSceneRoot(
     config: LiquidGlassConfig = LocalLiquidGlassConfig.current,
     content: @Composable () -> Unit,
 ) {
+    val gravityAngle = if (enabled && !config.performanceMode) {
+        rememberUISensor().gravityAngle
+    } else {
+        135f
+    }
     CompositionLocalProvider(
         LocalLiquidGlassEnabled provides enabled,
         LocalLiquidGlassBackdrop provides if (enabled) backdrop else null,
         LocalLiquidGlassConfig provides config,
+        LocalLiquidGlassGravityAngle provides gravityAngle,
         content = content,
     )
 }
