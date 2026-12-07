@@ -35,8 +35,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,12 +66,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -147,12 +156,17 @@ private const val MAX_TITLE_LENGTH = 24
 fun HomeManagerSheet(
     homes: List<DashboardHomeEntity>,
     selectedHomeId: String,
+    itemCountByHome: Map<String, Int> = emptyMap(),
     onDismiss: () -> Unit,
     onSelectHome: (String) -> Unit,
     onCreateHome: (title: String, iconName: String, accentColorHex: Long?) -> Unit,
     onUpdateHome: (DashboardHomeEntity) -> Unit,
     onReorderHomes: (List<String>) -> Unit,
     onDeleteHome: (String) -> Unit,
+    onDeleteHomeWithMove: (homeId: String, moveItemsToHomeId: String?) -> Unit = { id, _ -> onDeleteHome(id) },
+    onDuplicateHome: (String) -> Unit = {},
+    onSetDefaultHome: (String) -> Unit = {},
+    onResetHome: (String) -> Unit = {},
     onResetDefaults: () -> Unit,
 ) {
     val vibration = LocalVibrationManager.current
@@ -168,6 +182,9 @@ fun HomeManagerSheet(
     var draftIcon by remember { mutableStateOf("star") }
     var draftAccent by remember { mutableStateOf(homeAccentPalette.first()) }
     var armedDeleteId by remember { mutableStateOf<String?>(null) }
+    var deleteDialogHome by remember { mutableStateOf<DashboardHomeEntity?>(null) }
+    var moveTargetHomeId by remember { mutableStateOf<String?>(null) }
+    var pendingCommittedIds by remember { mutableStateOf<List<String>?>(null) }
 
     val listState = rememberLazyListState()
 
@@ -191,11 +208,34 @@ fun HomeManagerSheet(
 
     val commitOrder by rememberUpdatedState<() -> Unit> {
         val ids = localHomes.map { it.id }
-        if (ids != homes.map { it.id }) onReorderHomes(ids)
+        if (ids != homes.map { it.id }) {
+            pendingCommittedIds = ids
+            onReorderHomes(ids)
+        }
+    }
+
+    LaunchedEffect(pendingCommittedIds) {
+        if (pendingCommittedIds != null) {
+            delay(800)
+            pendingCommittedIds = null
+        }
     }
 
     LaunchedEffect(homes) {
         val grew = homes.size > localHomes.size
+        val incomingIds = homes.map { it.id }
+        val membershipChanged = incomingIds.toSet() != localHomes.map { it.id }.toSet()
+        val pending = pendingCommittedIds
+        if (pending != null && !membershipChanged) {
+            if (incomingIds == pending) {
+                pendingCommittedIds = null
+            } else {
+                // Room hasn't emitted the new order yet; do not snap back.
+                return@LaunchedEffect
+            }
+        } else {
+            pendingCommittedIds = null
+        }
         if (reorder.draggedKey == null) {
             localHomes.clear()
             localHomes.addAll(homes)
@@ -267,6 +307,7 @@ fun HomeManagerSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val atHomeLimit = localHomes.size >= com.frerox.toolz.data.dashboard.DashboardLayoutRepository.MAX_HOMES
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = "Manage Homes",
@@ -274,13 +315,14 @@ fun HomeManagerSheet(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Drag the handle to reorder",
+                        text = "${localHomes.size}/${com.frerox.toolz.data.dashboard.DashboardLayoutRepository.MAX_HOMES} Homes · Drag handle to reorder",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Spacer(Modifier.width(12.dp))
                 FilledTonalButton(
+                    enabled = !atHomeLimit,
                     onClick = {
                         vibration?.vibrateClick()
                         openEditor(null)
@@ -289,7 +331,7 @@ fun HomeManagerSheet(
                 ) {
                     Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("New")
+                    Text(if (atHomeLimit) "Max 6" else "New")
                 }
             }
 
@@ -315,6 +357,10 @@ fun HomeManagerSheet(
                         onAccentChange = {
                             vibration?.vibrateTick()
                             draftAccent = it
+                        },
+                        onDuplicateCurrent = {
+                            onDuplicateHome(selectedHomeId)
+                            closeEditor()
                         },
                         onCancel = ::closeEditor,
                         onSubmit = ::submitEditor,
@@ -344,9 +390,10 @@ fun HomeManagerSheet(
                             ),
                         ),
                         home = home,
+                        itemCount = itemCountByHome[home.id] ?: 0,
                         selected = home.id == selectedHomeId,
                         lifted = lifted,
-                        deletable = homes.size > 1,
+                        deletable = home.id != com.frerox.toolz.data.dashboard.DashboardLayoutRepository.HOME_ID_MAIN && localHomes.size > 1,
                         armedForDelete = armedDeleteId == home.id,
                         offsetY = { reorder.translationOf(home.id) },
                         onOpen = {
@@ -358,15 +405,33 @@ fun HomeManagerSheet(
                             vibration?.vibrateTick()
                             openEditor(home)
                         },
+                        onDuplicate = {
+                            vibration?.vibrateClick()
+                            onDuplicateHome(home.id)
+                        },
+                        onSetDefault = {
+                            vibration?.vibrateClick()
+                            onSetDefaultHome(home.id)
+                        },
+                        onResetHome = {
+                            vibration?.vibrateClick()
+                            onResetHome(home.id)
+                        },
                         onArmDelete = {
                             vibration?.vibrateTick()
-                            armedDeleteId = home.id
+                            val count = itemCountByHome[home.id] ?: 0
+                            if (count > 0) {
+                                moveTargetHomeId = localHomes.firstOrNull { it.id != home.id }?.id
+                                deleteDialogHome = home
+                            } else {
+                                armedDeleteId = home.id
+                            }
                         },
                         onDisarmDelete = { armedDeleteId = null },
                         onDelete = {
                             vibration?.vibrateClick()
                             armedDeleteId = null
-                            onDeleteHome(home.id)
+                            onDeleteHomeWithMove(home.id, null)
                         },
                         onMove = { delta ->
                             val from = localHomes.indexOfFirst { it.id == home.id }
@@ -376,24 +441,28 @@ fun HomeManagerSheet(
                                 commitOrder()
                             }
                         },
-                        dragHandle = Modifier.pointerInput(home.id) {
-                            detectDragGestures(
-                                onDragStart = {
-                                    vibration?.vibrateClick()
-                                    armedDeleteId = null
-                                    reorder.start(home.id)
-                                },
-                                onDragEnd = {
-                                    reorder.finish()
+                        dragHandle = Modifier.pointerInput(home.id, reorder) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                down.consume()
+                                vibration?.vibrateClick()
+                                armedDeleteId = null
+                                reorder.start(home.id)
+                                val completed = try {
+                                    verticalDrag(down.id) { change ->
+                                        val dy = change.position.y - change.previousPosition.y
+                                        change.consume()
+                                        reorder.drag(dy)
+                                    }
+                                } catch (_: Exception) {
+                                    false
+                                }
+                                reorder.finish()
+                                if (completed) {
                                     vibration?.vibrateTick()
                                     commitOrder()
-                                },
-                                onDragCancel = { reorder.finish() },
-                                onDrag = { change, amount ->
-                                    change.consume()
-                                    reorder.drag(amount.y)
-                                },
-                            )
+                                }
+                            }
                         },
                     )
                 }
@@ -421,6 +490,51 @@ fun HomeManagerSheet(
             }
         }
     }
+
+    deleteDialogHome?.let { homeToDelete ->
+        val count = itemCountByHome[homeToDelete.id] ?: 0
+        val destinations = localHomes.filter { it.id != homeToDelete.id }
+        val chosenTarget = moveTargetHomeId?.takeIf { id -> destinations.any { it.id == id } }
+            ?: destinations.firstOrNull()?.id
+        AlertDialog(
+            onDismissRequest = { deleteDialogHome = null },
+            title = { Text("Delete \"${homeToDelete.title}\"?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("This Home has $count ${if (count == 1) "item" else "items"}. Move them to another Home or delete everything.")
+                    if (destinations.isNotEmpty()) {
+                        val destTitle = destinations.firstOrNull { it.id == chosenTarget }?.title ?: "another Home"
+                        Text(
+                            text = "Move destination: $destTitle",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                if (chosenTarget != null) {
+                    Button(
+                        onClick = {
+                            onDeleteHomeWithMove(homeToDelete.id, chosenTarget)
+                            deleteDialogHome = null
+                        },
+                    ) { Text("Move items & delete") }
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = { deleteDialogHome = null }) { Text("Cancel") }
+                    TextButton(
+                        onClick = {
+                            onDeleteHomeWithMove(homeToDelete.id, null)
+                            deleteDialogHome = null
+                        },
+                    ) { Text("Delete all", color = MaterialTheme.colorScheme.error) }
+                }
+            },
+        )
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -430,6 +544,7 @@ fun HomeManagerSheet(
 @Composable
 private fun HomeRow(
     home: DashboardHomeEntity,
+    itemCount: Int = 0,
     selected: Boolean,
     lifted: Boolean,
     deletable: Boolean,
@@ -437,6 +552,9 @@ private fun HomeRow(
     offsetY: () -> Float,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
+    onDuplicate: () -> Unit = {},
+    onSetDefault: () -> Unit = {},
+    onResetHome: () -> Unit = {},
     onArmDelete: () -> Unit,
     onDisarmDelete: () -> Unit,
     onDelete: () -> Unit,
@@ -444,6 +562,7 @@ private fun HomeRow(
     dragHandle: Modifier,
     modifier: Modifier = Modifier,
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val accent = home.accentColorHex?.let { Color(it) } ?: colors.primary
 
@@ -519,13 +638,18 @@ private fun HomeRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                AnimatedVisibility(visible = selected) {
-                    Text(
-                        text = "Active",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accent,
-                    )
+                val meta = buildString {
+                    if (home.isDefault) append("Default · ")
+                    if (selected) append("Active · ")
+                    append("$itemCount ${if (itemCount == 1) "item" else "items"}")
                 }
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) accent else colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
             AnimatedContent(
@@ -550,29 +674,64 @@ private fun HomeRow(
                     }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Rounded.Edit, "Edit ${home.title}", modifier = Modifier.size(20.dp))
-                        }
-                        if (deletable) {
-                            IconButton(onClick = onArmDelete, modifier = Modifier.size(40.dp)) {
-                                Icon(
-                                    Icons.Rounded.DeleteOutline,
-                                    "Delete ${home.title}",
-                                    tint = colors.error,
-                                    modifier = Modifier.size(20.dp),
+                        Box {
+                            IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
+                                Icon(Icons.Rounded.MoreVert, "More actions for ${home.title}", modifier = Modifier.size(20.dp))
+                            }
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Edit") },
+                                    leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onEdit()
+                                    },
                                 )
+                                DropdownMenuItem(
+                                    text = { Text("Duplicate") },
+                                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onDuplicate()
+                                    },
+                                )
+                                if (!home.isDefault) {
+                                    DropdownMenuItem(
+                                        text = { Text("Set as default") },
+                                        leadingIcon = { Icon(Icons.Rounded.Star, null) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onSetDefault()
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Reset this Home") },
+                                    leadingIcon = { Icon(Icons.Rounded.RestartAlt, null) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onResetHome()
+                                    },
+                                )
+                                if (deletable) {
+                                    DropdownMenuItem(
+                                        text = { Text("Delete", color = colors.error) },
+                                        leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = colors.error) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onArmDelete()
+                                        },
+                                    )
+                                }
                             }
                         }
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                // Swallows taps so grabbing the handle never opens the home.
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = {},
-                                )
                                 .then(dragHandle),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -605,6 +764,7 @@ private fun HomeEditorCard(
     onIconChange: (String) -> Unit,
     accent: Long,
     onAccentChange: (Long) -> Unit,
+    onDuplicateCurrent: () -> Unit = {},
     onCancel: () -> Unit,
     onSubmit: () -> Unit,
 ) {
@@ -625,6 +785,35 @@ private fun HomeEditorCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (!isEditing) {
+                Spacer(Modifier.height(10.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val templates = listOf(
+                        Triple("Time", "schedule", homeAccentPalette[0]),
+                        Triple("Media", "music", homeAccentPalette[2]),
+                        Triple("Utilities", "construction", homeAccentPalette[4]),
+                        Triple("System", "system", homeAccentPalette[5]),
+                    )
+                    templates.forEach { (tplTitle, tplIcon, tplColor) ->
+                        androidx.compose.material3.AssistChip(
+                            onClick = {
+                                onTitleChange(tplTitle)
+                                onIconChange(tplIcon)
+                                onAccentChange(tplColor)
+                            },
+                            label = { Text(tplTitle) },
+                        )
+                    }
+                    androidx.compose.material3.AssistChip(
+                        onClick = onDuplicateCurrent,
+                        label = { Text("Copy current") },
+                        leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp)) },
+                    )
+                }
+            }
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = title,
