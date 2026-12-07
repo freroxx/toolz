@@ -430,12 +430,15 @@ abstract class CopyWebToAppTemplateTask : DefaultTask() {
 }
 
 val webToAppRuntimeApk = rootProject.layout.projectDirectory
-    .file("webtoapp-runtime/build/outputs/apk/release/webtoapp-runtime-release-unsigned.apk")
+    .file("webtoapp-runtime/build/outputs/apk_from_bundle/release/webtoapp-runtime-release-universal-unsigned.apk")
 val webToAppRuntimeSrcDir = rootProject.layout.projectDirectory
     .dir("webtoapp-runtime/src/main/java/com/frerox/webtoapp/template")
 
 val copyWebToAppTemplate = tasks.register<CopyWebToAppTemplateTask>("copyWebToAppTemplate") {
-    dependsOn(":webtoapp-runtime:assembleRelease")
+    // AGP 9.5 no longer emits the standalone release APK for this module; the
+    // bundle's universal APK is the supported unsigned artifact and keeps the
+    // unshortened res/ paths the on-device patcher relies on.
+    dependsOn(":webtoapp-runtime:packageReleaseUniversalApk")
     templateApk.set(webToAppRuntimeApk)
     runtimeSrcDir.set(webToAppRuntimeSrcDir)
 }

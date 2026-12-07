@@ -81,6 +81,7 @@ import com.frerox.toolz.data.dashboard.CustomActionEntity
 import com.frerox.toolz.data.dashboard.DashboardDao
 import com.frerox.toolz.data.dashboard.DashboardGridItemEntity
 import com.frerox.toolz.data.dashboard.DashboardHomeEntity
+import com.frerox.toolz.data.dashboard.DashboardSectionEntity
 import com.frerox.toolz.data.dashboard.ToolRecommendationFeedbackEntity
 import com.frerox.toolz.data.dashboard.ToolUsageEventEntity
 
@@ -119,6 +120,7 @@ import com.frerox.toolz.data.dashboard.ToolUsageEventEntity
         CleanerTrashEntity::class,
         WebAppProjectEntity::class,
         DashboardHomeEntity::class,
+        DashboardSectionEntity::class,
         DashboardGridItemEntity::class,
         CustomActionEntity::class,
         ToolUsageEventEntity::class,
@@ -187,7 +189,9 @@ import com.frerox.toolz.data.dashboard.ToolUsageEventEntity
     // Web-to-App Studio (72): adds lastBuiltApkSizeBytes to web_app_projects (see MIGRATION_71_72).
     // Dashboard Overhaul (73): adds dashboard_homes, dashboard_grid_items, custom_actions,
     // tool_usage_events, and tool_recommendation_feedback (see MIGRATION_72_73).
-    version = 73,
+    // Dashboard V3 (74): adds dashboard_sections and dashboard_grid_items.sectionId FK
+    // migrating SECTION_HEADER rows into sections (see MIGRATION_73_74).
+    version = 74,
     // H-10 FIX (reviewwhisper.md): schemas are now exported to app/schemas (see
     // build.gradle.kts room.schemaLocation). Every future bump MUST ship a Migration —
     // the DatabaseModule comment documents this contract too.
