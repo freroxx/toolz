@@ -14,6 +14,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -47,9 +57,11 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.SettingsRemote
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,7 +69,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -164,9 +178,13 @@ fun WebToAppScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Contextual back navigation: Sheet -> Wizard Step (n -> n-1) -> Studio Hub -> Toolz Dashboard
-    BackHandler(enabled = showPrivilegedSheet || selectedRemoteApp != null || activeProject != null) {
+    // Contextual back navigation: Sheets -> Wizard Step (n -> n-1) -> Studio Hub -> Toolz Dashboard
+    BackHandler(
+        enabled = showBuildSettingsSheet || showEditorPreview || showPrivilegedSheet || selectedRemoteApp != null || activeProject != null,
+    ) {
         when {
+            showEditorPreview -> showEditorPreview = false
+            showBuildSettingsSheet -> showBuildSettingsSheet = false
             showPrivilegedSheet -> showPrivilegedSheet = false
             selectedRemoteApp != null -> selectedRemoteApp = null
             activeProject != null && wizardStep > 0 -> wizardStep--
@@ -196,6 +214,10 @@ fun WebToAppScreen(
                 navigationIcon = {
                     IconButton(onClick = {
                         when {
+                            showEditorPreview -> showEditorPreview = false
+                            showBuildSettingsSheet -> showBuildSettingsSheet = false
+                            showPrivilegedSheet -> showPrivilegedSheet = false
+                            selectedRemoteApp != null -> selectedRemoteApp = null
                             activeProject != null && wizardStep > 0 -> wizardStep--
                             activeProject != null -> viewModel.closeWizard()
                             else -> onBack()
@@ -238,7 +260,22 @@ fun WebToAppScreen(
             }
         },
     ) { padding ->
-        val editing = activeProject
+        AnimatedContent(
+            targetState = activeProject,
+            transitionSpec = {
+                if (targetState != null && initialState == null) {
+                    (slideInHorizontally(tween(240)) { it / 6 } + fadeIn(tween(200)))
+                        .togetherWith(fadeOut(tween(140)))
+                } else if (targetState == null && initialState != null) {
+                    (slideInHorizontally(tween(220)) { -it / 6 } + fadeIn(tween(200)))
+                        .togetherWith(fadeOut(tween(140)))
+                } else {
+                    fadeIn(tween(160)).togetherWith(fadeOut(tween(120)))
+                }
+            },
+            contentKey = { it?.id },
+            label = "webtoapp_root_transition",
+        ) { editing ->
         if (editing != null) {
             ForgeWizardContent(
                 project = editing,
@@ -474,54 +511,70 @@ fun WebToAppScreen(
                     }
                 }
                 }
-                if (pendingUpdateProject != null) {
-                    androidx.compose.material3.Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        tonalElevation = 8.dp,
-                        shadowElevation = 8.dp,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 84.dp, bottom = 16.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                AnimatedVisibility(
+                    visible = pendingUpdateProject != null,
+                    enter = slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(200)),
+                    exit = slideOutVertically(tween(180)) { it / 2 } + fadeOut(tween(140)),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 88.dp, bottom = 16.dp),
+                ) {
+                    pendingUpdateProject?.let { pending ->
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            tonalElevation = 6.dp,
+                            shadowElevation = 6.dp,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Update app?",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                )
-                                Text(
-                                    text = "${pendingUpdateProject.appName} has unbuilt edits",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            androidx.compose.material3.TextButton(
-                                onClick = { viewModel.dismissUpdatePrompt(pendingUpdateProject.id) },
+                            Row(
+                                modifier = Modifier.padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text("Later")
-                            }
-                            androidx.compose.material3.FilledTonalButton(
-                                onClick = {
-                                    wizardStep = 3
-                                    viewModel.openProject(pendingUpdateProject)
-                                },
-                            ) {
-                                Text("Update")
+                                Icon(
+                                    Icons.Rounded.SystemUpdate,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Update app?",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                    Text(
+                                        text = "${pending.appName} has unbuilt edits",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { viewModel.dismissUpdatePrompt(pending.id) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                ) {
+                                    Text("Later", maxLines = 1)
+                                }
+                                FilledTonalButton(
+                                    onClick = {
+                                        wizardStep = 3
+                                        viewModel.openProject(pending)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                ) {
+                                    Text("Update", maxLines = 1)
+                                }
                             }
                         }
                     }
                 }
             }
+        }
         }
     }
 
