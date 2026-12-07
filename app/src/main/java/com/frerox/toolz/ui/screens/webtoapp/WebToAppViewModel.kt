@@ -161,7 +161,18 @@ class WebToAppViewModel @Inject constructor(
     var sessionReleasePassword: String = ""
     var sessionReleaseAlias: String = ""
 
+    private val _hasReleaseKeystore = MutableStateFlow(signerService.hasEncryptedReleaseKeystore())
+    val hasReleaseKeystoreFlow: StateFlow<Boolean> = _hasReleaseKeystore.asStateFlow()
+
     fun hasReleaseKeystore(): Boolean = signerService.hasEncryptedReleaseKeystore()
+
+    fun deleteReleaseKeystore() {
+        signerService.deleteReleaseKeystore()
+        sessionReleasePassword = ""
+        sessionReleaseAlias = ""
+        _hasReleaseKeystore.value = false
+        _statusMessage.value = "Release keystore removed"
+    }
 
     fun getDebugCertFingerprint(): String = signerService.getDebugCertSha256()
 
@@ -237,6 +248,7 @@ class WebToAppViewModel @Inject constructor(
                 }
                 sessionReleasePassword = password
                 sessionReleaseAlias = "release"
+                _hasReleaseKeystore.value = true
             }.onSuccess {
                 _statusMessage.value = "Generated & encrypted new release .p12 keystore"
             }.onFailure {
@@ -351,7 +363,7 @@ class WebToAppViewModel @Inject constructor(
             nativeFeaturesJson = json.encodeToString(NativeFeaturesConfig()),
             linkRulesJson = json.encodeToString(LinkRulesConfig()),
             remoteControlEnabled = true,
-            remoteJsInjectionEnabled = true,
+            remoteJsInjectionEnabled = false,
         )
     }
 
@@ -710,9 +722,26 @@ class WebToAppViewModel @Inject constructor(
                     signerService.importAndEncryptReleaseKeystore(bytes, password, alias)
                 }
             }.onSuccess { aliases ->
+                _hasReleaseKeystore.value = true
                 _statusMessage.value = "Release keystore encrypted (${aliases.joinToString()})"
             }.onFailure {
                 _statusMessage.value = "Release keystore error: ${it.message}"
+            }
+        }
+    }
+
+    fun exportReleaseKeystore(destUri: Uri, password: String, alias: String?) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(destUri)?.use { out ->
+                        signerService.exportReleaseKeystore(out, password, alias)
+                    } ?: error("Cannot open destination")
+                }
+            }.onSuccess {
+                _statusMessage.value = "Release keystore (.p12) exported"
+            }.onFailure {
+                _statusMessage.value = "Export failed: ${it.message}"
             }
         }
     }

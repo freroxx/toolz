@@ -126,33 +126,60 @@ class WebWorkspaceManager @Inject constructor(
 
         val isZip = fileName.lowercase().endsWith(".zip")
         if (isZip) {
-            var firstHtml: String? = null
+            val extractedEntries = mutableListOf<Pair<String, ByteArray>>()
+            var totalBytes = 0L
             context.contentResolver.openInputStream(uri)?.use { raw ->
                 ZipInputStream(raw.buffered()).use { zis ->
-                    val rootCanon = root.canonicalPath + File.separator
                     while (true) {
                         val entry = zis.nextEntry ?: break
                         if (!entry.isDirectory) {
-                            val cleanName = entry.name.trimStart('/')
-                            if (cleanName.isNotBlank() && !cleanName.contains("..")) {
-                                val outFile = File(root, cleanName).canonicalFile
-                                if (outFile.path.startsWith(rootCanon)) {
-                                    outFile.parentFile?.mkdirs()
-                                    outFile.writeBytes(zis.readBytes())
-                                    if (firstHtml == null && cleanName.lowercase().endsWith(".html")) {
-                                        firstHtml = cleanName
-                                    }
-                                    if (cleanName.equals("index.html", ignoreCase = true)) {
-                                        firstHtml = cleanName
-                                    }
-                                }
+                            val cleanName = entry.name.replace('\\', '/').trimStart('/')
+                            if (cleanName.isNotBlank() &&
+                                !cleanName.contains("..") &&
+                                !cleanName.startsWith("__MACOSX/") &&
+                                !cleanName.endsWith("/.DS_Store")
+                            ) {
+                                val bytes = zis.readBytes()
+                                totalBytes += bytes.size
+                                require(totalBytes <= 64L * 1024L * 1024L) { "ZIP archive exceeds 64 MB limit" }
+                                extractedEntries.add(cleanName to bytes)
                             }
                         }
                         zis.closeEntry()
                     }
                 }
             } ?: error("Unable to read ZIP file")
-            return@withContext firstHtml ?: "index.html"
+
+            require(extractedEntries.isNotEmpty()) { "ZIP archive contains no files" }
+
+            // Strip a single common wrapper folder (e.g. `dist/index.html` -> `index.html`)
+            val topDirs = extractedEntries.mapNotNull { (path, _) ->
+                val slash = path.indexOf('/')
+                if (slash > 0) path.substring(0, slash) else null
+            }
+            val stripPrefix = if (topDirs.size == extractedEntries.size && topDirs.distinct().size == 1) {
+                topDirs.first() + "/"
+            } else null
+
+            val rootCanon = root.canonicalPath + File.separator
+            val htmlCandidates = mutableListOf<String>()
+            extractedEntries.forEach { (rawPath, bytes) ->
+                val relPath = if (stripPrefix != null) rawPath.removePrefix(stripPrefix) else rawPath
+                if (relPath.isNotBlank() && !relPath.contains("..")) {
+                    val outFile = File(root, relPath).canonicalFile
+                    if (outFile.path.startsWith(rootCanon)) {
+                        outFile.parentFile?.mkdirs()
+                        outFile.writeBytes(bytes)
+                        if (relPath.lowercase().endsWith(".html") || relPath.lowercase().endsWith(".htm")) {
+                            htmlCandidates.add(relPath)
+                        }
+                    }
+                }
+            }
+            val bestEntry = htmlCandidates.firstOrNull { it.equals("index.html", ignoreCase = true) }
+                ?: htmlCandidates.minByOrNull { it.count { ch -> ch == '/' } }
+                ?: "index.html"
+            return@withContext bestEntry
         } else {
             val dest = safeResolve(projectId, fileName)
             dest.parentFile?.mkdirs()

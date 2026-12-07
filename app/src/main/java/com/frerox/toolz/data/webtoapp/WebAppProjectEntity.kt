@@ -40,7 +40,7 @@ data class WebAppProjectEntity(
     val nativeFeaturesJson: String = "{}",
     val linkRulesJson: String = "{}",
     val remoteControlEnabled: Boolean = true,
-    val remoteJsInjectionEnabled: Boolean = true,
+    val remoteJsInjectionEnabled: Boolean = false,
     val lastBuiltApkPath: String = "",
     val lastBuiltApkSizeBytes: Long = 0L,
     val lastBuiltAt: Long = 0L,

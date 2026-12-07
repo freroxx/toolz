@@ -86,6 +86,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -96,6 +97,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.frerox.toolz.R
 import com.frerox.toolz.data.webtoapp.remote.DetectedWebApp
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ExpressiveFilterChip
@@ -178,7 +180,7 @@ fun WebToAppScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Contextual back navigation: Sheets -> Wizard Step (n -> n-1) -> Studio Hub -> Toolz Dashboard
+    // Contextual back navigation: Modals/Sheets -> Studio Hub -> Toolz Dashboard
     BackHandler(
         enabled = showBuildSettingsSheet || showEditorPreview || showPrivilegedSheet || selectedRemoteApp != null || activeProject != null,
     ) {
@@ -187,7 +189,6 @@ fun WebToAppScreen(
             showBuildSettingsSheet -> showBuildSettingsSheet = false
             showPrivilegedSheet -> showPrivilegedSheet = false
             selectedRemoteApp != null -> selectedRemoteApp = null
-            activeProject != null && wizardStep > 0 -> wizardStep--
             activeProject != null -> viewModel.closeWizard()
         }
     }
@@ -207,7 +208,7 @@ fun WebToAppScreen(
             ExpressiveTopAppBar(
                 title = {
                     Text(
-                        text = if (activeProject != null) "App Forge" else "Web to App",
+                        text = stringResource(if (activeProject != null) R.string.w2a_title_forge else R.string.w2a_title_hub),
                         fontWeight = FontWeight.Bold,
                     )
                 },
@@ -218,19 +219,18 @@ fun WebToAppScreen(
                             showBuildSettingsSheet -> showBuildSettingsSheet = false
                             showPrivilegedSheet -> showPrivilegedSheet = false
                             selectedRemoteApp != null -> selectedRemoteApp = null
-                            activeProject != null && wizardStep > 0 -> wizardStep--
                             activeProject != null -> viewModel.closeWizard()
                             else -> onBack()
                         }
                     }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.w2a_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = { showBuildSettingsSheet = true }) {
                         Icon(
                             Icons.Rounded.Tune,
-                            contentDescription = "Build Settings",
+                            contentDescription = stringResource(R.string.w2a_build_settings),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -240,13 +240,13 @@ fun WebToAppScreen(
                     }) {
                         Icon(
                             Icons.Rounded.AdminPanelSettings,
-                            contentDescription = "Root / Shizuku / Sui Status",
+                            contentDescription = stringResource(R.string.w2a_privileged_title),
                             tint = if (privilegedStatus.isPrivilegedReady) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     if (activeProject == null && selectedTab == 1) {
                         IconButton(onClick = { viewModel.refreshDetectedApps() }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Rescan")
+                            Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.w2a_rescan))
                         }
                     }
                 },
@@ -255,7 +255,7 @@ fun WebToAppScreen(
         floatingActionButton = {
             if (activeProject == null) {
                 FloatingActionButton(onClick = { viewModel.startNewProject() }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "New Web App")
+                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.w2a_new_web_app))
                 }
             }
         },
@@ -315,7 +315,7 @@ fun WebToAppScreen(
                     ExpressiveFilterChip(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
-                        label = { Text("Projects (${projects.size})") },
+                        label = { Text("${stringResource(R.string.w2a_tab_projects)} (${projects.size})") },
                     )
                     ExpressiveFilterChip(
                         selected = selectedTab == 1,
@@ -323,7 +323,7 @@ fun WebToAppScreen(
                             selectedTab = 1
                             viewModel.refreshDetectedApps()
                         },
-                        label = { Text("My Apps (${detectedApps.size})") },
+                        label = { Text("${stringResource(R.string.w2a_tab_installed)} (${detectedApps.size})") },
                     )
                 }
 
@@ -362,9 +362,9 @@ fun WebToAppScreen(
 
                     if (projects.isEmpty()) {
                         EmptyStudioCard(
-                            title = "Turn any site into an Android app",
-                            subtitle = "Wrap a live HTTPS URL or offline HTML/ZIP bundle into a signed APK or Android Studio project.",
-                            actionLabel = "Create First App",
+                            title = stringResource(R.string.w2a_empty_projects_title),
+                            subtitle = stringResource(R.string.w2a_empty_projects_desc),
+                            actionLabel = stringResource(R.string.w2a_create_first_app),
                             onAction = { viewModel.startNewProject() },
                         )
                     } else {
@@ -540,13 +540,13 @@ fun WebToAppScreen(
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Update app?",
+                                        text = stringResource(R.string.w2a_update_app_title),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     )
                                     Text(
-                                        text = "${pending.appName} has unbuilt edits",
+                                        text = stringResource(R.string.w2a_update_app_subtitle, pending.appName),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
                                         maxLines = 1,
@@ -557,7 +557,7 @@ fun WebToAppScreen(
                                     onClick = { viewModel.dismissUpdatePrompt(pending.id) },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 ) {
-                                    Text("Later", maxLines = 1)
+                                    Text(stringResource(R.string.w2a_later), maxLines = 1)
                                 }
                                 FilledTonalButton(
                                     onClick = {
@@ -567,7 +567,7 @@ fun WebToAppScreen(
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     shape = RoundedCornerShape(14.dp),
                                 ) {
-                                    Text("Update", maxLines = 1)
+                                    Text(stringResource(R.string.w2a_update), maxLines = 1)
                                 }
                             }
                         }
