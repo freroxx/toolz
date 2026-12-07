@@ -215,6 +215,11 @@ class ClipboardService : Service() {
                 true,
                 observer,
             )
+            contentResolver.registerContentObserver(
+                MediaStore.Files.getContentUri("external"),
+                true,
+                observer,
+            )
             screenshotObserver = observer
         } catch (e: Exception) {
             Log.w(TAG, "Could not register screenshot observer: ${e.message}")
@@ -402,7 +407,7 @@ class ClipboardService : Service() {
             settingsRepository.privilegedClipboardEnabled.first()
         }.getOrDefault(true)
         if (!privAllowed) return null
-        if (!ShizukuHelper.isAuthorized()) return null
+        if (!ShizukuHelper.isAuthorized() && !ShizukuHelper.isRootBinaryAvailable()) return null
         val text = try {
             shizukuExecutor.getClipboardText()
         } catch (e: Exception) {
@@ -497,7 +502,7 @@ class ClipboardService : Service() {
                 source = source,
                 isSensitiveExtra = description?.extras
                     ?.getBoolean("android.content.extra.IS_SENSITIVE", false) ?: false,
-                clipTimestamp = description?.timestamp,
+                clipTimestamp = description?.timestamp?.takeIf { it > 0L },
             )
         } catch (e: Exception) {
             Log.w(TAG, "Standard clipboard read denied: ${e.message}")
@@ -559,10 +564,11 @@ class ClipboardService : Service() {
                                 handleOutcome(result.outcome, fingerprint)
                             }
                         } else {
+                            val dedupe = intent.getBooleanExtra(EXTRA_DEDUPE, false)
                             captureCurrentClipboard(
-                                source = ClipboardSource.MANUAL,
+                                source = intent.getStringExtra(EXTRA_SOURCE) ?: ClipboardSource.MANUAL,
                                 waitForLock = true,
-                                dedupe = false,
+                                dedupe = dedupe,
                             )
                         }
                     } finally {
@@ -744,9 +750,10 @@ class ClipboardService : Service() {
         const val ACTION_RESUME = "com.frerox.toolz.action.CLIPBOARD_RESUME"
         const val EXTRA_CLIPBOARD_TEXT = "extra_clipboard_text"
         const val EXTRA_SOURCE = "extra_source"
+        const val EXTRA_DEDUPE = "extra_dedupe"
 
-        private const val SHIZUKU_POLL_INTERVAL_MS = 2_000L
-        private const val APP_OP_POLL_INTERVAL_MS = 12_000L
+        private const val SHIZUKU_POLL_INTERVAL_MS = 1_500L
+        private const val APP_OP_POLL_INTERVAL_MS = 1_500L
         /** Polling interval for screenshot scans; the observer covers the live case. */
         private const val SCREENSHOT_POLL_INTERVAL_MS = 60_000L
         /** Give MediaStore a moment to finish writing a screenshot row/bytes. */
@@ -769,11 +776,16 @@ class ClipboardService : Service() {
             }
         }
 
-        fun requestCapture(context: Context, source: String = ClipboardSource.TILE) {
+        fun requestCapture(
+            context: Context,
+            source: String = ClipboardSource.TILE,
+            dedupe: Boolean = false,
+        ) {
             try {
                 val intent = Intent(context, ClipboardService::class.java).apply {
                     action = ACTION_CHECK_CLIPBOARD
                     putExtra(EXTRA_SOURCE, source)
+                    putExtra(EXTRA_DEDUPE, dedupe)
                 }
                 context.startForegroundService(intent)
             } catch (e: Exception) {

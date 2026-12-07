@@ -405,9 +405,10 @@ class ClipboardViewModel @Inject constructor(
         settingsRepository.purgeShotEnabled,
         purgeShotRepository.pendingFlow,
     ) { enabled, pending ->
-        val map = buildMap<String, PurgeShotEntity>(pending.size * 3) {
+        val map = buildMap<String, PurgeShotEntity>(pending.size * 4) {
             for (entity in pending) {
                 put(entity.fileUriString, entity)
+                mediaIdKey(entity.fileUriString)?.let { put(it, entity) }
                 entity.filePath?.let { put(it, entity) }
                 if (entity.displayName.isNotBlank()) put("name:${entity.displayName}", entity)
             }
@@ -530,6 +531,13 @@ class ClipboardViewModel @Inject constructor(
             }
         }
         clipboardManager?.addPrimaryClipChangedListener(foregroundClipListener)
+        viewModelScope.launch {
+            ToolzForegroundTracker.hasWindowFocus.collect { focused ->
+                if (focused && !serviceOwnsCapture()) {
+                    refreshClipboard(notify = false)
+                }
+            }
+        }
         viewModelScope.launch {
             for (event in foregroundClipEvents) {
                 try {
@@ -715,7 +723,7 @@ class ClipboardViewModel @Inject constructor(
         if (!serviceOwnsCapture()) {
             refreshClipboard(notify = false)
         } else if (monitoringEnabled) {
-            ClipboardService.requestCapture(application, ClipboardSource.MANUAL)
+            ClipboardService.requestCapture(application, ClipboardSource.POLL, dedupe = true)
         }
         // Screenshots never reach the system clipboard on most ROMs. Scan
         // MediaStore when the screen returns so a capture taken while the
@@ -1480,7 +1488,7 @@ class ClipboardViewModel @Inject constructor(
     }
 
     private suspend fun readShizukuPayload(): ClipboardPayload? {
-        if (!ShizukuHelper.isAuthorized()) return null
+        if (!ShizukuHelper.isAuthorized() && !ShizukuHelper.isRootBinaryAvailable()) return null
         val text = try {
             shizukuExecutor.getClipboardText()
         } catch (e: Exception) {
@@ -1536,7 +1544,7 @@ class ClipboardViewModel @Inject constructor(
             source = source,
             isSensitiveExtra = description?.extras
                 ?.getBoolean("android.content.extra.IS_SENSITIVE", false) ?: false,
-            clipTimestamp = description?.timestamp,
+            clipTimestamp = description?.timestamp?.takeIf { it > 0L },
         )
     }
 
@@ -1817,13 +1825,42 @@ class ClipboardViewModel @Inject constructor(
 
     private val bitmapCache = android.util.LruCache<String, android.graphics.Bitmap>(24)
 
+    private fun mediaIdKey(uriString: String): String? {
+        val last = runCatching { Uri.parse(uriString).lastPathSegment }.getOrNull() ?: return null
+        return if (last.isNotEmpty() && last.all { it.isDigit() }) "media_id:$last" else null
+    }
+
+    private fun resolveFilePath(uri: Uri): String? {
+        if (uri.scheme == "file") return uri.path
+        return try {
+            application.contentResolver.query(
+                uri,
+                arrayOf(android.provider.MediaStore.MediaColumns.DATA),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun pendingPurgeFor(entry: ClipboardEntry, state: ClipboardUiState): PurgeShotEntity? {
         if (entry.type != ClipboardType.IMAGE && entry.source != ClipboardSource.SCREENSHOT) return null
         for (uri in entry.sourceUris()) {
             state.purgeShotPendingByKey[uri]?.let { return it }
+            mediaIdKey(uri)?.let { key -> state.purgeShotPendingByKey[key]?.let { return it } }
         }
-        if (entry.source == ClipboardSource.SCREENSHOT && entry.content.isNotBlank()) {
+        if (entry.content.isNotBlank()) {
             state.purgeShotPendingByKey["name:${entry.content}"]?.let { return it }
+        }
+        for (att in state.attachmentsByClip[entry.id].orEmpty()) {
+            val name = att.fileName
+            if (!name.isNullOrBlank()) {
+                state.purgeShotPendingByKey["name:$name"]?.let { return it }
+            }
         }
         return null
     }
@@ -1848,13 +1885,16 @@ class ClipboardViewModel @Inject constructor(
             ?: attachmentFileName(uri)
             ?: "Screenshot"
         viewModelScope.launch {
+            val filePath = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                resolveFilePath(uri)
+            }
             runCatching {
                 purgeShotRepository.enqueue(
                     fileUri = uri,
                     displayName = displayName,
                     durationMillis = durationMillis,
                     label = label,
-                    filePath = null,
+                    filePath = filePath,
                 )
             }
         }
