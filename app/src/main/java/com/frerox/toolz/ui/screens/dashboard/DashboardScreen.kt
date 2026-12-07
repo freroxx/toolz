@@ -86,6 +86,7 @@ import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.ui.components.*
 import com.frerox.toolz.ui.liquidglass.LiquidGlassIconButton
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.components.expressivePillBorder
 import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
 import com.frerox.toolz.ui.navigation.Screen
 import com.frerox.toolz.ui.screens.developer.components.SpoofQuickFixDialog
@@ -370,6 +371,11 @@ fun DashboardScreen(
     val homes by viewModel.homes.collectAsStateWithLifecycle()
     val selectedHomeId by viewModel.selectedHomeId.collectAsStateWithLifecycle()
     val allGridItems by viewModel.allGridItems.collectAsStateWithLifecycle()
+    val sections by viewModel.sections.collectAsStateWithLifecycle()
+    val statusVisible by viewModel.dashboardStatusVisible.collectAsStateWithLifecycle()
+    val controlBarIds by viewModel.dashboardControlBarItems.collectAsStateWithLifecycle()
+    val developerModeActive by settingsRepository.developerModeEnabled.collectAsState(false)
+    val todoState by todoViewModel.uiState.collectAsStateWithLifecycle()
     val customActions by viewModel.customActions.collectAsStateWithLifecycle()
     val pillCustomActions by viewModel.pillCustomActions.collectAsStateWithLifecycle()
     val featuredSuggestions by viewModel.featuredSuggestions.collectAsStateWithLifecycle()
@@ -384,6 +390,7 @@ fun DashboardScreen(
     val newsPopupVisible by newsViewModel.popupVisible.collectAsStateWithLifecycle()
     val newsMasterOn by newsViewModel.newsEnabled.collectAsStateWithLifecycle()
 
+    val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
         viewModel.actionFeedback.collect { msg ->
@@ -394,8 +401,78 @@ fun DashboardScreen(
     var showHomeManager by remember { mutableStateOf(false) }
     var showActionsStudio by remember { mutableStateOf(false) }
     var showAddToHome by remember { mutableStateOf(false) }
+    var addToHomeSectionId by remember { mutableStateOf<String?>(null) }
+    var showControlBarEditor by remember { mutableStateOf(false) }
     var inspectedGridItem by remember {
         mutableStateOf<com.frerox.toolz.data.dashboard.DashboardGridItemEntity?>(null)
+    }
+
+    val activeHomeTitle = remember(homes, selectedHomeId) {
+        homes.firstOrNull { it.id == selectedHomeId }?.title ?: ""
+    }
+    val recentToolTitle = remember(recentTools, categories) {
+        val route = recentTools.firstOrNull() ?: return@remember null
+        val tool = categories.flatMap { it.items }.firstOrNull { it.route == route } ?: return@remember null
+        null // resolved in composable if needed, or via stringResource below
+    }
+    val dueTasksCount = remember(todoState.tasks) {
+        todoState.tasks.count { !it.isCompleted }
+    }
+    val calNow = remember(stats.batteryLevel, musicState.isPlaying, timerState.isRunning) {
+        java.util.Calendar.getInstance()
+    }
+    val statusEvidenceContext = remember(
+        userName,
+        calNow,
+        activeHomeTitle,
+        musicState.isPlaying,
+        musicState.currentTrack?.title,
+        musicState.currentTrack?.artist,
+        timerState.isRunning,
+        timerState.isRinging,
+        timerState.remainingTime,
+        pomodoroState.isRunning,
+        pomodoroState.mode,
+        pomodoroState.remainingTime,
+        stopwatchState.isRunning,
+        stopwatchState.elapsedTime,
+        recordingState.isRecording,
+        stepsState.steps,
+        stats,
+        offlineState,
+        manualOffline,
+        updateVersion,
+        newsUnread,
+        dueTasksCount,
+    ) {
+        com.frerox.toolz.data.dashboard.StatusEvidenceContext(
+            userName = userName,
+            hourOfDay = calNow.get(java.util.Calendar.HOUR_OF_DAY),
+            dayOfWeek = calNow.get(java.util.Calendar.DAY_OF_WEEK),
+            activeHomeTitle = activeHomeTitle,
+            isMusicPlaying = musicState.isPlaying,
+            musicTitle = musicState.currentTrack?.title,
+            musicArtist = musicState.currentTrack?.artist,
+            isTimerRunning = timerState.isRunning,
+            isTimerRinging = timerState.isRinging,
+            timerRemainingMs = timerState.remainingTime,
+            isPomodoroRunning = pomodoroState.isRunning,
+            pomodoroPhase = pomodoroState.mode.name.lowercase().replaceFirstChar { it.uppercase() },
+            pomodoroRemainingMs = pomodoroState.remainingTime,
+            isStopwatchRunning = stopwatchState.isRunning,
+            stopwatchElapsedMs = stopwatchState.elapsedTime,
+            isRecording = recordingState.isRecording,
+            stepsToday = stepsState.steps,
+            batteryLevel = stats.batteryLevel,
+            isBatteryCharging = stats.isBatteryCharging,
+            storageUsedPct = stats.storageUsedPercentage,
+            storageAvailableGb = stats.storageAvailableGb,
+            isOffline = offlineState == OfflineState.OFFLINE,
+            manualOffline = manualOffline,
+            updateAvailable = updateVersion != null,
+            unreadNewsCount = newsUnread,
+            dueTasksCount = dueTasksCount,
+        )
     }
 
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
@@ -423,6 +500,8 @@ fun DashboardScreen(
         // the user (stale-gated + once-per-id, so this never spams).
         newsViewModel.checkNotifications()
     }
+
+    val pagerPositionState = remember { mutableFloatStateOf(0f) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -493,9 +572,10 @@ fun DashboardScreen(
                 onSwapItems         = { a, b -> viewModel.swapGridItems(selectedHomeId, a, b) },
                 onReorderItems      = viewModel::reorderGridItems,
                 onMoveItemToHome    = viewModel::moveItemToHome,
+                onMoveItemToSection = viewModel::moveItemToSection,
                 onRemoveItem        = viewModel::removeGridItem,
                 onInspectItem       = { inspectedGridItem = it },
-                onOpenAddToHome     = { showAddToHome = true },
+                onOpenAddToHome     = { secId -> addToHomeSectionId = secId; showAddToHome = true },
                 onOpenHomeManager   = { showHomeManager = true },
                 onOpenActionsStudio = { showActionsStudio = true },
                 offlineState        = offlineState,
@@ -506,6 +586,40 @@ fun DashboardScreen(
                 spotlightTool       = spotlightTool,
                 newsUnread          = newsUnread,
                 onNewsClick         = { navigate(Screen.ToolzNews.route) },
+                statusVisible       = statusVisible,
+                statusEvidence      = statusEvidenceContext,
+                controlBarIds       = controlBarIds,
+                updateAvailable     = updateVersion != null,
+                developerModeActive = developerModeActive,
+                onHideStatus        = { viewModel.setStatusBarVisible(false) },
+                onShowStatus        = { viewModel.setStatusBarVisible(true) },
+                onRemoveControlItem = { id -> viewModel.setControlBarItems(controlBarIds.filterNot { it == id }) },
+                onOpenControlEditor = { showControlBarEditor = true },
+                onOpenDeveloper     = { navigate(Screen.DeveloperMode.route) },
+                onOpenUpdater       = { navigate(Screen.Update.route) },
+                onOpenBackup        = { navigate(Screen.BackupRestore.createRoute()) },
+                onOpenShortcuts     = { navigate(Screen.ToolShortcuts.route) },
+                sections            = sections,
+                onToggleSectionEnabled = viewModel::setSectionEnabled,
+                onToggleSectionCollapsed = viewModel::setSectionCollapsed,
+                onRenameSection     = viewModel::renameSection,
+                onDeleteSection     = { sec, _ ->
+                    viewModel.deleteSectionWithUndo(sec.id) { title, count ->
+                        coroutineScope.launch {
+                            val res = snackbarHostState.showSnackbar(
+                                message = "Deleted \"$title\" ($count items)",
+                                actionLabel = "Undo",
+                                duration = SnackbarDuration.Long,
+                            )
+                            if (res == SnackbarResult.ActionPerformed) {
+                                viewModel.undoDeleteSection()
+                            }
+                        }
+                    }
+                },
+                onCreateSection     = { homeId, title -> viewModel.createSection(homeId, title) },
+                onReorderSections   = viewModel::reorderSections,
+                onPagerPositionChanged = { pagerPositionState.floatValue = it },
             )
         }
 
@@ -553,6 +667,7 @@ fun DashboardScreen(
                 offlineState = offlineState,
                 settingsRepository = settingsRepository,
                 showToolzPill = showPill,
+                pagerPositionProvider = { pagerPositionState.floatValue },
             )
         }
 
@@ -597,15 +712,23 @@ fun DashboardScreen(
     val allToolsList = remember(categories) { categories.flatMap { it.items } }
 
     if (showHomeManager) {
+        val itemCountByHome = remember(allGridItems) {
+            allGridItems.groupingBy { it.homeId }.eachCount()
+        }
         HomeManagerSheet(
             homes = homes,
             selectedHomeId = selectedHomeId,
+            itemCountByHome = itemCountByHome,
             onDismiss = { showHomeManager = false },
             onSelectHome = viewModel::selectHome,
             onCreateHome = viewModel::createHome,
             onUpdateHome = viewModel::updateHome,
             onReorderHomes = viewModel::reorderHomes,
-            onDeleteHome = viewModel::deleteHome,
+            onDeleteHome = { viewModel.deleteHome(it) },
+            onDeleteHomeWithMove = viewModel::deleteHome,
+            onDuplicateHome = viewModel::duplicateHome,
+            onSetDefaultHome = viewModel::setDefaultHome,
+            onResetHome = viewModel::resetHome,
             onResetDefaults = viewModel::resetDashboardLayout,
         )
     }
@@ -623,31 +746,90 @@ fun DashboardScreen(
     }
 
     if (showAddToHome && activeHome != null) {
+        val activeSections = remember(sections, activeHome.id) {
+            sections.filter { it.homeId == activeHome.id }.sortedBy { it.sortOrder }
+        }
+        val activeItems = remember(allGridItems, activeHome.id) {
+            allGridItems.filter { it.homeId == activeHome.id }
+        }
         AddToHomeSheet(
             home = activeHome,
+            sections = activeSections,
+            existingItems = activeItems,
+            initialSectionId = addToHomeSectionId,
             allTools = allToolsList,
             customActions = customActions,
             onDismiss = { showAddToHome = false },
-            onAddItem = { itemType, refId, sx, sy, label ->
-                viewModel.addItemToHome(activeHome.id, itemType, refId, sx, sy, label)
+            onAddItem = { itemType, refId, sx, sy, label, sectionId ->
+                viewModel.addItemToHome(activeHome.id, itemType, refId, sx, sy, label, sectionId)
             },
             onOpenActionsStudio = { showActionsStudio = true },
             density = dashboardDensity,
         )
     }
 
+    ControlBarEditorSheet(
+        visible = showControlBarEditor,
+        currentIds = controlBarIds,
+        onUpdateIds = viewModel::setControlBarItems,
+        onResetDefaults = viewModel::resetControlBarItems,
+        onDismiss = { showControlBarEditor = false },
+    )
+
     inspectedGridItem?.let { item ->
         val liveItem = allGridItems.find { it.id == item.id } ?: item
+        val matchedTool = remember(liveItem.refId, allToolsList) {
+            if (liveItem.itemType == com.frerox.toolz.data.dashboard.GridItemType.TOOL) {
+                allToolsList.firstOrNull { it.route == liveItem.refId }
+            } else null
+        }
+        val toolTitle = matchedTool?.let { stringResource(it.titleRes) }
+        val matchedAction = remember(liveItem.refId, customActions) {
+            if (liveItem.itemType == com.frerox.toolz.data.dashboard.GridItemType.ACTION_BUTTON ||
+                liveItem.itemType == com.frerox.toolz.data.dashboard.GridItemType.ACTION_WIDGET
+            ) {
+                customActions.firstOrNull { it.id == liveItem.refId }
+            } else null
+        }
         GridItemOptionsSheet(
             item = liveItem,
             homes = homes,
+            sections = sections,
             maxCols = gridColumns,
+            recentToolsRows = recentToolsRows,
+            onRecentToolsRowsChange = { rows ->
+                coroutineScope.launch { settingsRepository.setRecentToolsRows(rows) }
+            },
+            toolTitle = toolTitle,
+            toolItem = matchedTool,
+            actionTitle = matchedAction?.title,
+            matchedAction = matchedAction,
+            stats = stats,
+            featuredShowReasons = featuredShowReasons,
+            onToggleFeaturedReasons = {
+                coroutineScope.launch { settingsRepository.setFeaturedShowReasons(!featuredShowReasons) }
+            },
             onDismiss = { inspectedGridItem = null },
             onResize = { sx, sy -> viewModel.resizeGridItem(liveItem.id, sx, sy, gridColumns) },
             onMoveStep = { delta -> viewModel.moveItemStep(liveItem.homeId, liveItem.id, delta) },
             onMoveToHome = { targetHomeId -> viewModel.moveItemToHome(liveItem.id, targetHomeId) },
-            onRemove = { viewModel.removeGridItem(liveItem.id) },
+            onMoveToSection = { targetSectionId -> viewModel.moveItemToSection(liveItem.id, targetSectionId) },
+            onRemove = {
+                viewModel.removeGridItem(liveItem.id)
+                if (liveItem.itemType == com.frerox.toolz.data.dashboard.GridItemType.WIDGET &&
+                    liveItem.refId == com.frerox.toolz.data.dashboard.DashboardWidgetRef.QUICK_NOTES
+                ) {
+                    coroutineScope.launch { settingsRepository.setShowQuickNotes(false) }
+                }
+            },
             onEnterEditMode = { viewModel.setEditMode(true) },
+            onOpenToolOrNotes = {
+                if (matchedTool != null) navigate(matchedTool.route) else navigate(Screen.Notepad.route)
+            },
+            onOpenBattery = { navigate(Screen.BatteryInfo.route) },
+            onOpenDeviceInfo = { navigate(Screen.DeviceInfo.route) },
+            onExecuteAction = { matchedAction?.let(executeAction) },
+            onEditAction = { showActionsStudio = true },
         )
     }
 }
@@ -721,9 +903,10 @@ fun DashboardContent(
     onSwapItems: (String, String) -> Unit = { _, _ -> },
     onReorderItems: (String, List<String>) -> Unit = { _, _ -> },
     onMoveItemToHome: (itemId: String, targetHomeId: String) -> Unit = { _, _ -> },
+    onMoveItemToSection: (itemId: String, targetSectionId: String) -> Unit = { _, _ -> },
     onRemoveItem: (String) -> Unit = {},
     onInspectItem: (com.frerox.toolz.data.dashboard.DashboardGridItemEntity) -> Unit = {},
-    onOpenAddToHome: () -> Unit = {},
+    onOpenAddToHome: (String?) -> Unit = {},
     onOpenHomeManager: () -> Unit = {},
     onOpenActionsStudio: () -> Unit = {},
     offlineState: OfflineState,
@@ -734,11 +917,35 @@ fun DashboardContent(
     spotlightTool: ToolItem?,
     newsUnread: Int = 0,
     onNewsClick: (() -> Unit)? = null,
+    statusVisible: Boolean = true,
+    statusEvidence: com.frerox.toolz.data.dashboard.StatusEvidenceContext = com.frerox.toolz.data.dashboard.StatusEvidenceContext(),
+    controlBarIds: List<String> = com.frerox.toolz.data.settings.SettingsRepository.DEFAULT_CONTROL_BAR_IDS,
+    updateAvailable: Boolean = false,
+    developerModeActive: Boolean = false,
+    onHideStatus: () -> Unit = {},
+    onShowStatus: () -> Unit = {},
+    onRemoveControlItem: (String) -> Unit = {},
+    onOpenControlEditor: () -> Unit = {},
+    onOpenDeveloper: () -> Unit = {},
+    onOpenUpdater: () -> Unit = {},
+    onOpenBackup: () -> Unit = {},
+    onOpenShortcuts: () -> Unit = {},
+    sections: List<com.frerox.toolz.data.dashboard.DashboardSectionEntity> = emptyList(),
+    onToggleSectionEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleSectionCollapsed: (String, Boolean) -> Unit = { _, _ -> },
+    onRenameSection: (String, String) -> Unit = { _, _ -> },
+    onDeleteSection: (com.frerox.toolz.data.dashboard.DashboardSectionEntity, Int) -> Unit = { _, _ -> },
+    onCreateSection: (String, String) -> Unit = { _, _ -> },
+    onReorderSections: (String, List<String>) -> Unit = { _, _ -> },
+    onPagerPositionChanged: (Float) -> Unit = {},
 ) {
     val vibrationManager = LocalVibrationManager.current
+    val performanceMode = LocalPerformanceMode.current
 
     var showOfflineSheet by remember { mutableStateOf(false) }
     var toolForDetail    by remember { mutableStateOf<ToolItem?>(null) }
+
+    val pagerPositionState = remember { mutableFloatStateOf(0f) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -761,7 +968,6 @@ fun DashboardContent(
                     else showOfflineSheet = true
                 },
                 onSettingsClick = { onNavigate(Screen.Settings.route) },
-                onActionsClick = onOpenActionsStudio,
             )
 
             AnimatedVisibility(
@@ -772,9 +978,9 @@ fun DashboardContent(
                 val activeHomeTitle = homes.find { it.id == selectedHomeId }?.title ?: "Home"
                 HomeEditTopBar(
                     homeTitle = activeHomeTitle,
-                    onAddClick = onOpenAddToHome,
+                    onAddClick = { onOpenAddToHome(null) },
                     onManageHomesClick = onOpenHomeManager,
-                    onActionsClick = onOpenActionsStudio,
+                    onActionsClick = onOpenControlEditor,
                     onDoneClick = { onSetEditMode(false) },
                 )
             }
@@ -785,23 +991,37 @@ fun DashboardContent(
                     initialPage = homes.indexOfFirst { it.id == selectedHomeId }.coerceAtLeast(0),
                     pageCount = { homes.size },
                 )
-                // External selection (toolbar tap) → scroll pager.
+                // External selection (toolbar tap) → scroll pager cleanly in lockstep.
                 LaunchedEffect(selectedHomeId, homes) {
                     val idx = homes.indexOfFirst { it.id == selectedHomeId }
-                    if (idx != -1 && pagerState.currentPage != idx) {
-                        pagerState.animateScrollToPage(idx)
+                    if (idx != -1 && !pagerState.isScrollInProgress && pagerState.currentPage != idx) {
+                        pagerState.animateScrollToPage(
+                            page = idx,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = 420f,
+                            ),
+                        )
                     }
                 }
-                // Pager settles on a page → select it. settledPage (not
-                // currentPage) so a programmatic multi-page animation never
-                // selects the homes it merely passes through.
+                // Continuous 120fps pager position stream → pill sliding capsule tracks finger 1:1.
                 LaunchedEffect(pagerState, homes) {
-                    snapshotFlow { pagerState.settledPage }.collect { page ->
-                        val current = homes.getOrNull(page)
-                        if (current != null && current.id != selectedHomeId) {
-                            onSelectHome(current.id)
-                        }
+                    snapshotFlow {
+                        (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                            .coerceIn(0f, (homes.size - 1).coerceAtLeast(0).toFloat())
+                    }.collect { pos: Float ->
+                        onPagerPositionChanged(pos)
                     }
+                }
+                // Settled page sync → updates selectedHomeId only once settled so swipe never fights tap.
+                LaunchedEffect(pagerState, homes) {
+                    snapshotFlow { pagerState.settledPage }
+                        .collect { page: Int ->
+                            val current = homes.getOrNull(page)
+                            if (current != null && current.id != selectedHomeId) {
+                                onSelectHome(current.id)
+                            }
+                        }
                 }
 
                 val allTools = remember(categories) { categories.flatMap { it.items } }
@@ -814,12 +1034,15 @@ fun DashboardContent(
                         scope.launch {
                             pagerState.animateScrollToPage(
                                 page = (pagerState.currentPage + delta).coerceIn(homes.indices),
-                                animationSpec = tween(520, easing = FastOutSlowInEasing),
+                                animationSpec = tween(420, easing = FastOutSlowInEasing),
                             )
                         }
                     },
                     onDropOnHome = { itemId, homeId -> onMoveItemToHome(itemId, homeId) },
+                    onDropOnSection = { itemId, secId -> onMoveItemToSection(itemId, secId) },
                     homeTitle = { id -> homes.firstOrNull { it.id == id }?.title },
+                    targetHomeTitle = { delta -> homes.getOrNull(pagerState.currentPage + delta)?.title },
+                    targetHomeId = { delta -> homes.getOrNull(pagerState.currentPage + delta)?.id },
                 )
                 LaunchedEffect(pagerState.settledPage, homes) {
                     dragCoordinator.hoverHomeId = homes.getOrNull(pagerState.settledPage)?.id
@@ -874,6 +1097,7 @@ fun DashboardContent(
                             onResizeItem = onResizeItem,
                             onSwapItems = onSwapItems,
                             onReorderItems = onReorderItems,
+                            onMoveItemToSection = onMoveItemToSection,
                             onAddItem = onOpenAddToHome,
                             onRemoveItem = onRemoveItem,
                             onInspectItem = onInspectItem,
@@ -883,6 +1107,56 @@ fun DashboardContent(
                             onToggleOffline = onToggleOffline,
                             onTogglePerformance = onTogglePerformance,
                             onNewsClick = onNewsClick,
+                            sections = remember(sections, home.id) {
+                                sections.filter { it.homeId == home.id }.sortedBy { it.sortOrder }
+                            },
+                            onToggleSectionEnabled = onToggleSectionEnabled,
+                            onToggleSectionCollapsed = onToggleSectionCollapsed,
+                            onRenameSection = onRenameSection,
+                            onDeleteSection = onDeleteSection,
+                            onCreateSection = { title -> onCreateSection(home.id, title) },
+                            onReorderSections = { orderedIds -> onReorderSections(home.id, orderedIds) },
+                            topChrome = if (home.id == com.frerox.toolz.data.dashboard.DashboardLayoutRepository.HOME_ID_MAIN) {
+                                {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        DashboardStatusHero(
+                                            visible = statusVisible,
+                                            evidenceContext = statusEvidence,
+                                            isEditMode = isEditMode,
+                                            onHideStatus = onHideStatus,
+                                            onShowStatus = onShowStatus,
+                                            onOpenCustomize = { onSetEditMode(true) },
+                                        )
+                                        DashboardControlBar(
+                                            itemIds = controlBarIds,
+                                            isEditMode = isEditMode,
+                                            offlineState = offlineState,
+                                            performanceMode = performanceMode,
+                                            newsUnread = newsUnread,
+                                            updateAvailable = updateAvailable,
+                                            developerModeActive = developerModeActive,
+                                            onActionClick = { action ->
+                                                when (action) {
+                                                    ControlBarAction.OFFLINE -> onToggleOffline(offlineState != OfflineState.OFFLINE)
+                                                    ControlBarAction.PERFORMANCE -> onTogglePerformance(!performanceMode)
+                                                    ControlBarAction.ACTIONS -> onOpenActionsStudio()
+                                                    ControlBarAction.NEWS -> onNewsClick?.invoke()
+                                                    ControlBarAction.EDIT -> onSetEditMode(!isEditMode)
+                                                    ControlBarAction.UPDATER -> onOpenUpdater()
+                                                    ControlBarAction.BACKUP_RESTORE -> onOpenBackup()
+                                                    ControlBarAction.TOOL_SHORTCUTS -> onOpenShortcuts()
+                                                    ControlBarAction.DEVELOPER -> onOpenDeveloper()
+                                                    ControlBarAction.SETTINGS -> onNavigate(Screen.Settings.route)
+                                                }
+                                            },
+                                            onRemoveItem = onRemoveControlItem,
+                                            onOpenEditor = onOpenControlEditor,
+                                        )
+                                    }
+                                }
+                            } else {
+                                null
+                            },
                         )
                     }
                     HomeDragOverlay(dragCoordinator)
@@ -1001,30 +1275,6 @@ fun HomeTabContent(
         if (showDashboardStats) {
             item(key = "stats_row") {
                 Box(Modifier.dashEntrance(1)) { StatsRow(stats, onNavigate) }
-            }
-        }
-
-        if (pinnedTools.isNotEmpty()) {
-            item(key = "pinned_section_header") {
-                CollapsibleSectionHeader(
-                    title = "PINNED",
-                    expanded = pinnedExpanded,
-                    onToggle = { pinnedExpanded = !pinnedExpanded }
-                )
-            }
-            item(key = "pinned_grid") {
-                AnimatedVisibility(
-                    visible = pinnedExpanded,
-                    enter = DashMotion.expandIn,
-                    exit = DashMotion.shrinkOut,
-                ) {
-                    val pinnedItems = remember(pinnedTools, allTools) {
-                        pinnedTools.mapNotNull { route -> allTools.find { it.route == route } }
-                    }
-                    Column(modifier = Modifier.padding(bottom = DashSpace.M)) {
-                        ToolGridSection(pinnedItems, onNavigate, { onTogglePin(it.route) })
-                    }
-                }
             }
         }
 
@@ -1243,8 +1493,6 @@ fun DashboardTopBar(
                 offlineState = offlineState,
             )
             Spacer(Modifier.width(DashSpace.S))
-            TopBarButton(Icons.Rounded.Bolt, "Actions", onActionsClick)
-            Spacer(Modifier.width(DashSpace.S))
             TopBarButton(Icons.Rounded.Settings, "Settings", onSettingsClick)
         }
     }
@@ -1311,16 +1559,21 @@ fun SmartSearchBar(
     val isAiActive = isAiSearching || isAiThinking || aiResponse != null || aiRoutes.isNotEmpty()
     val showGlow = isAiActive && !performanceMode
 
-    val infiniteTransition = rememberInfiniteTransition(label = "aiGlow")
-    val glowIntensity by infiniteTransition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "glowIntensity"
-    )
+    val glowIntensity = if (showGlow) {
+        val infiniteTransition = rememberInfiniteTransition(label = "aiGlow")
+        val v by infiniteTransition.animateFloat(
+            initialValue = 0.4f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "glowIntensity"
+        )
+        v
+    } else {
+        0f
+    }
     val glowColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f * glowIntensity)
 
     Column(modifier = modifier) {
@@ -1374,7 +1627,7 @@ fun SmartSearchBar(
                         text = if (offlineState == OfflineState.OFFLINE) stringResource(R.string.st_DashboardScreen_a1b2)
                         else stringResource(R.string.st_DashboardScreen_c3d4),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                         fontWeight = FontWeight.Medium,
                     )
                 },
@@ -1849,107 +2102,177 @@ private fun HeaderChip(
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-fun StatsRow(stats: DashboardStats, onNavigate: (String) -> Unit) {
+fun StatsRow(
+    stats: DashboardStats,
+    onNavigate: (String) -> Unit,
+    isEditMode: Boolean = false,
+) {
+    val cs = MaterialTheme.colorScheme
+    val isLow = !stats.isBatteryCharging && stats.batteryLevel in 1..15
+    val battAccent = when {
+        isLow -> cs.error
+        stats.isBatteryCharging -> cs.primary
+        else -> cs.secondary
+    }
+    val battSub = when {
+        stats.isBatteryCharging -> stringResource(R.string.st_DashboardScreen_a7b8)
+        else -> stringResource(R.string.st_DashboardScreen_c9d0)
+    }
+
     Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = DashSpace.S),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = DashSpace.S),
         horizontalArrangement = Arrangement.spacedBy(DashSpace.M),
     ) {
-        val battColor = when {
-            stats.isBatteryCharging -> MaterialTheme.colorScheme.primary
-            stats.batteryLevel < 20 -> MaterialTheme.colorScheme.error
-            else                    -> MaterialTheme.colorScheme.secondary
-        }
-        StatCard(
+        ExpressiveStatCard(
             modifier = Modifier.weight(1f),
-            label    = stringResource(R.string.st_DashboardScreen_u1v2),
-            value    = "${stats.batteryLevel}%",
-            sub      = if (stats.isBatteryCharging) stringResource(R.string.st_DashboardScreen_a7b8)
-            else stringResource(R.string.st_DashboardScreen_c9d0),
-            icon     = if (stats.isBatteryCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
-            color    = battColor,
+            label = stringResource(R.string.st_DashboardScreen_u1v2),
+            value = "${stats.batteryLevel}%",
+            sub = battSub,
+            icon = if (stats.isBatteryCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
+            accentColor = battAccent,
+            containerTint = if (isLow) cs.errorContainer else if (stats.isBatteryCharging) cs.primaryContainer else null,
             progress = stats.batteryLevel / 100f,
-            onClick  = { onNavigate(Screen.BatteryInfo.route) },
+            isEditMode = isEditMode,
+            onClick = { onNavigate(Screen.BatteryInfo.route) },
         )
-        StatCard(
+        ExpressiveStatCard(
             modifier = Modifier.weight(1f),
-            label    = stringResource(R.string.st_DashboardScreen_w3x4),
-            value    = "${stats.storageAvailableGb.toInt()}GB",
-            sub      = stringResource(R.string.st_DashboardScreen_y5z6),
-            icon     = Icons.Rounded.Storage,
-            color    = MaterialTheme.colorScheme.tertiary,
-            progress = 1f - stats.storageUsedPercentage,
-            onClick  = { onNavigate(Screen.DeviceInfo.route) },
+            label = stringResource(R.string.st_DashboardScreen_w3x4),
+            value = "${stats.storageAvailableGb.toInt()} GB",
+            sub = stringResource(R.string.st_DashboardScreen_y5z6),
+            icon = Icons.Rounded.Storage,
+            accentColor = cs.tertiary,
+            containerTint = null,
+            progress = (1f - stats.storageUsedPercentage).coerceIn(0f, 1f),
+            isEditMode = isEditMode,
+            onClick = { onNavigate(Screen.DeviceInfo.route) },
         )
     }
 }
 
 @Composable
-private fun StatCard(
+private fun ExpressiveStatCard(
     modifier: Modifier,
     label: String,
     value: String,
     sub: String,
     icon: ImageVector,
-    color: Color,
+    accentColor: Color,
+    containerTint: Color?,
     progress: Float,
+    isEditMode: Boolean,
     onClick: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val perf = LocalPerformanceMode.current
+    val glass = LocalLiquidGlassEnabled.current
     val vibrationManager = LocalVibrationManager.current
+
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessLow),
-        label = "statProgress"
+        animationSpec = if (perf) snap() else spring(Spring.DampingRatioNoBouncy, Spring.StiffnessLow),
+        label = "statFill",
     )
-    val animatedColor by animateColorAsState(color, DashMotion.effects(300), label = "statColor")
 
-    ExpressiveCard(
-        onClick = { vibrationManager?.vibrateClick(); onClick() },
-        modifier = modifier.height(84.dp),
-        shape = DashShape.Card,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        elevation = 0.dp,
-        border = null,
-    ) {
+    val cardContent: @Composable ColumnScope.() -> Unit = {
         Box(modifier = Modifier.fillMaxSize()) {
+            // Living full-height horizontal gauge fill
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(animatedProgress)
-                    .background(animatedColor.copy(alpha = 0.06f))
+                    .background(accentColor.copy(alpha = 0.09f)),
             )
+
             Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = DashSpace.L, vertical = DashSpace.M),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = DashSpace.L, vertical = DashSpace.M),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        value,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        text = label.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.sp,
+                        color = accentColor.copy(alpha = 0.86f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        "$label · $sub",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = value,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Black,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    Text(
+                        text = sub,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurfaceVariant.copy(alpha = 0.72f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+
+                Spacer(Modifier.width(DashSpace.S))
+
                 Surface(
-                    modifier = Modifier.size(40.dp),
-                    shape = DashShape.Tile,
-                    color = animatedColor.copy(alpha = 0.14f)
+                    modifier = Modifier.size(44.dp),
+                    shape = SquircleShape,
+                    color = accentColor.copy(alpha = 0.13f),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(icon, null, tint = animatedColor, modifier = Modifier.size(20.dp))
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
             }
         }
+    }
+
+    val solidContainer = containerTint?.copy(alpha = 0.45f) ?: cs.surfaceContainerLow.copy(alpha = 0.82f)
+    if (glass) {
+        com.frerox.toolz.ui.liquidglass.GlassCard(
+            modifier = modifier
+                .height(104.dp)
+                .then(
+                    if (!isEditMode) Modifier.bouncyClick {
+                        vibrationManager?.vibrateClick()
+                        onClick()
+                    } else Modifier
+                ),
+            shape = DashShape.Card,
+            tint = containerTint?.copy(alpha = 0.24f) ?: Color.Unspecified,
+            content = cardContent,
+        )
+    } else {
+        ExpressiveCard(
+            onClick = {
+                if (!isEditMode) {
+                    vibrationManager?.vibrateClick()
+                    onClick()
+                }
+            },
+            modifier = modifier.height(104.dp),
+            shape = DashShape.Card,
+            containerColor = solidContainer,
+            elevation = 0.dp,
+            content = cardContent,
+        )
     }
 }
 
@@ -1963,6 +2286,7 @@ fun RecentSection(
     categories: List<ToolCategory>,
     onNavigate: (String) -> Unit,
     rows: Int = 1,
+    showHeader: Boolean = true,
 ) {
     val all = remember(categories) { categories.flatMap { it.items } }
     val maxItems = (rows * 4).coerceIn(4, 16)
@@ -1971,23 +2295,41 @@ fun RecentSection(
     }
     if (tools.isEmpty()) return
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        SectionHeader(stringResource(R.string.st_DashboardScreen_e1f2))
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(DashSpace.M)
-        ) {
-            tools.chunked(4).forEach { rowTools ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(DashSpace.M)
-                ) {
-                    rowTools.forEach { tool ->
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            RecentCard(tool = tool, onNavigate = onNavigate)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = DashMotion.settled()),
+    ) {
+        if (showHeader) {
+            SectionHeader(stringResource(R.string.st_DashboardScreen_e1f2))
+        }
+        androidx.compose.animation.AnimatedContent(
+            targetState = tools,
+            transitionSpec = {
+                (fadeIn(tween(240)) + scaleIn(initialScale = 0.96f, animationSpec = DashMotion.spatial()))
+                    .togetherWith(fadeOut(tween(160)))
+                    .using(SizeTransform(clip = false))
+            },
+            label = "recentToolsMotion",
+        ) { animatedTools ->
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(DashSpace.M),
+            ) {
+                animatedTools.chunked(4).forEach { rowTools ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(DashSpace.M),
+                    ) {
+                        rowTools.forEach { tool ->
+                            key(tool.route) {
+                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                    RecentCard(tool = tool, onNavigate = onNavigate)
+                                }
+                            }
                         }
+                        repeat(4 - rowTools.size) { Spacer(modifier = Modifier.weight(1f)) }
                     }
-                    repeat(4 - rowTools.size) { Spacer(modifier = Modifier.weight(1f)) }
                 }
             }
         }
@@ -2168,51 +2510,24 @@ fun NotesSection(
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = DashSpace.Section, bottom = DashSpace.M),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                stringResource(R.string.st_DashboardScreen_k7l8),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 2.sp,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+            DashboardSectionHeader(
+                title = stringResource(R.string.st_DashboardScreen_k7l8),
+                count = notes.size,
+                modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(DashSpace.S))
-            Surface(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), shape = CircleShape) {
-                Text(
-                    "${notes.size}",
-                    modifier = Modifier.padding(horizontal = DashSpace.S, vertical = 2.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            Surface(
-                modifier = Modifier.bouncyClick {
+            TextButton(
+                onClick = {
                     vibrationManager?.vibrateClick()
                     onNavigate(Screen.Notepad.route)
                 },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = DashSpace.M, vertical = DashSpace.S),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(DashSpace.Xs),
-                ) {
-                    Text(
-                        "SEE ALL",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 1.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowForward, null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
+                Text(
+                    text = "Open Notepad",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                )
             }
         }
         NotesCarouselRow(notes.take(12), onNavigate, musicViewModel, pdfViewModel)
@@ -2421,7 +2736,9 @@ private fun AudioAttachmentPill(
         border = BorderStroke(1.5.dp, color.copy(alpha = 0.25f)),
         modifier = modifier.height(40.dp).fillMaxWidth()
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        val pagerPositionState = remember { mutableFloatStateOf(0f) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
             if (animatedProgress > 0.005f) {
                 Box(
                     modifier = Modifier
@@ -2555,49 +2872,20 @@ fun AllToolsHeader(
 
 @Composable
 fun SectionHeader(title: String) {
-    Text(
-        title.uppercase(),
+    DashboardSectionHeader(
+        title = title,
         modifier = Modifier.padding(top = DashSpace.Section, bottom = DashSpace.M),
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Black,
-        letterSpacing = 2.sp,
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
     )
 }
 
 @Composable
 fun CollapsibleSectionHeader(title: String, expanded: Boolean, onToggle: () -> Unit) {
-    val vibrationManager = LocalVibrationManager.current
-    val rotationAngle by animateFloatAsState(
-        targetValue = if (expanded) 0f else -90f,
-        animationSpec = DashMotion.spatial(),
-        label = "chevronRotation"
+    DashboardSectionHeader(
+        title = title,
+        isCollapsed = !expanded,
+        onToggleCollapse = onToggle,
+        modifier = Modifier.padding(top = DashSpace.Section, bottom = DashSpace.M),
     )
-    Row(
-        modifier = Modifier
-            .padding(top = DashSpace.Section, bottom = DashSpace.M)
-            .fillMaxWidth()
-            .bouncyClick {
-                vibrationManager?.vibrateTick()
-                onToggle()
-            },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 2.sp,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-        )
-        Icon(
-            Icons.Rounded.ExpandMore,
-            contentDescription = if (expanded) "Collapse" else "Expand",
-            modifier = Modifier.size(20.dp).rotate(rotationAngle),
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-        )
-    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2698,7 +2986,9 @@ fun ToolGridCard(
         elevation = 0.dp,
         border = null,
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        val pagerPositionState = remember { mutableFloatStateOf(0f) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(DashSpace.L),
                 verticalArrangement = Arrangement.SpaceBetween,
@@ -2923,6 +3213,7 @@ fun UniversalPill(
     offlineState: OfflineState,
     settingsRepository: SettingsRepository,
     isEmbedded: Boolean = false,
+    onPillVisualStateChanged: (colors: List<Color>, isActive: Boolean, isPaused: Boolean) -> Unit = { _, _, _ -> },
 ) {
     val performanceMode  = LocalPerformanceMode.current
     val vibrationManager = LocalVibrationManager.current
@@ -3037,17 +3328,18 @@ fun UniversalPill(
         }
     }
 
-    // Auto-scroll to active tools when they start
-    LaunchedEffect(pages) {
+    // Auto-scroll to active/urgent tools when they start
+    LaunchedEffect(pages, timerState.isRinging, batteryLevel, isBatteryCharging) {
         val importantIndex = pages.indexOfFirst {
             when (it) {
-                is PillPage.Music -> musicState.isPlaying
-                is PillPage.Timer -> timerState.isRunning
-                is PillPage.Stopwatch -> stopwatchState.isRunning
-                is PillPage.Pomodoro -> pomodoroState.isRunning
+                is PillPage.Timer -> timerState.isRunning || timerState.isRinging
                 is PillPage.Recorder -> recordingState.isRecording
+                is PillPage.Pomodoro -> pomodoroState.isRunning
+                is PillPage.Music -> musicState.isPlaying
+                is PillPage.Stopwatch -> stopwatchState.isRunning
                 is PillPage.Flashlight -> true
                 is PillPage.CatalogDownload -> true
+                is PillPage.BatteryAlert -> !isBatteryCharging && batteryLevel in 1..15
                 else -> false
             }
         }
@@ -3057,40 +3349,219 @@ fun UniversalPill(
     }
 
     val isActive = (pillMusicEnabled && musicState.isPlaying) ||
-            (pillTimerEnabled && timerState.isRunning) ||
+            (pillTimerEnabled && (timerState.isRunning || timerState.isRinging)) ||
             (pillStopwatchEnabled && stopwatchState.isRunning) ||
             (pillPomodoroEnabled && pomodoroState.isRunning) ||
             (pillRecorderEnabled && recordingState.isRecording) ||
             (pillCaffeinateEnabled && isCaffeinated) ||
             (pillFlashlightEnabled && isFlashlightOn) ||
             (pillCatalogDownloadEnabled && catalogState.downloadingTracks.isNotEmpty()) ||
+            (pillBatteryEnabled && !isBatteryCharging && batteryLevel in 1..15) ||
             (pillStepsEnabled && stepsState.isEnabledInSettings && stepsState.motionStatus != "IDLE")
 
     val scheme = MaterialTheme.colorScheme
-    val targetAccent = remember(pagerState.currentPage, pages, scheme) {
-        when (val page = pages.getOrNull(pagerState.currentPage)) {
-            is PillPage.Music -> scheme.primary
-            is PillPage.Timer -> scheme.tertiary
-            is PillPage.Stopwatch -> scheme.secondary
-            is PillPage.Pomodoro -> scheme.error
-            is PillPage.Steps -> scheme.tertiary
-            is PillPage.Recorder -> scheme.error
-            is PillPage.Todo -> scheme.primary
-            is PillPage.Caffeinate -> scheme.secondary
-            is PillPage.Flashlight -> scheme.tertiary
-            is PillPage.Focus -> scheme.primary
-            is PillPage.CatalogDownload -> scheme.secondary
-            is PillPage.CustomAction -> Color(page.action.colorHex)
-            is PillPage.BatteryAlert -> if (page.isCharging) scheme.primary else scheme.error
-            is PillPage.FeaturedTip -> page.suggestion.tool.color
-            is PillPage.Tip -> page.tip.color
-            null -> scheme.primary
+    val artworkColors = rememberTrackArtworkColors(
+        trackKey = musicState.currentTrack?.uri,
+        artworkUri = musicState.currentTrack?.thumbnailUri,
+        fallbackPrimary = scheme.primary,
+        fallbackSecondary = scheme.secondary,
+        fallbackTertiary = scheme.tertiary,
+    )
+    val currentPage = pages.getOrNull(pagerState.currentPage)
+    val pageVisualState = remember(
+        currentPage,
+        scheme,
+        artworkColors,
+        musicState.isPlaying,
+        timerState.isRunning,
+        timerState.isRinging,
+        timerState.remainingTime,
+        stopwatchState.isRunning,
+        stopwatchState.elapsedTime,
+        pomodoroState.isRunning,
+        pomodoroState.remainingTime,
+        recordingState.isRecording,
+        recordingState.isPaused,
+        isCaffeinated,
+        isFlashlightOn,
+        flashlightMode,
+        flashlightBrightness,
+        focusScore,
+        stepsState.steps,
+        stepsState.goal,
+        stepsState.motionStatus,
+        todoState.tasks.size,
+        batteryLevel,
+        isBatteryCharging,
+    ) {
+        // Deterministic organic mix factor from integration state so colors evolve
+        // across sessions/values instead of repeating an identical static loop.
+        fun mixAngle(seed: Int, a: Color, b: Color, base: Float): Color {
+            val hash = ((seed * 1103515245 + 12345) ushr 16) and 0xFF
+            val t = (base + ((hash / 255f) - 0.5f) * 0.24f).coerceIn(0.10f, 0.90f)
+            return lerp(a, b, t)
+        }
+
+        val lowRed = Color(0xFFFF453A)
+        val warmAmber = Color(0xFFFF9F0A)
+        val emerald = Color(0xFF30D158)
+        val electricCyan = Color(0xFF32ADE6)
+        val indigo = Color(0xFF5E5CE6)
+        val espressoGold = Color(0xFFFFB300)
+
+        when (currentPage) {
+            is PillPage.BatteryAlert -> {
+                val lvl = currentPage.level
+                val charging = currentPage.isCharging
+                val colors = when {
+                    charging && lvl >= 90 -> listOf(emerald, scheme.primary, electricCyan, scheme.tertiary)
+                    charging && lvl >= 40 -> listOf(electricCyan, emerald, scheme.primary, mixAngle(lvl, scheme.tertiary, emerald, 0.45f))
+                    charging -> listOf(warmAmber, emerald, scheme.primary, scheme.secondary)
+                    lvl <= 15 -> listOf(lowRed, scheme.error, warmAmber, mixAngle(lvl, scheme.error, scheme.primary, 0.3f))
+                    lvl <= 55 -> listOf(warmAmber, scheme.secondary, scheme.primary, mixAngle(lvl, warmAmber, scheme.tertiary, 0.5f))
+                    else -> listOf(emerald, scheme.primary, scheme.tertiary, electricCyan)
+                }
+                Triple(colors, charging || lvl <= 15, !charging && lvl > 15)
+            }
+            is PillPage.Focus -> {
+                val s = focusScore
+                val colors = when {
+                    s >= 75 -> listOf(emerald, scheme.primary, scheme.tertiary, mixAngle(s, electricCyan, scheme.primary, 0.4f))
+                    s >= 40 -> listOf(indigo, scheme.secondary, scheme.primary, mixAngle(s, warmAmber, scheme.tertiary, 0.35f))
+                    else -> listOf(warmAmber, scheme.error, scheme.primary, mixAngle(s, lowRed, scheme.secondary, 0.45f))
+                }
+                Triple(colors, true, false)
+            }
+            is PillPage.Caffeinate -> {
+                val bucket = (caffeinateMs / 60_000L).toInt()
+                val colors = listOf(
+                    espressoGold,
+                    mixAngle(bucket, Color(0xFFD84315), scheme.primary, 0.42f),
+                    scheme.tertiary,
+                    mixAngle(bucket + 7, scheme.secondary, espressoGold, 0.5f),
+                )
+                Triple(colors, isCaffeinated, !isCaffeinated)
+            }
+            is PillPage.Flashlight -> {
+                val beam = Color(0xFFFFE082)
+                val bright = flashlightBrightness.coerceIn(0.2f, 1f)
+                val colors = when (flashlightMode) {
+                    com.frerox.toolz.ui.screens.light.FlashlightMode.SOS,
+                    com.frerox.toolz.ui.screens.light.FlashlightMode.STROBE -> listOf(
+                        warmAmber, lowRed, beam, scheme.tertiary
+                    )
+                    else -> listOf(
+                        lerp(scheme.tertiary, beam, bright),
+                        scheme.primary,
+                        beam,
+                        scheme.secondary,
+                    )
+                }
+                Triple(colors, isFlashlightOn, !isFlashlightOn)
+            }
+            is PillPage.Music -> {
+                val c0 = artworkColors.getOrElse(0) { scheme.primary }
+                val c1 = artworkColors.getOrElse(1) { scheme.secondary }
+                val c2 = artworkColors.getOrElse(2) { scheme.tertiary }
+                val c3 = mixAngle(musicState.currentTrack?.title?.hashCode() ?: 1, c0, scheme.primary, 0.35f)
+                Triple(listOf(c0, c1, c2, c3), musicState.isPlaying, !musicState.isPlaying)
+            }
+            is PillPage.Timer -> {
+                val bucket = (timerState.remainingTime / 15_000L).toInt()
+                val colors = when {
+                    timerState.isRinging -> listOf(scheme.error, lowRed, warmAmber, scheme.tertiary)
+                    timerState.remainingTime in 1L..10_000L -> listOf(warmAmber, scheme.error, scheme.primary, scheme.tertiary)
+                    else -> listOf(
+                        electricCyan,
+                        scheme.primary,
+                        mixAngle(bucket, scheme.tertiary, electricCyan, 0.5f),
+                        scheme.secondary,
+                    )
+                }
+                Triple(colors, timerState.isRunning || timerState.isRinging, !timerState.isRunning && !timerState.isRinging && timerState.remainingTime > 0L)
+            }
+            is PillPage.Stopwatch -> {
+                val bucket = (stopwatchState.elapsedTime / 10_000L).toInt()
+                val colors = listOf(
+                    scheme.secondary,
+                    mixAngle(bucket, scheme.primary, electricCyan, 0.45f),
+                    scheme.tertiary,
+                    mixAngle(bucket + 3, scheme.secondary, scheme.primary, 0.5f),
+                )
+                Triple(colors, stopwatchState.isRunning, !stopwatchState.isRunning && stopwatchState.elapsedTime > 0L)
+            }
+            is PillPage.Pomodoro -> {
+                val bucket = (pomodoroState.remainingTime / 30_000L).toInt()
+                val colors = listOf(
+                    Color(0xFF9C27B0),
+                    scheme.tertiary,
+                    mixAngle(bucket, scheme.primary, lowRed, 0.4f),
+                    scheme.secondary,
+                )
+                Triple(colors, pomodoroState.isRunning, !pomodoroState.isRunning && pomodoroState.remainingTime > 0L)
+            }
+            is PillPage.Recorder -> {
+                val colors = listOf(lowRed, scheme.error, warmAmber, scheme.primary)
+                Triple(colors, recordingState.isRecording, recordingState.isPaused)
+            }
+            is PillPage.Steps -> {
+                val ratio = (stepsState.steps.toFloat() / stepsState.goal.coerceAtLeast(1)).coerceIn(0f, 1.5f)
+                val colors = when {
+                    ratio >= 1f -> listOf(emerald, espressoGold, scheme.primary, scheme.tertiary)
+                    stepsState.motionStatus != "IDLE" -> listOf(emerald, electricCyan, scheme.primary, scheme.secondary)
+                    else -> listOf(scheme.tertiary, scheme.primary, mixAngle(stepsState.steps, scheme.secondary, emerald, 0.4f), scheme.secondary)
+                }
+                Triple(colors, stepsState.motionStatus != "IDLE" || ratio >= 1f, stepsState.motionStatus == "IDLE" && ratio < 1f)
+            }
+            is PillPage.Todo -> {
+                val count = todoState.tasks.size
+                val colors = listOf(
+                    scheme.primary,
+                    mixAngle(count, scheme.secondary, indigo, 0.45f),
+                    scheme.tertiary,
+                    mixAngle(count + 5, scheme.primary, scheme.tertiary, 0.5f),
+                )
+                Triple(colors, false, count > 0)
+            }
+            is PillPage.CatalogDownload -> {
+                val pct = (currentPage.progress * 100).toInt()
+                val colors = listOf(
+                    electricCyan,
+                    lerp(electricCyan, emerald, currentPage.progress.coerceIn(0f, 1f)),
+                    scheme.primary,
+                    mixAngle(pct, scheme.tertiary, electricCyan, 0.5f),
+                )
+                Triple(colors, true, false)
+            }
+            is PillPage.CustomAction -> {
+                val base = Color(currentPage.action.colorHex)
+                val colors = listOf(base, scheme.primary, lerp(base, scheme.tertiary, 0.45f), scheme.secondary)
+                Triple(colors, true, false)
+            }
+            is PillPage.FeaturedTip -> {
+                val base = currentPage.suggestion.tool.color
+                Triple(listOf(base, scheme.primary, scheme.secondary, scheme.tertiary), false, true)
+            }
+            is PillPage.Tip -> {
+                val base = currentPage.tip.color
+                Triple(listOf(base, scheme.primary, scheme.secondary, scheme.tertiary), false, true)
+            }
+            null -> Triple(listOf(scheme.primary, scheme.secondary, scheme.tertiary, scheme.primary), isActive, false)
         }
     }
+    val pillBorderColors = pageVisualState.first
+    val pageIsActive = pageVisualState.second
+    val pageIsPaused = pageVisualState.third
+
+    LaunchedEffect(pillBorderColors, pageIsActive, pageIsPaused) {
+        onPillVisualStateChanged(pillBorderColors, pageIsActive, pageIsPaused)
+    }
+
+    val targetAccent = pillBorderColors.firstOrNull() ?: scheme.primary
     // Accent glides between pages instead of snapping.
     val primary by animateColorAsState(targetAccent, tween(350), label = "pillAccent")
-    val secondary = primary.copy(alpha = 0.7f)
-    val tertiary = primary.copy(alpha = 0.5f)
+    val secondary = pillBorderColors.getOrElse(1) { scheme.secondary }
+    val tertiary = pillBorderColors.getOrElse(2) { scheme.tertiary }
 
     val pulseTransition = rememberInfiniteTransition(label = "pulse")
     val pulseScale by pulseTransition.animateFloat(
@@ -3104,11 +3575,13 @@ fun UniversalPill(
         label = "glowAlpha"
     )
 
-    // Border weight eases in/out when the pill becomes live.
-    val borderWidth by animateDpAsState(if (isActive) 2.dp else 1.dp, DashMotion.spatial(), label = "pillBorder")
-    // Surface is tinted ~5% toward the current accent so the whole pill "belongs" to its page.
+    // Surface smoothly morphs tint toward the current event accent so the whole pill feels alive.
     val surfaceBase = MaterialTheme.colorScheme.surface
-    val pillSurface = remember(surfaceBase, primary) { lerp(surfaceBase, primary, 0.05f).copy(alpha = 0.97f) }
+    val pillSurface by animateColorAsState(
+        targetValue = lerp(surfaceBase, primary, if (isActive) 0.09f else 0.03f).copy(alpha = 0.97f),
+        animationSpec = tween(durationMillis = if (performanceMode) 0 else 320),
+        label = "pillSurfaceColor",
+    )
 
     val renderPage: @Composable (PillPage) -> Unit = { page ->
         when (page) {
@@ -3159,66 +3632,51 @@ fun UniversalPill(
             modifier = modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
-                .height(88.dp)
+                .height(76.dp)
                 .graphicsLayer {
-                    if (isActive && !performanceMode) {
+                    if ((pageIsActive || isActive) && !performanceMode) {
                         scaleX = pulseScale
                         scaleY = pulseScale
                     }
-                },
+                }
+                .expressivePillBorder(
+                    shape = DashShape.Pill,
+                    accentColors = pillBorderColors,
+                    isActive = pageIsActive || isActive,
+                    isPaused = pageIsPaused && !(pageIsActive || isActive),
+                    performanceMode = performanceMode,
+                    activeWidth = 2.6.dp,
+                    idleWidth = 1.2.dp,
+                ),
             shape = DashShape.Pill,
             color = pillSurface,
-            tonalElevation = 12.dp,
-            shadowElevation = if (performanceMode) 0.dp else 24.dp,
-            border = BorderStroke(
-                width = borderWidth,
-                brush = if (isActive && !performanceMode)
-                    Brush.sweepGradient(
-                        listOf(
-                            primary.copy(alpha = 0.9f),
-                            secondary.copy(alpha = 0.55f),
-                            tertiary.copy(alpha = 0.5f),
-                            primary.copy(alpha = 0.9f),
-                        )
-                    )
-                else SolidColor(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)),
-            ),
+            tonalElevation = 6.dp,
+            shadowElevation = if (performanceMode) 0.dp else 12.dp,
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (isActive && !performanceMode) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.radialGradient(
-                                    colors = listOf(primary.copy(alpha = glowAlpha * 0.2f), Color.Transparent),
-                                    radius = 400f
-                                )
-                            )
-                    )
-                }
+            val pagerPositionState = remember { mutableFloatStateOf(0f) }
 
+    Box(modifier = Modifier.fillMaxSize()) {
                 pagerContent(
                     Modifier
                         .fillMaxSize()
-                        .padding(bottom = if (pages.size > 1) DashSpace.M else 0.dp)
+                        .padding(bottom = if (pages.size > 1) DashSpace.S else 0.dp)
                 )
 
                 // Capsule indicator: active page stretches, springs between pages.
                 if (pages.size > 1) {
                     Row(
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(DashSpace.Xs),
                     ) {
                         repeat(pages.size) { i ->
                             val active = pagerState.currentPage == i
                             val dotWidth by animateDpAsState(
-                                targetValue = if (active) 20.dp else 6.dp,
+                                targetValue = if (active) 16.dp else 5.dp,
                                 animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow),
                                 label = "dotW$i",
                             )
                             val dotColor by animateColorAsState(
-                                targetValue = if (active) primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                                targetValue = if (active) primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
                                 animationSpec = tween(260),
                                 label = "dotC$i",
                             )
@@ -3226,7 +3684,7 @@ fun UniversalPill(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .background(dotColor)
-                                    .size(width = dotWidth, height = 4.dp)
+                                    .size(width = dotWidth, height = 3.dp)
                             )
                         }
                     }
@@ -3254,20 +3712,20 @@ private fun PillRow(
         modifier = Modifier
             .fillMaxSize()
             .then(if (onClick != null) Modifier.bouncyClick { onClick() } else Modifier)
-            .padding(horizontal = DashSpace.L),
+            .padding(horizontal = DashSpace.M),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading()
         Spacer(Modifier.width(DashSpace.M))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center, content = content)
         if (trailing != null) {
-            Spacer(Modifier.width(DashSpace.M))
+            Spacer(Modifier.width(DashSpace.S))
             trailing()
         }
     }
 }
 
-/** 48dp icon tile with proper contrast (container behind, [tint] on top). */
+/** 44dp icon tile with proper contrast (container behind, [tint] on top). */
 @Composable
 private fun PillIcon(
     container: Color,
@@ -3276,17 +3734,17 @@ private fun PillIcon(
     pulse: Boolean = false,
 ) {
     Surface(
-        modifier = Modifier.size(48.dp).breathing(pulse),
+        modifier = Modifier.size(44.dp).breathing(pulse),
         shape = DashShape.Tile,
-        color = container.copy(alpha = 0.55f),
+        color = container.copy(alpha = 0.6f),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
+            Icon(icon, null, tint = tint, modifier = Modifier.size(21.dp))
         }
     }
 }
 
-/** 44dp round tonal action on the trailing edge. */
+/** 40dp round tonal action on the trailing edge. */
 @Composable
 private fun PillAction(
     icon: ImageVector,
@@ -3297,11 +3755,11 @@ private fun PillAction(
 ) {
     FilledTonalIconButton(
         onClick = onClick,
-        modifier = Modifier.size(44.dp),
+        modifier = Modifier.size(40.dp),
         shape = CircleShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = container),
     ) {
-        Icon(icon, contentDescription, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription, tint = tint, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -3311,7 +3769,7 @@ private fun PillPlayPause(
     isRunning: Boolean,
     container: Color,
     tint: Color,
-    size: Dp = 44.dp,
+    size: Dp = 40.dp,
     onClick: () -> Unit,
 ) {
     FilledTonalIconButton(
@@ -3323,7 +3781,7 @@ private fun PillPlayPause(
         Crossfade(targetState = isRunning, animationSpec = tween(150), label = "playPause") { running ->
             Icon(
                 if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                null, tint = tint, modifier = Modifier.size(24.dp)
+                null, tint = tint, modifier = Modifier.size(22.dp)
             )
         }
     }
@@ -3342,31 +3800,23 @@ fun FlashlightPillContent(
     val vibrationManager = LocalVibrationManager.current
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    val animatedBrightness by animateFloatAsState(brightness, DashMotion.spatial(), label = "flashBrightness")
+    val modeLabel = remember(mode) { mode.name.lowercase().replaceFirstChar { it.uppercase() } }
 
     PillRow(
         onClick = { onNavigate(Screen.Flashlight.route) },
         leading = {
-            Surface(
-                modifier = Modifier.size(48.dp).breathing(true, 0.06f),
-                shape = CircleShape,
-                color = cs.primaryContainer.copy(alpha = 0.55f),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.FlashlightOn, null, tint = cs.primary, modifier = Modifier.size(24.dp))
-                }
-            }
+            PillIcon(cs.primaryContainer, cs.primary, Icons.Rounded.FlashlightOn, pulse = true)
         },
         trailing = {
-            Row(horizontalArrangement = Arrangement.spacedBy(DashSpace.S)) {
-                PillAction(Icons.Rounded.Refresh, cs.primaryContainer, cs.primary, {
+            Row(horizontalArrangement = Arrangement.spacedBy(DashSpace.Xs)) {
+                PillAction(Icons.Rounded.Refresh, cs.primaryContainer, cs.onPrimaryContainer, {
                     vibrationManager?.vibrateTick()
                     val intent = Intent(context, com.frerox.toolz.service.FlashlightService::class.java).apply {
                         action = "com.frerox.toolz.FLASHLIGHT_CYCLE_MODE"
                     }
                     context.startService(intent)
                 })
-                PillAction(Icons.Rounded.PowerSettingsNew, cs.errorContainer, cs.error, {
+                PillAction(Icons.Rounded.PowerSettingsNew, cs.errorContainer, cs.onErrorContainer, {
                     vibrationManager?.vibrateClick()
                     val intent = Intent(context, com.frerox.toolz.service.FlashlightService::class.java).apply {
                         action = com.frerox.toolz.service.FlashlightService.ACTION_STOP
@@ -3378,37 +3828,21 @@ fun FlashlightPillContent(
     ) {
         Text(
             stringResource(R.string.st_DashboardScreen_s5t6),
-            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DashSpace.S)) {
-            val modeLabel = remember(mode) { mode.name.lowercase().replaceFirstChar { it.uppercase() } }
-            Text(
-                modeLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface.copy(alpha = 0.62f),
-                fontWeight = FontWeight.SemiBold
-            )
-            when (mode) {
-                com.frerox.toolz.ui.screens.light.FlashlightMode.STEADY -> ToolzWavyLinearProgressIndicator(
-                    progress = { animatedBrightness },
-                    modifier = Modifier.width(48.dp).height(6.dp),
-                    color = cs.primary,
-                    trackColor = cs.primary.copy(alpha = 0.2f)
-                )
-                com.frerox.toolz.ui.screens.light.FlashlightMode.STROBE -> ExpressiveTypingDots(
-                    modifier = Modifier.height(12.dp),
-                    color = cs.primary
-                )
-                com.frerox.toolz.ui.screens.light.FlashlightMode.SOS -> ExpressivePulseIndicator(
-                    modifier = Modifier.size(16.dp),
-                    color = cs.error
-                )
-                com.frerox.toolz.ui.screens.light.FlashlightMode.DISCO -> ExpressiveLoadingIndicator(
-                    modifier = Modifier.size(16.dp),
-                    color = Color(0xFFBA68C8)
-                )
-            }
-        }
+        Text(
+            if (mode == com.frerox.toolz.ui.screens.light.FlashlightMode.STEADY) {
+                "$modeLabel · ${(brightness * 100).toInt()}%"
+            } else {
+                modeLabel
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
 
@@ -3424,28 +3858,29 @@ fun FocusPillContent(score: Int, onNavigate: (String) -> Unit) {
     PillRow(
         onClick = { vibrationManager?.vibrateTick(); onNavigate(Screen.FocusFlow.route) },
         leading = {
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(
                     progress = { animatedScore },
                     modifier = Modifier.fillMaxSize(),
                     color = cs.primary,
-                    strokeWidth = 4.dp,
-                    trackColor = cs.primary.copy(alpha = 0.15f),
+                    strokeWidth = 3.5.dp,
+                    trackColor = cs.primary.copy(alpha = 0.16f),
                     strokeCap = StrokeCap.Round
                 )
-                Icon(Icons.Rounded.Toll, null, tint = cs.primary, modifier = Modifier.size(22.dp))
+                Icon(Icons.Rounded.Toll, null, tint = cs.primary, modifier = Modifier.size(20.dp))
             }
-        },
-        trailing = {
-            Icon(Icons.Rounded.ArrowOutward, null, modifier = Modifier.size(20.dp), tint = cs.primary.copy(alpha = 0.6f))
         }
     ) {
-        Text(stringResource(R.string.st_DashboardScreen_u7v8), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black)
         Text(
-            "Flow Score: $score%",
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurface.copy(alpha = 0.62f),
-            fontWeight = FontWeight.SemiBold
+            stringResource(R.string.st_DashboardScreen_u7v8),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+        Text(
+            "$score%",
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
         )
     }
 }
@@ -3460,30 +3895,38 @@ fun CustomActionPillContent(
     PillRow(
         onClick = { vibrationManager?.vibrateClick(); onExecute(action) },
         leading = {
-            Surface(Modifier.size(48.dp), DashShape.Tile, color = accent.copy(alpha = 0.16f)) {
+            Surface(Modifier.size(44.dp), DashShape.Tile, color = accent.copy(alpha = 0.16f)) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         com.frerox.toolz.data.dashboard.DashboardIconCatalog.resolve(action.iconName, Icons.Rounded.Bolt),
-                        null, tint = accent, modifier = Modifier.size(24.dp),
+                        null, tint = accent, modifier = Modifier.size(21.dp),
                     )
                 }
             }
         },
         trailing = {
-            Surface(shape = CircleShape, color = accent.copy(alpha = 0.16f), modifier = Modifier.size(40.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.PlayArrow, "Run", tint = accent, modifier = Modifier.size(20.dp))
-                }
-            }
+            PillAction(Icons.Rounded.PlayArrow, accent.copy(alpha = 0.16f), accent, {
+                vibrationManager?.vibrateClick()
+                onExecute(action)
+            })
         }
     ) {
-        Text(action.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            action.subtitle ?: "Tap to run action",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            action.title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
+        if (!action.subtitle.isNullOrBlank()) {
+            Text(
+                action.subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -3495,13 +3938,13 @@ fun BatteryPillContent(level: Int, isCharging: Boolean, onNavigate: (String) -> 
         onClick = { vibrationManager?.vibrateTick(); onNavigate(Screen.BatteryInfo.route) },
         leading = {
             Surface(
-                Modifier.size(48.dp).breathing(isCharging || level <= 5, 0.06f),
+                Modifier.size(44.dp).breathing(isCharging || level <= 5, 0.06f),
                 DashShape.Tile, color = accent.copy(alpha = 0.16f)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         if (isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryAlert,
-                        null, tint = accent, modifier = Modifier.size(24.dp),
+                        null, tint = accent, modifier = Modifier.size(21.dp),
                     )
                 }
             }
@@ -3509,13 +3952,9 @@ fun BatteryPillContent(level: Int, isCharging: Boolean, onNavigate: (String) -> 
     ) {
         Text(
             if (isCharging) "Charging · $level%" else "Low battery · $level%",
-            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1,
-        )
-        Text(
-            if (isCharging) "Tap for battery health & wattage" else "Tap to inspect battery usage",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
         )
     }
 }
@@ -3530,27 +3969,26 @@ fun FeaturedTipPillContent(
     PillRow(
         onClick = { vibrationManager?.vibrateTick(); onNavigate(tool.route) },
         leading = {
-            Surface(Modifier.size(48.dp), DashShape.Tile, color = tool.color.copy(alpha = 0.16f)) {
+            Surface(Modifier.size(44.dp), DashShape.Tile, color = tool.color.copy(alpha = 0.16f)) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(24.dp))
+                    Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(21.dp))
                 }
             }
-        },
-        trailing = {
-            Icon(
-                Icons.Rounded.ArrowForward, null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.size(20.dp),
-            )
         }
     ) {
-        Text(stringResource(tool.titleRes), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            stringResource(tool.titleRes),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Text(
             suggestion.reason,
-            style = MaterialTheme.typography.labelSmall,
-            color = tool.color,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -3561,53 +3999,60 @@ fun TipPillContent(tip: AppTip, onNavigate: (String) -> Unit) {
     PillRow(
         onClick = { vibrationManager?.vibrateTick(); onNavigate(tip.route) },
         leading = {
-            Surface(Modifier.size(48.dp), DashShape.Tile, color = tip.color.copy(alpha = 0.14f)) {
+            Surface(Modifier.size(44.dp), DashShape.Tile, color = tip.color.copy(alpha = 0.14f)) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(tip.icon, null, tint = tip.color, modifier = Modifier.size(24.dp))
+                    Icon(tip.icon, null, tint = tip.color, modifier = Modifier.size(21.dp))
                 }
             }
-        },
-        trailing = {
-            Icon(
-                Icons.Rounded.ArrowOutward, null,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-            )
         }
     ) {
-        Text(stringResource(tip.titleRes), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            stringResource(tip.titleRes),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Text(
             stringResource(tip.descriptionRes),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-            maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
 @Composable
 fun MusicPillContent(state: MusicUiState, vm: MusicPlayerViewModel, onNavigate: (String) -> Unit) {
-    val tr = rememberInfiniteTransition(label = "albumRot")
-    val rot by tr.animateFloat(
-        0f, 360f,
-        infiniteRepeatable(tween(12000, easing = LinearEasing), RepeatMode.Restart), label = "rot"
-    )
+    val performanceMode = LocalPerformanceMode.current
+    val shouldRotate = state.isPlaying && state.rotationEnabled && !performanceMode
+    val rot = if (shouldRotate) {
+        val tr = rememberInfiniteTransition(label = "albumRot")
+        val r by tr.animateFloat(
+            0f, 360f,
+            infiniteRepeatable(tween(12000, easing = LinearEasing), RepeatMode.Restart), label = "rot"
+        )
+        r
+    } else {
+        0f
+    }
     val c = MaterialTheme.colorScheme
     val artShape = if (state.artShape == "CIRCLE") CircleShape else DashShape.Tile
     val title = state.currentTrack?.title ?: stringResource(R.string.st_Music_NotPlaying)
     val artist = state.currentTrack?.artist ?: stringResource(R.string.st_Music_UnknownArtist)
-    val scrimAlpha by animateFloatAsState(if (state.isPlaying) 0.38f else 0f, DashMotion.effects(), label = "artScrim")
+    val scrimAlpha by animateFloatAsState(if (state.isPlaying) 0.34f else 0f, DashMotion.effects(), label = "artScrim")
 
     PillRow(
         onClick = { onNavigate(Screen.MusicPlayer.route) },
         leading = {
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                 AsyncImage(
                     model = state.currentTrack?.thumbnailUri,
                     contentDescription = null,
                     modifier = Modifier
                         .fillMaxSize()
-                        .rotate(if (state.isPlaying && state.rotationEnabled) rot else 0f)
+                        .graphicsLayer { rotationZ = rot }
                         .clip(artShape),
                     contentScale = ContentScale.Crop,
                 )
@@ -3621,15 +4066,20 @@ fun MusicPillContent(state: MusicUiState, vm: MusicPlayerViewModel, onNavigate: 
     ) {
         Crossfade(targetState = title, animationSpec = DashMotion.effects(), label = "musicTitle") { t ->
             Text(
-                t, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
+                t,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Crossfade(targetState = artist, animationSpec = DashMotion.effects(), label = "musicArtist") { a ->
             Text(
-                a, style = MaterialTheme.typography.labelMedium,
-                color = c.onSurface.copy(alpha = 0.62f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold
+                a,
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -3703,7 +4153,6 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
                 }
             }
     ) {
-        // Long-press progress fill
         if (longPressProgress.value > 0f) {
             Box(
                 modifier = Modifier
@@ -3723,18 +4172,17 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
         }
 
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = DashSpace.L),
+            modifier = Modifier.fillMaxSize().padding(horizontal = DashSpace.M),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Leading: progress ring around the icon (ringing → solid alert tile)
             Box(
-                modifier = Modifier.size(52.dp).breathing(isRinging, 0.08f),
+                modifier = Modifier.size(44.dp).breathing(isRinging, 0.08f),
                 contentAlignment = Alignment.Center
             ) {
                 if (isRinging) {
                     Surface(Modifier.fillMaxSize(), DashShape.Tile, color = c.error) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.NotificationsActive, null, tint = c.onError, modifier = Modifier.size(26.dp))
+                            Icon(Icons.Rounded.NotificationsActive, null, tint = c.onError, modifier = Modifier.size(22.dp))
                         }
                     }
                 } else {
@@ -3742,55 +4190,42 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
                         progress = { ringFraction },
                         modifier = Modifier.fillMaxSize(),
                         color = pillAccent,
-                        strokeWidth = 4.dp,
+                        strokeWidth = 3.5.dp,
                         trackColor = pillAccent.copy(alpha = 0.14f),
                         strokeCap = StrokeCap.Round
                     )
-                    Icon(Icons.Rounded.Timer, null, tint = pillAccent, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Rounded.Timer, null, tint = pillAccent, modifier = Modifier.size(20.dp))
                 }
             }
-            Spacer(Modifier.width(DashSpace.L))
+            Spacer(Modifier.width(DashSpace.M))
 
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 if (isRinging) {
                     Text(
-                        "TIME IS UP!",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Black,
+                        "Time's up",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
                         color = c.error,
-                        letterSpacing = 2.sp
                     )
                     Text(
-                        if (isLongPressing) "Hold to dismiss..." else "Long press to stop",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = c.error.copy(alpha = 0.8f),
-                        fontWeight = FontWeight.Bold
+                        if (isLongPressing) "Dismissing..." else "Hold to dismiss",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.error.copy(alpha = 0.85f),
                     )
                 } else {
                     val s = state.remainingTime / 1000
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        RollingText(
-                            text = String.format("%02d:%02d", s / 60, s % 60),
-                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Black),
-                            color = c.onSurface,
-                            countsUp = false,
-                        )
-                        if (state.remainingTime > 0) {
-                            Text(
-                                " left",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = c.onSurfaceVariant.copy(alpha = 0.7f),
-                                modifier = Modifier.padding(bottom = 6.dp, start = DashSpace.Xs)
-                            )
-                        }
-                    }
+                    RollingText(
+                        text = String.format("%02d:%02d", s / 60, s % 60),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = c.onSurface,
+                        countsUp = false,
+                    )
                 }
             }
 
             if (!isRinging) {
-                Spacer(Modifier.width(DashSpace.M))
-                PillPlayPause(state.isRunning, pillContainer, pillAccent, size = 48.dp) { vm.toggleStartStop() }
+                Spacer(Modifier.width(DashSpace.S))
+                PillPlayPause(state.isRunning, pillContainer, pillAccent, size = 40.dp) { vm.toggleStartStop() }
             }
         }
     }
@@ -3802,16 +4237,15 @@ fun StopwatchPillContent(state: StopwatchState, vm: StopwatchViewModel, onNaviga
     PillRow(
         onClick = { onNavigate(Screen.Stopwatch.route) },
         leading = { PillIcon(c.tertiaryContainer, c.tertiary, Icons.Rounded.Timer, pulse = state.isRunning) },
-        trailing = { PillPlayPause(state.isRunning, c.tertiaryContainer, c.tertiary) { vm.toggleStartStop() } }
+        trailing = { PillPlayPause(state.isRunning, c.tertiaryContainer, c.onTertiaryContainer) { vm.toggleStartStop() } }
     ) {
-        // Tenths update at 10Hz — plain monospace (rolling would flicker).
         Text(
             String.format(
                 "%02d:%02d.%01d",
                 state.elapsedTime / 60000, (state.elapsedTime % 60000) / 1000, (state.elapsedTime % 1000) / 100
             ),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Black,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
         )
     }
@@ -3823,23 +4257,18 @@ fun PomodoroPillContent(state: PomodoroState, vm: PomodoroViewModel, onNavigate:
     PillRow(
         onClick = { onNavigate(Screen.Pomodoro.route) },
         leading = { PillIcon(c.errorContainer, c.error, Icons.Rounded.AvTimer, pulse = state.isRunning) },
-        trailing = { PillPlayPause(state.isRunning, c.errorContainer, c.error) { vm.toggleStartStop() } }
+        trailing = { PillPlayPause(state.isRunning, c.errorContainer, c.onErrorContainer) { vm.toggleStartStop() } }
     ) {
-        Crossfade(
-            targetState = state.mode != PomodoroMode.WORK,
-            animationSpec = DashMotion.effects(),
-            label = "pomodoroMode"
-        ) { isBreak ->
-            Text(
-                if (isBreak) "Break Time" else "Deep Focus",
-                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, color = c.error
-            )
-        }
         val s = state.remainingTime / 1000
         RollingText(
             text = String.format("%02d:%02d", s / 60, s % 60),
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             countsUp = false,
+        )
+        Text(
+            if (state.mode != PomodoroMode.WORK) "Break" else "Focus",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.onSurfaceVariant,
         )
     }
 }
@@ -3852,27 +4281,24 @@ fun StepsPillContent(state: StepState, vm: StepCounterViewModel, onNavigate: (St
     PillRow(
         onClick = { onNavigate(Screen.StepCounter.route) },
         leading = { PillIcon(c.primaryContainer, c.primary, Icons.AutoMirrored.Rounded.DirectionsRun) },
-        trailing = {
-            PillAction(Icons.Rounded.ArrowOutward, c.primaryContainer.copy(alpha = 0.55f), c.primary, { onNavigate(Screen.StepCounter.route) })
-        }
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DashSpace.S)) {
             RollingText(
                 text = "${state.steps}",
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 countsUp = true,
             )
             Text(
                 String.format(Locale.US, "%.1f %s", state.distanceDisplay, state.distanceUnit),
-                style = MaterialTheme.typography.labelSmall,
-                color = c.outline
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant,
             )
         }
         Spacer(Modifier.height(DashSpace.Xs))
         ExpressiveLinearProgressIndicator(
             { animated },
             Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
-            color = c.primary, trackColor = c.primary.copy(alpha = 0.13f)
+            color = c.primary, trackColor = c.primary.copy(alpha = 0.14f)
         )
     }
 }
@@ -3880,41 +4306,44 @@ fun StepsPillContent(state: StepState, vm: StepCounterViewModel, onNavigate: (St
 @Composable
 fun RecorderPillContent(state: RecordingState, vm: VoiceRecorderViewModel, onNavigate: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
-    val tr = rememberInfiniteTransition(label = "recBlip")
-    val bAlpha by tr.animateFloat(
-        1f, 0.25f,
-        infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "blip"
-    )
+    val performanceMode = LocalPerformanceMode.current
+    val bAlpha = if (state.isRecording && !performanceMode) {
+        val tr = rememberInfiniteTransition(label = "recBlip")
+        val a by tr.animateFloat(
+            1f, 0.25f,
+            infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "blip"
+        )
+        a
+    } else {
+        1f
+    }
     PillRow(
         onClick = { onNavigate(Screen.VoiceRecorder.route) },
         leading = {
             Box(
-                Modifier.size(48.dp).background(c.errorContainer.copy(alpha = 0.55f), DashShape.Tile),
+                Modifier.size(44.dp).background(c.errorContainer.copy(alpha = 0.6f), DashShape.Tile),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
-                    Modifier.size(16.dp)
-                        .graphicsLayer { alpha = if (state.isRecording) bAlpha else 1f }
+                    Modifier.size(14.dp)
+                        .graphicsLayer { alpha = bAlpha }
                         .background(c.error, CircleShape)
                 )
             }
         },
-        trailing = { PillAction(Icons.Rounded.Stop, c.errorContainer, c.error, { vm.stopRecording() }) }
+        trailing = { PillAction(Icons.Rounded.Stop, c.errorContainer, c.onErrorContainer, { vm.stopRecording() }) }
     ) {
-        Crossfade(targetState = state.isRecording, animationSpec = DashMotion.effects(), label = "recState") { rec ->
-            Text(
-                if (rec) "Recording…" else "Paused",
-                style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black
-            )
-        }
+        Text(
+            if (state.isRecording) "Recording" else "Paused",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 
 @Composable
 fun TodoPillContent(tasks: List<com.frerox.toolz.data.todo.TaskEntry>, onNavigate: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
-    // Earliest-due wins, overdue first; undated sink; Critical breaks ties
-    // (priority ASC = 1 first). Never first().
     val now = System.currentTimeMillis()
     val best = tasks.filter { !it.isCompleted }.minWithOrNull(
         compareBy(
@@ -3932,27 +4361,26 @@ fun TodoPillContent(tasks: List<com.frerox.toolz.data.todo.TaskEntry>, onNavigat
                 com.frerox.toolz.util.CalendarUtils.isSameDay(it.dueDate, now)
     }
     val label = when {
-        overdueN > 0 && dueTodayN > 0 -> "$overdueN overdue · $dueTodayN due today"
         overdueN > 0 -> if (overdueN == 1) "1 overdue" else "$overdueN overdue"
         dueTodayN > 0 -> if (dueTodayN == 1) "1 due today" else "$dueTodayN due today"
-        else -> "Next Priority"
+        else -> "Up next"
     }
-    val labelColor by animateColorAsState(if (overdueN > 0) c.error else c.primary, DashMotion.effects(), label = "todoLabel")
+    val labelColor by animateColorAsState(if (overdueN > 0) c.error else c.onSurfaceVariant, DashMotion.effects(), label = "todoLabel")
     val title = best?.title ?: stringResource(R.string.st_Todo_NothingPlanned)
     PillRow(
         onClick = { onNavigate(Screen.Todo.route) },
         leading = { PillIcon(c.primaryContainer, c.primary, Icons.Rounded.TaskAlt) },
-        trailing = {
-            PillAction(Icons.Rounded.ArrowOutward, c.primaryContainer.copy(alpha = 0.55f), c.primary, { onNavigate(Screen.Todo.route) })
-        }
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, color = labelColor)
         Crossfade(targetState = title, animationSpec = DashMotion.effects(), label = "todoTitle") { t ->
             Text(
-                t, style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis
+                t,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+        Text(label, style = MaterialTheme.typography.bodySmall, color = labelColor)
     }
 }
 
@@ -3963,39 +4391,32 @@ fun CatalogDownloadPillContent(progress: Float, count: Int, onNavigate: (String)
     PillRow(
         onClick = { onNavigate(Screen.MusicPlayer.route) },
         leading = {
-            Surface(
-                Modifier.size(48.dp).breathing(true, 0.08f),
-                DashShape.Tile, color = c.primaryContainer.copy(alpha = 0.55f)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.FileDownload, null, tint = c.primary, modifier = Modifier.size(24.dp))
-                }
-            }
+            PillIcon(c.primaryContainer, c.primary, Icons.Rounded.FileDownload, pulse = true)
         },
         trailing = {
-            Surface(Modifier.size(32.dp), CircleShape, color = c.primary) {
+            Surface(Modifier.size(28.dp), CircleShape, color = c.primary) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        count.toString(), color = c.onPrimary,
-                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Black
+                        count.toString(),
+                        color = c.onPrimary,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
         }
     ) {
         Text(
-            "DOWNLOADING", style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Black, color = c.primary, letterSpacing = 0.5.sp
+            "Downloading · ${(progress * 100).toInt()}%",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
         )
-        Spacer(Modifier.height(DashSpace.S))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DashSpace.M)) {
-            ExpressiveLinearProgressIndicator(
-                { animated },
-                Modifier.weight(1f).height(4.dp).clip(CircleShape),
-                color = c.primary, trackColor = c.primary.copy(alpha = 0.13f)
-            )
-            Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Black)
-        }
+        Spacer(Modifier.height(DashSpace.Xs))
+        ExpressiveLinearProgressIndicator(
+            { animated },
+            Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+            color = c.primary, trackColor = c.primary.copy(alpha = 0.14f)
+        )
     }
 }
 
@@ -4005,17 +4426,14 @@ fun CaffeinatePillContent(ms: Long, onNavigate: (String) -> Unit) {
     PillRow(
         onClick = { onNavigate(Screen.Caffeinate.route) },
         leading = { PillIcon(c.secondaryContainer, c.secondary, Icons.Rounded.Coffee, pulse = true) },
-        trailing = {
-            PillAction(Icons.Rounded.ArrowOutward, c.secondaryContainer.copy(alpha = 0.55f), c.secondary, { onNavigate(Screen.Caffeinate.route) })
-        }
     ) {
-        Text("Awake Mode", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, color = c.secondary)
         val h = ms / 3600000; val m = (ms % 3600000) / 60000; val s = (ms % 60000) / 1000
         RollingText(
             text = if (h > 0) String.format("%02d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s),
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             countsUp = true,
         )
+        Text("Awake", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
     }
 }
 
@@ -4074,14 +4492,6 @@ fun ToolDetailSheet(
         com.frerox.toolz.shortcuts.ToolShortcutDefinitions.findByRoute(tool.route)
     }
 
-    val pinContainer by animateColorAsState(
-        if (isPinned) cs.primary.copy(alpha = 0.08f) else cs.surfaceContainerHigh.copy(alpha = 0.5f),
-        DashMotion.effects(), label = "pinBg"
-    )
-    val pinTint by animateColorAsState(
-        if (isPinned) cs.primary else cs.onSurfaceVariant, DashMotion.effects(), label = "pinTint"
-    )
-
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -4118,29 +4528,6 @@ fun ToolDetailSheet(
                     )
                 }
             }
-
-            // Pin toggle
-            SheetActionRow(
-                onClick = { vibrationManager?.vibrateTick(); onTogglePin() },
-                color = pinContainer,
-                borderColor = if (isPinned) cs.primary.copy(alpha = 0.25f) else cs.outlineVariant.copy(alpha = 0.16f),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DashSpace.L)) {
-                    Icon(Icons.Rounded.PushPin, null, tint = pinTint)
-                    Text(
-                        if (isPinned) "Pinned to Quick Access" else "Pin to Quick Access",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Black,
-                        color = pinTint,
-                    )
-                }
-                ExpressiveSwitch(
-                    checked = isPinned,
-                    onCheckedChange = { vibrationManager?.vibrateTick(); onTogglePin() },
-                )
-            }
-
-            Spacer(Modifier.height(DashSpace.M))
 
             // Add to Home Screen (pinned shortcut)
             SheetActionRow(
