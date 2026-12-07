@@ -29,6 +29,7 @@ enum class CachePolicy(val label: String, val subtitle: String) {
 enum class LoadingScreenStyle(val label: String) {
     PROGRESS_BAR("Top Progress Bar"),
     SPINNER_OVERLAY("Spinner Overlay"),
+    SKELETON_SHIMMER("Skeleton Shimmer"),
     CUSTOM_HTML("Custom HTML"),
 }
 

@@ -10,6 +10,7 @@
 package com.frerox.webtoapp.template
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.app.NotificationChannel
@@ -36,6 +37,7 @@ import android.os.VibratorManager
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -64,6 +66,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -83,6 +86,7 @@ class WebAppActivity : AppCompatActivity() {
     private lateinit var rootContainer: FrameLayout
     private var splashView: FrameLayout? = null
     private var loadingOverlay: View? = null
+    private var loadingAnimator: ValueAnimator? = null
     private val consoleLogs = mutableListOf<String>()
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
@@ -158,6 +162,7 @@ class WebAppActivity : AppCompatActivity() {
         swipeRefresh = SwipeRefreshLayout(this).apply {
             isEnabled = config.pullToRefresh
             setColorSchemeColors(parseColorSafe(config.primaryColorHex, Color.BLUE))
+            setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 }
             setOnRefreshListener { webView.reload() }
         }
 
@@ -218,7 +223,18 @@ class WebAppActivity : AppCompatActivity() {
         loadInitialEntry()
     }
 
+    override fun onPause() {
+        if (config.cookiesEnabled) {
+            runCatching { CookieManager.getInstance().flush() }
+        }
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        loadingAnimator?.cancel()
+        if (config.cookiesEnabled) {
+            runCatching { CookieManager.getInstance().flush() }
+        }
         RemoteControlBus.isRunning = false
         RemoteControlBus.unregister(remoteListener)
         webView.destroy()
@@ -247,22 +263,87 @@ class WebAppActivity : AppCompatActivity() {
     }
 
     private fun setupSplashOverlay() {
+        val dp = resources.displayMetrics.density
+        val splashBg = parseColorSafe(config.splashColorHex, Color.WHITE)
+        val accent = parseColorSafe(config.primaryColorHex, Color.BLUE)
+        val inkColor = if (ColorUtils.calculateLuminance(splashBg) > 0.45) {
+            Color.parseColor("#0F172A")
+        } else {
+            Color.WHITE
+        }
+
         val splash = FrameLayout(this).apply {
-            setBackgroundColor(parseColorSafe(config.splashColorHex, Color.WHITE))
+            setBackgroundColor(splashBg)
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
         }
+
+        val centerStack = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER,
+            )
+            alpha = 0.7f
+            scaleX = 0.92f
+            scaleY = 0.92f
+        }
+
+        val iconFrame = FrameLayout(this).apply {
+            val boxPx = (88 * dp).toInt()
+            layoutParams = LinearLayout.LayoutParams(boxPx, boxPx)
+            background = GradientDrawable().apply {
+                setColor(accent)
+                cornerRadius = 22 * dp
+            }
+            clipToOutline = true
+        }
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.splash_logo)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            val sizePx = (96 * resources.displayMetrics.density).toInt()
-            layoutParams = FrameLayout.LayoutParams(sizePx, sizePx, Gravity.CENTER)
+            val padPx = (14 * dp).toInt()
+            setPadding(padPx, padPx, padPx, padPx)
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
         }
-        splash.addView(logo)
+        iconFrame.addView(logo)
+
+        val titleView = TextView(this).apply {
+            text = config.appName
+            textSize = 18f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(inkColor)
+            setPadding(0, (16 * dp).toInt(), 0, (12 * dp).toInt())
+        }
+
+        val accentPill = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams((40 * dp).toInt(), (4 * dp).toInt())
+            background = GradientDrawable().apply {
+                setColor(accent)
+                cornerRadius = 4 * dp
+            }
+        }
+
+        centerStack.addView(iconFrame)
+        centerStack.addView(titleView)
+        centerStack.addView(accentPill)
+        splash.addView(centerStack)
         rootContainer.addView(splash)
         splashView = splash
+
+        centerStack.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(240L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
 
         splash.postDelayed({ dismissSplash() }, config.splashDurationMs.coerceIn(300L, 4000L))
     }
@@ -286,6 +367,8 @@ class WebAppActivity : AppCompatActivity() {
             setSupportZoom(config.zoomEnabled)
             builtInZoomControls = config.zoomEnabled
             displayZoomControls = false
+            useWideViewPort = true
+            loadWithOverviewMode = true
             allowFileAccess = false
             allowContentAccess = false
             mediaPlaybackRequiresUserGesture = false
@@ -393,18 +476,23 @@ class WebAppActivity : AppCompatActivity() {
                 if (config.showLoadingBar && config.loadingStyle == "PROGRESS_BAR") {
                     progressBar.visibility = View.VISIBLE
                 }
-                loadingOverlay?.visibility = View.VISIBLE
+                loadingOverlay?.let { overlay ->
+                    overlay.visibility = View.VISIBLE
+                    if (loadingAnimator?.isStarted == false) loadingAnimator?.start()
+                }
             }
 
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 dismissSplash()
                 loadingOverlay?.visibility = View.GONE
+                loadingAnimator?.cancel()
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 swipeRefresh.isRefreshing = false
                 progressBar.visibility = View.GONE
                 loadingOverlay?.visibility = View.GONE
+                loadingAnimator?.cancel()
                 RemoteControlBus.currentUrl = url.orEmpty()
                 RemoteControlBus.pageTitle = view?.title.orEmpty()
                 dismissSplash()
@@ -412,7 +500,7 @@ class WebAppActivity : AppCompatActivity() {
                 if (config.injectedCss.isNotBlank()) {
                     injectCss(config.injectedCss)
                 }
-                if (config.injectedJs.isNotBlank()) {
+                if (config.jsEnabled && config.injectedJs.isNotBlank()) {
                     view?.evaluateJavascript(config.injectedJs, null)
                 }
             }
@@ -426,6 +514,7 @@ class WebAppActivity : AppCompatActivity() {
                 swipeRefresh.isRefreshing = false
                 progressBar.visibility = View.GONE
                 loadingOverlay?.visibility = View.GONE
+                loadingAnimator?.cancel()
                 val html = if (!isNetworkAvailable() && config.offlineHtml.isNotBlank()) {
                     config.offlineHtml
                 } else if (config.errorHtml.isNotBlank()) {
@@ -737,30 +826,99 @@ class WebAppActivity : AppCompatActivity() {
     }
 
     private fun setupLoadingOverlay() {
+        val dp = resources.displayMetrics.density
         val bg = parseColorSafe(config.loadingBgColorHex, Color.WHITE)
-        val accent = parseColorSafe(config.loadingAccentColorHex, Color.BLUE)
-        val overlay: View = if (config.loadingStyle == "CUSTOM_HTML" && config.loadingCustomHtml.isNotBlank()) {
-            WebView(this).apply {
-                settings.javaScriptEnabled = false
-                setBackgroundColor(bg)
-                loadDataWithBaseURL(null, config.loadingCustomHtml, "text/html", "UTF-8", null)
-            }
+        val accent = parseColorSafe(config.loadingAccentColorHex, parseColorSafe(config.primaryColorHex, Color.BLUE))
+        val inkColor = if (ColorUtils.calculateLuminance(bg) > 0.45) {
+            Color.parseColor("#0F172A")
         } else {
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setBackgroundColor(bg)
-                val spinner = ProgressBar(this@WebAppActivity).apply {
-                    indeterminateTintList = android.content.res.ColorStateList.valueOf(accent)
+            Color.WHITE
+        }
+
+        val overlay: View = when {
+            config.loadingStyle == "CUSTOM_HTML" && config.loadingCustomHtml.isNotBlank() -> {
+                WebView(this).apply {
+                    settings.javaScriptEnabled = false
+                    setBackgroundColor(bg)
+                    loadDataWithBaseURL(null, config.loadingCustomHtml, "text/html", "UTF-8", null)
                 }
-                val label = TextView(this@WebAppActivity).apply {
-                    text = config.loadingTitle.ifBlank { "Loading..." }
-                    textSize = 15f
-                    setPadding(0, (12 * resources.displayMetrics.density).toInt(), 0, 0)
-                    setTextColor(accent)
+            }
+
+            config.loadingStyle == "SKELETON_SHIMMER" -> {
+                val skeletonBlocks = mutableListOf<View>()
+                fun shimmerBlock(heightDp: Int, widthFraction: Float = 1f, radiusDp: Float = 14f, bottomMarginDp: Int = 14): View {
+                    val v = View(this).apply {
+                        background = GradientDrawable().apply {
+                            setColor(ColorUtils.setAlphaComponent(accent, 44))
+                            cornerRadius = radiusDp * dp
+                        }
+                        val lp = LinearLayout.LayoutParams(
+                            if (widthFraction >= 0.99f) ViewGroup.LayoutParams.MATCH_PARENT
+                            else (resources.displayMetrics.widthPixels * widthFraction).toInt(),
+                            (heightDp * dp).toInt(),
+                        )
+                        lp.bottomMargin = (bottomMarginDp * dp).toInt()
+                        layoutParams = lp
+                    }
+                    skeletonBlocks.add(v)
+                    return v
                 }
-                addView(spinner)
-                addView(label)
+
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundColor(bg)
+                    setPadding((20 * dp).toInt(), (36 * dp).toInt(), (20 * dp).toInt(), (20 * dp).toInt())
+                    addView(shimmerBlock(24, 0.48f, 12f, 20))
+                    addView(shimmerBlock(168, 1f, 20f, 22))
+                    addView(shimmerBlock(18, 0.85f, 9f, 12))
+                    addView(shimmerBlock(18, 0.72f, 9f, 12))
+                    addView(shimmerBlock(18, 0.54f, 9f, 24))
+                    addView(shimmerBlock(96, 1f, 18f, 14))
+                    addView(shimmerBlock(96, 1f, 18f, 0))
+                }.also {
+                    loadingAnimator = ValueAnimator.ofFloat(0.45f, 1f).apply {
+                        duration = 820L
+                        repeatMode = ValueAnimator.REVERSE
+                        repeatCount = ValueAnimator.INFINITE
+                        addUpdateListener { anim ->
+                            val a = anim.animatedValue as Float
+                            skeletonBlocks.forEach { block -> block.alpha = a }
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                FrameLayout(this).apply {
+                    setBackgroundColor(bg)
+                    val card = LinearLayout(this@WebAppActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        setPadding((28 * dp).toInt(), (22 * dp).toInt(), (28 * dp).toInt(), (22 * dp).toInt())
+                        background = GradientDrawable().apply {
+                            setColor(ColorUtils.setAlphaComponent(accent, 20))
+                            cornerRadius = 24 * dp
+                        }
+                        layoutParams = FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            Gravity.CENTER,
+                        )
+                    }
+                    val spinner = ProgressBar(this@WebAppActivity).apply {
+                        indeterminateTintList = android.content.res.ColorStateList.valueOf(accent)
+                    }
+                    val label = TextView(this@WebAppActivity).apply {
+                        text = config.loadingTitle.ifBlank { "Loading..." }
+                        textSize = 14f
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        setPadding(0, (12 * dp).toInt(), 0, 0)
+                        setTextColor(inkColor)
+                    }
+                    card.addView(spinner)
+                    card.addView(label)
+                    addView(card)
+                }
             }
         }
         overlay.layoutParams = FrameLayout.LayoutParams(
