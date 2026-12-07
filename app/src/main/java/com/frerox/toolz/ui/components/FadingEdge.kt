@@ -37,51 +37,60 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Smooth multi-stop vertical fading edges using an offscreen DstIn mask.
- * Uses a 4-stop ease curve on each active edge so content dissolves without
- * harsh banding.
+ * Uses a 7-stop smoothstep ease curve on each active edge so content dissolves
+ * progressively without harsh banding.
  */
 fun Modifier.fadingEdges(
     top: Dp = 0.dp,
     bottom: Dp = 0.dp,
-): Modifier = this
-    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-    .drawWithContent {
-        drawContent()
+): Modifier {
+    if (top <= 0.dp && bottom <= 0.dp) return this
+    return this
+        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .drawWithContent {
+            drawContent()
 
-        val topPx = top.toPx().coerceAtLeast(0f)
-        val bottomPx = bottom.toPx().coerceAtLeast(0f)
-        val height = size.height
+            val topPx = top.toPx().coerceAtLeast(0f)
+            val bottomPx = bottom.toPx().coerceAtLeast(0f)
+            val height = size.height
 
-        if (height > 0f && (topPx > 0f || bottomPx > 0f)) {
-            val topStop = (topPx / height).coerceIn(0f, 0.49f)
-            val bottomStop = ((height - bottomPx) / height).coerceIn(0.51f, 1f)
+            if (height > 0f && (topPx > 0f || bottomPx > 0f)) {
+                val topStop = (topPx / height).coerceIn(0f, 0.49f)
+                val bottomStop = ((height - bottomPx) / height).coerceIn(0.51f, 1f)
 
-            val stops = buildList {
-                if (topStop > 0f) {
-                    add(0f to Color.Transparent)
-                    add((topStop * 0.35f) to Color.Black.copy(alpha = 0.25f))
-                    add((topStop * 0.72f) to Color.Black.copy(alpha = 0.72f))
-                    add(topStop to Color.Black)
-                } else {
-                    add(0f to Color.Black)
-                }
-                if (bottomStop < 1f) {
-                    val span = 1f - bottomStop
-                    add(bottomStop to Color.Black)
-                    add((bottomStop + span * 0.28f) to Color.Black.copy(alpha = 0.72f))
-                    add((bottomStop + span * 0.65f) to Color.Black.copy(alpha = 0.25f))
-                    add(1f to Color.Transparent)
-                } else {
-                    add(1f to Color.Black)
-                }
-            }.toTypedArray()
+                val stops = buildList {
+                    if (topStop > 0f) {
+                        add(0f to Color.Transparent)
+                        add((topStop * 0.14f) to Color.Black.copy(alpha = 0.04f))
+                        add((topStop * 0.30f) to Color.Black.copy(alpha = 0.16f))
+                        add((topStop * 0.48f) to Color.Black.copy(alpha = 0.38f))
+                        add((topStop * 0.68f) to Color.Black.copy(alpha = 0.66f))
+                        add((topStop * 0.86f) to Color.Black.copy(alpha = 0.89f))
+                        add(topStop to Color.Black)
+                    } else {
+                        add(0f to Color.Black)
+                    }
+                    if (bottomStop < 1f) {
+                        val span = 1f - bottomStop
+                        add(bottomStop to Color.Black)
+                        add((bottomStop + span * 0.14f) to Color.Black.copy(alpha = 0.89f))
+                        add((bottomStop + span * 0.32f) to Color.Black.copy(alpha = 0.66f))
+                        add((bottomStop + span * 0.52f) to Color.Black.copy(alpha = 0.38f))
+                        add((bottomStop + span * 0.70f) to Color.Black.copy(alpha = 0.16f))
+                        add((bottomStop + span * 0.86f) to Color.Black.copy(alpha = 0.04f))
+                        add(1f to Color.Transparent)
+                    } else {
+                        add(1f to Color.Black)
+                    }
+                }.toTypedArray()
 
-            drawRect(
-                brush = Brush.verticalGradient(*stops),
-                blendMode = BlendMode.DstIn,
-            )
+                drawRect(
+                    brush = Brush.verticalGradient(*stops),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
         }
-    }
+}
 
 /**
  * Scroll-aware vertical fading edges for [ScrollState]. Each edge smoothly
@@ -89,8 +98,8 @@ fun Modifier.fadingEdges(
  */
 fun Modifier.fadingEdges(
     scrollState: ScrollState,
-    top: Dp = 12.dp,
-    bottom: Dp = 18.dp,
+    top: Dp = 20.dp,
+    bottom: Dp = 32.dp,
 ): Modifier = composed {
     val topDp by animateDpAsState(
         targetValue = if (scrollState.canScrollBackward) top else 0.dp,
@@ -153,53 +162,62 @@ fun Modifier.fadingEdges(
 fun Modifier.horizontalFadingEdges(
     left: Dp = 0.dp,
     right: Dp = 0.dp,
-): Modifier = this
-    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-    .drawWithContent {
-        drawContent()
+): Modifier {
+    if (left <= 0.dp && right <= 0.dp) return this
+    return this
+        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .drawWithContent {
+            drawContent()
 
-        val leftPx = left.toPx().coerceAtLeast(0f)
-        val rightPx = right.toPx().coerceAtLeast(0f)
-        val width = size.width
+            val leftPx = left.toPx().coerceAtLeast(0f)
+            val rightPx = right.toPx().coerceAtLeast(0f)
+            val width = size.width
 
-        if (width > 0f && (leftPx > 0f || rightPx > 0f)) {
-            val leftStop = (leftPx / width).coerceIn(0f, 0.49f)
-            val rightStop = ((width - rightPx) / width).coerceIn(0.51f, 1f)
+            if (width > 0f && (leftPx > 0f || rightPx > 0f)) {
+                val leftStop = (leftPx / width).coerceIn(0f, 0.49f)
+                val rightStop = ((width - rightPx) / width).coerceIn(0.51f, 1f)
 
-            val stops = buildList {
-                if (leftStop > 0f) {
-                    add(0f to Color.Transparent)
-                    add((leftStop * 0.35f) to Color.Black.copy(alpha = 0.25f))
-                    add((leftStop * 0.72f) to Color.Black.copy(alpha = 0.72f))
-                    add(leftStop to Color.Black)
-                } else {
-                    add(0f to Color.Black)
-                }
-                if (rightStop < 1f) {
-                    val span = 1f - rightStop
-                    add(rightStop to Color.Black)
-                    add((rightStop + span * 0.28f) to Color.Black.copy(alpha = 0.72f))
-                    add((rightStop + span * 0.65f) to Color.Black.copy(alpha = 0.25f))
-                    add(1f to Color.Transparent)
-                } else {
-                    add(1f to Color.Black)
-                }
-            }.toTypedArray()
+                val stops = buildList {
+                    if (leftStop > 0f) {
+                        add(0f to Color.Transparent)
+                        add((leftStop * 0.14f) to Color.Black.copy(alpha = 0.04f))
+                        add((leftStop * 0.30f) to Color.Black.copy(alpha = 0.16f))
+                        add((leftStop * 0.48f) to Color.Black.copy(alpha = 0.38f))
+                        add((leftStop * 0.68f) to Color.Black.copy(alpha = 0.66f))
+                        add((leftStop * 0.86f) to Color.Black.copy(alpha = 0.89f))
+                        add(leftStop to Color.Black)
+                    } else {
+                        add(0f to Color.Black)
+                    }
+                    if (rightStop < 1f) {
+                        val span = 1f - rightStop
+                        add(rightStop to Color.Black)
+                        add((rightStop + span * 0.14f) to Color.Black.copy(alpha = 0.89f))
+                        add((rightStop + span * 0.32f) to Color.Black.copy(alpha = 0.66f))
+                        add((rightStop + span * 0.52f) to Color.Black.copy(alpha = 0.38f))
+                        add((rightStop + span * 0.70f) to Color.Black.copy(alpha = 0.16f))
+                        add((rightStop + span * 0.86f) to Color.Black.copy(alpha = 0.04f))
+                        add(1f to Color.Transparent)
+                    } else {
+                        add(1f to Color.Black)
+                    }
+                }.toTypedArray()
 
-            drawRect(
-                brush = Brush.horizontalGradient(*stops),
-                blendMode = BlendMode.DstIn,
-            )
+                drawRect(
+                    brush = Brush.horizontalGradient(*stops),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
         }
-    }
+}
 
 /**
  * Scroll-aware horizontal fading edges for [ScrollState].
  */
 fun Modifier.horizontalFadingEdges(
     scrollState: ScrollState,
-    left: Dp = 14.dp,
-    right: Dp = 14.dp,
+    left: Dp = 20.dp,
+    right: Dp = 20.dp,
 ): Modifier = composed {
     val leftDp by animateDpAsState(
         targetValue = if (scrollState.canScrollBackward) left else 0.dp,
