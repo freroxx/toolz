@@ -233,8 +233,14 @@ fun PillStudioSheet(
 
     // Every known page is always present, even if the stored order predates it.
     val fullOrder = remember(pageOrder) { (pageOrder.filter { it in pageMetaById } + allPageIds).distinct() }
-    val storeActive = fullOrder.filter { enabled(it) }
-    val storeInactive = fullOrder.filter { !enabled(it) }
+    val storeActive = remember(
+        fullOrder, music, timer, stopwatch, pomodoro, recorder, downloads,
+        todo, steps, battery, caffeinate, flashlight, focus, actions,
+    ) { fullOrder.filter { enabled(it) } }
+    val storeInactive = remember(
+        fullOrder, music, timer, stopwatch, pomodoro, recorder, downloads,
+        todo, steps, battery, caffeinate, flashlight, focus, actions,
+    ) { fullOrder.filter { !enabled(it) } }
     val inactiveForCommit = rememberUpdatedState(storeInactive)
 
     val listState = rememberLazyListState()
@@ -274,7 +280,7 @@ fun PillStudioSheet(
                 .onGloballyPositioned { reorder.viewport = it.boundsInRoot() }
                 .let {
                     if (performanceMode) it
-                    else it.fadingEdges(listState, top = DashSpace.S, bottom = DashSpace.L)
+                    else it.fadingEdges(listState, top = 18.dp, bottom = 32.dp)
                 },
         ) {
             item(key = "title") {
