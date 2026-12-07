@@ -1,0 +1,563 @@
+/*
+ * Copyright (C) 2026 Toolz Contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.frerox.toolz.ui.screens.dashboard
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Newspaper
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shortcut
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import com.frerox.toolz.ui.components.fadingEdges
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.frerox.toolz.data.settings.SettingsRepository
+import com.frerox.toolz.ui.liquidglass.GlassCard
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.theme.LocalPerformanceMode
+import com.frerox.toolz.ui.theme.LocalVibrationManager
+import com.frerox.toolz.util.OfflineState
+
+enum class ControlBarAction(
+    val id: String,
+    val label: String,
+    val shortLabel: String,
+    val icon: ImageVector,
+    val activeIcon: ImageVector? = null,
+) {
+    OFFLINE("OFFLINE", "Offline", "Offline", Icons.Rounded.Cloud, Icons.Rounded.CloudOff),
+    PERFORMANCE("PERFORMANCE", "Performance", "Boost", Icons.Rounded.AutoAwesome, Icons.Rounded.Bolt),
+    ACTIONS("ACTIONS", "Actions", "Actions", Icons.Rounded.Bolt),
+    NEWS("NEWS", "News", "News", Icons.Rounded.Newspaper),
+    EDIT("EDIT", "Edit Grid", "Edit", Icons.Rounded.Edit, Icons.Rounded.Check),
+    UPDATER("UPDATER", "Updater", "Update", Icons.Rounded.SystemUpdate),
+    BACKUP_RESTORE("BACKUP_RESTORE", "Backup", "Backup", Icons.Rounded.Backup),
+    TOOL_SHORTCUTS("TOOL_SHORTCUTS", "Shortcuts", "Shortcuts", Icons.Rounded.Shortcut),
+    DEVELOPER("DEVELOPER", "Developer", "Dev", Icons.Rounded.Code),
+    SETTINGS("SETTINGS", "Settings", "Settings", Icons.Rounded.Settings);
+
+    companion object {
+        fun fromId(id: String): ControlBarAction? = entries.firstOrNull { it.id == id }
+    }
+}
+
+@Composable
+fun DashboardControlBar(
+    itemIds: List<String>,
+    isEditMode: Boolean,
+    offlineState: OfflineState,
+    performanceMode: Boolean,
+    newsUnread: Int,
+    updateAvailable: Boolean,
+    developerModeActive: Boolean,
+    onActionClick: (ControlBarAction) -> Unit,
+    onRemoveItem: (String) -> Unit,
+    onOpenEditor: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val vibrationManager = LocalVibrationManager.current
+    val liquidGlass = LocalLiquidGlassEnabled.current
+    val actions = remember(itemIds) {
+        itemIds.mapNotNull { ControlBarAction.fromId(it) }.take(SettingsRepository.CONTROL_BAR_MAX_ITEMS)
+    }
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val needsScroll = screenWidthDp < 340
+    val railShape = CircleShape
+
+    val railContent: @Composable () -> Unit = {
+        val rowMod = if (needsScroll) {
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+        }
+
+        Row(
+            modifier = rowMod,
+            horizontalArrangement = if (needsScroll) {
+                Arrangement.spacedBy(8.dp)
+            } else {
+                Arrangement.SpaceEvenly
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            actions.forEach { action ->
+                val isActive = when (action) {
+                    ControlBarAction.OFFLINE -> offlineState == OfflineState.OFFLINE
+                    ControlBarAction.PERFORMANCE -> performanceMode
+                    ControlBarAction.NEWS -> newsUnread > 0
+                    ControlBarAction.EDIT -> isEditMode
+                    ControlBarAction.UPDATER -> updateAvailable
+                    ControlBarAction.DEVELOPER -> developerModeActive
+                    else -> false
+                }
+                val hasBadge = when (action) {
+                    ControlBarAction.NEWS -> newsUnread > 0
+                    ControlBarAction.UPDATER -> updateAvailable
+                    ControlBarAction.DEVELOPER -> developerModeActive
+                    else -> false
+                }
+                val icon = if (isActive && action.activeIcon != null) action.activeIcon else action.icon
+                val label = if (action == ControlBarAction.EDIT && isEditMode) "Done" else action.label
+
+                ControlBarButton(
+                    icon = icon,
+                    label = label,
+                    isActive = isActive,
+                    hasBadge = hasBadge && !isEditMode,
+                    showRemoveBadge = isEditMode && action != ControlBarAction.EDIT && actions.size > 1,
+                    onClick = {
+                        vibrationManager?.vibrateTick()
+                        if (isEditMode) {
+                            if (action == ControlBarAction.EDIT) {
+                                onActionClick(action)
+                            } else {
+                                onOpenEditor()
+                            }
+                        } else {
+                            onActionClick(action)
+                        }
+                    },
+                    onRemove = {
+                        vibrationManager?.vibrateTick()
+                        onRemoveItem(action.id)
+                    },
+                )
+            }
+
+            if (isEditMode && actions.size < SettingsRepository.CONTROL_BAR_MAX_ITEMS) {
+                IconButton(
+                    onClick = {
+                        vibrationManager?.vibrateTick()
+                        onOpenEditor()
+                    },
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Add control bar button",
+                        tint = cs.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = DashSpace.Xl, vertical = DashSpace.Xs),
+    ) {
+        if (liquidGlass) {
+            GlassCard(
+                shape = railShape,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                railContent()
+            }
+        } else {
+            Surface(
+                shape = railShape,
+                color = cs.surfaceContainerLow,
+                tonalElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                railContent()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControlBarButton(
+    icon: ImageVector,
+    label: String,
+    isActive: Boolean,
+    hasBadge: Boolean,
+    showRemoveBadge: Boolean,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val perf = LocalPerformanceMode.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.90f else 1f,
+        animationSpec = if (perf) tween(0) else spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "ctrlBtnScale",
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (isActive) cs.primaryContainer else Color.Transparent,
+        animationSpec = tween(durationMillis = if (perf) 0 else 200),
+        label = "ctrlBtnBg",
+    )
+    val tintColor by animateColorAsState(
+        targetValue = if (isActive) cs.onPrimaryContainer else cs.onSurfaceVariant,
+        animationSpec = tween(durationMillis = if (perf) 0 else 200),
+        label = "ctrlBtnTint",
+    )
+
+    Box(
+        modifier = modifier.size(44.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(CircleShape)
+                .background(bgColor)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tintColor,
+                    modifier = Modifier.size(21.dp),
+                )
+                if (hasBadge) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(cs.error),
+                    )
+                }
+            }
+        }
+
+        if (showRemoveBadge) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(cs.error)
+                    .clickable(onClick = onRemove),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Remove $label",
+                    tint = cs.onError,
+                    modifier = Modifier.size(10.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ControlBarEditorSheet(
+    visible: Boolean,
+    currentIds: List<String>,
+    onUpdateIds: (List<String>) -> Unit,
+    onResetDefaults: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (!visible) return
+
+    val cs = MaterialTheme.colorScheme
+    val perf = LocalPerformanceMode.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scrollState = rememberScrollState()
+    val activeActions = remember(currentIds) { currentIds.mapNotNull { ControlBarAction.fromId(it) } }
+    val availableExtras = remember(currentIds) { ControlBarAction.entries.filter { it.id !in currentIds } }
+    val isFull = activeActions.size >= SettingsRepository.CONTROL_BAR_MAX_ITEMS
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = cs.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .heightIn(max = 560.dp)
+                .let {
+                    if (perf) it
+                    else it.fadingEdges(scrollState, top = 16.dp, bottom = 28.dp)
+                }
+                .verticalScroll(scrollState)
+                .padding(horizontal = DashSpace.Xl, vertical = DashSpace.S),
+            verticalArrangement = Arrangement.spacedBy(DashSpace.M),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Control bar",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Black,
+                    )
+                    Text(
+                        text = "${activeActions.size} of ${SettingsRepository.CONTROL_BAR_MAX_ITEMS} max buttons",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isFull) cs.primary else cs.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onResetDefaults) {
+                    Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Reset")
+                }
+            }
+
+            // Live preview strip
+            Surface(
+                shape = CircleShape,
+                color = cs.surfaceContainerHigh,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = DashSpace.M, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    activeActions.forEach { action ->
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(cs.primaryContainer.copy(alpha = 0.55f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = action.icon,
+                                contentDescription = action.label,
+                                tint = cs.onPrimaryContainer,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = "Active buttons",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurfaceVariant,
+            )
+
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = cs.surfaceContainer,
+            ) {
+                Column {
+                    activeActions.forEachIndexed { index, action ->
+                        ListItem(
+                            headlineContent = {
+                                Text(action.label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            },
+                            leadingContent = {
+                                Icon(action.icon, null, tint = cs.primary)
+                            },
+                            trailingContent = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = {
+                                            if (index > 0) {
+                                                val next = currentIds.toMutableList()
+                                                val moved = next.removeAt(index)
+                                                next.add(index - 1, moved)
+                                                onUpdateIds(next)
+                                            }
+                                        },
+                                        enabled = index > 0,
+                                    ) {
+                                        Icon(Icons.Rounded.ArrowUpward, "Move up", modifier = Modifier.size(18.dp))
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            if (index < activeActions.lastIndex) {
+                                                val next = currentIds.toMutableList()
+                                                val moved = next.removeAt(index)
+                                                next.add(index + 1, moved)
+                                                onUpdateIds(next)
+                                            }
+                                        },
+                                        enabled = index < activeActions.lastIndex,
+                                    ) {
+                                        Icon(Icons.Rounded.ArrowDownward, "Move down", modifier = Modifier.size(18.dp))
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            if (activeActions.size > 1) {
+                                                onUpdateIds(currentIds.filterNot { it == action.id })
+                                            }
+                                        },
+                                        enabled = activeActions.size > 1 && action != ControlBarAction.EDIT,
+                                    ) {
+                                        Icon(Icons.Rounded.Close, "Remove", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+                        if (index < activeActions.lastIndex) {
+                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                        }
+                    }
+                }
+            }
+
+            if (availableExtras.isNotEmpty()) {
+                Text(
+                    text = if (isFull) "Remove a button to add another (6 max)" else "Available to add",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isFull) cs.error else cs.onSurfaceVariant,
+                )
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = cs.surfaceContainer,
+                ) {
+                    Column {
+                        availableExtras.forEachIndexed { idx, action ->
+                            ListItem(
+                                headlineContent = { Text(action.label, fontWeight = FontWeight.Medium) },
+                                leadingContent = { Icon(action.icon, null, tint = cs.onSurfaceVariant) },
+                                trailingContent = {
+                                    IconButton(
+                                        onClick = {
+                                            if (!isFull) {
+                                                onUpdateIds(currentIds + action.id)
+                                            }
+                                        },
+                                        enabled = !isFull,
+                                    ) {
+                                        Icon(Icons.Rounded.Add, "Add ${action.label}")
+                                    }
+                                },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                modifier = Modifier.clickable(enabled = !isFull) {
+                                    onUpdateIds(currentIds + action.id)
+                                },
+                            )
+                            if (idx < availableExtras.lastIndex) {
+                                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(DashSpace.M))
+        }
+    }
+}
