@@ -49,8 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.frerox.toolz.R
 import com.frerox.toolz.data.webtoapp.remote.DetectedWebApp
 import com.frerox.toolz.data.webtoapp.remote.RemoteAppStatus
 import com.frerox.toolz.ui.components.ExpressiveCard
@@ -126,7 +128,7 @@ fun RemoteControlSheet(
                 }
                 ToolzOutlinedExpressiveButton(onClick = onLaunchApp) {
                     Icon(Icons.Rounded.OpenInNew, null)
-                    Text("Open", modifier = Modifier.padding(start = 6.dp))
+                    Text(stringResource(R.string.w2a_open), modifier = Modifier.padding(start = 6.dp))
                 }
             }
 

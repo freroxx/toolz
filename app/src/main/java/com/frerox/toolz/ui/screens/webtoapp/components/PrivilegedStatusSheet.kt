@@ -35,8 +35,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.frerox.toolz.R
 import com.frerox.toolz.data.webtoapp.remote.PrivilegedAccessStatus
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
@@ -79,7 +81,7 @@ fun PrivilegedStatusSheet(
                     )
                     Column {
                         Text(
-                            text = "Root, Shizuku & Sui",
+                            text = stringResource(R.string.w2a_privileged_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                         )
@@ -91,7 +93,7 @@ fun PrivilegedStatusSheet(
                     }
                 }
                 IconButton(onClick = onRefresh) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh Status")
+                    Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.w2a_refresh_status))
                 }
             }
 

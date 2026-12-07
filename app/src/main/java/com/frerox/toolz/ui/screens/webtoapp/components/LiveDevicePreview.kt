@@ -10,6 +10,7 @@
 package com.frerox.toolz.ui.screens.webtoapp.components
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.view.ViewGroup
@@ -55,17 +56,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.OpenInFull
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -92,6 +91,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,14 +104,17 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewFeature
+import com.frerox.toolz.R
 import com.frerox.toolz.data.webtoapp.AppThemeMode
+import com.frerox.toolz.data.webtoapp.CachePolicy
 import com.frerox.toolz.data.webtoapp.LinkRulesConfig
 import com.frerox.toolz.data.webtoapp.WebAppProjectEntity
 import com.frerox.toolz.data.webtoapp.WebViewBehaviorConfig
-import com.frerox.toolz.ui.components.ExpressiveCard
 import kotlinx.serialization.json.Json
 import org.json.JSONObject
 import java.io.File
+
+private val previewJson = Json { ignoreUnknownKeys = true }
 
 @Composable
 fun LiveDevicePreview(
@@ -120,15 +124,12 @@ fun LiveDevicePreview(
 ) {
     var showFullscreenWeb by remember { mutableStateOf(false) }
     var splashReplayNonce by remember { mutableIntStateOf(0) }
-    val splashScale = remember { Animatable(1f) }
-    val splashAlpha = remember { Animatable(1f) }
+    val iconScale = remember { Animatable(1f) }
 
     LaunchedEffect(splashReplayNonce) {
         if (splashReplayNonce > 0) {
-            splashScale.snapTo(0.84f)
-            splashAlpha.snapTo(0.45f)
-            splashAlpha.animateTo(1f, animationSpec = tween(220))
-            splashScale.animateTo(1f, animationSpec = tween(300, easing = FastOutSlowInEasing))
+            iconScale.snapTo(0.82f)
+            iconScale.animateTo(1f, animationSpec = tween(280, easing = FastOutSlowInEasing))
         }
     }
 
@@ -139,7 +140,7 @@ fun LiveDevicePreview(
     val iconBg = remember(project.iconBgColorHex) { parseComposeColor(project.iconBgColorHex, primaryColor) }
 
     val wvCfg = remember(project.webViewConfigJson) {
-        runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<WebViewBehaviorConfig>(project.webViewConfigJson) }
+        runCatching { previewJson.decodeFromString<WebViewBehaviorConfig>(project.webViewConfigJson) }
             .getOrElse { WebViewBehaviorConfig() }
     }
     val iconBitmap = remember(project.iconPath) {
@@ -148,34 +149,51 @@ fun LiveDevicePreview(
         } else null
     }
 
-    val splashInk = if (splashColor.luminance() > 0.45f) Color(0xFF0F172A) else Color.White
-    val navInk = if (navColor.luminance() > 0.45f) Color(0xFF64748B) else Color(0xFFCBD5E1)
-    val isLandscape = project.orientation == "LANDSCAPE"
+    val sourceSummary = if (project.sourceMode == "URL") {
+        project.sourceUrl.removePrefix("https://").removePrefix("http://").ifBlank { "No URL set" }
+    } else {
+        project.entryFile.ifBlank { "index.html" }
+    }
 
-    ExpressiveCard(
-        onClick = {},
+    Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 2.dp,
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            // Identity + Action Header
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                AppIconBadge(
-                    appName = project.appName,
-                    iconBitmap = iconBitmap,
-                    iconBg = iconBg,
-                    wvCfg = wvCfg,
-                    size = 44.dp,
-                    cornerRadius = 14.dp,
-                )
-                Column(modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = iconScale.value
+                            scaleY = iconScale.value
+                        }
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable {
+                            if (project.showSplash) splashReplayNonce++ else showFullscreenWeb = true
+                        },
+                ) {
+                    AppIconBadge(
+                        appName = project.appName,
+                        iconBitmap = iconBitmap,
+                        iconBg = iconBg,
+                        wvCfg = wvCfg,
+                        size = 56.dp,
+                        cornerRadius = 18.dp,
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(
                         text = project.appName.ifBlank { "Untitled App" },
                         style = MaterialTheme.typography.titleMedium,
@@ -190,184 +208,71 @@ fun LiveDevicePreview(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Text(
+                        text = sourceSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                if (project.showSplash) {
-                    FilledTonalIconButton(
-                        onClick = { splashReplayNonce++ },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            Icons.Rounded.PlayArrow,
-                            contentDescription = "Replay Splash",
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
+
                 FilledTonalButton(
                     onClick = { showFullscreenWeb = true },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    shape = RoundedCornerShape(16.dp),
                 ) {
                     Icon(
-                        Icons.Rounded.OpenInFull,
+                        Icons.AutoMirrored.Rounded.OpenInNew,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("Preview", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.w2a_preview), style = MaterialTheme.typography.labelLarge)
                 }
             }
 
-            // Interactive Device Frame
-            Box(
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (isLandscape) 156.dp else 196.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .border(
-                        width = 1.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        shape = RoundedCornerShape(22.dp),
-                    )
-                    .background(splashColor)
-                    .clickable { showFullscreenWeb = true },
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    if (!project.immersiveMode) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(24.dp)
-                                .background(statusColor)
-                                .padding(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            val barInk = if (project.lightStatusBar) Color(0xFF0F172A) else Color.White
-                            Text(
-                                "9:41",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = barInk,
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(barInk.copy(alpha = 0.85f)),
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .width(12.dp)
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(barInk.copy(alpha = 0.85f)),
-                                )
-                            }
-                        }
-                    }
-
-                    // Simulated Splash / Viewport Body
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .background(splashColor)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .graphicsLayer {
-                                    scaleX = splashScale.value
-                                    scaleY = splashScale.value
-                                    alpha = splashAlpha.value
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            AppIconBadge(
-                                appName = project.appName,
-                                iconBitmap = iconBitmap,
-                                iconBg = iconBg,
-                                wvCfg = wvCfg,
-                                size = 54.dp,
-                                cornerRadius = 16.dp,
-                            )
-                            if (project.showSplash) {
-                                Text(
-                                    text = project.appName.ifBlank { "Untitled App" },
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = splashInk,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .width(34.dp)
-                                        .height(3.dp)
-                                        .clip(CircleShape)
-                                        .background(primaryColor),
-                                )
-                            }
-                        }
-
-                        // Compact source + display summary strip
-                        Surface(
-                            color = splashInk.copy(alpha = 0.08f),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Language,
-                                    contentDescription = null,
-                                    tint = primaryColor,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                val sourceSummary = if (project.sourceMode == "URL") {
-                                    project.sourceUrl.removePrefix("https://").removePrefix("http://").ifBlank { "No URL set" }
-                                } else {
-                                    project.entryFile.ifBlank { "index.html" }
-                                }
-                                Text(
-                                    text = "$sourceSummary · ${wvCfg.themeMode.label}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = splashInk.copy(alpha = 0.85f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-
-                    if (!project.immersiveMode) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(primaryColor, statusColor, navColor, splashColor).forEach { swatch ->
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(16.dp)
-                                .background(navColor),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(52.dp)
-                                    .height(3.dp)
-                                    .clip(CircleShape)
-                                    .background(navInk),
-                            )
-                        }
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(swatch)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                        )
                     }
+                    Spacer(Modifier.width(4.dp))
+                    val orientationLabel = project.orientation.lowercase().replaceFirstChar { it.uppercase() }
+                    val modeSuffix = if (project.immersiveMode) " · Fullscreen" else ""
+                    Text(
+                        text = "${wvCfg.themeMode.label} · $orientationLabel$modeSuffix",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
+
+                Text(
+                    text = wvCfg.loadingScreen.style.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -434,12 +339,13 @@ fun FullscreenLivePreviewDialog(
     navColor: Color = parseComposeColor(project.navBarColorHex, Color.White),
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     val wvCfg = remember(project.webViewConfigJson) {
-        runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<WebViewBehaviorConfig>(project.webViewConfigJson) }
+        runCatching { previewJson.decodeFromString<WebViewBehaviorConfig>(project.webViewConfigJson) }
             .getOrElse { WebViewBehaviorConfig() }
     }
     val linkRules = remember(project.linkRulesJson) {
-        runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<LinkRulesConfig>(project.linkRulesJson) }
+        runCatching { previewJson.decodeFromString<LinkRulesConfig>(project.linkRulesJson) }
             .getOrElse { LinkRulesConfig() }
     }
     val isSystemDark = (LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -467,13 +373,12 @@ fun FullscreenLivePreviewDialog(
 
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.88f),
+                .fillMaxWidth(0.96f)
+                .fillMaxHeight(0.90f),
             shape = RoundedCornerShape(28.dp),
             tonalElevation = 6.dp,
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Toolbar
                 val barInk = if (project.lightStatusBar) Color(0xFF0F172A) else Color.White
                 Row(
                     modifier = Modifier
@@ -483,14 +388,14 @@ fun FullscreenLivePreviewDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = { webViewRef?.goBack() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = barInk)
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.w2a_back), tint = barInk)
                     }
                     IconButton(onClick = { webViewRef?.goForward() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, "Forward", tint = barInk)
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(R.string.w2a_forward), tint = barInk)
                     }
                     Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
                         Text(
-                            text = project.appName.ifBlank { "Preview" },
+                            text = project.appName.ifBlank { stringResource(R.string.w2a_preview) },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = barInk,
@@ -498,7 +403,7 @@ fun FullscreenLivePreviewDialog(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = currentUrl.ifBlank { "Offline preview" },
+                            text = currentUrl.ifBlank { stringResource(R.string.w2a_preview) },
                             style = MaterialTheme.typography.labelSmall,
                             color = barInk.copy(alpha = 0.8f),
                             maxLines = 1,
@@ -508,15 +413,15 @@ fun FullscreenLivePreviewDialog(
                     IconButton(onClick = { showConsole = !showConsole }) {
                         Icon(
                             Icons.Rounded.Terminal,
-                            contentDescription = "JS Console",
+                            contentDescription = stringResource(R.string.w2a_js_console),
                             tint = if (showConsole) Color(0xFF38BDF8) else barInk,
                         )
                     }
                     IconButton(onClick = { webViewRef?.reload() }) {
-                        Icon(Icons.Rounded.Refresh, "Reload", tint = barInk)
+                        Icon(Icons.Rounded.Refresh, stringResource(R.string.w2a_reload), tint = barInk)
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, "Close", tint = barInk)
+                        Icon(Icons.Rounded.Close, stringResource(R.string.w2a_close), tint = barInk)
                     }
                 }
 
@@ -556,7 +461,7 @@ fun FullscreenLivePreviewDialog(
                                             .build()
                                     } else null
 
-                                    val wv = WebView(ctx).apply {
+                                    WebView(ctx).apply {
                                         layoutParams = ViewGroup.LayoutParams(
                                             ViewGroup.LayoutParams.MATCH_PARENT,
                                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -585,20 +490,31 @@ fun FullscreenLivePreviewDialog(
                                                     view?.loadUrl(httpsUri.toString())
                                                     return true
                                                 }
-                                                if (scheme != "http" && scheme != "https") return true
+                                                if (scheme != "http" && scheme != "https") {
+                                                    if (linkRules.handleTelMailtoDeepLinks) {
+                                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                                                    }
+                                                    return true
+                                                }
                                                 val host = uri.host?.lowercase() ?: return false
                                                 if (host == "appassets.androidplatform.net") return false
                                                 if (linkRules.linkMode == "ALL_IN_APP") return false
-                                                val initialHost = runCatching { android.net.Uri.parse(project.sourceUrl).host?.lowercase() }.getOrNull()
-                                                if (linkRules.linkMode == "ALLOWLIST") {
-                                                    val allowed = linkRules.allowedHosts
-                                                        .map { it.trim().lowercase() }.filter { it.isNotBlank() }
-                                                    if (allowed.any { host == it || host.endsWith(".$it") }) return false
+                                                val initialHost = runCatching {
+                                                    android.net.Uri.parse(project.sourceUrl).host?.lowercase()
+                                                }.getOrNull()
+                                                val allowed = when (linkRules.linkMode) {
+                                                    "SAME_HOST" -> initialHost == null || host == initialHost
+                                                    "SUBDOMAINS" -> initialHost == null || host == initialHost || host.endsWith(".$initialHost")
+                                                    "ALLOWLIST" -> {
+                                                        val list = linkRules.allowedHosts.map { it.trim().lowercase() }.filter { it.isNotBlank() }
+                                                        (initialHost != null && (host == initialHost || host.endsWith(".$initialHost"))) ||
+                                                            list.any { host == it || host.endsWith(".$it") }
+                                                    }
+                                                    else -> true
                                                 }
-                                                if (initialHost != null && (host == initialHost || host.endsWith(".$initialHost"))) {
-                                                    return false
-                                                }
-                                                return false
+                                                if (allowed) return false
+                                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                                                return true
                                             }
 
                                             override fun onPageFinished(view: WebView?, url: String?) {
@@ -649,7 +565,6 @@ fun FullscreenLivePreviewDialog(
                                         loadUrl(targetUrl)
                                         webViewRef = this
                                     }
-                                    wv
                                 },
                                 update = { wv ->
                                     applyPreviewSettings(wv, wvCfg, project.allowHttp, isSystemDark)
@@ -693,7 +608,7 @@ fun FullscreenLivePreviewDialog(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    "JS Console",
+                                    stringResource(R.string.w2a_js_console),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF38BDF8),
@@ -738,7 +653,7 @@ fun FullscreenLivePreviewDialog(
                                 OutlinedTextField(
                                     value = jsEvalInput,
                                     onValueChange = { jsEvalInput = it },
-                                    placeholder = { Text("Run JS expression...", style = MaterialTheme.typography.labelSmall) },
+                                    placeholder = { Text(stringResource(R.string.w2a_run_js_placeholder), style = MaterialTheme.typography.labelSmall) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -792,12 +707,15 @@ private fun applyPreviewSettings(
     webView.settings.apply {
         javaScriptEnabled = wvCfg.jsEnabled
         domStorageEnabled = wvCfg.domStorageEnabled
-        databaseEnabled = wvCfg.domStorageEnabled
         setSupportZoom(wvCfg.zoomEnabled)
         builtInZoomControls = wvCfg.zoomEnabled
         displayZoomControls = false
         useWideViewPort = true
         loadWithOverviewMode = true
+        cacheMode = when (wvCfg.cachePolicy) {
+            CachePolicy.PREFER_CACHE -> WebSettings.LOAD_CACHE_ELSE_NETWORK
+            CachePolicy.DEFAULT, CachePolicy.OFFLINE_FALLBACK -> WebSettings.LOAD_DEFAULT
+        }
         mixedContentMode = if (allowHttp) {
             WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         } else {

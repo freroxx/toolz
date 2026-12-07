@@ -44,8 +44,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.frerox.toolz.R
 import com.frerox.toolz.data.webtoapp.DiagnosticStatus
 import com.frerox.toolz.data.webtoapp.WebToAppBuildSettings
 import com.frerox.toolz.data.webtoapp.WebsiteCompatibilityReport
@@ -81,7 +83,7 @@ fun BuildSettingsSheet(
                 )
                 Column {
                     Text(
-                        "Build Configuration",
+                        stringResource(R.string.w2a_build_config_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
@@ -103,7 +105,7 @@ fun BuildSettingsSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        "Default Signing Flavor",
+                        stringResource(R.string.w2a_default_signing_flavor),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -135,12 +137,12 @@ fun BuildSettingsSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Auto-Bump Version Code",
+                                stringResource(R.string.w2a_auto_bump_version),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                "Increment versionCode (+1) automatically on rebuilds",
+                                stringResource(R.string.w2a_auto_bump_version_desc),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -162,12 +164,12 @@ fun BuildSettingsSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Auto-Install After Build",
+                                stringResource(R.string.w2a_auto_install_after_build),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                "Launch installer (or silent privileged install) once APK is signed",
+                                stringResource(R.string.w2a_auto_install_after_build_desc),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -193,31 +195,31 @@ fun BuildSettingsSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        "Custom SDK Scope",
+                        stringResource(R.string.w2a_custom_sdk_scope),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        "Auto-guarded: 26 <= Min <= Target <= Compile <= 37 to prevent build errors",
+                        stringResource(R.string.w2a_custom_sdk_scope_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     SdkStepperRow(
-                        label = "Min SDK",
+                        label = stringResource(R.string.w2a_min_sdk),
                         value = settings.minSdk,
                         min = 26,
                         max = settings.targetSdk,
                         onChange = { v -> onUpdateSettings { it.copy(minSdk = v) } },
                     )
                     SdkStepperRow(
-                        label = "Target SDK",
+                        label = stringResource(R.string.w2a_target_sdk),
                         value = settings.targetSdk,
                         min = settings.minSdk,
                         max = settings.compileSdk,
                         onChange = { v -> onUpdateSettings { it.copy(targetSdk = v) } },
                     )
                     SdkStepperRow(
-                        label = "Compile SDK (Studio Export)",
+                        label = stringResource(R.string.w2a_compile_sdk),
                         value = settings.compileSdk,
                         min = 34,
                         max = 37,

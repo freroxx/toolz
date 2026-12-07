@@ -82,9 +82,11 @@ import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.webtoapp.PackageIdValidator
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.frerox.toolz.R
 import com.frerox.toolz.data.webtoapp.AppThemeMode
 import com.frerox.toolz.data.webtoapp.BuildLogLevel
 import com.frerox.toolz.data.webtoapp.CachePolicy
@@ -125,7 +127,12 @@ fun ForgeWizardContent(
     onStepChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val stepTitles = listOf("Source", "Identity", "WebView", "Build")
+    val stepTitles = listOf(
+        stringResource(R.string.w2a_step_source),
+        stringResource(R.string.w2a_step_identity),
+        stringResource(R.string.w2a_step_webview),
+        stringResource(R.string.w2a_step_build),
+    )
     val buildLogs by viewModel.buildLogs.collectAsStateWithLifecycle()
     val buildSettings by viewModel.buildSettings.collectAsStateWithLifecycle()
     val isCheckingCompatibility by viewModel.isCheckingCompatibility.collectAsStateWithLifecycle()
@@ -193,10 +200,12 @@ fun ForgeWizardContent(
             showReleaseImportDialog = true
         }
     }
-    val releaseCreateSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-pkcs12")) { uri ->
-        pendingCreateBackupUri = uri
-        showCreateReleaseDialog = true
+    val releaseBackupSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-pkcs12")) { uri ->
+        if (uri != null) {
+            viewModel.exportReleaseKeystore(uri, releasePassword, releaseAlias.ifBlank { null })
+        }
     }
+    val hasReleaseKs by viewModel.hasReleaseKeystoreFlow.collectAsStateWithLifecycle()
 
     val wvCfg = remember(project.webViewConfigJson) { viewModel.parseWebViewConfig(project) }
     val nfCfg = remember(project.nativeFeaturesJson) { viewModel.parseNativeConfig(project) }
@@ -256,13 +265,17 @@ fun ForgeWizardContent(
             },
             label = "wizard_step_transition",
         ) { currentStep ->
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
         when (currentStep) {
             0 -> {
                 // Step 1: Source & Mode
                 ExpressiveCard(onClick = {}, compactGlass = true) {
                     val modeScroll = rememberScrollState()
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Default Mode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.w2a_default_mode), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -283,17 +296,17 @@ fun ForgeWizardContent(
 
                 ExpressiveCard(onClick = {}, compactGlass = true) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Input Source", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.w2a_input_source), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ExpressiveFilterChip(
                                 selected = project.sourceMode == "URL",
                                 onClick = { viewModel.updateActiveProject { it.copy(sourceMode = "URL") } },
-                                label = { Text("Live URL") },
+                                label = { Text(stringResource(R.string.w2a_source_live_url)) },
                             )
                             ExpressiveFilterChip(
                                 selected = project.sourceMode != "URL",
                                 onClick = { viewModel.updateActiveProject { it.copy(sourceMode = "HTML_ZIP") } },
-                                label = { Text("Files & Frameworks") },
+                                label = { Text(stringResource(R.string.w2a_source_files)) },
                             )
                         }
 
@@ -315,7 +328,7 @@ fun ForgeWizardContent(
                                     enabled = !isFetchingMeta && project.sourceUrl.isNotBlank(),
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    Text(if (isFetchingMeta) "Fetching…" else "Auto-fill Name & Icon")
+                                    Text(stringResource(if (isFetchingMeta) R.string.w2a_fetching else R.string.w2a_autofill_meta))
                                 }
                                 ToolzOutlinedExpressiveButton(
                                     onClick = { viewModel.checkWebsiteCompatibility(project.sourceUrl) },
@@ -333,7 +346,7 @@ fun ForgeWizardContent(
                             )
                         } else {
                             // Framework Starters
-                            Text("Framework Starters", style = MaterialTheme.typography.labelLarge)
+                            Text(stringResource(R.string.w2a_framework_starters), style = MaterialTheme.typography.labelLarge)
                             val starterScroll = rememberScrollState()
                             Row(
                                 modifier = Modifier
@@ -357,13 +370,13 @@ fun ForgeWizardContent(
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Icon(Icons.Rounded.UploadFile, null)
-                                    Text("Import HTML/ZIP", modifier = Modifier.padding(start = 6.dp))
+                                    Text(stringResource(R.string.w2a_import_bundle), modifier = Modifier.padding(start = 6.dp))
                                 }
                                 ToolzOutlinedExpressiveButton(
                                     onClick = { showNewFileDialog = true },
                                 ) {
                                     Icon(Icons.Rounded.Add, null)
-                                    Text("New File", modifier = Modifier.padding(start = 4.dp))
+                                    Text(stringResource(R.string.w2a_new_file), modifier = Modifier.padding(start = 4.dp))
                                 }
                             }
 
@@ -374,7 +387,7 @@ fun ForgeWizardContent(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text(
-                                        text = "No workspace files yet. Pick a framework starter above or import an HTML or ZIP bundle.",
+                                        text = stringResource(R.string.w2a_workspace_empty),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(14.dp),
@@ -416,11 +429,11 @@ fun ForgeWizardContent(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        "Workspace Files (${workspaceFiles.size})",
+                                        stringResource(R.string.w2a_workspace_files_count, workspaceFiles.size),
                                         style = MaterialTheme.typography.labelLarge,
                                     )
                                     Text(
-                                        "+ Add Asset",
+                                        stringResource(R.string.w2a_add_asset),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier
@@ -500,7 +513,7 @@ fun ForgeWizardContent(
                 // Step 2: Identity & Look
                 ExpressiveCard(onClick = {}, compactGlass = true) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("App Identity", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.w2a_app_identity), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         OutlinedTextField(
                             value = project.appName,
                             onValueChange = { name -> viewModel.updateActiveProject { it.copy(appName = name) } },
@@ -561,20 +574,20 @@ fun ForgeWizardContent(
 
                 ExpressiveCard(onClick = {}, compactGlass = true) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Icon, Colors & Display", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.w2a_icon_colors_display), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ToolzOutlinedExpressiveButton(
                                 onClick = { iconPicker.launch("image/*") },
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Icon(Icons.Rounded.Image, null)
-                                Text("Pick Icon", modifier = Modifier.padding(start = 6.dp))
+                                Text(stringResource(R.string.w2a_pick_icon), modifier = Modifier.padding(start = 6.dp))
                             }
                             if (project.iconPath.isNotBlank()) {
                                 ToolzOutlinedExpressiveButton(
                                     onClick = { viewModel.updateActiveProject { it.copy(iconPath = "") } },
                                 ) {
-                                    Text("Use Monogram")
+                                    Text(stringResource(R.string.w2a_use_monogram))
                                 }
                             }
                         }
@@ -802,20 +815,23 @@ fun ForgeWizardContent(
                 // Step 3: WebView, Link Routing & Native
                 ExpressiveCard(onClick = {}, compactGlass = true) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("WebView Behavior", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        ToggleRow("JavaScript", "Required for most modern web apps", wvCfg.jsEnabled) { c ->
+                        Text(stringResource(R.string.w2a_webview_behavior), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        ToggleRow(stringResource(R.string.w2a_js_enabled), stringResource(R.string.w2a_js_enabled_desc), wvCfg.jsEnabled) { c ->
                             viewModel.updateActiveProject { it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(jsEnabled = c))) }
                         }
-                        ToggleRow("DOM Storage & Cookies", "Persist login sessions and local storage", wvCfg.domStorageEnabled) { c ->
-                            viewModel.updateActiveProject { it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(domStorageEnabled = c, cookiesEnabled = c))) }
+                        ToggleRow(stringResource(R.string.w2a_dom_storage), stringResource(R.string.w2a_dom_storage_desc), wvCfg.domStorageEnabled) { c ->
+                            viewModel.updateActiveProject { it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(domStorageEnabled = c))) }
                         }
-                        ToggleRow("Pull to Refresh", "Swipe down to reload page", wvCfg.pullToRefresh) { c ->
+                        ToggleRow(stringResource(R.string.w2a_cookies), stringResource(R.string.w2a_cookies_desc), wvCfg.cookiesEnabled) { c ->
+                            viewModel.updateActiveProject { it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(cookiesEnabled = c))) }
+                        }
+                        ToggleRow(stringResource(R.string.w2a_pull_to_refresh), stringResource(R.string.w2a_pull_to_refresh_desc), wvCfg.pullToRefresh) { c ->
                             viewModel.updateActiveProject { it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(pullToRefresh = c))) }
                         }
-                        ToggleRow("Loading Progress Bar", "Show top progress bar while loading", wvCfg.showLoadingBar) { c ->
+                        ToggleRow(stringResource(R.string.w2a_loading_bar), stringResource(R.string.w2a_loading_bar_desc), wvCfg.showLoadingBar) { c ->
                             viewModel.updateActiveProject { it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(showLoadingBar = c))) }
                         }
-                        ToggleRow("Pinch Zoom", "Allow zoom gestures", wvCfg.zoomEnabled) { c ->
+                        ToggleRow(stringResource(R.string.w2a_pinch_zoom), stringResource(R.string.w2a_pinch_zoom_desc), wvCfg.zoomEnabled) { c ->
                             viewModel.updateActiveProject { it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(zoomEnabled = c))) }
                         }
 
@@ -993,10 +1009,10 @@ fun ForgeWizardContent(
                 // Step 4: Sign & Build
                 ExpressiveCard(onClick = {}, compactGlass = true) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Remote Control (Optional)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.w2a_remote_control_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         ToggleRow(
-                            "Enable Toolz Remote Control",
-                            "Off by default. API 28+ certificate-pinned + in-app pairing prompt.",
+                            stringResource(R.string.w2a_remote_control_toggle),
+                            stringResource(R.string.w2a_remote_control_desc),
                             project.remoteControlEnabled,
                         ) { c ->
                             viewModel.updateActiveProject {
@@ -1008,8 +1024,8 @@ fun ForgeWizardContent(
                         }
                         if (project.remoteControlEnabled) {
                             ToggleRow(
-                                "Allow Live JS / CSS Injection",
-                                "Separate opt-in. Can read logged-in page content.",
+                                stringResource(R.string.w2a_remote_js_toggle),
+                                stringResource(R.string.w2a_remote_js_desc),
                                 project.remoteJsInjectionEnabled,
                             ) { c ->
                                 viewModel.updateActiveProject { it.copy(remoteJsInjectionEnabled = c) }
@@ -1020,17 +1036,17 @@ fun ForgeWizardContent(
 
                 ExpressiveCard(onClick = {}, compactGlass = true) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("APK Signing (.p12 / PKCS#12)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.w2a_apk_signing), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ExpressiveFilterChip(
                                 selected = !useReleaseKey,
                                 onClick = { useReleaseKey = false },
-                                label = { Text("Debug Key") },
+                                label = { Text(stringResource(R.string.w2a_debug_key)) },
                             )
                             ExpressiveFilterChip(
                                 selected = useReleaseKey,
                                 onClick = { useReleaseKey = true },
-                                label = { Text("Release .p12") },
+                                label = { Text(stringResource(R.string.w2a_release_key)) },
                             )
                         }
 
@@ -1052,30 +1068,56 @@ fun ForgeWizardContent(
                                 ) { Text("Restore .p12") }
                             }
                         } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ToolzOutlinedExpressiveButton(
-                                    onClick = { releaseCreateSaver.launch("${project.packageId.substringAfterLast('.')}-release.p12") },
-                                    modifier = Modifier.weight(1f),
+                            if (hasReleaseKs) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Icon(Icons.Rounded.AddCircleOutline, null)
-                                    Text("Generate .p12", modifier = Modifier.padding(start = 4.dp))
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.CheckCircle,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.w2a_release_ready),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                if (releasePassword.isBlank()) {
+                                                    viewModel.buildApk(true, releasePassword, releaseAlias.ifBlank { null })
+                                                } else {
+                                                    releaseBackupSaver.launch("${project.packageId.substringAfterLast('.')}-release.p12")
+                                                }
+                                            },
+                                        ) { Text(stringResource(R.string.w2a_backup)) }
+                                        TextButton(
+                                            onClick = {
+                                                releasePassword = ""
+                                                releaseAlias = ""
+                                                viewModel.deleteReleaseKeystore()
+                                            },
+                                        ) { Text(stringResource(R.string.w2a_reset)) }
+                                    }
                                 }
-                                ToolzOutlinedExpressiveButton(
-                                    onClick = { releaseImportPicker.launch(arrayOf("*/*")) },
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Icon(Icons.Rounded.Key, null)
-                                    Text("Import .p12", modifier = Modifier.padding(start = 4.dp))
-                                }
-                            }
-                            if (viewModel.hasReleaseKeystore()) {
                                 OutlinedTextField(
                                     value = releasePassword,
                                     onValueChange = {
                                         releasePassword = it
                                         viewModel.sessionReleasePassword = it
                                     },
-                                    label = { Text("Session Keystore Password") },
+                                    label = { Text(stringResource(R.string.w2a_session_password)) },
+                                    supportingText = if (releasePassword.isBlank()) {
+                                        { Text(stringResource(R.string.w2a_session_password_hint)) }
+                                    } else null,
                                     visualTransformation = PasswordVisualTransformation(),
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
@@ -1087,11 +1129,33 @@ fun ForgeWizardContent(
                                         releaseAlias = it
                                         viewModel.sessionReleaseAlias = it
                                     },
-                                    label = { Text("Key Alias (optional)") },
+                                    label = { Text(stringResource(R.string.w2a_key_alias_opt)) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
                                 )
+                            } else {
+                                Text(
+                                    text = "Generate a new on-device release signing key or import an existing .p12 / .bks keystore.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ToolzExpressiveButton(
+                                        onClick = { showCreateReleaseDialog = true },
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Icon(Icons.Rounded.AddCircleOutline, null)
+                                        Text("Generate Key", modifier = Modifier.padding(start = 4.dp))
+                                    }
+                                    ToolzOutlinedExpressiveButton(
+                                        onClick = { releaseImportPicker.launch(arrayOf("*/*")) },
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Icon(Icons.Rounded.Key, null)
+                                        Text("Import .p12", modifier = Modifier.padding(start = 4.dp))
+                                    }
+                                }
                             }
                         }
                     }
@@ -1159,10 +1223,8 @@ fun ForgeWizardContent(
                                 ) {
                                     ToolzOutlinedExpressiveButton(
                                         onClick = { viewModel.shareApk(buildEvent.apkFile) },
-                                        modifier = Modifier.weight(1f),
                                     ) {
-                                        Icon(Icons.Rounded.Share, null, modifier = Modifier.size(16.dp))
-                                        Text("Share", modifier = Modifier.padding(start = 4.dp))
+                                        Icon(Icons.Rounded.Share, contentDescription = "Share", modifier = Modifier.size(18.dp))
                                     }
                                     ToolzOutlinedExpressiveButton(
                                         onClick = { viewModel.copyApkPath(buildEvent.apkFile) },
@@ -1307,6 +1369,7 @@ fun ForgeWizardContent(
                     Text("Export Android Studio Project (.zip)", modifier = Modifier.padding(start = 8.dp))
                 }
             }
+        }
         }
         }
 

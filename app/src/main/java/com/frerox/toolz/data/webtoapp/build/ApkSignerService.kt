@@ -27,12 +27,14 @@ import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.SecureRandom
 import java.security.Signature
+import java.security.UnrecoverableKeyException
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -69,6 +71,12 @@ class ApkSignerService @Inject constructor(
     fun hasDebugKeystore(): Boolean = debugKsFile.exists()
 
     fun hasEncryptedReleaseKeystore(): Boolean = encryptedReleaseKsFile.exists()
+
+    fun deleteReleaseKeystore() {
+        if (encryptedReleaseKsFile.exists()) {
+            encryptedReleaseKsFile.delete()
+        }
+    }
 
     fun getDebugCertSha256(): String = runCatching {
         val cert = getOrCreateDebugSigningMaterial().certificates.firstOrNull() ?: return ""
@@ -109,8 +117,9 @@ class ApkSignerService @Inject constructor(
         val cert = generateSelfSignedCert(kp, "CN=Toolz WebToApp Debug, O=Toolz, C=US")
         val ks = KeyStore.getInstance("PKCS12").apply { load(null, null) }
         ks.setKeyEntry(DEBUG_ALIAS, kp.private, DEBUG_PASS.toCharArray(), arrayOf(cert))
-        debugKsFile.outputStream().use { ks.store(it, DEBUG_PASS.toCharArray()) }
-        return loadP12(debugKsFile.readBytes(), DEBUG_PASS, DEBUG_ALIAS, isDebug = true)
+        val bytes = ByteArrayOutputStream().also { ks.store(it, DEBUG_PASS.toCharArray()) }.toByteArray()
+        writeBytesAtomically(debugKsFile, bytes)
+        return loadP12(bytes, DEBUG_PASS, DEBUG_ALIAS, isDebug = true)
     }
 
     fun exportDebugKeystore(dest: OutputStream, exportPassword: String) {
@@ -135,42 +144,76 @@ class ApkSignerService @Inject constructor(
             DEBUG_PASS.toCharArray(),
             material.certificates.toTypedArray(),
         )
-        debugKsFile.outputStream().use { ks.store(it, DEBUG_PASS.toCharArray()) }
+        val outBytes = ByteArrayOutputStream().also { ks.store(it, DEBUG_PASS.toCharArray()) }.toByteArray()
+        writeBytesAtomically(debugKsFile, outBytes)
+    }
+
+    fun exportReleaseKeystore(dest: OutputStream, password: String, alias: String?) {
+        val material = loadEncryptedReleaseSigningMaterial(password, alias)
+        val ks = KeyStore.getInstance("PKCS12").apply { load(null, null) }
+        val targetAlias = alias?.takeIf { it.isNotBlank() } ?: "release"
+        ks.setKeyEntry(
+            targetAlias,
+            material.privateKey,
+            password.toCharArray(),
+            material.certificates.toTypedArray(),
+        )
+        ks.store(dest, password.toCharArray())
     }
 
     fun importAndEncryptReleaseKeystore(p12Bytes: ByteArray, password: String, alias: String?): List<String> {
-        val ks = KeyStore.getInstance("PKCS12")
-        ks.load(ByteArrayInputStream(p12Bytes), password.toCharArray())
+        require(p12Bytes.isNotEmpty()) { "Selected keystore file is empty or corrupted" }
+        val ks = loadKeyStoreWithFallback(p12Bytes, password)
         val aliases = ks.aliases().toList().filter { ks.isKeyEntry(it) }
         require(aliases.isNotEmpty()) { "Keystore contains no private key entries" }
-        if (!alias.isNullOrBlank()) {
-            require(alias in aliases) { "Alias '$alias' not found in keystore" }
-            ks.getKey(alias, password.toCharArray()) ?: error("Unable to unlock key '$alias'")
+        val chosenAlias = alias?.takeIf { it.isNotBlank() } ?: aliases.first()
+        require(chosenAlias in aliases) { "Alias '$chosenAlias' not found in keystore" }
+        try {
+            ks.getKey(chosenAlias, password.toCharArray()) ?: error("Unable to unlock key '$chosenAlias'")
+        } catch (e: UnrecoverableKeyException) {
+            throw IllegalArgumentException("Incorrect key password for alias '$chosenAlias'", e)
         }
+
+        // Normalize into clean PKCS12 bytes so any BKS/mixed keystore works consistently later
+        val normalizedBytes = ByteArrayOutputStream().also { out ->
+            val cleanKs = KeyStore.getInstance("PKCS12").apply { load(null, null) }
+            val key = ks.getKey(chosenAlias, password.toCharArray()) as PrivateKey
+            val chain = ks.getCertificateChain(chosenAlias) ?: arrayOf(ks.getCertificate(chosenAlias))
+            cleanKs.setKeyEntry(chosenAlias, key, password.toCharArray(), chain)
+            cleanKs.store(out, password.toCharArray())
+        }.toByteArray()
 
         val secretKey = getOrCreateAesKey()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, secretKey)
         val iv = cipher.iv
-        val ciphertext = cipher.doFinal(p12Bytes)
-        encryptedReleaseKsFile.outputStream().use { out ->
-            out.write(iv.size)
-            out.write(iv)
-            out.write(ciphertext)
-        }
+        val ciphertext = cipher.doFinal(normalizedBytes)
+        val encrypted = ByteArrayOutputStream().apply {
+            write(iv.size)
+            write(iv)
+            write(ciphertext)
+        }.toByteArray()
+        writeBytesAtomically(encryptedReleaseKsFile, encrypted)
         return aliases
     }
 
     fun loadEncryptedReleaseSigningMaterial(password: String, alias: String?): SigningMaterial {
-        require(encryptedReleaseKsFile.exists()) { "No release keystore imported" }
+        require(encryptedReleaseKsFile.exists()) { "No release keystore configured. Generate or import a .p12 key first." }
+        require(password.isNotBlank()) { "Enter your release keystore password before building." }
         val raw = encryptedReleaseKsFile.readBytes()
+        require(raw.size > 16) { "Stored release keystore is corrupted. Please reset and re-import it." }
         val ivLen = raw[0].toInt() and 0xFF
+        require(ivLen in 8..32 && 1 + ivLen < raw.size) { "Stored release keystore header is corrupted. Please reset and re-import it." }
         val iv = raw.copyOfRange(1, 1 + ivLen)
         val ciphertext = raw.copyOfRange(1 + ivLen, raw.size)
 
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateAesKey(), GCMParameterSpec(128, iv))
-        val p12Bytes = cipher.doFinal(ciphertext)
+        val p12Bytes = try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateAesKey(), GCMParameterSpec(128, iv))
+            cipher.doFinal(ciphertext)
+        } catch (e: AEADBadTagException) {
+            throw IllegalStateException("Release keystore encryption key changed or file is corrupted. Please reset and re-import your key.", e)
+        }
         return loadP12(p12Bytes, password, alias, isDebug = false)
     }
 
@@ -207,19 +250,52 @@ class ApkSignerService @Inject constructor(
         }
     }
 
+    private fun loadKeyStoreWithFallback(bytes: ByteArray, password: String): KeyStore {
+        val types = listOf("PKCS12", "BKS")
+        var lastError: Throwable? = null
+        for (type in types) {
+            try {
+                val ks = KeyStore.getInstance(type)
+                ks.load(ByteArrayInputStream(bytes), password.toCharArray())
+                return ks
+            } catch (t: Throwable) {
+                val msg = (t.message ?: "").lowercase()
+                if (msg.contains("mac invalid") || msg.contains("wrong password") || t is UnrecoverableKeyException) {
+                    throw IllegalArgumentException("Incorrect keystore password. Please check your password and try again.", t)
+                }
+                lastError = t
+            }
+        }
+        throw IllegalArgumentException("Invalid or corrupted keystore file (expected .p12 / PKCS#12): ${lastError?.message}", lastError)
+    }
+
+    private fun writeBytesAtomically(dest: File, bytes: ByteArray) {
+        dest.parentFile?.mkdirs()
+        val tmp = File(dest.parentFile, "${dest.name}.tmp")
+        tmp.outputStream().use { it.write(bytes) }
+        if (!tmp.renameTo(dest)) {
+            dest.writeBytes(bytes)
+            tmp.delete()
+        }
+    }
+
     private fun loadP12(
         p12Bytes: ByteArray,
         password: String,
         preferredAlias: String?,
         isDebug: Boolean,
     ): SigningMaterial {
-        val ks = KeyStore.getInstance("PKCS12")
-        ks.load(ByteArrayInputStream(p12Bytes), password.toCharArray())
+        require(p12Bytes.isNotEmpty()) { "Keystore file is empty or corrupted" }
+        val ks = loadKeyStoreWithFallback(p12Bytes, password)
         val targetAlias = preferredAlias?.takeIf { it.isNotBlank() }
             ?: ks.aliases().toList().firstOrNull { ks.isKeyEntry(it) }
             ?: error("No key entry found in PKCS#12 keystore")
-        val key = ks.getKey(targetAlias, password.toCharArray()) as? PrivateKey
-            ?: error("Key '$targetAlias' is not a private key")
+        val key = try {
+            ks.getKey(targetAlias, password.toCharArray()) as? PrivateKey
+                ?: error("Key '$targetAlias' is not a private key")
+        } catch (e: UnrecoverableKeyException) {
+            throw IllegalArgumentException("Incorrect password for key alias '$targetAlias'.", e)
+        }
         val chain = ks.getCertificateChain(targetAlias)?.mapNotNull { it as? X509Certificate }
             ?: listOfNotNull(ks.getCertificate(targetAlias) as? X509Certificate)
         require(chain.isNotEmpty()) { "No X.509 certificate chain found for '$targetAlias'" }
