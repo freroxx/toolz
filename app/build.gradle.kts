@@ -443,11 +443,31 @@ val copyWebToAppTemplate = tasks.register<CopyWebToAppTemplateTask>("copyWebToAp
     runtimeSrcDir.set(webToAppRuntimeSrcDir)
 }
 
-androidComponents {
-    onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(
-            copyWebToAppTemplate,
-            CopyWebToAppTemplateTask::outputDir,
-        )
+    androidComponents {
+        onVariants { variant ->
+            variant.sources.assets?.addGeneratedSourceDirectory(
+                copyWebToAppTemplate,
+                CopyWebToAppTemplateTask::outputDir,
+            )
+        }
     }
+
+val exportWebManifest by tasks.registering(Test::class) {
+    group = "reporting"
+    description = "Write docs/web-manifest.json from the Kotlin tool registry."
+    val unitTestTask = tasks.named<Test>("testDebugUnitTest")
+    testClassesDirs = files(unitTestTask.map { it.testClassesDirs })
+    classpath = files(unitTestTask.map { it.classpath })
+    filter {
+        includeTestsMatching("com.frerox.toolz.catalog.WebManifestExportTest")
+    }
+    systemProperty("webManifestOut", rootProject.file("docs/web-manifest.json").absolutePath)
+    outputs.upToDateWhen { false }
+}
+
+val checkWebManifest by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Verify docs/web-manifest.json is up to date with the Kotlin tool registry."
+    dependsOn(exportWebManifest)
+    commandLine("git", "diff", "--exit-code", "--", "docs/web-manifest.json")
 }

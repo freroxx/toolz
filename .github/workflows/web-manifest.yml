@@ -1,0 +1,46 @@
+name: Web Manifest
+
+on:
+  push:
+    branches: [master]
+  pull_request: {}
+  release:
+    types: [published]
+  workflow_dispatch: {}
+
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Export web manifest
+        run: ./gradlew :app:exportWebManifest --no-daemon
+      - name: Fail on drift
+        if: github.event_name != 'push'
+        run: git diff --exit-code -- docs/web-manifest.json
+      - name: Commit refreshed manifest
+        if: github.event_name == 'push'
+        run: |
+          git config user.name "toolz-bot"
+          git config user.email "bot@toolz.local"
+          git add docs/web-manifest.json
+          git diff --cached --quiet || (git commit -m "chore(web): refresh manifest" && git push)
+      - name: Notify toolz-website
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.TOOLZ_WEBSITE_DISPATCH_TOKEN }}
+        run: |
+          if [ -n "$GH_TOKEN" ]; then
+            gh api repos/freroxx/toolz-website/dispatches \
+              -f event_type=app-manifest-updated \
+              -F client_payload[ref]="$GITHUB_REF_NAME"
+          else
+            echo "TOOLZ_WEBSITE_DISPATCH_TOKEN not set; skipping repository_dispatch."
+          fi

@@ -83,6 +83,9 @@ data class ToolItem(
     val route: String,
     @StringRes val descriptionRes: Int,
     val color: Color = Color.Unspecified,
+    val isBeta: Boolean = false,
+    val requiresNetwork: Boolean = false,
+    val webSlug: String? = null,
 )
 
 data class DashboardStats(
@@ -808,87 +811,6 @@ class DashboardViewModel @Inject constructor(
 
     // ── Static category definitions ───────────────────────────────────────────
 
-    fun getDashboardCategories() = listOf(
-        ToolCategory(
-            com.frerox.toolz.R.string.st_Dashboard_Cat_SmartFlow,
-            listOf(
-                ToolItem(com.frerox.toolz.R.string.st_Tool_AiAssistant, Icons.Rounded.AutoAwesome, Screen.AiAssistant.createRoute(), com.frerox.toolz.R.string.st_Tool_AiAssistant_Desc, Color(0xFF8E24AA)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Whisper, Icons.AutoMirrored.Rounded.Chat, Screen.Whisper.route, com.frerox.toolz.R.string.st_Tool_Whisper_Desc, Color(0xFF00B0FF)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Search, Icons.Rounded.Search, Screen.Search.homeRoute, com.frerox.toolz.R.string.st_Tool_Search_Desc, Color(0xFF3F51B5)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_FocusFlow, Icons.Rounded.Toll, Screen.FocusFlow.route, com.frerox.toolz.R.string.st_Tool_FocusFlow_Desc, Color(0xFF1976D2)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_TodoList, Icons.Rounded.TaskAlt, Screen.Todo.route, com.frerox.toolz.R.string.st_Tool_TodoList_Desc, Color(0xFF43A047)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Notepad, Icons.Rounded.Description, Screen.Notepad.route, com.frerox.toolz.R.string.st_Tool_Notepad_Desc, Color(0xFFFDD835)),
-            ),
-        ),
-        ToolCategory(
-            com.frerox.toolz.R.string.st_Dashboard_Cat_Time,
-            listOf(
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Calendar, Icons.Rounded.CalendarMonth, Screen.Calendar.route, com.frerox.toolz.R.string.st_Tool_Calendar_Desc, Color(0xFF1E88E5)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Timer, Icons.Rounded.Timer, Screen.Timer.route, com.frerox.toolz.R.string.st_Tool_Timer_Desc, Color(0xFF43A047)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Stopwatch, Icons.Rounded.History, Screen.Stopwatch.route, com.frerox.toolz.R.string.st_Tool_Stopwatch_Desc, Color(0xFFFB8C00)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Pomodoro, Icons.Rounded.AvTimer, Screen.Pomodoro.route, com.frerox.toolz.R.string.st_Tool_Pomodoro_Desc, Color(0xFFFF5252)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_WorldClock, Icons.Rounded.Public, Screen.WorldClock.route, com.frerox.toolz.R.string.st_Tool_WorldClock_Desc, Color(0xFF3949AB)),
-            ),
-        ),
-        ToolCategory(
-            com.frerox.toolz.R.string.st_Dashboard_Cat_Media,
-            listOf(
-                ToolItem(com.frerox.toolz.R.string.st_Tool_MusicPlayer, Icons.Rounded.MusicNote, Screen.MusicPlayer.createRoute(0), com.frerox.toolz.R.string.st_Tool_MusicPlayer_Desc, Color(0xFFD81B60)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_MediaDownloader, Icons.Rounded.CloudDownload, Screen.MediaDownloader.homeRoute, com.frerox.toolz.R.string.st_Tool_MediaDownloader_Desc, Color(0xFF00ACC1)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_VoiceRecorder, Icons.Rounded.Mic, Screen.VoiceRecorder.route, com.frerox.toolz.R.string.st_Tool_VoiceRecorder_Desc, Color(0xFFE53935)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_FileConverter, Icons.Rounded.Transform, Screen.FileConverter.createRoute(), com.frerox.toolz.R.string.st_Tool_FileConverter_Desc, Color(0xFFFB8C00)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_SoundMeter, Icons.Rounded.GraphicEq, Screen.SoundMeter.route, com.frerox.toolz.R.string.st_Tool_SoundMeter_Desc, Color(0xFF00B0FF)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_BackgroundRemover, Icons.Rounded.Portrait, Screen.BackgroundRemover.createRoute(), com.frerox.toolz.R.string.st_Tool_BackgroundRemover_Desc, Color(0xFF673AB7)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_LivingFrames, Icons.Rounded.Image, Screen.LivingWidgets.route, com.frerox.toolz.R.string.st_Tool_LivingFrames_Desc, Color(0xFFEC407A)),
-            ),
-        ),
-        ToolCategory(
-            com.frerox.toolz.R.string.st_Dashboard_Cat_Utilities,
-            listOf(
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Calculator, Icons.Rounded.Calculate, Screen.Calculator.route, com.frerox.toolz.R.string.st_Tool_Calculator_Desc, Color(0xFF00ACC1)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_UnitConverter, Icons.Rounded.SyncAlt, Screen.UnitConverter.route, com.frerox.toolz.R.string.st_Tool_UnitConverter_Desc, Color(0xFF3949AB)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Encrypter, Icons.Rounded.EnhancedEncryption, Screen.SmartEncrypter.createRoute(), com.frerox.toolz.R.string.st_Tool_Encrypter_Desc, Color(0xFF2E7D32)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_EquationSolver, Icons.Rounded.Functions, Screen.EquationSolver.route, com.frerox.toolz.R.string.st_Tool_EquationSolver_Desc, Color(0xFF5E35B1)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_PdfReader, Icons.Rounded.PictureAsPdf, Screen.PdfReader.route, com.frerox.toolz.R.string.st_Tool_PdfReader_Desc, Color(0xFFE53935)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_TipCalc, Icons.AutoMirrored.Rounded.ReceiptLong, Screen.TipCalculator.route, com.frerox.toolz.R.string.st_Tool_TipCalc_Desc, Color(0xFFD81B60)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Clipboard, Icons.Rounded.ContentPaste, Screen.Clipboard.route, com.frerox.toolz.R.string.st_Tool_Clipboard_Desc, Color(0xFF546E7A)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Ruler, Icons.Rounded.Straighten, Screen.Ruler.route, com.frerox.toolz.R.string.st_Tool_Ruler_Desc, Color(0xFF6D4C41)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_WebToApp, Icons.Rounded.Language, Screen.WebToApp.route, com.frerox.toolz.R.string.st_Tool_WebToApp_Desc, Color(0xFF2563EB)),
-            ),
-        ),
-        ToolCategory(
-            com.frerox.toolz.R.string.st_Dashboard_Cat_Sensors,
-            listOf(
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Scanner, Icons.Rounded.QrCodeScanner, Screen.Scanner.createRoute(), com.frerox.toolz.R.string.st_Tool_Scanner_Desc, Color(0xFF546E7A)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_QrGenerator, Icons.Rounded.QrCode, Screen.QrGenerator.route, com.frerox.toolz.R.string.st_Tool_QrGenerator_Desc, Color(0xFF26A69A)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Flashlight, Icons.Rounded.FlashlightOn, Screen.Flashlight.route, com.frerox.toolz.R.string.st_Tool_Flashlight_Desc, Color(0xFFFFD600)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_ScreenLight, Icons.Rounded.Laptop, Screen.ScreenLight.route, com.frerox.toolz.R.string.st_Tool_ScreenLight_Desc, Color(0xFF81D4FA)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Magnifier, Icons.Rounded.ZoomIn, Screen.Magnifier.route, com.frerox.toolz.R.string.st_Tool_Magnifier_Desc, Color(0xFF00ACC1)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Compass, Icons.Rounded.Explore, Screen.Compass.route, com.frerox.toolz.R.string.st_Tool_Compass_Desc, Color(0xFF00897B)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_BubbleLevel, Icons.Rounded.Architecture, Screen.BubbleLevel.route, com.frerox.toolz.R.string.st_Tool_BubbleLevel_Desc, Color(0xFF7CB342)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_LightMeter, Icons.Rounded.LightMode, Screen.LightMeter.route, com.frerox.toolz.R.string.st_Tool_LightMeter_Desc, Color(0xFFFBC02D)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Speedometer, Icons.Rounded.Speed, Screen.Speedometer.route, com.frerox.toolz.R.string.st_Tool_Speedometer_Desc, Color(0xFF1976D2)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Altimeter, Icons.Rounded.Terrain, Screen.Altimeter.route, com.frerox.toolz.R.string.st_Tool_Altimeter_Desc, Color(0xFF795548)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_ColorPicker, Icons.Rounded.Palette, Screen.ColorPicker.route, com.frerox.toolz.R.string.st_Tool_ColorPicker_Desc, Color(0xFF6200EA)),
-            ),
-        ),
-        ToolCategory(
-            com.frerox.toolz.R.string.st_Dashboard_Cat_System,
-            listOf(
-                ToolItem(com.frerox.toolz.R.string.st_Tool_PasswordVault, Icons.Rounded.Security, Screen.PasswordVault.route, com.frerox.toolz.R.string.st_Tool_PasswordVault_Desc, Color(0xFF2E7D32)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_NetworkTweaks, Icons.Rounded.NetworkCheck, Screen.WifiTweaks.route, com.frerox.toolz.R.string.st_Tool_NetworkTweaks_Desc, Color(0xFF1976D2)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_RandomGen, Icons.Rounded.Key, Screen.PasswordGenerator.route, com.frerox.toolz.R.string.st_Tool_RandomGen_Desc, Color(0xFF455A64)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_DeviceInfo, Icons.Rounded.Info, Screen.DeviceInfo.route, com.frerox.toolz.R.string.st_Tool_DeviceInfo_Desc, Color(0xFF757575)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_BatteryInfo, Icons.Rounded.BatteryChargingFull, Screen.BatteryInfo.route, com.frerox.toolz.R.string.st_Tool_BatteryInfo_Desc, Color(0xFF2E7D32)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_FileCleaner, Icons.Rounded.CleaningServices, Screen.FileCleaner.route, com.frerox.toolz.R.string.st_Tool_FileCleaner_Desc, Color(0xFFD81B60)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_StepCounter, Icons.AutoMirrored.Rounded.DirectionsRun, Screen.StepCounter.route, com.frerox.toolz.R.string.st_Tool_StepCounter_Desc, Color(0xFF43A047)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_NotificationVault, Icons.Rounded.VerifiedUser, Screen.NotificationVault.route, com.frerox.toolz.R.string.st_Tool_NotificationVault_Desc, Color(0xFF3949AB)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_BmiCalc, Icons.Rounded.MonitorWeight, Screen.BmiCalculator.route, com.frerox.toolz.R.string.st_Tool_BmiCalc_Desc, Color(0xFF00ACC1)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_PeriodicTable, Icons.Rounded.Science, Screen.PeriodicTable.route, com.frerox.toolz.R.string.st_Tool_PeriodicTable_Desc, Color(0xFF5E35B1)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_Caffeinate, Icons.Rounded.Coffee, Screen.Caffeinate.route, com.frerox.toolz.R.string.st_Tool_Caffeinate_Desc, Color(0xFF6F4E37)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_FlipCoin, Icons.Rounded.Casino, Screen.FlipCoin.route, com.frerox.toolz.R.string.st_Tool_FlipCoin_Desc, Color(0xFFFB8C00)),
-                ToolItem(com.frerox.toolz.R.string.st_Tool_PurgeShot, Icons.Rounded.DeleteSweep, Screen.PurgeShot.route, com.frerox.toolz.R.string.st_Tool_PurgeShot_Desc, Color(0xFFEF6C00)),
-            ),
-        ),
-    )
+    fun getDashboardCategories(): List<ToolCategory> =
+        com.frerox.toolz.data.catalog.DefaultToolCatalog.getDashboardCategories()
 }
