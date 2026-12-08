@@ -27,7 +27,10 @@ import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -166,6 +169,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.frerox.toolz.R
 import com.frerox.toolz.data.ai.AiSettingsHelper
+import com.frerox.toolz.data.skin.IconCatalog
+import com.frerox.toolz.data.skin.IconShape
 import com.frerox.toolz.data.update.UpdateCheckResult
 import com.frerox.toolz.ui.components.BouncyShape
 import com.frerox.toolz.ui.components.CurrentToolzMark
@@ -187,6 +192,8 @@ import com.frerox.toolz.ui.liquidglass.LiquidGlassSceneRoot
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.liquidglass.liquidGlassTile
+import com.frerox.toolz.ui.screens.settings.IconChangeRestartDialog
+import com.frerox.toolz.ui.screens.settings.restartToolzApp
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.ToolzTheme
 import com.frerox.toolz.ui.theme.toolzBackground
@@ -224,7 +231,9 @@ fun OnboardingScreen(
     val pageCount = 10
     val pagerState = rememberPagerState(pageCount = { pageCount })
     var showSkipDialog by remember { mutableStateOf(false) }
+    var showIconRestartDialog by remember { mutableStateOf(false) }
     var isFinishing by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     val goNext: () -> Unit = {
         vibrationManager?.vibrateClick()
@@ -435,8 +444,15 @@ fun OnboardingScreen(
                                 state = uiState,
                                 onComplete = {
                                     vibrationManager?.vibrateSuccess()
-                                    isFinishing = true
-                                    viewModel.finishOnboarding()
+                                    val iconChanged = uiState.iconPresetId != IconCatalog.DEFAULT_ID ||
+                                        IconShape.parse(uiState.iconShape) != IconShape.OCTAGON ||
+                                        uiState.liquidGlassEnabled
+                                    if (iconChanged) {
+                                        showIconRestartDialog = true
+                                    } else {
+                                        isFinishing = true
+                                        viewModel.finishOnboarding()
+                                    }
                                 }
                             )
                         }
@@ -491,6 +507,30 @@ fun OnboardingScreen(
                 viewModel.skipOnboarding()
             },
             onDismiss = { showSkipDialog = false }
+        )
+    }
+
+    if (showIconRestartDialog) {
+        IconChangeRestartDialog(
+            title = "App icon changed",
+            message = "It seems like you changed the app icon. Restart Toolz so your home screen updates, or undo to keep the default icon.",
+            confirmLabel = "Restart & launch",
+            cancelLabel = "Undo icon change",
+            onConfirmRestart = {
+                showIconRestartDialog = false
+                isFinishing = true
+                viewModel.finishOnboarding {
+                    restartToolzApp(context)
+                }
+            },
+            onCancelUndo = {
+                showIconRestartDialog = false
+                viewModel.updateIconPreset(IconCatalog.DEFAULT_ID)
+                viewModel.updateIconShape("OCTAGON")
+                Toast.makeText(context, "Icon change undone", Toast.LENGTH_SHORT).show()
+                isFinishing = true
+                viewModel.finishOnboarding()
+            },
         )
     }
 }
@@ -1190,7 +1230,6 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
 
 // ── Step 5: Access ───────────────────────────────────────────────────────────
 
-@OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun AccessStep(
     notificationsEnabled: Boolean,
@@ -1207,67 +1246,28 @@ fun AccessStep(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var usageStatsGranted by remember { mutableStateOf(hasUsageStatsPermission(context)) }
-    var notificationListenerGranted by remember { mutableStateOf(hasNotificationListenerPermission(context)) }
-    var accessibilityGranted by remember { mutableStateOf(isAccessibilityServiceEnabled(context)) }
-    var allFilesGranted by remember { mutableStateOf(hasAllFilesAccess(context)) }
-    var overlayGranted by remember { mutableStateOf(canDrawOverlays(context)) }
-    var exactAlarmGranted by remember { mutableStateOf(canScheduleExactAlarms(context)) }
-    var installPackagesGranted by remember { mutableStateOf(canRequestPackageInstalls(context)) }
-    var writeSettingsGranted by remember { mutableStateOf(canWriteSystemSettings(context)) }
+    var permVersion by remember { mutableStateOf(0) }
+    var showAdvancedSpecials by remember { mutableStateOf(false) }
     var showShizukuSetup by remember { mutableStateOf(false) }
 
-    fun refreshSpecial() {
-        usageStatsGranted = hasUsageStatsPermission(context)
-        notificationListenerGranted = hasNotificationListenerPermission(context)
-        accessibilityGranted = isAccessibilityServiceEnabled(context)
-        allFilesGranted = hasAllFilesAccess(context)
-        overlayGranted = canDrawOverlays(context)
-        exactAlarmGranted = canScheduleExactAlarms(context)
-        installPackagesGranted = canRequestPackageInstalls(context)
-        writeSettingsGranted = canWriteSystemSettings(context)
-        refreshShizuku()
+    val singleGroupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        permVersion++
     }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                refreshSpecial()
+                permVersion++
+                refreshShizuku()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val runtimePermissions = mutableListOf(
-        Manifest.permission.CAMERA,
-        Manifest.permission.RECORD_AUDIO,
-        Manifest.permission.ACCESS_FINE_LOCATION,
-        Manifest.permission.ACCESS_COARSE_LOCATION,
-        Manifest.permission.ACTIVITY_RECOGNITION
-    ).apply {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            add(Manifest.permission.POST_NOTIFICATIONS)
-            add(Manifest.permission.READ_MEDIA_AUDIO)
-            add(Manifest.permission.READ_MEDIA_IMAGES)
-            add(Manifest.permission.READ_MEDIA_VIDEO)
-        } else {
-            @Suppress("DEPRECATION")
-            add(Manifest.permission.READ_EXTERNAL_STORAGE)
-            @Suppress("DEPRECATION")
-            add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            add(Manifest.permission.BLUETOOTH_CONNECT)
-            add(Manifest.permission.NEARBY_WIFI_DEVICES)
-        }
-    }
-    val permissionsState = rememberMultiplePermissionsState(runtimePermissions)
-
     fun isGranted(perm: String): Boolean {
-        // Perfect per-permission check: direct PackageManager state, not the
-        // bundled allPermissionsGranted flag. Refreshes on every recomposition
-        // (and ON_RESUME refreshes specials above).
         return try {
             androidx.core.content.ContextCompat.checkSelfPermission(
                 context, perm
@@ -1275,266 +1275,222 @@ fun AccessStep(
         } catch (_: Exception) { false }
     }
 
-    val cameraGranted = isGranted(Manifest.permission.CAMERA)
-    val micGranted = isGranted(Manifest.permission.RECORD_AUDIO)
-    val fineLocGranted = isGranted(Manifest.permission.ACCESS_FINE_LOCATION)
-    val coarseLocGranted = isGranted(Manifest.permission.ACCESS_COARSE_LOCATION)
-    val activityGranted = isGranted(Manifest.permission.ACTIVITY_RECOGNITION)
-    val postNotifGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        isGranted(Manifest.permission.POST_NOTIFICATIONS)
-    } else true
-    val mediaAudioGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        isGranted(Manifest.permission.READ_MEDIA_AUDIO)
-    } else isGranted(Manifest.permission.READ_EXTERNAL_STORAGE)
-    val mediaImagesGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        isGranted(Manifest.permission.READ_MEDIA_IMAGES)
-    } else isGranted(Manifest.permission.READ_EXTERNAL_STORAGE)
-    val mediaVideoGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        isGranted(Manifest.permission.READ_MEDIA_VIDEO)
-    } else isGranted(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-    val bluetoothGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        isGranted(Manifest.permission.BLUETOOTH_CONNECT)
-    } else true
-    val nearbyGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        isGranted(Manifest.permission.NEARBY_WIFI_DEVICES)
-    } else true
+    val notifGranted = remember(permVersion) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) isGranted(Manifest.permission.POST_NOTIFICATIONS)
+        else true
+    }
+    val cameraMicPerms = remember { arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO) }
+    val cameraMicGranted = remember(permVersion) { cameraMicPerms.all { isGranted(it) } }
 
-    val permissionChecks = listOf(
-        cameraGranted, micGranted, fineLocGranted, coarseLocGranted, activityGranted,
-        postNotifGranted, mediaAudioGranted, mediaImagesGranted, mediaVideoGranted,
-        bluetoothGranted, nearbyGranted,
-        usageStatsGranted, notificationListenerGranted, accessibilityGranted,
-        allFilesGranted, overlayGranted, exactAlarmGranted, installPackagesGranted,
-        writeSettingsGranted, shizukuAuthorized
-    )
-    val grantedCount = permissionChecks.count { it }
-    val totalCount = permissionChecks.size
+    val mediaPerms = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_AUDIO,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            arrayOf(
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            )
+        }
+    }
+    val mediaGranted = remember(permVersion) { mediaPerms.all { isGranted(it) } }
+
+    val locationPerms = remember {
+        buildList {
+            add(Manifest.permission.ACCESS_FINE_LOCATION)
+            add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(Manifest.permission.ACTIVITY_RECOGNITION)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(Manifest.permission.BLUETOOTH_CONNECT)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.NEARBY_WIFI_DEVICES)
+            }
+        }.toTypedArray()
+    }
+    val locationGranted = remember(permVersion) { locationPerms.all { isGranted(it) } }
+
+    val overlayGranted = remember(permVersion) { canDrawOverlays(context) }
+    val exactAlarmGranted = remember(permVersion) { canScheduleExactAlarms(context) }
+    val usageStatsGranted = remember(permVersion) { hasUsageStatsPermission(context) }
+    val notificationListenerGranted = remember(permVersion) { hasNotificationListenerPermission(context) }
+    val accessibilityGranted = remember(permVersion) { isAccessibilityServiceEnabled(context) }
+    val allFilesGranted = remember(permVersion) { hasAllFilesAccess(context) }
+    val installPackagesGranted = remember(permVersion) { canRequestPackageInstalls(context) }
+    val writeSettingsGranted = remember(permVersion) { canWriteSystemSettings(context) }
+
+    val coreGrantedCount = listOf(notifGranted, cameraMicGranted, mediaGranted, locationGranted).count { it }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center
+            .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
         StaggeredEntrance(index = 0) {
             SectionHeader(
                 eyebrow = "Step 5 of 10",
-                title = "Choose what to share",
-                trailing = "$grantedCount/$totalCount on"
+                title = "Permissions & access",
+                trailing = "$coreGrantedCount/4 core"
             )
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
 
         StaggeredEntrance(index = 1) {
             Text(
-                "Everything here is optional and stays on your device. Turn on only what's useful to you.",
+                "Grant only what you need. Each permission stays on your device and can be changed anytime.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
 
-        StaggeredEntrance(index = 2) {
-            ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
-                LazyColumn(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).height(400.dp)) {
-                    item {
-                        Spacer(Modifier.height(8.dp))
-                        CardEyebrow("Camera, mic & sensors")
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        CardEyebrow("Core tools")
                         Spacer(Modifier.height(4.dp))
-                    }
-
-                    item {
-                        ProtocolRow("Camera", "QR + document scanning", Icons.Rounded.DeveloperBoard, cameraGranted) {
-                            permissionsState.launchMultiplePermissionRequest()
-                        }
-                    }
-                    item {
-                        ProtocolRow("Microphone", "Voice notes, sound meter, karaoke", Icons.Rounded.Mic, micGranted) {
-                            permissionsState.launchMultiplePermissionRequest()
-                        }
-                    }
-                    item {
-                        ProtocolRow("Activity recognition", "Step counter + fitness tools", Icons.Rounded.DirectionsRun, activityGranted) {
-                            permissionsState.launchMultiplePermissionRequest()
-                        }
-                    }
-                    item {
-                        Spacer(Modifier.height(16.dp))
-                        CardEyebrow("Location & nearby")
-                        Spacer(Modifier.height(4.dp))
-                    }
-                    item {
-                        ProtocolRow("Precise location", "Compass, maps + nearby tools", Icons.Rounded.LocationOn, fineLocGranted) {
-                            permissionsState.launchMultiplePermissionRequest()
-                        }
-                    }
-                    item {
-                        ProtocolRow("Approximate location", "Coarse fallback when precise is off", Icons.Rounded.LocationOn, coarseLocGranted) {
-                            permissionsState.launchMultiplePermissionRequest()
-                        }
-                    }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        item {
-                            ProtocolRow("Nearby Wi-Fi devices", "Network suite scanning (never for location)", Icons.Rounded.Wifi, nearbyGranted) {
-                                permissionsState.launchMultiplePermissionRequest()
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            ProtocolRow(
+                                title = "Notifications",
+                                desc = "Timers, alarms, downloads, and Whisper alerts",
+                                icon = Icons.Rounded.NotificationsActive,
+                                granted = notifGranted,
+                            ) {
+                                singleGroupLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
                             }
                         }
-                        item {
-                            ProtocolRow("Bluetooth devices", "Audio + nearby accessories", Icons.Rounded.Bluetooth, bluetoothGranted) {
-                                permissionsState.launchMultiplePermissionRequest()
-                            }
-                        }
-                    }
-                    item {
-                        Spacer(Modifier.height(16.dp))
-                        CardEyebrow("System notifications")
-                        Spacer(Modifier.height(4.dp))
-                    }
-                    item {
                         ProtocolRow(
-                            "Post notifications",
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "Android 13+ runtime permission" else "Granted by default on this Android version",
-                            Icons.Rounded.NotificationsActive, postNotifGranted
+                            title = "Camera & microphone",
+                            desc = "QR scanner, magnifier, voice recorder, sound meter",
+                            icon = Icons.Rounded.Mic,
+                            granted = cameraMicGranted,
                         ) {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                permissionsState.launchMultiplePermissionRequest()
-                            } else {
-                                openAppNotificationSettings(context)
-                            }
+                            singleGroupLauncher.launch(cameraMicPerms)
+                        }
+                        ProtocolRow(
+                            title = "Media & storage",
+                            desc = "Music player, PDF reader, converter, cleaner",
+                            icon = Icons.Rounded.Storage,
+                            granted = mediaGranted,
+                        ) {
+                            singleGroupLauncher.launch(mediaPerms)
+                        }
+                        ProtocolRow(
+                            title = "Location & sensors",
+                            desc = "Compass, speedometer, step counter, network tools",
+                            icon = Icons.Rounded.LocationOn,
+                            granted = locationGranted,
+                        ) {
+                            singleGroupLauncher.launch(locationPerms)
                         }
                     }
-                    item {
-                        Spacer(Modifier.height(16.dp))
-                        CardEyebrow("Files & media")
-                        Spacer(Modifier.height(4.dp))
-                    }
-                    item {
-                        ProtocolRow("Music files", "Play your local audio library", Icons.Rounded.MusicNote, mediaAudioGranted) {
-                            permissionsState.launchMultiplePermissionRequest()
-                        }
-                    }
-                    item {
-                        ProtocolRow("Photos", "Background remover + file tools", Icons.Rounded.Storage, mediaImagesGranted) {
-                            permissionsState.launchMultiplePermissionRequest()
-                        }
-                    }
-                    item {
-                        ProtocolRow("Videos", "Converter + living frames", Icons.Rounded.Storage, mediaVideoGranted) {
-                            permissionsState.launchMultiplePermissionRequest()
-                        }
-                    }
-                    item {
-                        ProtocolRow("All-files access", "Manage Toolz exports anywhere (Android 11+)", Icons.Rounded.FolderOpen, allFilesGranted) {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                            } else {
-                                permissionsState.launchMultiplePermissionRequest()
-                            }
-                        }
-                    }
-                    item {
-                        Spacer(Modifier.height(16.dp))
-                        CardEyebrow("System & advanced")
-                        Spacer(Modifier.height(4.dp))
-                    }
-                    item {
-                        ProtocolRow("Usage insights", "See time spent in apps, stays local", Icons.Rounded.Analytics, usageStatsGranted) {
-                            context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                        }
-                    }
-                    item {
-                        ProtocolRow("Notification history", "Search and revisit past notifications", Icons.Rounded.Security, notificationListenerGranted) {
-                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                        }
-                    }
-                    item {
-                        ProtocolRow("Automation", "Lets Toolz tap through routine tasks for you", Icons.Rounded.Hub, accessibilityGranted) {
-                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                        }
-                    }
-                    item {
-                        ProtocolRow("Display over apps", "Floating pill + quick controls", Icons.Rounded.Layers, overlayGranted) {
-                            openOverlaySettings(context)
-                        }
-                    }
-                    item {
-                        ProtocolRow("Exact alarms", "Timers, tasks + calendar reminders", Icons.Rounded.Alarm, exactAlarmGranted) {
-                            openExactAlarmSettings(context)
-                        }
-                    }
-                    item {
-                        ProtocolRow("Install updates", "One-tap APK installs from Toolz", Icons.Rounded.SystemUpdate, installPackagesGranted) {
-                            openInstallUnknownSettings(context)
-                        }
-                    }
-                    item {
-                        ProtocolRow("Modify system settings", "Caffeinate screen-timeout control", Icons.Rounded.Settings, writeSettingsGranted) {
-                            openWriteSettings(context)
-                        }
-                    }
-                    item {
-                        ProtocolRow("Shizuku", "Unlocks advanced tools without root", Icons.Rounded.Shield, shizukuAuthorized) {
-                            if (com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized()) {
-                                // Already authorized
-                            } else if (com.frerox.toolz.util.shizuku.ShizukuHelper.isAvailable()) {
-                                com.frerox.toolz.util.shizuku.ShizukuHelper.requestPermission(1001)
-                            } else {
-                                showShizukuSetup = true
-                            }
-                        }
-                    }
-                    item {
-                        Spacer(Modifier.height(16.dp))
-                        CardEyebrow("Always included")
-                        Spacer(Modifier.height(4.dp))
-                    }
-                    item {
-                        Text(
-                            "Internet, network state, vibration, boot-completed, Bluetooth basics and foreground services are granted automatically, with no action needed.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                            modifier = Modifier.padding(vertical = 6.dp)
-                        )
-                    }
+                }
+            }
 
-                    item {
-                        Spacer(Modifier.height(24.dp))
-                        CardEyebrow("Notifications")
-                        Spacer(Modifier.height(4.dp))
+            item {
+                ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CardEyebrow("System & power access")
+                            TextButton(onClick = { showAdvancedSpecials = !showAdvancedSpecials }) {
+                                Text(if (showAdvancedSpecials) "Hide" else "Show all")
+                            }
+                        }
+                        ProtocolRow(
+                            title = "Display over apps",
+                            desc = "Floating Toolz pill and quick overlay",
+                            icon = Icons.Rounded.Layers,
+                            granted = overlayGranted,
+                        ) { openOverlaySettings(context) }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            ProtocolRow(
+                                title = "Exact alarms",
+                                desc = "Precise timers and scheduled reminders",
+                                icon = Icons.Rounded.Alarm,
+                                granted = exactAlarmGranted,
+                            ) { openExactAlarmSettings(context) }
+                        }
+                        ProtocolRow(
+                            title = "Shizuku",
+                            desc = "Optional privileged utilities without root",
+                            icon = Icons.Rounded.Shield,
+                            granted = shizukuAuthorized,
+                        ) {
+                            if (!com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized()) {
+                                if (com.frerox.toolz.util.shizuku.ShizukuHelper.isAvailable()) {
+                                    com.frerox.toolz.util.shizuku.ShizukuHelper.requestPermission(1001)
+                                } else {
+                                    showShizukuSetup = true
+                                }
+                            }
+                        }
+                        AnimatedVisibility(visible = showAdvancedSpecials) {
+                            Column {
+                                ProtocolRow("Usage insights", "Focus Flow app usage stats", Icons.Rounded.Analytics, usageStatsGranted) {
+                                    context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                                }
+                                ProtocolRow("Notification history", "Searchable local notification vault", Icons.Rounded.Security, notificationListenerGranted) {
+                                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                                }
+                                ProtocolRow("Accessibility", "Focus Flow automation helpers", Icons.Rounded.Hub, accessibilityGranted) {
+                                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                    ProtocolRow("All-files access", "Manage exports and cleaner across folders", Icons.Rounded.FolderOpen, allFilesGranted) {
+                                        context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                                    }
+                                }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    ProtocolRow("Install updates", "In-app APK updater", Icons.Rounded.SystemUpdate, installPackagesGranted) {
+                                        openInstallUnknownSettings(context)
+                                    }
+                                }
+                                ProtocolRow("Modify system settings", "Caffeinate screen-awake control", Icons.Rounded.Settings, writeSettingsGranted) {
+                                    openWriteSettings(context)
+                                }
+                            }
+                        }
                     }
+                }
+            }
 
-                    item {
+            item {
+                ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CardEyebrow("Notification preferences")
                         OnboardingToggleExpressive("Push notifications", "Real-time updates from Toolz", Icons.Rounded.NotificationsActive, notificationsEnabled, onNotificationsChange)
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    item {
-                        OnboardingToggleExpressive("Background notifications", "Lets you know if anything is running on the background", Icons.Rounded.NotificationsOff, backgroundNotificationsEnabled, onBackgroundNotificationsChange)
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    item {
-                        OnboardingToggleExpressive("Whisper messages", "Chat + call alerts from Whisper", Icons.Rounded.NotificationsActive, whisperNotificationsEnabled, onWhisperNotificationsChange)
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    item {
-                        OnboardingToggleExpressive("Keep a local history", "Encrypted, on-device only", Icons.Rounded.VpnKey, vaultEnabled, onVaultChange)
-                        Spacer(Modifier.height(8.dp))
+                        OnboardingToggleExpressive("Background status", "Show status when background tasks run", Icons.Rounded.NotificationsOff, backgroundNotificationsEnabled, onBackgroundNotificationsChange)
+                        OnboardingToggleExpressive("Whisper messages", "Chat alerts from Whisper", Icons.Rounded.NotificationsActive, whisperNotificationsEnabled, onWhisperNotificationsChange)
+                        OnboardingToggleExpressive("Notification vault", "Keep an encrypted local history", Icons.Rounded.VpnKey, vaultEnabled, onVaultChange)
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(36.dp))
+        Spacer(Modifier.height(16.dp))
 
-        StaggeredEntrance(index = 3) {
-            ToolzExpressiveButton(
-                onClick = onNext,
-                modifier = Modifier.fillMaxWidth().height(60.dp),
-                shape = ExtraLargeExpressiveShape
-            ) {
-                Text("Continue", fontWeight = FontWeight.SemiBold)
-            }
+        ToolzExpressiveButton(
+            onClick = onNext,
+            modifier = Modifier.fillMaxWidth().height(60.dp),
+            shape = ExtraLargeExpressiveShape
+        ) {
+            Text("Continue", fontWeight = FontWeight.SemiBold)
         }
     }
 

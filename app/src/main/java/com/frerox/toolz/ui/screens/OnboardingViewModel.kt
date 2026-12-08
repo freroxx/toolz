@@ -165,7 +165,7 @@ class OnboardingViewModel @Inject constructor(
 
     private var finishing = false
 
-    fun finishOnboarding() {
+    fun finishOnboarding(onPersisted: (() -> Unit)? = null) {
         // One-shot: the Ready step can be tapped twice while settings are still
         // being written.
         if (finishing) return
@@ -231,6 +231,7 @@ class OnboardingViewModel @Inject constructor(
                 } catch (e: Exception) {
                     Log.w(TAG, "Could not apply app locale", e)
                 }
+                onPersisted?.invoke()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
