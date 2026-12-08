@@ -33,6 +33,7 @@ import com.frerox.toolz.MainActivity
 import com.frerox.toolz.R
 import com.frerox.toolz.data.clipboard.ClipboardAiProcessor
 import com.frerox.toolz.data.clipboard.ClipboardCaptureProcessor
+import com.frerox.toolz.data.clipboard.ClipboardCaptureState
 import com.frerox.toolz.data.clipboard.ClipboardGate
 import com.frerox.toolz.data.clipboard.ClipboardHashing
 import com.frerox.toolz.data.clipboard.ClipboardPayload
@@ -47,6 +48,7 @@ import com.frerox.toolz.util.shizuku.ShizukuShellExecutor
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -89,6 +91,7 @@ class ClipboardService : Service() {
     @Volatile private var excludeSensitive = false
     @Volatile private var onboardingSeen = false
     @Volatile private var captureScreenshots = true
+    @Volatile private var privilegedClipboardAllowed = true
     @Volatile private var gateStatus: ClipboardGate.Status = ClipboardGate.Status.SETUP_REQUIRED
     @Volatile private var lastFingerprint: String? = null
     /** Revision (ClipDescription timestamp) of the last handled clipboard write. */
@@ -100,6 +103,7 @@ class ClipboardService : Service() {
     @Volatile private var settingsCollectorStarted = false
     @Volatile private var lastScreenshotScanAt = 0L
     private var screenshotObserver: ContentObserver? = null
+    private var screenshotScanJob: Job? = null
     private val screenInteractive = MutableStateFlow(true)
     private var screenReceiverRegistered = false
     private var autoAppOpAttempted = false
@@ -121,6 +125,7 @@ class ClipboardService : Service() {
         val excludeSensitive: Boolean,
         val onboardingSeen: Boolean,
         val captureScreenshots: Boolean,
+        val privilegedClipboard: Boolean,
     )
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
@@ -202,9 +207,10 @@ class ClipboardService : Service() {
             val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
                 override fun onChange(selfChange: Boolean, uri: Uri?) {
                     super.onChange(selfChange, uri)
-                    serviceScope.launch {
+                    screenshotScanJob?.cancel()
+                    screenshotScanJob = serviceScope.launch {
                         // MediaStore usually inserts the row before the bytes
-                        // are fully written; give it a moment to settle.
+                        // are fully written; debounce bursts and let it settle.
                         delay(SCREENSHOT_SETTLE_DELAY_MS)
                         scanScreenshots(minIntervalMs = 0L, isPoll = false)
                     }
@@ -212,11 +218,6 @@ class ClipboardService : Service() {
             }
             contentResolver.registerContentObserver(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                true,
-                observer,
-            )
-            contentResolver.registerContentObserver(
-                MediaStore.Files.getContentUri("external"),
                 true,
                 observer,
             )
@@ -254,19 +255,24 @@ class ClipboardService : Service() {
                 settingsRepository.clipboardExcludeSensitive,
                 settingsRepository.clipboardOnboardingSeen,
                 settingsRepository.clipboardCaptureScreenshots,
-            ) { monitoring, exclude, seen, screenshots ->
-                ClipboardSettingsSnapshot(monitoring, exclude, seen, screenshots)
+                settingsRepository.privilegedClipboardEnabled,
+            ) { monitoring, exclude, seen, screenshots, privClipboard ->
+                ClipboardSettingsSnapshot(monitoring, exclude, seen, screenshots, privClipboard)
             }
                 .collect { snapshot ->
-                    val (monitoring, exclude, seen, screenshots) = snapshot
+                    val (monitoring, exclude, seen, screenshots, privClipboard) = snapshot
                     // Changing the sensitivity filter must force the next poll
                     // to re-evaluate the current clip: the fingerprint may be
                     // the same but the capture decision is now different.
-                    if (excludeSensitive != exclude) lastFingerprint = null
+                    if (excludeSensitive != exclude) {
+                        lastFingerprint = null
+                        ClipboardCaptureState.clearFingerprint()
+                    }
                     monitoringEnabled = monitoring
                     excludeSensitive = exclude
                     onboardingSeen = seen
                     captureScreenshots = screenshots
+                    privilegedClipboardAllowed = privClipboard
                     gateStatus = ClipboardGate.evaluate(
                         context = this@ClipboardService,
                         monitoringEnabled = monitoring,
@@ -303,11 +309,10 @@ class ClipboardService : Service() {
             }
             try {
                 if (monitoringEnabled && backgroundCapable()) {
-                    // Upgrade Shizuku/Sui to push-based READ_CLIPBOARD app-op once
-                    // so OnPrimaryClipChangedListener handles copies natively.
-                    val privAllowed = runCatching {
-                        settingsRepository.privilegedClipboardEnabled.first()
-                    }.getOrDefault(true)
+                    // Grant READ_CLIPBOARD app-op once so OnPrimaryClipChangedListener
+                    // can fire on ROMs that honor it, while keeping ACTIVE_SHIZUKU
+                    // intact for IClipboard binder fallback on Android 13+.
+                    val privAllowed = privilegedClipboardAllowed
                     if (privAllowed &&
                         !autoAppOpAttempted &&
                         gateStatus == ClipboardGate.Status.ACTIVE_SHIZUKU &&
@@ -315,10 +320,6 @@ class ClipboardService : Service() {
                     ) {
                         autoAppOpAttempted = true
                         runCatching { shizukuExecutor.grantClipboardAppOp() }
-                        if (ClipboardGate.isClipboardAppOpAllowed(this)) {
-                            gateStatus = ClipboardGate.Status.ACTIVE_APP_OP
-                            updateNotification()
-                        }
                     }
                     captureCurrentClipboard(source = ClipboardSource.POLL)
                     scanScreenshots(
@@ -403,11 +404,10 @@ class ClipboardService : Service() {
     }
 
     private suspend fun readShizukuPayload(source: String): ClipboardPayload? {
-        val privAllowed = runCatching {
-            settingsRepository.privilegedClipboardEnabled.first()
-        }.getOrDefault(true)
-        if (!privAllowed) return null
-        if (!ShizukuHelper.isAuthorized() && !ShizukuHelper.isRootBinaryAvailable()) return null
+        if (!privilegedClipboardAllowed) return null
+        val shizukuReady = ShizukuHelper.isAuthorized()
+        val allowRootSu = source != ClipboardSource.POLL && ShizukuHelper.isRootBinaryAvailable()
+        if (!shizukuReady && !allowRootSu) return null
         val text = try {
             shizukuExecutor.getClipboardText()
         } catch (e: Exception) {
@@ -459,6 +459,7 @@ class ClipboardService : Service() {
         if (timestamp != null) {
             lastClipTimestamp = maxOf(lastClipTimestamp, timestamp)
         }
+        ClipboardCaptureState.markHandled(timestamp, fingerprint)
     }
 
     /** True when this is a second listener callback for an already handled write. */
@@ -752,8 +753,8 @@ class ClipboardService : Service() {
         const val EXTRA_SOURCE = "extra_source"
         const val EXTRA_DEDUPE = "extra_dedupe"
 
-        private const val SHIZUKU_POLL_INTERVAL_MS = 1_500L
-        private const val APP_OP_POLL_INTERVAL_MS = 1_500L
+        private const val SHIZUKU_POLL_INTERVAL_MS = 4_000L
+        private const val APP_OP_POLL_INTERVAL_MS = 15_000L
         /** Polling interval for screenshot scans; the observer covers the live case. */
         private const val SCREENSHOT_POLL_INTERVAL_MS = 60_000L
         /** Give MediaStore a moment to finish writing a screenshot row/bytes. */
