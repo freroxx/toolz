@@ -17,131 +17,195 @@
 
 package com.frerox.toolz.ui.screens
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.frerox.toolz.R
-import com.frerox.toolz.ui.components.*
+import com.frerox.toolz.ui.components.CurrentToolzMark
+import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
+import com.frerox.toolz.ui.components.ExtraLargeExpressiveShape
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.toolzBackground
+import kotlinx.coroutines.delay
 
 @Composable
 fun LoadingOverlay(
     isVisible: Boolean,
     loadingMessage: String,
     loadingProgress: Float,
+    onSkip: (() -> Unit)? = null,
 ) {
+    val performanceMode = LocalPerformanceMode.current
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+
     AnimatedVisibility(
         visible = isVisible,
-        enter = fadeIn(tween(400)) + scaleIn(initialScale = 1.1f, animationSpec = tween(400)),
-        exit = fadeOut(tween(600, easing = EaseOutCubic)) + scaleOut(targetScale = 1.05f, animationSpec = tween(600)),
-        modifier = Modifier.fillMaxSize()
+        enter = fadeIn(tween(if (performanceMode) 150 else 280)),
+        exit = fadeOut(tween(if (performanceMode) 180 else 420, easing = EaseOutCubic)) +
+            if (performanceMode) ExitTransition.None else scaleOut(targetScale = 1.03f, animationSpec = tween(420)),
+        modifier = Modifier.fillMaxSize(),
     ) {
-        val logoAlpha = remember { Animatable(0f) }
-        val contentScale = remember { Animatable(0.9f) }
+        val entryAlpha = remember { Animatable(if (performanceMode) 1f else 0f) }
+        val entryScale = remember { Animatable(if (performanceMode) 1f else 0.94f) }
+        var showSkipButton by remember { mutableStateOf(false) }
 
         LaunchedEffect(Unit) {
-            logoAlpha.animateTo(1f, tween(800, easing = EaseOutCubic))
-            contentScale.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
+            if (!performanceMode) {
+                entryAlpha.animateTo(1f, tween(420, easing = EaseOutCubic))
+                entryScale.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
+            }
+            delay(2200L)
+            showSkipButton = true
+        }
+
+        val animatedProgress by animateFloatAsState(
+            targetValue = loadingProgress.coerceIn(0f, 1f),
+            animationSpec = if (performanceMode) tween(120) else spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+            label = "boot_progress",
+        )
+
+        val readableStatus = remember(loadingMessage) {
+            formatBootMessage(loadingMessage)
         }
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background) // Ensure solid base
+                .background(MaterialTheme.colorScheme.background)
                 .toolzBackground(),
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
                 modifier = Modifier
-                    .padding(40.dp)
+                    .padding(horizontal = 32.dp)
                     .graphicsLayer {
-                        alpha = logoAlpha.value
-                        scaleX = contentScale.value
-                        scaleY = contentScale.value
-                    }
+                        alpha = entryAlpha.value
+                        scaleX = entryScale.value
+                        scaleY = entryScale.value
+                    },
             ) {
-                // Simplified Expressive Logo (new Toolz mark)
-                Surface(
-                    modifier = Modifier.size(120.dp),
-                    shape = ExtraLargeExpressiveShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        CurrentToolzMark(
-                            modifier = Modifier.size(120.dp).clip(ExtraLargeExpressiveShape),
-                        )
-                    }
-                }
+                CurrentToolzMark(
+                    modifier = Modifier
+                        .size(112.dp)
+                        .clip(ExtraLargeExpressiveShape),
+                )
 
-                Spacer(Modifier.height(32.dp))
+                Spacer(Modifier.height(28.dp))
 
                 Text(
                     text = stringResource(R.string.st_LoadingScreen_5c50),
                     style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 8.sp,
-                    color = MaterialTheme.colorScheme.onSurface
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
 
-                Spacer(Modifier.height(48.dp))
+                Spacer(Modifier.height(40.dp))
 
-                // Official Contained Loading Indicator from components
                 ExpressiveContainedLoadingIndicator(
-                    modifier = Modifier.size(140.dp, 80.dp),
-                    progress = { loadingProgress },
+                    modifier = Modifier.size(128.dp, 72.dp),
+                    progress = { animatedProgress },
                     color = MaterialTheme.colorScheme.primary,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh // No transparency
+                    containerColor = if (liquidGlassEnabled) {
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
                 )
 
-                Spacer(Modifier.height(32.dp))
+                Spacer(Modifier.height(24.dp))
 
-                // Smooth fade-only transition for status messages
                 AnimatedContent(
-                    targetState = loadingMessage,
-                    transitionSpec = {
-                        fadeIn(tween(600)) togetherWith fadeOut(tween(400))
-                    },
-                    label = "msg"
-                ) { msg ->
+                    targetState = readableStatus,
+                    transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(180)) },
+                    label = "boot_status",
+                ) { status ->
                     Text(
-                        text = msg.uppercase(),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 2.sp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                        text = status,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
 
-            // Minimal Build Info
-            Text(
-                text = "EXPRESSIVE EDITION",
+            AnimatedVisibility(
+                visible = onSkip != null && showSkipButton && loadingProgress < 0.98f,
+                enter = fadeIn(tween(300)),
+                exit = fadeOut(tween(200)),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 48.dp)
-                    .alpha(0.4f),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.5.sp
-            )
+                    .navigationBarsPadding()
+                    .padding(bottom = 32.dp),
+            ) {
+                TextButton(
+                    onClick = { onSkip?.invoke() },
+                    modifier = Modifier.height(48.dp),
+                ) {
+                    Text(
+                        text = "Continue",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
+    }
+}
+
+private fun formatBootMessage(raw: String): String {
+    return when (raw.trim().uppercase()) {
+        "PREPARING WORKSPACE" -> "Preparing workspace"
+        "CHECKING FOR UPDATES" -> "Checking for updates"
+        "CHECKING FOR NEWS" -> "Refreshing news"
+        "SYNCING AI MODELS" -> "Syncing AI models"
+        "SYNCING DEVICE CATALOG" -> "Loading device profile"
+        "READY" -> "Ready"
+        else -> raw.lowercase().replaceFirstChar { it.uppercase() }
     }
 }
