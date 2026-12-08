@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Toolz.Transparent" parent="Base.Theme.Toolz.Transparent">
+        <item name="android:windowSplashScreenBackground">@android:color/transparent</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_transparent</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+    </style>
+</resources>
