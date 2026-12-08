@@ -17,14 +17,31 @@
 
 package com.frerox.toolz.service
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.lifecycleScope
+import com.frerox.toolz.data.clipboard.ClipboardCaptureProcessor
+import com.frerox.toolz.data.clipboard.ClipboardCaptureState
+import com.frerox.toolz.data.clipboard.ClipboardHashing
+import com.frerox.toolz.data.clipboard.ClipboardSelfCopyGuard
+import com.frerox.toolz.data.clipboard.ClipboardSource
+import com.frerox.toolz.data.clipboard.readSystemClipboardPayload
+import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.ui.components.ClipboardPopup
 import com.frerox.toolz.ui.theme.ToolzTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
 /**
  * Transparent host for the quick clipboard switcher. Uses [AppCompatActivity]
@@ -33,9 +50,55 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class ClipboardPopupActivity : AppCompatActivity() {
 
+    @Inject lateinit var clipboardCaptureProcessor: ClipboardCaptureProcessor
+    @Inject lateinit var settingsRepository: SettingsRepository
+
+    private var clipboardFocusJob: Job? = null
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         com.frerox.toolz.ToolzForegroundTracker.onWindowFocusChanged(hasFocus)
+        clipboardFocusJob?.cancel()
+        if (hasFocus) {
+            captureClipboardOnFocus()
+        }
+    }
+
+    private fun captureClipboardOnFocus() {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        clipboardFocusJob = lifecycleScope.launch {
+            val monitoring = withContext(Dispatchers.IO) {
+                runCatching { settingsRepository.clipboardMonitoringEnabled.first() }.getOrDefault(false)
+            }
+            if (!monitoring) return@launch
+            for (delayMs in longArrayOf(0L, 160L, 380L)) {
+                if (delayMs > 0L) delay(delayMs)
+                if (!hasWindowFocus()) return@launch
+                val payload = readSystemClipboardPayload(
+                    context = this@ClipboardPopupActivity,
+                    manager = cm,
+                    source = ClipboardSource.TILE,
+                ) ?: continue
+                val fingerprint = ClipboardHashing.payloadFingerprint(payload)
+                if (ClipboardSelfCopyGuard.consume(payload)) {
+                    ClipboardCaptureState.markHandled(payload.clipTimestamp, fingerprint)
+                    return@launch
+                }
+                if (ClipboardCaptureState.isAlreadyHandled(payload.clipTimestamp, fingerprint)) {
+                    return@launch
+                }
+                val exclude = withContext(Dispatchers.IO) {
+                    runCatching { settingsRepository.clipboardExcludeSensitive.first() }.getOrDefault(false)
+                }
+                val result = withContext(Dispatchers.IO) {
+                    clipboardCaptureProcessor.process(payload, exclude)
+                }
+                if (result.outcome != ClipboardCaptureProcessor.Outcome.FAILED) {
+                    ClipboardCaptureState.markHandled(payload.clipTimestamp, fingerprint)
+                }
+                return@launch
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

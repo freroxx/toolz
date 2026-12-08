@@ -129,3 +129,84 @@ object ClipboardSelfCopyGuard {
         }
     }
 }
+
+/**
+ * Process-wide record of the last clipboard revision handled by either
+ * [com.frerox.toolz.service.ClipboardService] or foreground capture, so
+ * foreground focus checks can always safely read the clipboard without
+ * double-bumping clips already captured in the background.
+ */
+object ClipboardCaptureState {
+    @Volatile
+    var lastClipTimestamp: Long = 0L
+        private set
+
+    @Volatile
+    var lastFingerprint: String? = null
+        private set
+
+    @Synchronized
+    fun isAlreadyHandled(timestamp: Long?, fingerprint: String): Boolean {
+        if (timestamp != null && timestamp > 0L) {
+            return timestamp <= lastClipTimestamp && fingerprint == lastFingerprint
+        }
+        return fingerprint == lastFingerprint
+    }
+
+    @Synchronized
+    fun markHandled(timestamp: Long?, fingerprint: String) {
+        lastFingerprint = fingerprint
+        if (timestamp != null && timestamp > 0L) {
+            lastClipTimestamp = maxOf(lastClipTimestamp, timestamp)
+        }
+    }
+
+    @Synchronized
+    fun clearFingerprint() {
+        lastFingerprint = null
+    }
+}
+
+/**
+ * Reads the system [ClipboardManager.getPrimaryClip] into a [ClipboardPayload],
+ * returning null if empty, unreadable, or denied by Android's focus/background gate.
+ */
+fun readSystemClipboardPayload(
+    context: android.content.Context,
+    manager: android.content.ClipboardManager?,
+    source: String,
+): ClipboardPayload? {
+    return try {
+        val clip = manager?.primaryClip ?: return null
+        if (clip.itemCount == 0) return null
+        val description = clip.description
+        val items = buildList {
+            for (index in 0 until clip.itemCount) {
+                val item = clip.getItemAt(index) ?: continue
+                val rawText = item.text?.toString()
+                    ?: if (item.uri == null) item.coerceToText(context)?.toString() else null
+                add(
+                    ClipboardPayloadItem(
+                        text = rawText,
+                        html = item.htmlText,
+                        uri = item.uri,
+                        mimeType = description?.getMimeType(index),
+                    ),
+                )
+            }
+        }
+        if (items.all { it.text.isNullOrBlank() && it.html.isNullOrBlank() && it.uri == null }) {
+            return null
+        }
+        ClipboardPayload(
+            items = items,
+            label = description?.label?.toString(),
+            source = source,
+            isSensitiveExtra = description?.extras
+                ?.getBoolean("android.content.extra.IS_SENSITIVE", false) ?: false,
+            clipTimestamp = description?.timestamp?.takeIf { it > 0L },
+        )
+    } catch (_: Exception) {
+        null
+    }
+}

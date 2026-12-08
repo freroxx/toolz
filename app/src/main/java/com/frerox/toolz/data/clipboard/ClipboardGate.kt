@@ -65,11 +65,16 @@ object ClipboardGate {
         val appOpAllowed: Boolean = false,
         val onboardingSeen: Boolean = false,
     ) {
-        val backgroundCapable: Boolean get() = shizukuAuthorized || appOpAllowed
+        val effectiveAppOp: Boolean
+            get() = appOpAllowed && (
+                shizukuAuthorized ||
+                    android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU
+                )
+        val backgroundCapable: Boolean get() = shizukuAuthorized || effectiveAppOp
         val preferredMode: CaptureMode
             get() = when {
                 shizukuAuthorized -> CaptureMode.BACKGROUND_SHIZUKU
-                appOpAllowed -> CaptureMode.BACKGROUND_APP_OP
+                effectiveAppOp -> CaptureMode.BACKGROUND_APP_OP
                 else -> CaptureMode.FOREGROUND
             }
     }
@@ -102,7 +107,7 @@ object ClipboardGate {
         val caps = capabilities(context, onboardingSeen)
         return when {
             caps.shizukuAuthorized -> Status.ACTIVE_SHIZUKU
-            caps.appOpAllowed -> Status.ACTIVE_APP_OP
+            caps.effectiveAppOp -> Status.ACTIVE_APP_OP
             !caps.onboardingSeen -> Status.SETUP_REQUIRED
             else -> Status.FOREGROUND_ONLY
         }
@@ -111,23 +116,33 @@ object ClipboardGate {
     /** True when Toolz can read the clipboard without being the focused app. */
     fun canCaptureInBackground(context: Context): Boolean {
         if (ShizukuHelper.isAuthorized()) return true
-        return isClipboardAppOpAllowed(context)
+        return android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU &&
+            isClipboardAppOpAllowed(context)
     }
 
     /**
-     * Reads the local app-op state. `unsafeCheckOpNoThrow` is available from
-     * API 29 (minSdk is 31), so no reflection is needed.
+     * Reads the local app-op state. Uses `unsafeCheckOpNoThrow` on API 29+
+     * and falls back to `checkOpNoThrow` on API 26–28.
      */
     fun isClipboardAppOpAllowed(context: Context): Boolean = try {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
         if (appOps == null) {
             false
         } else {
-            val mode = appOps.unsafeCheckOpNoThrow(
-                OP_READ_CLIPBOARD,
-                Process.myUid(),
-                context.packageName,
-            )
+            val mode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                appOps.unsafeCheckOpNoThrow(
+                    OP_READ_CLIPBOARD,
+                    Process.myUid(),
+                    context.packageName,
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appOps.checkOpNoThrow(
+                    OP_READ_CLIPBOARD,
+                    Process.myUid(),
+                    context.packageName,
+                )
+            }
             mode == AppOpsManager.MODE_ALLOWED
         }
     } catch (_: Exception) {
