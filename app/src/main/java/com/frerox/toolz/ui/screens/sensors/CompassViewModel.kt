@@ -158,12 +158,21 @@ class CompassViewModel @Inject constructor(
                 else -> LocationManager.PASSIVE_PROVIDER
             }
 
-            locationManager.getCurrentLocation(
-                provider,
-                null,
-                ContextCompat.getMainExecutor(context)
-            ) { location ->
-                location?.let { applyLocation(it) }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                locationManager.getCurrentLocation(
+                    provider,
+                    null,
+                    ContextCompat.getMainExecutor(context)
+                ) { location ->
+                    location?.let { applyLocation(it) }
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                locationManager.requestSingleUpdate(
+                    provider,
+                    { location -> applyLocation(location) },
+                    android.os.Looper.getMainLooper()
+                )
             }
         } catch (e: SecurityException) {
         } catch (e: Exception) {}

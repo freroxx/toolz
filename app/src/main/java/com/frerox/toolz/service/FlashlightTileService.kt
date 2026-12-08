@@ -92,16 +92,18 @@ class FlashlightTileService : TileService() {
 
         // Label + subtitle
         tile.label = "Flashlight"
-        tile.subtitle = if (on) {
-            val modeShort = when (mode) {
-                FlashlightMode.STEADY -> "Steady"
-                FlashlightMode.STROBE -> "Strobe"
-                FlashlightMode.SOS    -> "SOS"
-                FlashlightMode.DISCO  -> "Disco"
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            tile.subtitle = if (on) {
+                val modeShort = when (mode) {
+                    FlashlightMode.STEADY -> "Steady"
+                    FlashlightMode.STROBE -> "Strobe"
+                    FlashlightMode.SOS    -> "SOS"
+                    FlashlightMode.DISCO  -> "Disco"
+                }
+                "$modeShort  $pct%"
+            } else {
+                "Tap to turn on"
             }
-            "$modeShort  $pct%"
-        } else {
-            "Tap to turn on"
         }
 
         tile.updateTile()

@@ -143,7 +143,11 @@ class HomeShortcutPinner @Inject constructor(
             .setLongLabel(label)
             .setIcon(icon)
             .setIntent(launch)
-            .setLongLived(true)
+            .apply {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    setLongLived(true)
+                }
+            }
             .build()
     }
 }

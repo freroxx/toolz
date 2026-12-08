@@ -49,7 +49,7 @@ android {
 
     defaultConfig {
         applicationId = "com.frerox.toolz"
-        minSdk = 31 // Liquid Glass requires Android 12 (API 31) for AGSL RuntimeShader
+        minSdk = 26 // Android 8.0 Oreo: lowest API supporting AutofillService, NotificationChannel, ClipDescription.getTimestamp, and WebToApp runtime (Liquid Glass blur/lens degrade gracefully below API 31/33)
         targetSdk = 37
         versionCode = 19
         versionName = "1.1.8"

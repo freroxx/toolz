@@ -79,7 +79,7 @@ class InstalledWebAppDetector @Inject constructor(
                     packageName = pkg,
                     appName = appLabel,
                     versionName = pkgInfo.versionName ?: "1.0.0",
-                    versionCode = pkgInfo.longVersionCode,
+                    versionCode = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(pkgInfo),
                     projectId = meta?.getString("com.frerox.toolz.WEB_TO_APP_ID").orEmpty(),
                     remoteEnabled = meta?.getString("com.frerox.toolz.WEB_TO_APP_REMOTE") == "true",
                     jsInjectionEnabled = meta?.getString("com.frerox.toolz.WEB_TO_APP_JS_INJECT") == "true",

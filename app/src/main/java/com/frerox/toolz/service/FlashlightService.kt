@@ -526,7 +526,9 @@ class FlashlightService : Service() {
         compact.setTextViewText(R.id.notif_bright_value, "$brightPct%")
         compact.setProgressBar(R.id.notif_brightness_bar, 100, brightPct, false)
         // Use white for progress bar to ensure visibility on colorized notification backgrounds
-        compact.setColorStateList(R.id.notif_brightness_bar, "setProgressTintList", ColorStateList.valueOf(0xFFFFFFFF.toInt()))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            compact.setColorStateList(R.id.notif_brightness_bar, "setProgressTintList", ColorStateList.valueOf(0xFFFFFFFF.toInt()))
+        }
         compact.setImageViewResource(R.id.notif_btn_toggle,
             if (on) R.drawable.ic_notif_power_off else R.drawable.ic_notif_power_on)
         compact.setOnClickPendingIntent(R.id.notif_btn_toggle, pi(ACTION_TOGGLE, 10))
@@ -538,7 +540,9 @@ class FlashlightService : Service() {
         expanded.setTextViewText(R.id.notif_exp_bright_label, "Intensity  $brightPct%")
         expanded.setProgressBar(R.id.notif_exp_bright_bar, 100, brightPct, false)
         // Use white for progress bar to ensure visibility on colorized notification backgrounds
-        expanded.setColorStateList(R.id.notif_exp_bright_bar, "setProgressTintList", ColorStateList.valueOf(0xFFFFFFFF.toInt()))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            expanded.setColorStateList(R.id.notif_exp_bright_bar, "setProgressTintList", ColorStateList.valueOf(0xFFFFFFFF.toInt()))
+        }
 
         expanded.setImageViewResource(R.id.notif_exp_btn_bright_dn, R.drawable.ic_notif_brightness_dn)
         expanded.setImageViewResource(R.id.notif_exp_btn_toggle,

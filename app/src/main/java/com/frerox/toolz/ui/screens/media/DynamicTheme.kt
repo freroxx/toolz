@@ -192,9 +192,11 @@ fun RevampedNowPlayingBackground(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        renderEffect = AndroidRenderEffect
-                            .createBlurEffect(110f, 110f, AndroidShader.TileMode.CLAMP)
-                            .asComposeRenderEffect()
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                            renderEffect = AndroidRenderEffect
+                                .createBlurEffect(110f, 110f, AndroidShader.TileMode.CLAMP)
+                                .asComposeRenderEffect()
+                        }
                     }
             )
         }

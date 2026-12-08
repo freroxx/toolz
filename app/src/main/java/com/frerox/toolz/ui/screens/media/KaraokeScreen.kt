@@ -563,9 +563,11 @@ fun KaraokeView(
                 modifier       = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        renderEffect = android.graphics.RenderEffect
-                            .createBlurEffect(48f, 48f, android.graphics.Shader.TileMode.CLAMP)
-                            .asComposeRenderEffect()
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                            renderEffect = android.graphics.RenderEffect
+                                .createBlurEffect(48f, 48f, android.graphics.Shader.TileMode.CLAMP)
+                                .asComposeRenderEffect()
+                        }
                         alpha = 0.14f
                     }
             )
