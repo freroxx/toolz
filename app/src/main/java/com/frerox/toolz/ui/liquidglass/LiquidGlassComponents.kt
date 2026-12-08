@@ -687,18 +687,26 @@ fun LiquidGlassIconButton(
         )
     }
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed && enabled && !performanceMode) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
+        label = "LiquidGlassIconButtonScale"
+    )
+
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = size, minHeight = size)
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .then(iconGlassModifier)
             .clip(shape)
             .clickable(
-                interactionSource = null,
+                interactionSource = interactionSource,
                 indication = null,
                 enabled = enabled,
                 onClick = { haptic.click(); currentOnClick() }
-            )
-            .then(if (enabled && !performanceMode) Modifier.then(interactiveHighlight.modifier).then(interactiveHighlight.gestureModifier) else Modifier),
+            ),
         contentAlignment = Alignment.Center,
     ) {
         content()

@@ -61,32 +61,21 @@ fun ToolzMarkGlass(
     frame: IconShape = IconShape.OCTAGON,
     isDark: Boolean = false,
 ) {
-    val isReferencePreset = spec.id == IconCatalog.DEFAULT_ID ||
-        spec.id == "system-auto" ||
-        spec.id == "liquid-glass"
-
-    if (isReferencePreset) {
-        // Pixel-perfect match for the user's reference image
-        Image(
-            painter = painterResource(R.drawable.ic_liquid_glass_mark),
-            contentDescription = null,
-            modifier = if (frame == IconShape.CIRCLE) modifier.clip(androidx.compose.foundation.shape.CircleShape) else modifier,
-        )
-    } else {
-        // Render dynamic 3D glass jewel for any preset / shape
-        Canvas(modifier = if (frame == IconShape.CIRCLE) modifier.clip(androidx.compose.foundation.shape.CircleShape) else modifier) {
-            drawGlassJewelMark(
-                spec = spec,
-                frame = frame,
-                isDark = isDark,
-            )
-        }
-    }
+    // Liquid Glass mode uses only the official Liquid Glass Toolz mark.
+    Image(
+        painter = painterResource(R.drawable.ic_liquid_glass_mark),
+        contentDescription = null,
+        modifier = if (frame == IconShape.CIRCLE) {
+            modifier.clip(androidx.compose.foundation.shape.CircleShape)
+        } else {
+            modifier
+        },
+    )
 }
 
 /**
- * Full icon tile (matching the reference app launcher icon):
- * Obsidian squircle background + floating 3D glass jewel with ambient shadow.
+ * Full icon tile (matching the official Liquid Glass app launcher icon):
+ * Obsidian squircle/circle background + floating 3D glass mark.
  */
 @Composable
 fun ToolzIconTileGlass(
@@ -95,46 +84,15 @@ fun ToolzIconTileGlass(
     frame: IconShape = IconShape.OCTAGON,
     isDark: Boolean = true,
 ) {
-    val isReferencePreset = spec.id == IconCatalog.DEFAULT_ID ||
-        spec.id == "system-auto" ||
-        spec.id == "liquid-glass"
-
-    if (isReferencePreset) {
-        Image(
-            painter = painterResource(R.drawable.ic_liquid_glass_reference),
-            contentDescription = null,
-            modifier = if (frame == IconShape.CIRCLE) modifier.clip(androidx.compose.foundation.shape.CircleShape) else modifier.clip(RoundedCornerShape(26.dp)),
-        )
-    } else {
-        Box(
-            modifier = modifier
-                .clip(RoundedCornerShape(26.dp))
-                .shadow(elevation = 12.dp, shape = RoundedCornerShape(26.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                // Background squircle gradient
-                val bgBrush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(spec.bodyStart.toInt()).copy(alpha = 0.22f),
-                        Color(0xFF0F0A18),
-                        Color(0xFF07040B),
-                    ),
-                    center = Offset(size.width / 2f, size.height / 2f),
-                    radius = size.minDimension * 0.75f,
-                )
-                drawRect(brush = bgBrush)
-
-                // 3D Glass Jewel Mark in center (scaled to 72% of tile)
-                val jewelScale = 0.72f
-                withTransform({
-                    scale(jewelScale, jewelScale, Offset(size.width / 2f, size.height / 2f))
-                }) {
-                    drawGlassJewelMark(spec, frame, isDark)
-                }
-            }
-        }
-    }
+    Image(
+        painter = painterResource(R.drawable.ic_liquid_glass_reference),
+        contentDescription = null,
+        modifier = if (frame == IconShape.CIRCLE) {
+            modifier.clip(androidx.compose.foundation.shape.CircleShape)
+        } else {
+            modifier.clip(RoundedCornerShape(26.dp))
+        },
+    )
 }
 
 /**
