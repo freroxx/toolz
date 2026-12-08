@@ -231,7 +231,7 @@ class PurgeShotService : Service() {
             val backgroundEnabled = try { settingsRepository.backgroundNotificationsEnabled.first() } catch (_: Exception) { true }
             if (!backgroundEnabled) {
                 try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                         startForeground(NOTIF_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
                     } else {
                         startForeground(NOTIF_ID, notification)
@@ -245,7 +245,7 @@ class PurgeShotService : Service() {
                 return@launch
             }
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     startForeground(NOTIF_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
                 } else {
                     startForeground(NOTIF_ID, notification)

@@ -229,8 +229,14 @@ class PurgeShotShizukuWatcher @Inject constructor(
     }
 
     private suspend fun runPolling() {
-        Log.i(TAG, "starting polling fallback every 2s")
+        Log.i(TAG, "starting polling fallback")
+        var consecutiveFailures = 0
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
         while (watcherJob?.isActive == true) {
+            if (powerManager?.isInteractive == false) {
+                delay(30_000L)
+                continue
+            }
             try {
                 val enabled = try { settingsRepository.purgeShotEnabled.first() } catch (_: Exception) { false }
                 if (!enabled) {
@@ -240,6 +246,16 @@ class PurgeShotShizukuWatcher @Inject constructor(
                 // ls -t sorts by mtime newest first
                 val cmd = "ls -t /sdcard/Pictures/Screenshots 2>/dev/null | head -n 1; ls -t /sdcard/DCIM/Screenshots 2>/dev/null | head -n 1; ls -t /storage/emulated/0/Pictures/Screenshots 2>/dev/null | head -n 1"
                 val result = executor.executeForResult(cmd, 4000)
+                if (!result.isSuccess) {
+                    consecutiveFailures++
+                    if (consecutiveFailures >= 3) {
+                        Log.w(TAG, "polling failed 3 times consecutively, stopping")
+                        break
+                    }
+                    delay(6_000L)
+                    continue
+                }
+                consecutiveFailures = 0
                 val out = result.stdout
                 val candidates = out.lines().map { it.trim() }.filter { it.isNotBlank() }
                 for (name in candidates) {
@@ -263,7 +279,7 @@ class PurgeShotShizukuWatcher @Inject constructor(
             } catch (e: Exception) {
                 Log.w(TAG, "polling iteration failed", e)
             }
-            delay(2000)
+            delay(6_000L)
         }
         _isWatching.value = false
     }
