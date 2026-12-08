@@ -191,6 +191,11 @@ fun DrawScope.drawToolzMark(
         if (frame == IconShape.OCTAGON) {
             drawPath(MarkGeometry.rim, palette.rim)
             drawPath(MarkGeometry.body, palette.octagonBody)
+            drawPath(
+                MarkGeometry.body,
+                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4f),
+            )
         } else {
             // CIRCLE frame: same rim width as the octagon, glyph stays centred.
             val hw = MarkGeometry.SPAN / 2f
@@ -214,8 +219,20 @@ fun DrawScope.drawToolzMark(
                 size = Size(2f * bw, 2f * bh),
                 cornerRadius = CornerRadius(r),
             )
+            drawRoundRect(
+                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f),
+                topLeft = Offset(c - bw, c - bh),
+                size = Size(2f * bw, 2f * bh),
+                cornerRadius = CornerRadius(r),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4f),
+            )
         }
         drawPath(MarkGeometry.disc, palette.disc)
+        drawPath(
+            MarkGeometry.disc,
+            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.0f),
+        )
         drawPath(MarkGeometry.capsule, palette.carve)
     }
 }

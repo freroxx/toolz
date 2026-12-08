@@ -1483,6 +1483,26 @@ fun ToolzNavHost(
         }
     }
 
+    var blockedSdkRequirement by remember { mutableStateOf<com.frerox.toolz.util.SdkFeatureRequirement?>(null) }
+
+    fun safeNavigate(
+        route: String,
+        builder: (androidx.navigation.NavOptionsBuilder.() -> Unit)? = null,
+    ) {
+        val blocked = com.frerox.toolz.util.SdkCompatibility.requirementForRoute(route)
+        if (blocked != null) {
+            blockedSdkRequirement = blocked
+            return
+        }
+        try {
+            if (builder != null) {
+                navController.navigate(route, builder)
+            } else {
+                navController.navigate(route)
+            }
+        } catch (_: Exception) { }
+    }
+
     NavHost(
         navController = navController,
         startDestination = if (startOnboarded) Screen.Dashboard.route else "onboarding",
@@ -1518,7 +1538,7 @@ fun ToolzNavHost(
         composable(Screen.Dashboard.route) {
             DashboardScreen(
                 onNavigate = { route ->
-                    navController.navigate(route)
+                    safeNavigate(route)
                 },
                 settingsRepository = settingsRepository,
                 // Shared activity-level instance — the PdfReader destination
@@ -1552,7 +1572,7 @@ fun ToolzNavHost(
             com.frerox.toolz.ui.screens.developer.DeveloperModeScreen(
                 onBack = { toolOnBack() },
                 onOpenRoute = { route ->
-                    try { navController.navigate(route) } catch (_: Exception) { }
+                    safeNavigate(route)
                 },
             )
         }
@@ -1561,7 +1581,7 @@ fun ToolzNavHost(
             com.frerox.toolz.ui.screens.settings.PrivilegedAccessScreen(
                 onBack = { toolOnBack() },
                 onOpenRoute = { route ->
-                    navController.navigate(route) { launchSingleTop = true }
+                    safeNavigate(route) { launchSingleTop = true }
                 },
             )
         }
@@ -2272,6 +2292,13 @@ fun ToolzNavHost(
                 onOpenPrivilegedSettings = { navController.navigate(Screen.PrivilegedAccess.route) },
             )
         }
+    }
+
+    blockedSdkRequirement?.let { req ->
+        com.frerox.toolz.ui.components.SdkBlockedPopup(
+            requirement = req,
+            onDismiss = { blockedSdkRequirement = null },
+        )
     }
 }
 private fun resolveExternalNavigationRoute(intent: Intent): String? {

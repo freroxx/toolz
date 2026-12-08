@@ -148,6 +148,7 @@ fun AppSkinScreen(
     var showGraySuggestion by remember { mutableStateOf(false) }
     var showActivationOverlay by remember { mutableStateOf(false) }
     var overlayEnabling by remember { mutableStateOf(true) }
+    var pendingIconUndo by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val isDark = when (themeMode) {
         "DARK" -> true
@@ -186,6 +187,21 @@ fun AppSkinScreen(
     }
 
     LaunchedEffect(Unit) { viewModel.refreshSkins(false) }
+
+    pendingIconUndo?.let { (prevPreset, prevShape) ->
+        IconChangeRestartDialog(
+            onConfirmRestart = {
+                pendingIconUndo = null
+                restartToolzApp(pinContext)
+            },
+            onCancelUndo = {
+                pendingIconUndo = null
+                viewModel.setAppIconPresetId(prevPreset)
+                viewModel.setAppIconShape(prevShape)
+                Toast.makeText(pinContext, "Icon change undone", Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
 
     if (showGraySuggestion) {
         AlertDialog(
@@ -269,7 +285,7 @@ fun AppSkinScreen(
                 Spacer(Modifier.height(4.dp))
 
                 // Hero preview
-                val heroGlassActive = liquidGlassModeEnabled && (presetId !in liquidGlassDisabledIconIds) && presetId != IconCatalog.CUSTOM_ID
+                val heroGlassActive = liquidGlassModeEnabled && presetId != IconCatalog.CUSTOM_ID
                 val heroBackdrop = LocalLiquidGlassBackdrop.current
 
                 if (heroGlassActive && heroBackdrop != null) {
@@ -391,44 +407,39 @@ fun AppSkinScreen(
                     ) {
                         items(IconCatalog.BUILT_IN, key = { it.id }) { spec ->
                             val selected = spec.id == presetId
-                            val isGlassActive = liquidGlassModeEnabled && (spec.id !in liquidGlassDisabledIconIds)
-                            val catalogBackdrop = LocalLiquidGlassBackdrop.current
 
                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(76.dp)) {
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
-                                    color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                    color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                                     border = BorderStroke(
                                         if (selected) 2.dp else 1.dp,
                                         if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
                                     ),
+                                    shadowElevation = 0.dp,
+                                    tonalElevation = 0.dp,
                                     modifier = Modifier.size(68.dp).bouncyClick(
-                                        onClick = { viewModel.setAppIconPresetId(spec.id) },
+                                        onClick = {
+                                            if (spec.id != presetId) {
+                                                pendingIconUndo = presetId to shape
+                                                viewModel.setAppIconPresetId(spec.id)
+                                            }
+                                        },
                                         onLongClick = { viewModel.pinPresetToHome(spec.id, showPinResult) },
                                     ),
                                 ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(9.dp)) {
-                                        if (isGlassActive) {
-                                            ToolzMarkGlass(
-                                                spec = spec,
-                                                backdrop = catalogBackdrop,
-                                                frame = com.frerox.toolz.data.skin.IconShape.parse(shape) ?: com.frerox.toolz.data.skin.IconShape.OCTAGON,
-                                                isDark = isDark,
-                                                modifier = Modifier.size(50.dp),
-                                            )
-                                        } else {
-                                            ToolzMarkThemed(
-                                                presetId = spec.id,
-                                                isDark = isDark,
-                                                dynamicColor = dynamicColor,
-                                                scheme = scheme,
-                                                shape = shape,
-                                                adaptToTheme = adaptTheme,
-                                                followDynamic = followDynamic,
-                                                iconGradient = iconGradient,
-                                                modifier = Modifier.size(50.dp),
-                                            )
-                                        }
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(10.dp)) {
+                                        ToolzMarkThemed(
+                                            presetId = spec.id,
+                                            isDark = isDark,
+                                            dynamicColor = dynamicColor,
+                                            scheme = scheme,
+                                            shape = shape,
+                                            adaptToTheme = adaptTheme,
+                                            followDynamic = followDynamic,
+                                            iconGradient = iconGradient,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
                                     }
                                 }
                                 Text(
@@ -833,7 +844,12 @@ fun AppSkinScreen(
         var submitting by remember { mutableStateOf(false) }
         androidx.compose.ui.window.Dialog(onDismissRequest = { if (!submitting) showShare = false }) {
             Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface) {
-                Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     Text(stringResource(R.string.st_AppSkin_share_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
                     // Live preview of exactly what gets packaged.
                     Row(
@@ -899,7 +915,8 @@ fun AppSkinScreen(
                             onClick = {
                                 if (name.trim().length >= 3 && !submitting) {
                                     submitting = true
-                                    viewModel.submitCurrentAsSkin(name.trim(), author.trim()) { r ->
+                                    val effectiveAuthor = author.trim().ifBlank { "Toolz User" }
+                                    viewModel.submitCurrentAsSkin(name.trim(), effectiveAuthor) { r ->
                                         shareResult = r
                                         submitting = false
                                         showShare = false

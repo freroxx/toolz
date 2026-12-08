@@ -32,12 +32,11 @@ fun CurrentToolzMark(
     val fgOv by viewModel.appIconFgOverride.collectAsState(initial = null)
     val strokeOv by viewModel.appIconStrokeOverride.collectAsState(initial = null)
     val iconGradient by viewModel.appIconGradientEnabled.collectAsState(initial = true)
-    val liquidGlassMode by viewModel.liquidGlassModeEnabled.collectAsState(initial = false)
-    val liquidGlassDisabled by viewModel.liquidGlassDisabledIconIds.collectAsState(initial = emptySet())
+    val liquidGlassMode = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
-    if (liquidGlassMode && presetId !in liquidGlassDisabled && presetId != com.frerox.toolz.data.skin.IconCatalog.CUSTOM_ID) {
-        val spec = androidx.compose.runtime.remember(presetId) { com.frerox.toolz.data.skin.IconCatalog.find(presetId) }
+    if (liquidGlassMode) {
+        val spec = androidx.compose.runtime.remember { com.frerox.toolz.data.skin.IconCatalog.find(com.frerox.toolz.data.skin.IconCatalog.LIQUID_GLASS_ID) }
         val parsedShape = androidx.compose.runtime.remember(shape) { com.frerox.toolz.data.skin.IconShape.parse(shape) ?: com.frerox.toolz.data.skin.IconShape.OCTAGON }
         com.frerox.toolz.ui.liquidglass.ToolzMarkGlass(
             spec = spec,

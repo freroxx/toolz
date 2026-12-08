@@ -134,6 +134,21 @@ fun IconCatalogScreen(
     }
     val scheme = MaterialTheme.colorScheme
     val current = IconCatalog.find(presetId)
+    var pendingUndoPreset by remember { mutableStateOf<String?>(null) }
+
+    pendingUndoPreset?.let { previousId ->
+        IconChangeRestartDialog(
+            onConfirmRestart = {
+                pendingUndoPreset = null
+                restartToolzApp(pinContext)
+            },
+            onCancelUndo = {
+                pendingUndoPreset = null
+                viewModel.setAppIconPresetId(previousId)
+                Toast.makeText(pinContext, "Icon change undone", Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
     val filtered = IconCatalog.BUILT_IN.filter {
         (tag == "All" || it.tag == tag) &&
             (query.isBlank() || it.name.contains(query, true) || it.id.contains(query, true))
@@ -316,56 +331,38 @@ fun IconCatalogScreen(
             ) {
                 items(filtered, key = { it.id }) { spec ->
                     val selected = spec.id == presetId
-                    val isGlassActive = liquidGlassModeEnabled && (spec.id !in liquidGlassDisabledIconIds)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (isGlassActive) {
-                            // Glass tile: use GlassCard + ToolzMarkGlass
-                            GlassCard(
-                                backdrop = catalogBackdrop,
-                                shape = RoundedCornerShape(24.dp),
-                                tint = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f),
-                                modifier = Modifier.size(104.dp).bouncyClick(
-                                    onClick = { viewModel.setAppIconPresetId(spec.id) },
-                                    onLongClick = { viewModel.pinPresetToHome(spec.id, showPinResult) },
-                                ),
-                            ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(13.dp).fillMaxSize()) {
-                                    ToolzMarkGlass(
-                                        spec = spec,
-                                        backdrop = catalogBackdrop,
-                                        frame = IconShape.parse(shape) ?: IconShape.OCTAGON,
-                                        isDark = isDark,
-                                        modifier = Modifier.size(78.dp),
-                                    )
-                                }
-                            }
-                        } else {
-                            Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                                border = BorderStroke(
-                                    if (selected) 2.dp else 1.dp,
-                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                                ),
-                                modifier = Modifier.size(104.dp).bouncyClick(
-                                    onClick = { viewModel.setAppIconPresetId(spec.id) },
-                                    onLongClick = { viewModel.pinPresetToHome(spec.id, showPinResult) },
-                                ),
-                                shadowElevation = if (selected) 8.dp else 0.dp,
-                            ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(13.dp)) {
-                                    ToolzMarkThemed(
-                                        presetId = spec.id,
-                                        isDark = isDark,
-                                        dynamicColor = dynamicColor,
-                                        scheme = scheme,
-                                        shape = shape,
-                                        adaptToTheme = adaptTheme,
-                                        followDynamic = followDynamic,
-                                        iconGradient = iconGradient,
-                                        modifier = Modifier.size(78.dp),
-                                    )
-                                }
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            border = BorderStroke(
+                                if (selected) 2.dp else 1.dp,
+                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                            ),
+                            shadowElevation = 0.dp,
+                            tonalElevation = 0.dp,
+                            modifier = Modifier.size(104.dp).bouncyClick(
+                                onClick = {
+                                    if (spec.id != presetId) {
+                                        pendingUndoPreset = presetId
+                                        viewModel.setAppIconPresetId(spec.id)
+                                    }
+                                },
+                                onLongClick = { viewModel.pinPresetToHome(spec.id, showPinResult) },
+                            ),
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(12.dp)) {
+                                ToolzMarkThemed(
+                                    presetId = spec.id,
+                                    isDark = isDark,
+                                    dynamicColor = dynamicColor,
+                                    scheme = scheme,
+                                    shape = shape,
+                                    adaptToTheme = adaptTheme,
+                                    followDynamic = followDynamic,
+                                    iconGradient = iconGradient,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
                             }
                         }
                         Spacer(Modifier.height(4.dp))

@@ -207,52 +207,25 @@ fun SquigglySlider(
 
                         // 3. Thumb Drawing
                         if (liquidGlassEnabled && !performanceMode) {
-                            // Authentic Liquid Glass Jewel Orb
-                            val orbRadius = 12.dp.toPx() * thumbScale
+                            val orbRadius = 10.dp.toPx() * thumbScale
 
-                            // Ambient soft drop shadow
                             drawCircle(
                                 color = Color.Black.copy(alpha = 0.16f),
-                                radius = orbRadius + 3.dp.toPx(),
-                                center = Offset(thumbX, centerY + 2.dp.toPx())
+                                radius = orbRadius + 2.dp.toPx(),
+                                center = Offset(thumbX, centerY + 1.5.dp.toPx())
                             )
 
-                            // Refractive glass body with radial dispersion
                             drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.65f),
-                                        activeColor.copy(alpha = 0.45f),
-                                        activeColor.copy(alpha = 0.90f)
-                                    ),
-                                    center = Offset(thumbX - 3.dp.toPx(), centerY - 3.dp.toPx()),
-                                    radius = orbRadius
-                                ),
+                                color = Color.White.copy(alpha = 0.92f),
                                 radius = orbRadius,
                                 center = Offset(thumbX, centerY)
                             )
 
-                            // Specular glass edge highlight (lens refraction ring)
                             drawCircle(
-                                brush = Brush.sweepGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = 0.85f),
-                                        activeColor.copy(alpha = 0.35f),
-                                        Color(0xFFC4B5FD).copy(alpha = 0.70f),
-                                        Color.White.copy(alpha = 0.85f)
-                                    ),
-                                    center = Offset(thumbX, centerY)
-                                ),
+                                color = activeColor.copy(alpha = 0.45f),
                                 radius = orbRadius,
                                 center = Offset(thumbX, centerY),
                                 style = Stroke(width = 1.5.dp.toPx())
-                            )
-
-                            // Inner gleaming highlight bead
-                            drawCircle(
-                                color = Color.White,
-                                radius = 3.5.dp.toPx() * thumbScale,
-                                center = Offset(thumbX - 2.5.dp.toPx() * thumbScale, centerY - 2.5.dp.toPx() * thumbScale)
                             )
                         } else {
                             // Clean Material 3 Expressive Thumb

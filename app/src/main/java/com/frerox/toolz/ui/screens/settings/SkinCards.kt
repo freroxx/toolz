@@ -5,34 +5,50 @@
 
 package com.frerox.toolz.ui.screens.settings
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import com.frerox.toolz.R
 import com.frerox.toolz.data.skin.SkinDto
+import com.frerox.toolz.ui.components.ExtraLargeExpressiveShape
+import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzMarkThemed
+import com.frerox.toolz.ui.liquidglass.LiquidGlassDialogContainer
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 
 /** Localized theme-mode word for skin summaries ("system", "light", "dark"). */
 @Composable
@@ -162,6 +178,95 @@ fun SkinRowCard(
                     if (showStatus) SubmissionStatusChip(reviewStatus)
                 }
             }
+        }
+    }
+}
+
+fun restartToolzApp(context: Context) {
+    val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    context.startActivity(launchIntent)
+    if (context is Activity) {
+        context.finishAffinity()
+    }
+    Runtime.getRuntime().exit(0)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun IconChangeRestartDialog(
+    title: String = "App icon changed",
+    message: String = "Restart Toolz so your launcher updates the home screen icon.",
+    confirmLabel: String = "Restart app",
+    cancelLabel: String = "Undo",
+    onConfirmRestart: () -> Unit,
+    onCancelUndo: () -> Unit,
+) {
+    val liquidGlass = LocalLiquidGlassEnabled.current
+    val backdrop = LocalLiquidGlassBackdrop.current
+
+    val body: @Composable ColumnScope.() -> Unit = {
+        Column(
+            modifier = Modifier.padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(56.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.RestartAlt,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(24.dp))
+            ToolzExpressiveButton(
+                onClick = onConfirmRestart,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) {
+                Text(confirmLabel, fontWeight = FontWeight.SemiBold)
+            }
+            TextButton(
+                onClick = onCancelUndo,
+                modifier = Modifier.padding(top = 6.dp),
+            ) {
+                Text(cancelLabel, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+
+    BasicAlertDialog(onDismissRequest = onCancelUndo) {
+        if (liquidGlass) {
+            LiquidGlassDialogContainer(
+                backdrop = backdrop,
+                shape = ExtraLargeExpressiveShape,
+                content = body,
+            )
+        } else {
+            Surface(
+                shape = ExtraLargeExpressiveShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                content = { Column(content = body) },
+            )
         }
     }
 }

@@ -173,7 +173,7 @@ fun Modifier.toolzBackground(): Modifier = composed {
     val colorScheme = MaterialTheme.colorScheme
     val isDark = LocalIsDarkTheme.current
     
-    if (!gradientEnabled && !liquidGlassEnabled) return@composed this.background(colorScheme.background)
+    if (!gradientEnabled) return@composed this.background(colorScheme.background)
 
     if (performanceMode) {
         return@composed this.background(
@@ -181,61 +181,47 @@ fun Modifier.toolzBackground(): Modifier = composed {
         )
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "expressive_bg")
-    val angle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 2 * PI.toFloat(),
-        animationSpec = infiniteRepeatable(tween(35000, easing = LinearEasing), RepeatMode.Restart),
-        label = "angle"
-    )
-
     if (liquidGlassEnabled) {
-        val amethyst = if (isDark) Color(0xFF5B1B8E) else Color(0xFFD1C4E9)
-        val sapphire = if (isDark) Color(0xFF1E3A8A) else Color(0xFFBBDEFB)
-        val emerald = if (isDark) Color(0xFF0D5C54) else Color(0xFFB2DFDB)
-        val base = if (isDark) Color(0xFF0A0612) else Color(0xFFF7F5FA)
-        val stops = arrayOf(
-            0.00f to amethyst.copy(alpha = if (isDark) 0.55f else 0.45f),
-            0.35f to sapphire.copy(alpha = if (isDark) 0.40f else 0.32f),
-            0.65f to emerald.copy(alpha = if (isDark) 0.25f else 0.20f),
-            1.00f to base,
-        )
-        // Read the orbit in the draw phase. The gradient is the backdrop every
-        // glass surface samples, so recomposing for each 1/60 s of drift forced
-        // the whole background subtree (and its brush) to rebuild continuously.
-        // Drawing it here keeps the animation, but only invalidates draw.
+        val primaryGlow = colorScheme.primary.copy(alpha = if (isDark) 0.28f else 0.22f)
+        val tertiaryGlow = colorScheme.tertiary.copy(alpha = if (isDark) 0.18f else 0.16f)
+        val base = colorScheme.background
         return@composed this.drawBehind {
+            drawRect(base)
             drawRect(
                 Brush.radialGradient(
-                    *stops,
-                    center = Offset((sin(angle) + 1f) / 2f * 2000f, (cos(angle) + 1f) / 2f * 2000f),
-                    radius = 2800f,
+                    colors = listOf(primaryGlow, Color.Transparent),
+                    center = Offset(size.width * 0.2f, size.height * 0.15f),
+                    radius = size.maxDimension * 0.85f,
+                )
+            )
+            drawRect(
+                Brush.radialGradient(
+                    colors = listOf(tertiaryGlow, Color.Transparent),
+                    center = Offset(size.width * 0.85f, size.height * 0.78f),
+                    radius = size.maxDimension * 0.75f,
                 )
             )
         }
     }
 
-    val inner = if (isDark) {
-        colorScheme.primary.copy(alpha = 0.15f)
-    } else {
-        colorScheme.primary.copy(alpha = 0.20f)
-    }
-    val outer = if (isDark) {
-        colorScheme.secondary.copy(alpha = 0.08f)
-    } else {
-        colorScheme.secondary.copy(alpha = 0.12f)
-    }
-    val overlayAlpha = if (isDark) 0.25f else 0.12f
-    val overlayColor = colorScheme.background.copy(alpha = overlayAlpha)
+    val primaryTint = colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.14f)
+    val secondaryTint = colorScheme.secondary.copy(alpha = if (isDark) 0.10f else 0.09f)
     this.drawBehind {
+        drawRect(colorScheme.background)
         drawRect(
             Brush.radialGradient(
-                colors = listOf(inner, outer, colorScheme.background),
-                center = Offset((sin(angle) + 1f) / 2f * 2000f, (cos(angle) + 1f) / 2f * 2000f),
-                radius = 3000f,
+                colors = listOf(primaryTint, Color.Transparent),
+                center = Offset(size.width * 0.18f, size.height * 0.12f),
+                radius = size.maxDimension * 0.80f,
             )
         )
-        drawRect(overlayColor)
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(secondaryTint, Color.Transparent),
+                center = Offset(size.width * 0.85f, size.height * 0.85f),
+                radius = size.maxDimension * 0.70f,
+            )
+        )
     }
 }
 
