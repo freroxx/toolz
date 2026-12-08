@@ -310,6 +310,7 @@ class WhisperAubupManager @Inject constructor(
      * replaced instead of shadowed.
      */
     private fun deleteMediaStoreRows(resolver: android.content.ContentResolver, fileName: String, relativePath: String): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 0
         val where = "${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.RELATIVE_PATH} = ?"
         return runCatching {
             resolver.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI, where, arrayOf(fileName, relativePath))
@@ -384,6 +385,7 @@ class WhisperAubupManager @Inject constructor(
         relativePath: String?,
         protectedRowId: Long? = null,
     ): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 0
         val ids = planSupersededAccessFileDeletions(queryAccessFileRowsForSweep(resolver, relativePath))
             .filterNot { it == protectedRowId }
         if (ids.isEmpty()) return 0

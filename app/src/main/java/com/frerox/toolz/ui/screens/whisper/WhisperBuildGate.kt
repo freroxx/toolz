@@ -124,9 +124,9 @@ fun gateWhisperAccess(
         WhisperPinConfig.MIN_VERSION_CODE
     )
     if (floor > 0) {
-        val installedCode = context.packageManager
-            .getPackageInfo(context.packageName, 0)
-            .longVersionCode
+        val installedCode = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(
+            context.packageManager.getPackageInfo(context.packageName, 0),
+        )
         if (installedCode < floor) {
             return WhisperGateAccess.Blocked(REASON_UPDATE_REQUIRED)
         }
@@ -147,15 +147,23 @@ private val WHITESPACE = Regex("\\s")
  */
 private fun runtimeSigningCertSha256s(context: Context): List<String> {
     return try {
-        val packageInfo = context.packageManager.getPackageInfo(
-            context.packageName,
-            PackageManager.GET_SIGNING_CERTIFICATES
-        )
-        val signing = packageInfo.signingInfo
-        val signers = when {
-            signing == null -> emptyList()
-            signing.hasMultipleSigners() -> signing.apkContentsSigners.toList()
-            else -> signing.signingCertificateHistory.toList()
+        val signers = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            val packageInfo = context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.GET_SIGNING_CERTIFICATES
+            )
+            val signing = packageInfo.signingInfo
+            when {
+                signing == null -> emptyList()
+                signing.hasMultipleSigners() -> signing.apkContentsSigners.toList()
+                else -> signing.signingCertificateHistory.toList()
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.GET_SIGNATURES
+            ).signatures?.toList().orEmpty()
         }
         signers.mapNotNull { signer ->
             runCatching {

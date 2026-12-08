@@ -145,7 +145,11 @@ class WhisperClipboardClearWorker @AssistedInject constructor(
             if (currentClip == token) {
                 // Empty restore means "clear", not "leave an empty clip in history".
                 if (restoreTo.isNullOrEmpty()) {
-                    clipboard.clearPrimaryClip()
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                        clipboard.clearPrimaryClip()
+                    } else {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+                    }
                 } else {
                     clipboard.setPrimaryClip(ClipData.newPlainText(null, restoreTo))
                 }
