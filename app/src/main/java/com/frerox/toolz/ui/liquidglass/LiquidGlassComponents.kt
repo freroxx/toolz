@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
+import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.catalog.utils.InteractiveHighlight
@@ -113,7 +114,7 @@ fun GlassCard(
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
     val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
-    val isLight = !isSystemInDarkTheme()
+    val isLight = !LocalIsDarkTheme.current
 
     if (backdrop == null) {
         Surface(
@@ -135,49 +136,60 @@ fun GlassCard(
         Color(0xFF141822).copy(alpha = (config.tintAlpha * 1.15f).coerceIn(0.18f, 0.42f))
     }
 
+    val glassModifier = remember(
+        backdrop,
+        cornerShape,
+        tint,
+        performanceMode,
+        config,
+        gravityAngle,
+        isLight,
+    ) {
+        Modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = { cornerShape },
+            effects = {
+                if (!performanceMode) {
+                    vibrancy()
+                }
+                blur(effBlur.dp.toPx())
+                lens(
+                    refractionHeight = effRefractH.dp.toPx(),
+                    refractionAmount = effRefractAmt.dp.toPx(),
+                    depthEffect = !performanceMode,
+                    chromaticAberration = !performanceMode,
+                )
+            },
+            highlight = {
+                Highlight(
+                    style = HighlightStyle.Default(
+                        color = Color.White.copy(alpha = if (performanceMode) 0.30f else if (isLight) 0.62f else 0.36f),
+                        angle = gravityAngle,
+                        falloff = if (performanceMode) 1.8f else 1.3f,
+                    )
+                )
+            },
+            shadow = { Shadow(radius = if (performanceMode) 5.dp else 14.dp, color = Color.Black.copy(alpha = if (performanceMode) 0.10f else 0.18f)) },
+            innerShadow = {
+                if (!performanceMode) {
+                    InnerShadow(
+                        radius = 3.dp,
+                        color = Color.White.copy(alpha = if (isLight) 0.24f else 0.12f),
+                    )
+                } else null
+            },
+            onDrawSurface = {
+                if (tint.isSpecified) {
+                    drawRect(tint)
+                } else {
+                    drawRect(baseGlassSurface)
+                }
+            },
+        )
+    }
+
     Column(
-        modifier = modifier
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { cornerShape },
-                effects = {
-                    if (!performanceMode) {
-                        vibrancy()
-                    }
-                    blur(effBlur.dp.toPx())
-                    lens(
-                        refractionHeight = effRefractH.dp.toPx(),
-                        refractionAmount = effRefractAmt.dp.toPx(),
-                        depthEffect = !performanceMode,
-                        chromaticAberration = !performanceMode,
-                    )
-                },
-                highlight = {
-                    Highlight(
-                        style = HighlightStyle.Default(
-                            color = Color.White.copy(alpha = if (performanceMode) 0.30f else if (isLight) 0.62f else 0.36f),
-                            angle = gravityAngle,
-                            falloff = if (performanceMode) 1.8f else 1.3f,
-                        )
-                    )
-                },
-                shadow = { Shadow(radius = if (performanceMode) 5.dp else 14.dp, color = Color.Black.copy(alpha = if (performanceMode) 0.10f else 0.18f)) },
-                innerShadow = {
-                    if (!performanceMode) {
-                        InnerShadow(
-                            radius = 3.dp,
-                            color = Color.White.copy(alpha = if (isLight) 0.24f else 0.12f),
-                        )
-                    } else null
-                },
-                onDrawSurface = {
-                    if (tint.isSpecified) {
-                        drawRect(tint)
-                    } else {
-                        drawRect(baseGlassSurface)
-                    }
-                },
-            ),
+        modifier = modifier.then(glassModifier),
         content = content,
     )
 }
@@ -199,7 +211,7 @@ fun GlassSettingsRow(
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
     val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
-    val isLight = !isSystemInDarkTheme()
+    val isLight = !LocalIsDarkTheme.current
 
     if (backdrop == null) {
         Surface(
@@ -221,35 +233,45 @@ fun GlassSettingsRow(
         Color(0xFF141822).copy(alpha = (config.tintAlpha * 1.15f).coerceIn(0.18f, 0.42f))
     }
 
+    val rowGlassModifier = remember(
+        backdrop,
+        shape,
+        performanceMode,
+        config,
+        gravityAngle,
+        isLight,
+    ) {
+        Modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = { shape },
+            effects = {
+                if (!performanceMode) vibrancy()
+                blur(effBlur.dp.toPx())
+                lens(
+                    refractionHeight = effRefractH.dp.toPx(),
+                    refractionAmount = effRefractAmt.dp.toPx(),
+                    depthEffect = !performanceMode,
+                    chromaticAberration = !performanceMode,
+                )
+            },
+            highlight = {
+                Highlight(
+                    style = HighlightStyle.Default(
+                        color = Color.White.copy(alpha = if (performanceMode) 0.28f else if (isLight) 0.52f else 0.32f),
+                        angle = gravityAngle,
+                        falloff = 1.5f,
+                    )
+                )
+            },
+            shadow = { Shadow(radius = if (performanceMode) 4.dp else 10.dp, color = Color.Black.copy(alpha = 0.12f)) },
+            onDrawSurface = {
+                drawRect(baseGlassSurface)
+            },
+        )
+    }
+
     Box(
-        modifier = modifier
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { shape },
-                effects = {
-                    if (!performanceMode) vibrancy()
-                    blur(effBlur.dp.toPx())
-                    lens(
-                        refractionHeight = effRefractH.dp.toPx(),
-                        refractionAmount = effRefractAmt.dp.toPx(),
-                        depthEffect = !performanceMode,
-                        chromaticAberration = !performanceMode,
-                    )
-                },
-                highlight = {
-                    Highlight(
-                        style = HighlightStyle.Default(
-                            color = Color.White.copy(alpha = if (performanceMode) 0.28f else if (isLight) 0.52f else 0.32f),
-                            angle = gravityAngle,
-                            falloff = 1.5f,
-                        )
-                    )
-                },
-                shadow = { Shadow(radius = if (performanceMode) 4.dp else 10.dp, color = Color.Black.copy(alpha = 0.12f)) },
-                onDrawSurface = {
-                    drawRect(baseGlassSurface)
-                },
-            ),
+        modifier = modifier.then(rowGlassModifier),
     ) {
         content()
     }
@@ -268,7 +290,7 @@ fun LiquidGlassDialogContainer(
 ) {
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
-    val isLight = !isSystemInDarkTheme()
+    val isLight = !LocalIsDarkTheme.current
     val containerColor = if (isLight) Color(0xFFFAFAFA).copy(alpha = config.tintAlpha)
     else Color(0xFF121212).copy(alpha = config.tintAlpha)
 
@@ -287,30 +309,39 @@ fun LiquidGlassDialogContainer(
     val effRefractH = if (performanceMode) (config.refractionDp * 0.4f) else config.refractionDp
     val effRefractAmt = if (performanceMode) (config.refractionDp * 0.6f) else (config.refractionDp * 1.5f)
 
+    val dialogGlassModifier = remember(
+        backdrop,
+        shape,
+        performanceMode,
+        config,
+        isLight,
+    ) {
+        Modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = { shape },
+            effects = {
+                if (!performanceMode) vibrancy()
+                blur(effBlur.dp.toPx())
+                lens(
+                    refractionHeight = effRefractH.dp.toPx(),
+                    refractionAmount = effRefractAmt.dp.toPx(),
+                    depthEffect = !performanceMode,
+                    chromaticAberration = !performanceMode,
+                )
+            },
+            highlight = { Highlight.Plain },
+            shadow = { Shadow(radius = if (performanceMode) 10.dp else 24.dp, color = Color.Black.copy(alpha = 0.25f)) },
+            innerShadow = {
+                if (!performanceMode) {
+                    InnerShadow(radius = 6.dp, color = Color.White.copy(alpha = 0.25f))
+                } else null
+            },
+            onDrawSurface = { drawRect(containerColor) },
+        )
+    }
+
     Column(
-        modifier = modifier
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { shape },
-                effects = {
-                    vibrancy()
-                    blur(effBlur.dp.toPx())
-                    lens(
-                        refractionHeight = effRefractH.dp.toPx(),
-                        refractionAmount = effRefractAmt.dp.toPx(),
-                        depthEffect = !performanceMode,
-                        chromaticAberration = !performanceMode,
-                    )
-                },
-                highlight = { Highlight.Plain },
-                shadow = { Shadow(radius = if (performanceMode) 10.dp else 24.dp, color = Color.Black.copy(alpha = 0.25f)) },
-                innerShadow = {
-                    if (!performanceMode) {
-                        InnerShadow(radius = 6.dp, color = Color.White.copy(alpha = 0.25f))
-                    } else null
-                },
-                onDrawSurface = { drawRect(containerColor) },
-            ),
+        modifier = modifier.then(dialogGlassModifier),
         content = content,
     )
 }
@@ -330,7 +361,7 @@ fun LiquidGlassChip(
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
     val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
-    val isLight = !isSystemInDarkTheme()
+    val isLight = !LocalIsDarkTheme.current
     val accent = MaterialTheme.colorScheme.primary
 
     if (backdrop == null) {
@@ -351,40 +382,52 @@ fun LiquidGlassChip(
 
     val effBlur = if (performanceMode) (config.blurRadiusDp * 0.3f).coerceIn(2f, 4f) else (config.blurRadiusDp * 0.5f)
 
+    val chipGlassModifier = remember(
+        backdrop,
+        selected,
+        performanceMode,
+        config,
+        gravityAngle,
+        isLight,
+        accent,
+    ) {
+        Modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = { Capsule() },
+            effects = {
+                if (!performanceMode) vibrancy()
+                blur(effBlur.dp.toPx())
+                lens(
+                    refractionHeight = (if (performanceMode) 4f else 8f).dp.toPx(),
+                    refractionAmount = (if (performanceMode) 8f else 14f).dp.toPx(),
+                    depthEffect = !performanceMode,
+                    chromaticAberration = selected && !performanceMode,
+                )
+            },
+            highlight = {
+                Highlight(
+                    style = HighlightStyle.Default(
+                        color = if (selected) accent.copy(alpha = 0.7f) else Color.White.copy(alpha = if (isLight) 0.55f else 0.34f),
+                        angle = gravityAngle,
+                        falloff = 1.5f,
+                    )
+                )
+            },
+            shadow = { Shadow(radius = if (performanceMode) 3.dp else 6.dp, color = Color.Black.copy(alpha = 0.10f)) },
+            onDrawSurface = {
+                if (selected) {
+                    drawRect(accent.copy(alpha = 0.22f))
+                } else {
+                    drawRect(if (isLight) Color.Black.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.08f))
+                }
+            },
+        )
+    }
+
     Row(
         modifier = modifier
             .bouncyClick(onClick = onClick)
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { Capsule() },
-                effects = {
-                    if (!performanceMode) vibrancy()
-                    blur(effBlur.dp.toPx())
-                    lens(
-                        refractionHeight = (if (performanceMode) 4f else 8f).dp.toPx(),
-                        refractionAmount = (if (performanceMode) 8f else 14f).dp.toPx(),
-                        depthEffect = !performanceMode,
-                        chromaticAberration = selected && !performanceMode,
-                    )
-                },
-                highlight = {
-                    Highlight(
-                        style = HighlightStyle.Default(
-                            color = if (selected) accent.copy(alpha = 0.7f) else Color.White.copy(alpha = if (isLight) 0.55f else 0.34f),
-                            angle = gravityAngle,
-                            falloff = 1.5f,
-                        )
-                    )
-                },
-                shadow = { Shadow(radius = if (performanceMode) 3.dp else 6.dp, color = Color.Black.copy(alpha = 0.10f)) },
-                onDrawSurface = {
-                    if (selected) {
-                        drawRect(accent.copy(alpha = 0.22f))
-                    } else {
-                        drawRect(if (isLight) Color.Black.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.08f))
-                    }
-                },
-            )
+            .then(chipGlassModifier)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
@@ -411,7 +454,7 @@ fun Modifier.liquidGlassEffect(
 ): Modifier {
     val enabled = LocalLiquidGlassEnabled.current
     if (!enabled) return this
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val fallbackColor = if (isDark) Color(0xFF1C1B1F) else Color(0xFFFFFBFE)
     val effectiveBackdrop = backdrop ?: com.kyant.backdrop.backdrops.rememberCanvasBackdrop {
         drawRect(fallbackColor)
@@ -508,12 +551,12 @@ fun Modifier.liquidGlassEffect(
 fun Modifier.liquidGlassTile(
     shape: CornerBasedShape,
     tint: Color,
-    rimColor: Color = Color.White.copy(alpha = if (isSystemInDarkTheme()) 0.26f else 0.62f),
+    rimColor: Color = Color.White.copy(alpha = if (LocalIsDarkTheme.current) 0.26f else 0.62f),
     shadowRadius: Dp? = 3.dp,
-    sheenAlpha: Float = if (isSystemInDarkTheme()) 0.10f else 0.26f,
+    sheenAlpha: Float = if (LocalIsDarkTheme.current) 0.10f else 0.26f,
 ): Modifier {
     if (!LocalLiquidGlassEnabled.current) return this
-    val dark = isSystemInDarkTheme()
+    val dark = LocalIsDarkTheme.current
     val shadeAlpha = if (dark) 0.18f else 0.05f
     // Light glass needs a shaded lower edge to hold its silhouette; without one
     // a near-white sheet over a light backdrop just smears into it.
@@ -575,7 +618,7 @@ fun LiquidGlassIconButton(
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
     val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
-    val isLight = !isSystemInDarkTheme()
+    val isLight = !LocalIsDarkTheme.current
     val haptic = rememberToolzHapticFeedback()
     val currentOnClick by rememberUpdatedState(onClick)
     val animationScope = rememberCoroutineScope()
@@ -607,37 +650,47 @@ fun LiquidGlassIconButton(
     }
 
     val effBlur = if (performanceMode) (config.blurRadiusDp * 0.3f).coerceIn(2f, 4f) else (config.blurRadiusDp * 0.5f)
+    val iconGlassModifier = remember(
+        backdrop,
+        shape,
+        performanceMode,
+        config,
+        gravityAngle,
+        isLight,
+    ) {
+        Modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = { shape },
+            effects = {
+                if (!performanceMode) vibrancy()
+                blur(effBlur.dp.toPx())
+                lens(
+                    refractionHeight = (if (performanceMode) 5f else 10f).dp.toPx(),
+                    refractionAmount = (if (performanceMode) 8f else 16f).dp.toPx(),
+                    depthEffect = !performanceMode,
+                    chromaticAberration = !performanceMode,
+                )
+            },
+            highlight = {
+                Highlight(
+                    style = HighlightStyle.Default(
+                        color = Color.White.copy(alpha = if (performanceMode) 0.36f else if (isLight) 0.64f else 0.38f),
+                        angle = gravityAngle,
+                        falloff = 1.2f,
+                    )
+                )
+            },
+            shadow = { Shadow(radius = if (performanceMode) 3.dp else 8.dp, color = Color.Black.copy(alpha = 0.14f)) },
+            onDrawSurface = {
+                drawRect(if (isLight) Color.White.copy(alpha = 0.22f) else Color(0xFF141822).copy(alpha = config.tintAlpha.coerceIn(0.20f, 0.42f)))
+            },
+        )
+    }
 
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = size, minHeight = size)
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { shape },
-                effects = {
-                    if (!performanceMode) vibrancy()
-                    blur(effBlur.dp.toPx())
-                    lens(
-                        refractionHeight = (if (performanceMode) 5f else 10f).dp.toPx(),
-                        refractionAmount = (if (performanceMode) 8f else 16f).dp.toPx(),
-                        depthEffect = !performanceMode,
-                        chromaticAberration = !performanceMode,
-                    )
-                },
-                highlight = {
-                    Highlight(
-                        style = HighlightStyle.Default(
-                            color = Color.White.copy(alpha = if (performanceMode) 0.36f else if (isLight) 0.64f else 0.38f),
-                            angle = gravityAngle,
-                            falloff = 1.2f,
-                        )
-                    )
-                },
-                shadow = { Shadow(radius = if (performanceMode) 3.dp else 8.dp, color = Color.Black.copy(alpha = 0.14f)) },
-                onDrawSurface = {
-                    drawRect(if (isLight) Color.White.copy(alpha = 0.22f) else Color(0xFF141822).copy(alpha = config.tintAlpha.coerceIn(0.20f, 0.42f)))
-                },
-            )
+            .then(iconGlassModifier)
             .clip(shape)
             .clickable(
                 interactionSource = null,
