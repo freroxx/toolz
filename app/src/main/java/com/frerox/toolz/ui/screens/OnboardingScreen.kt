@@ -27,6 +27,7 @@ import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -50,7 +51,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,6 +69,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -76,6 +81,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
@@ -162,6 +168,7 @@ import com.frerox.toolz.R
 import com.frerox.toolz.data.ai.AiSettingsHelper
 import com.frerox.toolz.data.update.UpdateCheckResult
 import com.frerox.toolz.ui.components.BouncyShape
+import com.frerox.toolz.ui.components.CurrentToolzMark
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
 import com.frerox.toolz.ui.components.ExpressiveSwitch
@@ -174,10 +181,17 @@ import com.frerox.toolz.ui.components.ToolzConnectedButtonGroup
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
 import com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator
-import com.frerox.toolz.ui.screens.time.components.PomodoroSuccessConfetti
+import com.frerox.toolz.ui.liquidglass.GlassCard
+import com.frerox.toolz.ui.liquidglass.LiquidGlassDialogContainer
+import com.frerox.toolz.ui.liquidglass.LiquidGlassSceneRoot
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.ToolzTheme
 import com.frerox.toolz.ui.theme.toolzBackground
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
 import kotlinx.coroutines.launch
@@ -225,6 +239,10 @@ fun OnboardingScreen(
         scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
     }
 
+    BackHandler(enabled = pagerState.currentPage > 0 && !isFinishing) {
+        goPrev()
+    }
+
     val isDark = when (uiState.themeMode) {
         "DARK" -> true
         "LIGHT" -> false
@@ -249,84 +267,89 @@ fun OnboardingScreen(
         darkTheme = isDark,
         dynamicColor = uiState.dynamicColor,
         backgroundGradientEnabled = uiState.backgroundGradient,
-        performanceMode = uiState.performanceMode
+        performanceMode = uiState.performanceMode,
+        liquidGlassModeEnabled = uiState.liquidGlassEnabled,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .toolzBackground()
+        val onboardingBackdrop = rememberLayerBackdrop()
+
+        LiquidGlassSceneRoot(
+            enabled = uiState.liquidGlassEnabled,
+            backdrop = onboardingBackdrop,
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-
-                // Header
-                Row(
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Dedicated background layer so Liquid Glass surfaces refract cleanly without recursion
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AnimatedVisibility(
-                        visible = pagerState.currentPage > 0,
-                        enter = scaleIn(ExpressiveSpring) + fadeIn(),
-                        exit = scaleOut() + fadeOut()
-                    ) {
-                        IconButton(onClick = goPrev) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.st_OnboardingScreen_4f2d))
-                        }
-                    }
-                    if (pagerState.currentPage == 0) Spacer(modifier = Modifier.width(48.dp))
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .toolzBackground()
+                        .then(
+                            if (uiState.liquidGlassEnabled && !uiState.performanceMode) {
+                                Modifier.layerBackdrop(onboardingBackdrop)
+                            } else Modifier
+                        )
+                )
 
-                    // Step progress — expressive morphing dots
+                Column(modifier = Modifier.fillMaxSize()) {
+
+                    // Header
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        repeat(pageCount) { index ->
-                            val isActive = index == pagerState.currentPage
-                            val isPast = index < pagerState.currentPage
-                            val dotWidth by animateDpAsState(
-                                targetValue = if (isActive) 28.dp else 8.dp,
-                                animationSpec = ExpressiveSpringDp,
-                                label = "dot_width"
-                            )
-                            val color = when {
-                                isActive -> MaterialTheme.colorScheme.primary
-                                isPast -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                        AnimatedVisibility(
+                            visible = pagerState.currentPage > 0,
+                            enter = scaleIn(ExpressiveSpring) + fadeIn(),
+                            exit = scaleOut() + fadeOut()
+                        ) {
+                            IconButton(onClick = goPrev) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.st_OnboardingScreen_4f2d))
                             }
-                            Box(
-                                modifier = Modifier
-                                    .height(8.dp)
-                                    .width(dotWidth)
-                                    .clip(CircleShape)
-                                    .background(color)
-                            )
                         }
+                        if (pagerState.currentPage == 0) Spacer(modifier = Modifier.width(48.dp))
+
+                        // Step progress: expressive morphing pills
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            repeat(pageCount) { index ->
+                                val isActive = index == pagerState.currentPage
+                                val isPast = index < pagerState.currentPage
+                                val dotWidth by animateDpAsState(
+                                    targetValue = if (isActive) 28.dp else 8.dp,
+                                    animationSpec = ExpressiveSpringDp,
+                                    label = "dot_width"
+                                )
+                                val color = when {
+                                    isActive -> MaterialTheme.colorScheme.primary
+                                    isPast -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .height(8.dp)
+                                        .width(dotWidth)
+                                        .clip(CircleShape)
+                                        .background(color)
+                                )
+                            }
+                        }
+
+                        SetupScoreBadge(
+                            progress = setupScore,
+                            onClick = { showSkipDialog = true }
+                        )
                     }
 
-                    // Setup score ring replaces the old blunt "skip" fast-forward icon.
-                    // Tapping it still offers to skip, but now it visibly communicates
-                    // "here's what you'd be leaving on the table."
-                    SetupScoreBadge(
-                        progress = setupScore,
-                        onClick = { showSkipDialog = true }
-                    )
-                }
-
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.weight(1f),
-                    userScrollEnabled = false
-                ) { page ->
-                    AnimatedContent(
-                        targetState = page,
-                        transitionSpec = {
-                            (fadeIn(tween(420)) + slideInHorizontally(ExpressiveSpringIntOffset) { it / 3 })
-                                .togetherWith(fadeOut(tween(220)) + slideOutHorizontally(tween(220)) { -it / 4 })
-                        },
-                        label = "page"
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.weight(1f),
+                        userScrollEnabled = false
                     ) { targetPage ->
                         when (targetPage) {
                             0 -> WelcomeStep(onNext = goNext)
@@ -340,10 +363,12 @@ fun OnboardingScreen(
                                 themeMode = uiState.themeMode,
                                 dynamicColor = uiState.dynamicColor,
                                 gradient = uiState.backgroundGradient,
+                                liquidGlassEnabled = uiState.liquidGlassEnabled,
                                 onNameChange = viewModel::updateName,
                                 onThemeChange = viewModel::updateTheme,
                                 onDynamicColorChange = viewModel::updateDynamicColor,
                                 onGradientChange = viewModel::updateGradient,
+                                onLiquidGlassChange = viewModel::updateLiquidGlass,
                                 onNext = goNext
                             )
                             3 -> SystemStep(
@@ -407,7 +432,7 @@ fun OnboardingScreen(
                                 onNext = goNext
                             )
                             9 -> ReadyStep(
-                                name = uiState.name,
+                                state = uiState,
                                 onComplete = {
                                     vibrationManager?.vibrateSuccess()
                                     isFinishing = true
@@ -417,48 +442,41 @@ fun OnboardingScreen(
                         }
                     }
                 }
-            }
 
-            // Confetti layer on top of background
-            if (pagerState.currentPage == 9 && !isFinishing) {
-                Box(modifier = Modifier.fillMaxSize().zIndex(5f)) {
-                    PomodoroSuccessConfetti(onFinished = {})
-                }
-            }
-
-            // Smooth finish transition overlay
-            AnimatedVisibility(
-                visible = isFinishing,
-                enter = fadeIn(tween(400)),
-                exit = fadeOut(tween(400)),
-                modifier = Modifier.fillMaxSize().zIndex(100f)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                        .toolzBackground(),
-                    contentAlignment = Alignment.Center
+                // Smooth finish transition overlay
+                AnimatedVisibility(
+                    visible = isFinishing,
+                    enter = fadeIn(tween(360)),
+                    exit = fadeOut(tween(360)),
+                    modifier = Modifier.fillMaxSize().zIndex(100f)
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        ExpressiveContainedLoadingIndicator(
-                            modifier = Modifier.size(140.dp, 80.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                        )
-                        Spacer(Modifier.height(28.dp))
-                        Text(
-                            stringResource(R.string.st_OnboardingScreen_a1b2),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            stringResource(R.string.st_OnboardingScreen_c3d4),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                            .toolzBackground(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            ExpressiveContainedLoadingIndicator(
+                                modifier = Modifier.size(132.dp, 76.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
+                            Spacer(Modifier.height(28.dp))
+                            Text(
+                                stringResource(R.string.st_OnboardingScreen_a1b2),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                stringResource(R.string.st_OnboardingScreen_c3d4),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            )
+                        }
                     }
                 }
             }
@@ -541,31 +559,20 @@ fun WelcomeStep(onNext: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(32.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 28.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         StaggeredEntrance(index = 0) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(220.dp)) {
-                Surface(
-                    modifier = Modifier.size(188.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                ) {}
-                Surface(
-                    shape = SquircleShape,
-                    modifier = Modifier.size(124.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    tonalElevation = 3.dp
-                ) {
-                    com.frerox.toolz.ui.components.CurrentToolzMark(
-                        modifier = Modifier.fillMaxSize().clip(SquircleShape)
-                    )
-                }
-            }
+            CurrentToolzMark(
+                modifier = Modifier
+                    .size(108.dp)
+                    .clip(ExtraLargeExpressiveShape)
+            )
         }
 
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(24.dp))
 
         StaggeredEntrance(index = 1) {
             Text(
@@ -576,30 +583,45 @@ fun WelcomeStep(onNext: () -> Unit) {
             )
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
 
         StaggeredEntrance(index = 2) {
             Text(
-                stringResource(R.string.st_OnboardingScreen_g7h8),
+                "Your device, fully orchestrated.",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(32.dp))
 
         StaggeredEntrance(index = 3) {
-            Text(
-                stringResource(R.string.st_OnboardingScreen_i9j0),
-                style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
+            ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    WelcomePillarRow(
+                        icon = Icons.Rounded.Hub,
+                        title = "50+ precision tools",
+                        desc = "Time, media, sensors, PDFs, and system utilities in one app."
+                    )
+                    WelcomePillarRow(
+                        icon = Icons.Rounded.Shield,
+                        title = "Private and offline-first",
+                        desc = "Core tools run on-device. Vaults and notes stay encrypted locally."
+                    )
+                    WelcomePillarRow(
+                        icon = Icons.Rounded.Layers,
+                        title = "Built into Android",
+                        desc = "Quick Settings tiles, Living Widgets, and Material 3 Expressive motion."
+                    )
+                }
+            }
         }
 
-        Spacer(Modifier.height(56.dp))
+        Spacer(Modifier.height(32.dp))
 
         StaggeredEntrance(index = 4) {
             ToolzExpressiveButton(
@@ -607,10 +629,50 @@ fun WelcomeStep(onNext: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().height(64.dp),
                 shape = ExtraLargeExpressiveShape
             ) {
-                Text(stringResource(R.string.st_OnboardingScreen_k1l2), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Text("Set up Toolz", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                 Spacer(Modifier.width(10.dp))
                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, modifier = Modifier.size(20.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun WelcomePillarRow(
+    icon: ImageVector,
+    title: String,
+    desc: String,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+            modifier = Modifier.size(40.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = desc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -760,14 +822,17 @@ fun PersonaStep(
     themeMode: String,
     dynamicColor: Boolean,
     gradient: Boolean,
+    liquidGlassEnabled: Boolean,
     onNameChange: (String) -> Unit,
     onThemeChange: (String) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onGradientChange: (Boolean) -> Unit,
+    onLiquidGlassChange: (Boolean) -> Unit,
     onNext: () -> Unit
 ) {
     val themeOptions = listOf("LIGHT", "SYSTEM", "DARK")
     val themeLabels = listOf("Light", "Auto", "Dark")
+    val surfaceLabels = listOf("M3 Expressive", "Liquid Glass")
     val scrollState = rememberScrollState()
 
     Column(
@@ -778,10 +843,10 @@ fun PersonaStep(
         verticalArrangement = Arrangement.Center
     ) {
         StaggeredEntrance(index = 0) {
-            SectionHeader(eyebrow = "Step 2 of 7", title = "Make it yours")
+            SectionHeader(eyebrow = "Step 2 of 10", title = "Make it yours")
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
 
         StaggeredEntrance(index = 1) {
             ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
@@ -795,14 +860,15 @@ fun PersonaStep(
                         modifier = Modifier.fillMaxWidth(),
                         shape = SquircleShape,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) onNext() }),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = MaterialTheme.colorScheme.primary,
                             unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                         )
                     )
 
-                    Spacer(Modifier.height(28.dp))
+                    Spacer(Modifier.height(24.dp))
 
                     CardEyebrow("Appearance")
                     Spacer(Modifier.height(12.dp))
@@ -810,10 +876,21 @@ fun PersonaStep(
                         selectedIndex = themeOptions.indexOf(themeMode).coerceAtLeast(0),
                         options = themeLabels,
                         onOptionSelected = { onThemeChange(themeOptions[it]) },
-                        modifier = Modifier.fillMaxWidth().height(56.dp)
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
                     )
 
                     Spacer(Modifier.height(20.dp))
+
+                    CardEyebrow("Surface style")
+                    Spacer(Modifier.height(10.dp))
+                    ToolzConnectedButtonGroup(
+                        selectedIndex = if (liquidGlassEnabled) 1 else 0,
+                        options = surfaceLabels,
+                        onOptionSelected = { onLiquidGlassChange(it == 1) },
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                    )
+
+                    Spacer(Modifier.height(18.dp))
 
                     OnboardingToggleExpressive(
                         title = "Match system colors",
@@ -822,19 +899,23 @@ fun PersonaStep(
                         checked = dynamicColor,
                         onCheckedChange = onDynamicColorChange
                     )
-                    Spacer(Modifier.height(10.dp))
-                    OnboardingToggleExpressive(
-                        title = "Soft gradient background",
-                        desc = "A subtle touch of depth",
-                        icon = Icons.Rounded.Gradient,
-                        checked = gradient,
-                        onCheckedChange = onGradientChange
-                    )
+                    AnimatedVisibility(visible = !liquidGlassEnabled) {
+                        Column {
+                            Spacer(Modifier.height(10.dp))
+                            OnboardingToggleExpressive(
+                                title = "Soft gradient background",
+                                desc = "A subtle touch of depth",
+                                icon = Icons.Rounded.Gradient,
+                                checked = gradient,
+                                onCheckedChange = onGradientChange
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(32.dp))
 
         StaggeredEntrance(index = 2) {
             ToolzExpressiveButton(
@@ -875,7 +956,7 @@ fun SystemStep(
         verticalArrangement = Arrangement.Center
     ) {
         StaggeredEntrance(index = 0) {
-            SectionHeader(eyebrow = "Step 3 of 7", title = "Tuned for your device")
+            SectionHeader(eyebrow = "Step 3 of 10", title = "Tuned for your device")
         }
 
         Spacer(Modifier.height(28.dp))
@@ -980,7 +1061,7 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
         verticalArrangement = Arrangement.Center
     ) {
         StaggeredEntrance(index = 0) {
-            SectionHeader(eyebrow = "Step 4 of 7", title = "Turn on AI features")
+            SectionHeader(eyebrow = "Step 4 of 10", title = "Turn on AI features")
         }
 
         Spacer(Modifier.height(28.dp))
@@ -1237,7 +1318,7 @@ fun AccessStep(
     ) {
         StaggeredEntrance(index = 0) {
             SectionHeader(
-                eyebrow = "Step 5 of 7",
+                eyebrow = "Step 5 of 10",
                 title = "Choose what to share",
                 trailing = "$grantedCount/$totalCount on"
             )
@@ -1411,7 +1492,7 @@ fun AccessStep(
                     }
                     item {
                         Text(
-                            "Internet, network state, vibration, boot-completed, Bluetooth basics and foreground services are granted automatically — no action needed.",
+                            "Internet, network state, vibration, boot-completed, Bluetooth basics and foreground services are granted automatically, with no action needed.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                             modifier = Modifier.padding(vertical = 6.dp)
@@ -1501,12 +1582,12 @@ fun PreferencesStep(
         verticalArrangement = Arrangement.Center
     ) {
         StaggeredEntrance(index = 0) {
-            SectionHeader(eyebrow = "Step 6 of 7", title = "Fine-tune Toolz")
+            SectionHeader(eyebrow = "Step 6 of 10", title = "Fine-tune Toolz")
         }
         Spacer(Modifier.height(12.dp))
         StaggeredEntrance(index = 1) {
             Text(
-                "These match Settings — change anything later. Offline stays safe: no blur crashes.",
+                "These match Settings, so you can change anything later.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
             )
@@ -1581,7 +1662,7 @@ fun LanguageStep(
         verticalArrangement = Arrangement.Center
     ) {
         StaggeredEntrance(index = 0) {
-            SectionHeader(eyebrow = "Step 7 of 7", title = "Pick a language")
+            SectionHeader(eyebrow = "Step 8 of 10", title = "Pick a language")
         }
         Spacer(Modifier.height(12.dp))
         StaggeredEntrance(index = 1) {
@@ -1646,36 +1727,32 @@ fun LanguageStep(
 // ── Step 8: Ready ────────────────────────────────────────────────────────────
 
 @Composable
-fun ReadyStep(name: String, onComplete: () -> Unit) {
+fun ReadyStep(state: OnboardingViewModel.OnboardingState, onComplete: () -> Unit) {
+    val themeLabel = when (state.themeMode) {
+        "LIGHT" -> "Light"
+        "DARK" -> "Dark"
+        else -> "Auto"
+    }
+    val surfaceLabel = if (state.liquidGlassEnabled) "Liquid Glass" else "M3 Expressive"
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(32.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(28.dp)
             .zIndex(10f),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         StaggeredEntrance(index = 0) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(220.dp)) {
-                Surface(
-                    modifier = Modifier.size(188.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                ) {}
-                Surface(
-                    shape = SquircleShape,
-                    modifier = Modifier.size(124.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    tonalElevation = 5.dp
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(60.dp))
-                    }
-                }
-            }
+            CurrentToolzMark(
+                modifier = Modifier
+                    .size(112.dp)
+                    .clip(ExtraLargeExpressiveShape)
+            )
         }
 
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(28.dp))
 
         StaggeredEntrance(index = 1) {
             Text(
@@ -1690,7 +1767,7 @@ fun ReadyStep(name: String, onComplete: () -> Unit) {
 
         StaggeredEntrance(index = 2) {
             Text(
-                "Welcome, ${name.ifBlank { "friend" }}. Toolz is ready whenever you are.",
+                "Welcome, ${state.name.ifBlank { "friend" }}. Ready with $themeLabel and $surfaceLabel.",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Normal,
@@ -1698,7 +1775,7 @@ fun ReadyStep(name: String, onComplete: () -> Unit) {
             )
         }
 
-        Spacer(Modifier.height(56.dp))
+        Spacer(Modifier.height(48.dp))
 
         StaggeredEntrance(index = 3) {
             ToolzExpressiveButton(
@@ -1706,7 +1783,7 @@ fun ReadyStep(name: String, onComplete: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().height(64.dp),
                 shape = ExtraLargeExpressiveShape
             ) {
-                Text("Start using Toolz", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Text("Launch Toolz", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                 Spacer(Modifier.width(10.dp))
                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, modifier = Modifier.size(20.dp))
             }
@@ -1774,18 +1851,32 @@ fun OnboardingToggleExpressive(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val liquidGlass = LocalLiquidGlassEnabled.current
     val containerColor by androidx.compose.animation.animateColorAsState(
-        targetValue = if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-        else MaterialTheme.colorScheme.surfaceContainerHigh,
+        targetValue = if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (liquidGlass) 0.28f else 0.35f)
+        else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (liquidGlass) 0.22f else 1f),
         animationSpec = tween(300),
         label = "toggle_container"
     )
+    val rowModifier = if (liquidGlass) {
+        Modifier
+            .fillMaxWidth()
+            .liquidGlassTile(
+                shape = MediumExpressiveShape,
+                tint = containerColor,
+                rimColor = if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.24f),
+                shadowRadius = 2.dp,
+            )
+    } else {
+        Modifier.fillMaxWidth()
+    }
+
     Surface(
         onClick = { onCheckedChange(!checked) },
         shape = MediumExpressiveShape,
-        color = containerColor,
-        border = if (checked) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)) else null,
-        modifier = Modifier.fillMaxWidth()
+        color = if (liquidGlass) Color.Transparent else containerColor,
+        border = if (!liquidGlass && checked) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)) else null,
+        modifier = rowModifier
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
@@ -1847,38 +1938,54 @@ fun SkipConfirmationDialogExpressive(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    BasicAlertDialog(onDismissRequest = onDismiss) {
-        Surface(shape = ExtraLargeExpressiveShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    modifier = Modifier.size(56.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Insights, null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(28.dp))
-                    }
-                }
-                Spacer(Modifier.height(20.dp))
-                Text("Skip setup?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    if (setupScore > 0f)
-                        "You're ${(setupScore * 100).toInt()}% through personalizing Toolz. You can always finish this later from Settings."
-                    else
-                        "No problem — you can personalize Toolz anytime from Settings.",
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(28.dp))
-                ToolzExpressiveButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                    Text("Keep going", fontWeight = FontWeight.SemiBold)
-                }
-                TextButton(onClick = onConfirm, modifier = Modifier.padding(top = 6.dp)) {
-                    Text("Skip anyway", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+    val liquidGlass = LocalLiquidGlassEnabled.current
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val dialogBody: @Composable ColumnScope.() -> Unit = {
+        Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                modifier = Modifier.size(56.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Insights, null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(28.dp))
                 }
             }
+            Spacer(Modifier.height(20.dp))
+            Text("Skip setup?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                if (setupScore > 0f)
+                    "You're ${(setupScore * 100).toInt()}% through personalizing Toolz. You can always finish this later from Settings."
+                else
+                    "No problem, you can personalize Toolz anytime from Settings.",
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(28.dp))
+            ToolzExpressiveButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Text("Keep going", fontWeight = FontWeight.SemiBold)
+            }
+            TextButton(onClick = onConfirm, modifier = Modifier.padding(top = 6.dp)) {
+                Text("Skip anyway", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+
+    BasicAlertDialog(onDismissRequest = onDismiss) {
+        if (liquidGlass) {
+            LiquidGlassDialogContainer(
+                backdrop = backdrop,
+                shape = ExtraLargeExpressiveShape,
+                content = dialogBody,
+            )
+        } else {
+            Surface(
+                shape = ExtraLargeExpressiveShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                content = { Column(content = dialogBody) },
+            )
         }
     }
 }
@@ -1908,10 +2015,12 @@ fun PersonaStepPreview() {
             themeMode = "SYSTEM",
             dynamicColor = true,
             gradient = true,
+            liquidGlassEnabled = false,
             onNameChange = {},
             onThemeChange = {},
             onDynamicColorChange = {},
             onGradientChange = {},
+            onLiquidGlassChange = {},
             onNext = {}
         )
     }
@@ -2003,14 +2112,19 @@ fun LanguageStepPreview() {
 @Composable
 fun ReadyStepPreview() {
     ToolzTheme(performanceMode = true) {
-        ReadyStep(name = "Explorer", onComplete = {})
+        ReadyStep(state = OnboardingViewModel.OnboardingState(name = "Explorer"), onComplete = {})
     }
 }
 
 private fun hasUsageStatsPermission(context: Context): Boolean {
     return try {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
-        val mode = appOps?.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps?.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        } else {
+            @Suppress("DEPRECATION")
+            appOps?.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        }
         mode == AppOpsManager.MODE_ALLOWED
     } catch (e: Exception) {
         false
