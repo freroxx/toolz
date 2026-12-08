@@ -212,7 +212,11 @@ class OnboardingViewModel @Inject constructor(
                 settingsRepository.setActiveSkinId(s.activeSkinId)
                 // The launcher tile follows the picked icon — previously onboarding
                 // saved the preset but never switched the alias, so the icon "did nothing".
-                try { launcherIconManager.apply(s.iconPresetId, s.iconShape) } catch (_: Exception) { }
+                // Liquid Glass owns the launcher tile when it is enabled (same rule as
+                // the cold-start re-assert and the privileged force-apply).
+                val launcherPreset = if (s.liquidGlassEnabled) com.frerox.toolz.data.skin.IconCatalog.LIQUID_GLASS_ID
+                    else s.iconPresetId
+                try { launcherIconManager.apply(launcherPreset, s.iconShape) } catch (_: Exception) { }
 
                 if (s.groqApiKey.isNotBlank()) {
                     aiSettingsManager.setApiKey(s.groqApiKey, "Groq")
