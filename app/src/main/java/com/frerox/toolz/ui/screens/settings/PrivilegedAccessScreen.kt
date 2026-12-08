@@ -355,7 +355,7 @@ fun PrivilegedAccessScreen(
                     shape = segmentShape(6, 7),
                     icon = Icons.Rounded.AdminPanelSettings,
                     title = "Force app icon change",
-                    summary = "Enable chosen icon via shell and restart launcher to bypass icon pack cache",
+                    summary = "Re-apply the chosen icon and guarantee exactly one home-screen tile",
                     checked = state.masterEnabled && (state.shizukuAuthorized || state.rootSuAvailable),
                     masterEnabled = state.masterEnabled,
                     onCheckedChange = {

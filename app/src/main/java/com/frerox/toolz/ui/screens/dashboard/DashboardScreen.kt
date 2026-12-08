@@ -120,8 +120,6 @@ import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.ToolzTheme
 import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.util.OfflineState
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -475,8 +473,6 @@ fun DashboardScreen(
         )
     }
 
-    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
-    val dashboardBackdrop = rememberLayerBackdrop()
     val executeAction: (com.frerox.toolz.data.dashboard.CustomActionEntity) -> Unit =
         remember(viewModel, navigate) {
             { action ->
@@ -508,7 +504,6 @@ fun DashboardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .toolzBackground()
-                .then(if (liquidGlassEnabled) Modifier.layerBackdrop(dashboardBackdrop) else Modifier)
         ) {
             DashboardContent(
                 onNavigate          = navigate,
@@ -640,7 +635,6 @@ fun DashboardScreen(
                 selectedHomeId = selectedHomeId,
                 onHomeSelected = { viewModel.selectHome(it) },
                 onOpenHomeManager = { showHomeManager = true },
-                backdropOverride = if (liquidGlassEnabled) dashboardBackdrop else null,
                 musicState = musicState,
                 musicViewModel = musicViewModel,
                 timerState = timerState,

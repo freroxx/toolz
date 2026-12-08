@@ -172,10 +172,14 @@ class ToolzApplication : Application(), Configuration.Provider {
             }
         }
         // Re-assert the persisted launcher icon (survives reboot + app update,
-        // which reset component enabled states).
+        // which reset component enabled states). Liquid Glass uses its own
+        // launcher alias and must win over the in-app preset so the icon applied
+        // before a restart survives the restart.
         appScope.launch {
             try {
-                val preset = settingsRepository.appIconPresetId.first()
+                val liquidGlass = try { settingsRepository.liquidGlassModeEnabled.first() } catch (_: Exception) { false }
+                val preset = if (liquidGlass) com.frerox.toolz.data.skin.IconCatalog.LIQUID_GLASS_ID
+                    else settingsRepository.appIconPresetId.first()
                 val shape = try { settingsRepository.appIconShape.first() } catch (_: Exception) { null }
                 launcherIconManager.ensureApplied(preset, shape)
             } catch (_: Exception) { }

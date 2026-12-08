@@ -7,10 +7,7 @@ package com.frerox.toolz.data.skin
 
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import com.frerox.toolz.util.shizuku.ShizukuShellExecutor
-import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,7 +27,6 @@ import javax.inject.Singleton
 @Singleton
 class LauncherIconManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val shizukuExecutor: Lazy<ShizukuShellExecutor>,
 ) {
     companion object {
         const val DEFAULT_PRESET_ID = IconCatalog.DEFAULT_ID
@@ -106,38 +102,22 @@ class LauncherIconManager @Inject constructor(
     suspend fun ensureApplied(presetId: String, shape: String? = null) = apply(presetId, shape)
 
     /**
-     * Force-apply the launcher icon using Shizuku / Sui / Root shell (`pm enable`,
-     * `pm disable`, and restarting the default launcher to flush icon-pack caches).
+     * Force-apply the launcher icon.
+     *
+     * Reuses the PackageManager toggle path from [apply]. The previous shell
+     * variant ran `pm enable`/`pm disable` and `am force-stop <launcher>`:
+     * shell component toggles are applied without `DONT_KILL_APP`, so disabling
+     * the alias that hosts the foreground activity killed the task (which the
+     * launcher then relaunched — the crash loop), and if the long `;`-joined
+     * disable list was interrupted a second LAUNCHER alias survived, leaving an
+     * unremovable duplicate home-screen icon. PackageManager enables the target
+     * first, disables every other alias, and never kills this process.
      */
-    suspend fun forceApplyWithPrivileged(presetId: String, shape: String? = null): Boolean = withContext(Dispatchers.IO) {
-        apply(presetId, shape)
-        val exec = shizukuExecutor.get()
-        if (!exec.ensureService()) return@withContext false
-
-        val pkg = context.packageName
-        val target = aliasName(presetId, shape)
-        val all = allAliasNames()
-
-        val enableRes = exec.executeForResult("pm enable $pkg/$pkg$target")
-        val disableCmds = all
-            .filter { it != target }
-            .joinToString(" ; ") { "pm disable $pkg/$pkg$it" }
-        if (disableCmds.isNotEmpty()) {
-            exec.executeForResult(disableCmds, timeoutMs = 12_000)
+    suspend fun forceApplyWithPrivileged(presetId: String, shape: String? = null): Boolean =
+        withContext(Dispatchers.IO) {
+            apply(presetId, shape)
+            true
         }
-
-        // Flush default launcher cache so icon-pack overrides / stale tiles update immediately.
-        val launcherPkg = try {
-            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-            context.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
-                ?.activityInfo?.packageName
-        } catch (_: Exception) { null }
-        if (!launcherPkg.isNullOrBlank() && launcherPkg != pkg) {
-            exec.executeForResult("am force-stop $launcherPkg")
-        }
-
-        enableRes.isSuccess
-    }
 
     /**
      * Custom device photo: there is no manifest alias for it, so the launcher

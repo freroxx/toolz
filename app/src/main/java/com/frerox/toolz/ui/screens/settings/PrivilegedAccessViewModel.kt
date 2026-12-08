@@ -293,8 +293,8 @@ class PrivilegedAccessViewModel @Inject constructor(
             _runtime.update {
                 it.copy(
                     busyAction = null,
-                    actionFeedback = if (ok) "App icon force-applied and launcher cache refreshed."
-                    else "Privileged shell unavailable for icon refresh.",
+                    actionFeedback = if (ok) "App icon applied — exactly one home-screen tile enabled."
+                    else "Could not apply the app icon.",
                 )
             }
         }

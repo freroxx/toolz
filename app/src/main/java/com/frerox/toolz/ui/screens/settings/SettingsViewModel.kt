@@ -323,17 +323,22 @@ class SettingsViewModel @Inject constructor(
 
     // ── Liquid Glass ────────────────────────────────────────────────────────
     val liquidGlassModeEnabled = repository.liquidGlassModeEnabled
+
+    /**
+     * Persist the mode only. Changing the launcher icon while the settings screen
+     * is foreground made the launcher drop the task (the enabled alias is swapped
+     * under it), which is why the app appeared to close with no prompt. The icon
+     * is now re-asserted on the next cold start by [com.frerox.toolz.ToolzApplication]
+     * — gated on this flag — and the UI shows the same restart dialog as normal
+     * icon changes.
+     */
     fun setLiquidGlassModeEnabled(enabled: Boolean) = viewModelScope.launch {
         repository.setLiquidGlassModeEnabled(enabled)
-        try {
-            val shape = try { repository.appIconShape.first() } catch (_: Exception) { null }
-            if (enabled) {
-                launcherIconManager.apply(com.frerox.toolz.data.skin.IconCatalog.LIQUID_GLASS_ID, shape)
-            } else {
-                val preset = try { repository.appIconPresetId.first() } catch (_: Exception) { null }
-                launcherIconManager.apply(preset ?: com.frerox.toolz.data.skin.IconCatalog.DEFAULT_ID, shape)
-            }
-        } catch (_: Exception) { }
+    }
+
+    /** Await the persisted flag before restarting so the fresh process reads it. */
+    suspend fun persistLiquidGlassMode(enabled: Boolean) {
+        repository.setLiquidGlassModeEnabled(enabled)
     }
     val liquidGlassDisabledIconIds = repository.liquidGlassDisabledIconIds
     fun toggleLiquidGlassIcon(iconId: String) =

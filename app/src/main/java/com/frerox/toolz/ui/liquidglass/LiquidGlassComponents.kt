@@ -289,9 +289,9 @@ fun LiquidGlassDialogContainer(
         return
     }
 
-    val effBlur = if (performanceMode) (config.blurRadiusDp * 0.5f).coerceIn(3f, 8f) else config.blurRadiusDp
-    val effRefractH = if (performanceMode) (config.refractionDp * 0.4f) else config.refractionDp
-    val effRefractAmt = if (performanceMode) (config.refractionDp * 0.6f) else (config.refractionDp * 1.5f)
+    val effBlur = if (performanceMode) (config.blurRadiusDp * 0.5f).coerceIn(3f, 8f) else config.blurRadiusDp.coerceIn(3f, 14f)
+    val effRefractH = if (performanceMode) (config.refractionDp * 0.4f).coerceIn(4f, 10f) else (config.refractionDp * 0.6f).coerceIn(6f, 16f)
+    val effRefractAmt = if (performanceMode) (config.refractionDp * 0.6f).coerceIn(6f, 14f) else (config.refractionDp * 1.1f).coerceIn(12f, 28f)
 
     val dialogGlassModifier = remember(
         backdrop,

@@ -53,7 +53,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import com.frerox.toolz.ui.liquidglass.LiquidGlassActivationOverlay
 import com.frerox.toolz.ui.liquidglass.ToolzMarkGlass
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
@@ -146,9 +145,9 @@ fun AppSkinScreen(
     var shareResult by remember { mutableStateOf<Result<String>?>(null) }
     var showAdvancedThemeDialog by remember { mutableStateOf(false) }
     var showGraySuggestion by remember { mutableStateOf(false) }
-    var showActivationOverlay by remember { mutableStateOf(false) }
-    var overlayEnabling by remember { mutableStateOf(true) }
     var pendingIconUndo by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // New Liquid Glass state awaiting the restart prompt (null = no prompt).
+    var pendingLiquidGlass by remember { mutableStateOf<Boolean?>(null) }
 
     val isDark = when (themeMode) {
         "DARK" -> true
@@ -199,6 +198,28 @@ fun AppSkinScreen(
                 viewModel.setAppIconPresetId(prevPreset)
                 viewModel.setAppIconShape(prevShape)
                 Toast.makeText(pinContext, "Icon change undone", Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
+    // Liquid Glass changes the launcher alias too, so it follows the same
+    // restart-then-icon-refresh contract as a normal icon change instead of
+    // silently swapping the alias under the foreground task.
+    pendingLiquidGlass?.let { newEnabled ->
+        IconChangeRestartDialog(
+            title = if (newEnabled) "Liquid Glass enabled" else "Liquid Glass disabled",
+            message = "Restart Toolz so your launcher updates the home screen icon.",
+            onConfirmRestart = {
+                pendingLiquidGlass = null
+                scope.launch {
+                    viewModel.persistLiquidGlassMode(newEnabled)
+                    restartToolzApp(pinContext)
+                }
+            },
+            onCancelUndo = {
+                pendingLiquidGlass = null
+                viewModel.setLiquidGlassModeEnabled(!newEnabled)
+                Toast.makeText(pinContext, "Liquid Glass change undone", Toast.LENGTH_SHORT).show()
             },
         )
     }
@@ -707,10 +728,7 @@ fun AppSkinScreen(
                     enabled = liquidGlassModeEnabled,
                     onToggle = { enabled ->
                         viewModel.setLiquidGlassModeEnabled(enabled)
-                    },
-                    onToggleAnimation = { enabling ->
-                        overlayEnabling = enabling
-                        showActivationOverlay = true
+                        pendingLiquidGlass = enabled
                     },
                     performanceMode = performanceMode,
                     onPerformanceModeChange = { viewModel.setPerformanceMode(it) },
@@ -975,12 +993,6 @@ fun AppSkinScreen(
             }
         }
     }
-
-    LiquidGlassActivationOverlay(
-        visible = showActivationOverlay,
-        enabling = overlayEnabling,
-        onFinished = { showActivationOverlay = false }
-    )
 }
 
 /** Small-caps section label used to group the App Skin screen. */

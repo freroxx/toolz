@@ -101,31 +101,39 @@ fun ExpressiveNavigationBar(
     val liquidGlass = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
     val config = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current
+    val performanceMode = LocalPerformanceMode.current
 
     val barModifier = if (liquidGlass && backdrop != null) {
         val density = androidx.compose.ui.platform.LocalDensity.current
-        val blurPx = with(density) { config.blurRadiusDp.dp.toPx() }
-        val lensHeight = with(density) { (config.refractionDp * 0.6f).dp.toPx() }
-        val lensAmount = with(density) { config.refractionDp.dp.toPx() }
         val barShape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        modifier.then(
+        // Rebuild only when the material inputs change. Re-creating the
+        // drawBackdrop node on every recomposition re-records its offscreen
+        // layer, which made the always-on navigation bar a steady frame cost.
+        val glassModifier = remember(backdrop, config, barShape, containerColor, performanceMode, density) {
+            val blurRadius = if (performanceMode) (config.blurRadiusDp * 0.4f).coerceIn(2f, 5f)
+                else (config.blurRadiusDp * 0.6f).coerceIn(4f, 12f)
+            val refraction = if (performanceMode) (config.refractionDp * 0.35f).coerceIn(6f, 12f)
+                else config.refractionDp.coerceIn(10f, 26f)
+            val blurPx = with(density) { blurRadius.dp.toPx() }
+            val lensHeight = with(density) { (refraction * 0.6f).dp.toPx() }
+            val lensAmount = with(density) { refraction.dp.toPx() }
             Modifier.drawBackdrop(
                 backdrop = backdrop,
                 shape = { barShape },
                 effects = {
-                    vibrancy()
+                    if (!performanceMode) vibrancy()
                     blur(blurPx)
                     lens(
                         refractionHeight = lensHeight,
                         refractionAmount = lensAmount,
-                        depthEffect = true,
-                        chromaticAberration = true,
+                        depthEffect = !performanceMode,
+                        chromaticAberration = !performanceMode,
                     )
                 },
                 highlight = {
                     Highlight(
                         style = com.kyant.backdrop.highlight.HighlightStyle.Default(
-                            color = Color.White.copy(alpha = 0.55f),
+                            color = Color.White.copy(alpha = if (performanceMode) 0.30f else 0.55f),
                             angle = 90f,
                             falloff = 1.8f,
                         )
@@ -133,7 +141,8 @@ fun ExpressiveNavigationBar(
                 },
                 onDrawSurface = { drawRect(containerColor.copy(alpha = config.tintAlpha)) }
             )
-        )
+        }
+        modifier.then(glassModifier)
     } else {
         modifier
     }
