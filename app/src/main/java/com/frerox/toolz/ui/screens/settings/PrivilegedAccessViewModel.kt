@@ -16,6 +16,8 @@ import com.frerox.toolz.R
 import com.frerox.toolz.data.clipboard.ClipboardGate
 import com.frerox.toolz.data.purgeshot.PurgeShotPermissionHelper
 import com.frerox.toolz.data.settings.SettingsRepository
+import com.frerox.toolz.data.skin.IconCatalog
+import com.frerox.toolz.data.skin.LauncherIconManager
 import com.frerox.toolz.service.ClipboardService
 import com.frerox.toolz.service.PurgeShotShizukuWatcher
 import com.frerox.toolz.util.shizuku.ShizukuHelper
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -62,6 +65,7 @@ class PrivilegedAccessViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val shizukuExecutor: ShizukuShellExecutor,
     private val purgeShotWatcher: PurgeShotShizukuWatcher,
+    private val launcherIconManager: LauncherIconManager,
 ) : AndroidViewModel(application) {
 
     private val _runtime = MutableStateFlow(readRuntimeSnapshot(PrivilegedAccessUiState()))
@@ -273,6 +277,26 @@ class PrivilegedAccessViewModel @Inject constructor(
     fun setPrivilegedWebToApp(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setPrivilegedWebToAppEnabled(enabled)
+        }
+    }
+
+    fun forceApplyAppIcon() {
+        viewModelScope.launch {
+            _runtime.update { it.copy(busyAction = "force_icon") }
+            val ok = withContext(Dispatchers.IO) {
+                val liquidGlass = runCatching { settingsRepository.liquidGlassModeEnabled.first() }.getOrDefault(false)
+                val preset = if (liquidGlass) IconCatalog.LIQUID_GLASS_ID
+                else runCatching { settingsRepository.appIconPresetId.first() }.getOrDefault(IconCatalog.DEFAULT_ID)
+                val shape = runCatching { settingsRepository.appIconShape.first() }.getOrNull()
+                launcherIconManager.forceApplyWithPrivileged(preset, shape)
+            }
+            _runtime.update {
+                it.copy(
+                    busyAction = null,
+                    actionFeedback = if (ok) "App icon force-applied and launcher cache refreshed."
+                    else "Privileged shell unavailable for icon refresh.",
+                )
+            }
         }
     }
 

@@ -5,6 +5,7 @@
 
 package com.frerox.toolz.util
 
+import android.content.Context
 import android.os.Build
 
 data class SdkFeatureRequirement(
@@ -15,6 +16,57 @@ data class SdkFeatureRequirement(
 )
 
 object SdkCompatibility {
+    private const val PREFS_NAME = "toolz_dev_sdk"
+    private const val KEY_FAKE_SDK = "fake_sdk_int"
+
+    /**
+     * Reads the Developer Mode spoofed SDK level, strictly clamped to
+     * [Build.VERSION_CODES.O, Build.VERSION.SDK_INT] so it can never spoof upward.
+     * Returns null when using the real device SDK.
+     */
+    fun getSpoofedSdk(context: Context): Int? {
+        val raw = try {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(KEY_FAKE_SDK, -1)
+        } catch (_: Exception) { -1 }
+        if (raw < Build.VERSION_CODES.O || raw > Build.VERSION.SDK_INT) return null
+        return raw
+    }
+
+    /**
+     * Persists a spoofed Android SDK level (must be <= [Build.VERSION.SDK_INT]),
+     * or clears it when [sdkInt] is null.
+     */
+    fun setSpoofedSdk(context: Context, sdkInt: Int?) {
+        val prefs = try {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        } catch (_: Exception) { return }
+        if (sdkInt == null) {
+            prefs.edit().remove(KEY_FAKE_SDK).apply()
+        } else {
+            val clamped = sdkInt.coerceIn(Build.VERSION_CODES.O, Build.VERSION.SDK_INT)
+            prefs.edit().putInt(KEY_FAKE_SDK, clamped).apply()
+        }
+    }
+
+    fun effectiveSdk(context: Context): Int =
+        getSpoofedSdk(context) ?: Build.VERSION.SDK_INT
+
+    fun sdkLabel(sdkInt: Int): String = when (sdkInt) {
+        26 -> "Android 8.0 (API 26)"
+        27 -> "Android 8.1 (API 27)"
+        28 -> "Android 9 (API 28)"
+        29 -> "Android 10 (API 29)"
+        30 -> "Android 11 (API 30)"
+        31 -> "Android 12 (API 31)"
+        32 -> "Android 12L (API 32)"
+        33 -> "Android 13 (API 33)"
+        34 -> "Android 14 (API 34)"
+        35 -> "Android 15 (API 35)"
+        36 -> "Android 16 (API 36)"
+        else -> "API $sdkInt"
+    }
+
     fun requirementForRoute(
         route: String,
         currentSdk: Int = Build.VERSION.SDK_INT,

@@ -7,7 +7,10 @@
 
 package com.frerox.toolz.ui.screens.developer
 
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +23,8 @@ import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Restore
@@ -28,6 +33,7 @@ import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -38,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,6 +73,7 @@ import com.frerox.toolz.ui.screens.developer.components.DevPill
 import com.frerox.toolz.ui.screens.developer.components.DevSectionTitle
 import com.frerox.toolz.ui.screens.developer.components.DevStatTile
 import com.frerox.toolz.ui.screens.developer.components.DevToggleRow
+import com.frerox.toolz.util.SdkCompatibility
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -182,11 +190,64 @@ fun DeveloperSystemTab(
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 DevActionRow(
+                    icon = Icons.Rounded.PlayArrow,
+                    title = "Preview onboarding (keep data)",
+                    supporting = "Open the onboarding flow right now without resetting any settings.",
+                    onClick = { onOpenRoute("onboarding") },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                DevActionRow(
                     icon = Icons.Rounded.Refresh,
                     title = "Reset onboarding",
                     supporting = "Show the welcome flow on the next launch.",
                     onClick = onResetOnboarding,
                 )
+            }
+        }
+
+        item(key = "sdk_spoof") {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            var spoofedSdk by remember { mutableStateOf(SdkCompatibility.getSpoofedSdk(ctx)) }
+            val candidates = remember {
+                listOf(26, 27, 28, 29, 30, 31, 33, 34, 35, 36)
+                    .filter { it <= Build.VERSION.SDK_INT }
+            }
+            DevCard {
+                DevSectionTitle(
+                    title = "Android SDK override",
+                    supporting = "Simulate an older Android version (<= API ${Build.VERSION.SDK_INT}) to test version-gated tools.",
+                    action = {
+                        DevPill(
+                            if (spoofedSdk == null) "Real (${Build.VERSION.SDK_INT})"
+                            else "API $spoofedSdk",
+                        )
+                    },
+                )
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = spoofedSdk == null,
+                        onClick = {
+                            spoofedSdk = null
+                            SdkCompatibility.setSpoofedSdk(ctx, null)
+                        },
+                        label = { Text("Real (${Build.VERSION.SDK_INT})") },
+                        leadingIcon = { Icon(Icons.Rounded.Android, null, modifier = Modifier.size(16.dp)) },
+                    )
+                    candidates.forEach { api ->
+                        FilterChip(
+                            selected = spoofedSdk == api,
+                            onClick = {
+                                spoofedSdk = api
+                                SdkCompatibility.setSpoofedSdk(ctx, api)
+                            },
+                            label = { Text("API $api") },
+                        )
+                    }
+                }
             }
         }
 

@@ -37,8 +37,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.frerox.toolz.util.SdkCompatibility
 import com.frerox.toolz.util.SdkFeatureRequirement
 
 /**
@@ -156,8 +158,15 @@ fun SdkBlockedPopup(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 Spacer(Modifier.height(12.dp))
 
+                val context = LocalContext.current
+                val effectiveSdk = SdkCompatibility.effectiveSdk(context)
+                val deviceText = if (effectiveSdk != Build.VERSION.SDK_INT) {
+                    "Spoofed device level: ${SdkCompatibility.sdkLabel(effectiveSdk)} (real: Android ${Build.VERSION.RELEASE})."
+                } else {
+                    "Your device is running Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})."
+                }
                 Text(
-                    text = "Your device is running Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}).",
+                    text = deviceText,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                 )

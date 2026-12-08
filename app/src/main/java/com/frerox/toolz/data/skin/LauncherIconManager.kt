@@ -7,16 +7,12 @@ package com.frerox.toolz.data.skin
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.ProcessLifecycleOwner
+import com.frerox.toolz.util.shizuku.ShizukuShellExecutor
+import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,34 +26,12 @@ import javax.inject.Singleton
  * Each preset ships two baked tiles: the octagon mark (`.Icon_<san>`) and the
  * circle mark (`.Icon_<san>_circle`). [shape] picks the variant, so Circle
  * genuinely reshapes the home-screen tile instead of being in-app only.
- *
- * To prevent Android's ActivityManager from closing the foreground app when
- * its active LAUNCHER alias is disabled, we enable the new alias immediately
- * and defer disabling old aliases until the process moves to background
- * (`ON_STOP`).
  */
 @Singleton
 class LauncherIconManager @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val shizukuExecutor: Lazy<ShizukuShellExecutor>,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    @Volatile
-    private var pendingCleanupTarget: String? = null
-
-    @Volatile
-    private var lifecycleObserverRegistered = false
-
-    private val backgroundCleanupObserver = object : DefaultLifecycleObserver {
-        override fun onStop(owner: LifecycleOwner) {
-            val target = pendingCleanupTarget ?: return
-            pendingCleanupTarget = null
-            scope.launch {
-                disableNonTargetAliases(target)
-            }
-        }
-    }
-
     companion object {
         const val DEFAULT_PRESET_ID = IconCatalog.DEFAULT_ID
         private val DEFAULT_ALIAS = ".Icon_${DEFAULT_PRESET_ID.replace('-', '_')}"
@@ -113,7 +87,7 @@ class LauncherIconManager @Inject constructor(
         }
     }
 
-    /** Enable the alias for [presetId] + [shape], deferring old alias removal if foregrounded. */
+    /** Enable the alias for [presetId] + [shape], immediately disabling every other alias. */
     suspend fun apply(presetId: String, shape: String? = null) = withContext(Dispatchers.IO) {
         val spec = IconCatalog.find(presetId)
         try {
@@ -130,6 +104,40 @@ class LauncherIconManager @Inject constructor(
 
     /** Re-assert the persisted preset + shape (boot, update, cold start). */
     suspend fun ensureApplied(presetId: String, shape: String? = null) = apply(presetId, shape)
+
+    /**
+     * Force-apply the launcher icon using Shizuku / Sui / Root shell (`pm enable`,
+     * `pm disable`, and restarting the default launcher to flush icon-pack caches).
+     */
+    suspend fun forceApplyWithPrivileged(presetId: String, shape: String? = null): Boolean = withContext(Dispatchers.IO) {
+        apply(presetId, shape)
+        val exec = shizukuExecutor.get()
+        if (!exec.ensureService()) return@withContext false
+
+        val pkg = context.packageName
+        val target = aliasName(presetId, shape)
+        val all = allAliasNames()
+
+        val enableRes = exec.executeForResult("pm enable $pkg/$pkg$target")
+        val disableCmds = all
+            .filter { it != target }
+            .joinToString(" ; ") { "pm disable $pkg/$pkg$it" }
+        if (disableCmds.isNotEmpty()) {
+            exec.executeForResult(disableCmds, timeoutMs = 12_000)
+        }
+
+        // Flush default launcher cache so icon-pack overrides / stale tiles update immediately.
+        val launcherPkg = try {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            context.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo?.packageName
+        } catch (_: Exception) { null }
+        if (!launcherPkg.isNullOrBlank() && launcherPkg != pkg) {
+            exec.executeForResult("am force-stop $launcherPkg")
+        }
+
+        enableRes.isSuccess
+    }
 
     /**
      * Custom device photo: there is no manifest alias for it, so the launcher
@@ -153,18 +161,11 @@ class LauncherIconManager @Inject constructor(
         true
     }
 
-    private suspend fun applyTargetAlias(target: String) {
+    private fun applyTargetAlias(target: String) {
         try {
             val pm = context.packageManager
             val pkg = context.packageName
             val all = allAliasNames()
-
-            val alreadyClean = isEffectivelyEnabled(pm, pkg, target) &&
-                all.all { it == target || isEffectivelyDisabled(pm, pkg, it) }
-            if (alreadyClean) {
-                pendingCleanupTarget = null
-                return
-            }
 
             // Always enable the new target alias FIRST so at least one LAUNCHER entry exists.
             if (!isEffectivelyEnabled(pm, pkg, target)) {
@@ -177,48 +178,8 @@ class LauncherIconManager @Inject constructor(
                 } catch (_: Exception) { }
             }
 
-            // Check if any non-target alias still needs to be disabled.
-            val needsDisable = all.any { it != target && !isEffectivelyDisabled(pm, pkg, it) }
-            if (!needsDisable) {
-                pendingCleanupTarget = null
-                return
-            }
-
-            val isForeground = withContext(Dispatchers.Main.immediate) {
-                runCatching {
-                    ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-                }.getOrDefault(true)
-            }
-
-            if (isForeground) {
-                // Defer disabling the old launcher alias until the user leaves the app,
-                // preventing ActivityManager from closing the active task mid-session.
-                pendingCleanupTarget = target
-                ensureLifecycleObserverRegistered()
-            } else {
-                pendingCleanupTarget = null
-                disableNonTargetAliases(target)
-            }
-        } catch (_: Exception) { }
-    }
-
-    private suspend fun ensureLifecycleObserverRegistered() {
-        if (lifecycleObserverRegistered) return
-        withContext(Dispatchers.Main.immediate) {
-            if (!lifecycleObserverRegistered) {
-                try {
-                    ProcessLifecycleOwner.get().lifecycle.addObserver(backgroundCleanupObserver)
-                    lifecycleObserverRegistered = true
-                } catch (_: Exception) { }
-            }
-        }
-    }
-
-    private fun disableNonTargetAliases(target: String) {
-        try {
-            val pm = context.packageManager
-            val pkg = context.packageName
-            for (alias in allAliasNames()) {
+            // Immediately disable every other alias so two launcher icons NEVER coexist.
+            for (alias in all) {
                 if (alias != target && !isEffectivelyDisabled(pm, pkg, alias)) {
                     try {
                         pm.setComponentEnabledSetting(

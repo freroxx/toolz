@@ -87,27 +87,14 @@ fun LiquidButton(
             effects = {
                 if (!performanceMode) {
                     vibrancy()
-                    blur(4f.dp.toPx())
-                    lens(8f.dp.toPx(), 16f.dp.toPx(), depthEffect = false, chromaticAberration = false)
+                    blur(2f.dp.toPx())
+                    lens(12f.dp.toPx(), 24f.dp.toPx())
                 } else {
                     blur(2f.dp.toPx())
                 }
             },
-            highlight = {
-                Highlight(
-                    style = HighlightStyle.Default(
-                        color = Color.White.copy(alpha = if (isDark) 0.34f else 0.58f),
-                        angle = gravityAngle,
-                        falloff = 1.4f,
-                    )
-                )
-            },
-            shadow = {
-                Shadow(
-                    radius = if (performanceMode) 2.dp else 6.dp,
-                    color = Color.Black.copy(alpha = 0.12f),
-                )
-            },
+            highlight = { Highlight.Plain },
+            shadow = null,
             onDrawSurface = {
                 if (tint.isSpecified) {
                     drawRect(tint, blendMode = BlendMode.Hue)

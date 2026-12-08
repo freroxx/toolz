@@ -1489,7 +1489,8 @@ fun ToolzNavHost(
         route: String,
         builder: (androidx.navigation.NavOptionsBuilder.() -> Unit)? = null,
     ) {
-        val blocked = com.frerox.toolz.util.SdkCompatibility.requirementForRoute(route)
+        val effectiveSdk = com.frerox.toolz.util.SdkCompatibility.effectiveSdk(context)
+        val blocked = com.frerox.toolz.util.SdkCompatibility.requirementForRoute(route, effectiveSdk)
         if (blocked != null) {
             blockedSdkRequirement = blocked
             return

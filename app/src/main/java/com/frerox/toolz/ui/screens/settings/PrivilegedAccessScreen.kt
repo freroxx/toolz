@@ -261,7 +261,7 @@ fun PrivilegedAccessScreen(
 
             item(key = "tool_clipboard") {
                 ToolSegmentRow(
-                    shape = segmentShape(0, 6),
+                    shape = segmentShape(0, 7),
                     icon = Icons.Rounded.ContentPaste,
                     title = stringResource(R.string.st_Privileged_Tool_Clipboard),
                     summary = stringResource(R.string.st_Privileged_Tool_Clipboard_Desc),
@@ -282,7 +282,7 @@ fun PrivilegedAccessScreen(
 
             item(key = "tool_purgeshot") {
                 ToolSegmentRow(
-                    shape = segmentShape(1, 6),
+                    shape = segmentShape(1, 7),
                     icon = Icons.Rounded.AutoDelete,
                     title = stringResource(R.string.st_Privileged_Tool_PurgeShot),
                     summary = stringResource(R.string.st_Privileged_Tool_PurgeShot_Desc),
@@ -300,7 +300,7 @@ fun PrivilegedAccessScreen(
 
             item(key = "tool_cleaner") {
                 ToolSegmentRow(
-                    shape = segmentShape(2, 6),
+                    shape = segmentShape(2, 7),
                     icon = Icons.Rounded.CleaningServices,
                     title = stringResource(R.string.st_Privileged_Tool_Cleaner),
                     summary = stringResource(R.string.st_Privileged_Tool_Cleaner_Desc),
@@ -313,7 +313,7 @@ fun PrivilegedAccessScreen(
 
             item(key = "tool_notifications") {
                 ToolSegmentRow(
-                    shape = segmentShape(3, 6),
+                    shape = segmentShape(3, 7),
                     icon = Icons.Rounded.NotificationsActive,
                     title = stringResource(R.string.st_Privileged_Tool_Notifications),
                     summary = stringResource(R.string.st_Privileged_Tool_Notifications_Desc),
@@ -326,7 +326,7 @@ fun PrivilegedAccessScreen(
 
             item(key = "tool_network") {
                 ToolSegmentRow(
-                    shape = segmentShape(4, 6),
+                    shape = segmentShape(4, 7),
                     icon = Icons.Rounded.WifiTethering,
                     title = stringResource(R.string.st_Privileged_Tool_Network),
                     summary = stringResource(R.string.st_Privileged_Tool_Network_Desc),
@@ -339,7 +339,7 @@ fun PrivilegedAccessScreen(
 
             item(key = "tool_webtoapp") {
                 ToolSegmentRow(
-                    shape = segmentShape(5, 6),
+                    shape = segmentShape(5, 7),
                     icon = Icons.Rounded.Language,
                     title = stringResource(R.string.st_Privileged_Tool_WebToApp),
                     summary = stringResource(R.string.st_Privileged_Tool_WebToApp_Desc),
@@ -347,6 +347,29 @@ fun PrivilegedAccessScreen(
                     masterEnabled = state.masterEnabled,
                     onCheckedChange = { haptic.tick(); viewModel.setPrivilegedWebToApp(it) },
                     onOpen = { haptic.click(); onOpenRoute(Screen.WebToApp.route) },
+                )
+            }
+
+            item(key = "tool_app_icon") {
+                ToolSegmentRow(
+                    shape = segmentShape(6, 7),
+                    icon = Icons.Rounded.AdminPanelSettings,
+                    title = "Force app icon change",
+                    summary = "Enable chosen icon via shell and restart launcher to bypass icon pack cache",
+                    checked = state.masterEnabled && (state.shizukuAuthorized || state.rootSuAvailable),
+                    masterEnabled = state.masterEnabled,
+                    onCheckedChange = {
+                        if (state.masterEnabled && (state.shizukuAuthorized || state.rootSuAvailable)) {
+                            haptic.click()
+                            viewModel.forceApplyAppIcon()
+                        }
+                    },
+                    onOpen = { haptic.click(); onOpenRoute(Screen.AppSkin.route) },
+                    inlineActionLabel = if (state.masterEnabled && (state.shizukuAuthorized || state.rootSuAvailable)) {
+                        "Force apply"
+                    } else null,
+                    inlineActionBusy = state.busyAction == "force_icon",
+                    onInlineAction = { haptic.click(); viewModel.forceApplyAppIcon() },
                 )
             }
 

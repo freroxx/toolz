@@ -18,7 +18,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.catalog.utils.rememberUISensor
 
 /**
  * Customization parameters for Liquid Glass mode (controlled by user sliders).
@@ -68,11 +67,8 @@ fun LiquidGlassSceneRoot(
     config: LiquidGlassConfig = LocalLiquidGlassConfig.current,
     content: @Composable () -> Unit,
 ) {
-    val gravityAngle = if (enabled && !config.performanceMode) {
-        rememberUISensor().gravityAngle
-    } else {
-        135f
-    }
+    // Static 135f angle avoids 60Hz accelerometer recompositions across all glass surfaces.
+    val gravityAngle = 135f
     CompositionLocalProvider(
         LocalLiquidGlassEnabled provides enabled,
         LocalLiquidGlassBackdrop provides if (enabled) backdrop else null,

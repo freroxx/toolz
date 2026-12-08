@@ -157,7 +157,7 @@ fun GlassCard(
                     refractionHeight = effRefractH.dp.toPx(),
                     refractionAmount = effRefractAmt.dp.toPx(),
                     depthEffect = !performanceMode,
-                    chromaticAberration = !performanceMode,
+                    chromaticAberration = false,
                 )
             },
             highlight = {
@@ -169,15 +169,8 @@ fun GlassCard(
                     )
                 )
             },
-            shadow = { Shadow(radius = if (performanceMode) 5.dp else 14.dp, color = Color.Black.copy(alpha = if (performanceMode) 0.10f else 0.18f)) },
-            innerShadow = {
-                if (!performanceMode) {
-                    InnerShadow(
-                        radius = 3.dp,
-                        color = Color.White.copy(alpha = if (isLight) 0.24f else 0.12f),
-                    )
-                } else null
-            },
+            shadow = { Shadow(radius = if (performanceMode) 4.dp else 10.dp, color = Color.Black.copy(alpha = if (performanceMode) 0.10f else 0.14f)) },
+            innerShadow = null,
             onDrawSurface = {
                 if (tint.isSpecified) {
                     drawRect(tint)
@@ -245,25 +238,16 @@ fun GlassSettingsRow(
             backdrop = backdrop,
             shape = { shape },
             effects = {
-                if (!performanceMode) vibrancy()
                 blur(effBlur.dp.toPx())
                 lens(
                     refractionHeight = effRefractH.dp.toPx(),
                     refractionAmount = effRefractAmt.dp.toPx(),
-                    depthEffect = !performanceMode,
-                    chromaticAberration = !performanceMode,
+                    depthEffect = false,
+                    chromaticAberration = false,
                 )
             },
-            highlight = {
-                Highlight(
-                    style = HighlightStyle.Default(
-                        color = Color.White.copy(alpha = if (performanceMode) 0.28f else if (isLight) 0.52f else 0.32f),
-                        angle = gravityAngle,
-                        falloff = 1.5f,
-                    )
-                )
-            },
-            shadow = { Shadow(radius = if (performanceMode) 4.dp else 10.dp, color = Color.Black.copy(alpha = 0.12f)) },
+            highlight = { Highlight.Plain },
+            shadow = null,
             onDrawSurface = {
                 drawRect(baseGlassSurface)
             },
@@ -395,25 +379,16 @@ fun LiquidGlassChip(
             backdrop = backdrop,
             shape = { Capsule() },
             effects = {
-                if (!performanceMode) vibrancy()
                 blur(effBlur.dp.toPx())
                 lens(
                     refractionHeight = (if (performanceMode) 4f else 8f).dp.toPx(),
                     refractionAmount = (if (performanceMode) 8f else 14f).dp.toPx(),
-                    depthEffect = !performanceMode,
-                    chromaticAberration = selected && !performanceMode,
+                    depthEffect = false,
+                    chromaticAberration = false,
                 )
             },
-            highlight = {
-                Highlight(
-                    style = HighlightStyle.Default(
-                        color = if (selected) accent.copy(alpha = 0.7f) else Color.White.copy(alpha = if (isLight) 0.55f else 0.34f),
-                        angle = gravityAngle,
-                        falloff = 1.5f,
-                    )
-                )
-            },
-            shadow = { Shadow(radius = if (performanceMode) 3.dp else 6.dp, color = Color.Black.copy(alpha = 0.10f)) },
+            highlight = { Highlight.Plain },
+            shadow = null,
             onDrawSurface = {
                 if (selected) {
                     drawRect(accent.copy(alpha = 0.22f))
