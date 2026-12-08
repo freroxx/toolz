@@ -101,22 +101,28 @@ class UpdateInstaller @Inject constructor(
         }
         return try {
             val packageManager = context.packageManager
+            @Suppress("DEPRECATION")
+            val signingFlags = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                PackageManager.GET_SIGNATURES
+            }
             val installed = packageManager.getPackageInfo(
                 context.packageName,
-                PackageManager.GET_SIGNING_CERTIFICATES,
+                signingFlags,
             )
             @Suppress("DEPRECATION")
             val archive = packageManager.getPackageArchiveInfo(
                 apkFile.absolutePath,
-                PackageManager.GET_SIGNING_CERTIFICATES,
+                signingFlags,
             ) ?: return ApkValidation.Invalid(ApkIdentity.Reason.NotAnApk)
 
             val reason = ApkIdentity.evaluate(
                 installedPackage = context.packageName,
-                installedVersionCode = installed.longVersionCode,
+                installedVersionCode = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(installed),
                 installedSigners = signerDigests(installed),
                 apkPackage = archive.packageName,
-                apkVersionCode = archive.longVersionCode,
+                apkVersionCode = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(archive),
                 apkSigners = signerDigests(archive),
             )
             if (reason == null) ApkValidation.Valid else ApkValidation.Invalid(reason)
@@ -127,17 +133,22 @@ class UpdateInstaller @Inject constructor(
     }
 
     private fun signerDigests(info: PackageInfo?): Set<String> {
-        val signingInfo = try {
-            info?.signingInfo
-        } catch (_: Exception) {
-            null
-        } ?: return emptySet()
-        val certificates = runCatching { signingInfo.apkContentsSigners.toList() }
-            .getOrElse { emptyList() }
-            .ifEmpty {
-                runCatching { signingInfo.signingCertificateHistory.toList() }
-                    .getOrDefault(emptyList())
-            }
+        val certificates = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            val signingInfo = try {
+                info?.signingInfo
+            } catch (_: Exception) {
+                null
+            } ?: return emptySet()
+            runCatching { signingInfo.apkContentsSigners.toList() }
+                .getOrElse { emptyList() }
+                .ifEmpty {
+                    runCatching { signingInfo.signingCertificateHistory.toList() }
+                        .getOrDefault(emptyList())
+                }
+        } else {
+            @Suppress("DEPRECATION")
+            info?.signatures?.toList().orEmpty()
+        }
         return certificates.mapNotNull { certificate ->
             try {
                 val digest = MessageDigest.getInstance("SHA-256")

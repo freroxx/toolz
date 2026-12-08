@@ -273,7 +273,7 @@ fun ToolzTheme(
                 onBackground = if (darkTheme) Color(0xFFFBF8FF) else Color(0xFF1B1B1F)
             )
         }
-        dynamicColor -> {
+        dynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             val dynamic = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             dynamic.copy(

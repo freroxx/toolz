@@ -28,7 +28,7 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
-    <style name="Theme.Toolz.Transparent" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Base.Theme.Toolz.Transparent" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowContentOverlay">@null</item>
@@ -39,10 +39,9 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <!-- The popup is fully transparent until Compose has the real theme
              and the prompt queue loaded. Suppress the platform starting window
-             and the Android 12+ splash so no default/uncustomised UI flashes. -->
+             so no default/uncustomised UI flashes. -->
         <item name="android:windowDisablePreview">true</item>
-        <item name="android:windowSplashScreenBackground">@android:color/transparent</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
     </style>
+
+    <style name="Theme.Toolz.Transparent" parent="Base.Theme.Toolz.Transparent" />
 </resources>

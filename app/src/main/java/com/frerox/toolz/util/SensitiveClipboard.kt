@@ -44,7 +44,13 @@ object SensitiveClipboard {
     /** Clears the clipboard; used on account deletion so no copied token survives. */
     fun clear(context: Context) {
         val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
-        runCatching { clipboard.clearPrimaryClip() }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                clipboard.clearPrimaryClip()
+            } else {
+                clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+            }
+        }
     }
 
     /** Current clipboard text, or null when empty/unreadable. */

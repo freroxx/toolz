@@ -125,8 +125,17 @@ fun WorldClockScreen(
                 else -> LocationManager.PASSIVE_PROVIDER
             }
 
-            lm.getCurrentLocation(provider, null, ContextCompat.getMainExecutor(context)) { loc ->
-                loc?.let { viewModel.updateUserLocation(it.latitude, it.longitude) }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                lm.getCurrentLocation(provider, null, ContextCompat.getMainExecutor(context)) { loc ->
+                    loc?.let { viewModel.updateUserLocation(it.latitude, it.longitude) }
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                lm.requestSingleUpdate(
+                    provider,
+                    { loc -> viewModel.updateUserLocation(loc.latitude, loc.longitude) },
+                    android.os.Looper.getMainLooper()
+                )
             }
         } catch (_: Exception) {}
     }

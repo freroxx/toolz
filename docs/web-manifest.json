@@ -1,7 +1,7 @@
 {
   "app": {
     "license": "GPL-3.0",
-    "minSdk": 31,
+    "minSdk": 26,
     "packageId": "com.frerox.toolz",
     "targetSdk": 37,
     "versionName": "1.1.8",

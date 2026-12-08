@@ -261,13 +261,17 @@ fun MusicPlayerScreen(
     }
 
     var isManageStorageGranted by remember {
-        mutableStateOf(Environment.isExternalStorageManager())
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager() else true
+        )
     }
 
     val manageStorageLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
-        isManageStorageGranted = Environment.isExternalStorageManager()
+        isManageStorageGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else true
         if (isManageStorageGranted) viewModel.scanMusic()
     }
 

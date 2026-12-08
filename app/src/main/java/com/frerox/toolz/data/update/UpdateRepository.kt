@@ -345,7 +345,7 @@ class UpdateRepository @Inject constructor(
     }
 
     fun getCurrentVersionCode(): Long = try {
-        packageInfo().longVersionCode
+        androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(packageInfo())
     } catch (e: Exception) {
         0L
     }
