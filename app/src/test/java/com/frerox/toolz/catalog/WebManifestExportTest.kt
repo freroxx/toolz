@@ -159,7 +159,7 @@ class WebManifestExportTest {
             put("app", JSONObject().apply {
                 put("versionName", BuildConfig.VERSION_NAME)
                 put("versionCode", BuildConfig.VERSION_CODE)
-                put("minSdk", 31)
+                put("minSdk", 26)
                 put("targetSdk", 37)
                 put("license", "GPL-3.0")
                 put("packageId", BuildConfig.APPLICATION_ID)

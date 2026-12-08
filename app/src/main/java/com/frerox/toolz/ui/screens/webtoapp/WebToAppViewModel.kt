@@ -868,19 +868,32 @@ class WebToAppViewModel @Inject constructor(
             runCatching {
                 if (!apkFile.exists()) error("APK file not found; please rebuild")
                 withContext(Dispatchers.IO) {
-                    val values = android.content.ContentValues().apply {
-                        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, apkFile.name)
-                        put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
-                        put(
-                            android.provider.MediaStore.Downloads.RELATIVE_PATH,
-                            "${android.os.Environment.DIRECTORY_DOWNLOADS}/Toolz/WebToApp",
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                        val values = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.Downloads.DISPLAY_NAME, apkFile.name)
+                            put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
+                            put(
+                                android.provider.MediaStore.Downloads.RELATIVE_PATH,
+                                "${android.os.Environment.DIRECTORY_DOWNLOADS}/Toolz/WebToApp",
+                            )
+                        }
+                        val resolver = context.contentResolver
+                        val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                            ?: error("Unable to save to Downloads")
+                        resolver.openOutputStream(uri)?.use { out ->
+                            apkFile.inputStream().use { input -> input.copyTo(out) }
+                        }
+                    } else {
+                        @Suppress("DEPRECATION")
+                        val downloadsDir = java.io.File(
+                            android.os.Environment.getExternalStoragePublicDirectory(
+                                android.os.Environment.DIRECTORY_DOWNLOADS,
+                            ),
+                            "Toolz/WebToApp",
                         )
-                    }
-                    val resolver = context.contentResolver
-                    val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                        ?: error("Unable to save to Downloads")
-                    resolver.openOutputStream(uri)?.use { out ->
-                        apkFile.inputStream().use { input -> input.copyTo(out) }
+                        downloadsDir.mkdirs()
+                        val dest = java.io.File(downloadsDir, apkFile.name)
+                        apkFile.copyTo(dest, overwrite = true)
                     }
                 }
                 val viewDownloads = Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
