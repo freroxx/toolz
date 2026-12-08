@@ -25,6 +25,7 @@ import com.frerox.toolz.data.clipboard.ClipboardAiProcessor
 import com.frerox.toolz.data.clipboard.ClipboardAttachment
 import com.frerox.toolz.data.clipboard.ClipboardBlobStore
 import com.frerox.toolz.data.clipboard.ClipboardCaptureProcessor
+import com.frerox.toolz.data.clipboard.ClipboardCaptureState
 import com.frerox.toolz.data.clipboard.ClipboardClassifier
 import com.frerox.toolz.data.clipboard.ClipboardDao
 import com.frerox.toolz.data.clipboard.ClipboardEntry
@@ -57,6 +58,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -532,11 +534,17 @@ class ClipboardViewModel @Inject constructor(
         }
         clipboardManager?.addPrimaryClipChangedListener(foregroundClipListener)
         viewModelScope.launch {
-            ToolzForegroundTracker.hasWindowFocus.collect { focused ->
-                if (focused && !serviceOwnsCapture()) {
-                    refreshClipboard(notify = false)
+            combine(
+                ToolzForegroundTracker.hasWindowFocus,
+                settingsRepository.clipboardMonitoringEnabled,
+            ) { focused, monitoring -> focused && monitoring }
+                .distinctUntilChanged()
+                .collect { shouldCapture ->
+                    if (shouldCapture) {
+                        kotlinx.coroutines.delay(150L)
+                        refreshClipboard(notify = false)
+                    }
                 }
-            }
         }
         viewModelScope.launch {
             for (event in foregroundClipEvents) {
@@ -720,7 +728,9 @@ class ClipboardViewModel @Inject constructor(
         // its retention. The screen listener still owns capture when the
         // service is absent or cannot read the clipboard, so refresh then to
         // pick up copies made while Toolz was backgrounded.
-        if (!serviceOwnsCapture()) {
+        if (ToolzForegroundTracker.hasWindowFocus.value && monitoringEnabled) {
+            refreshClipboard(notify = false)
+        } else if (!serviceOwnsCapture()) {
             refreshClipboard(notify = false)
         } else if (monitoringEnabled) {
             ClipboardService.requestCapture(application, ClipboardSource.POLL, dedupe = true)
@@ -1105,6 +1115,8 @@ class ClipboardViewModel @Inject constructor(
         viewModelScope.launch {
             lastDeletedIds = listOf(entry.id)
             clipboardDao.softDelete(entry.id, System.currentTimeMillis())
+            lastHandledClipFingerprint = null
+            ClipboardCaptureState.clearFingerprint()
             refreshStats()
             _events.send(ClipboardEvent.Message(ClipboardMessage.DELETED, count = 1))
         }
@@ -1228,6 +1240,8 @@ class ClipboardViewModel @Inject constructor(
         }
         viewModelScope.launch {
             retentionManager.emptyTrash()
+            lastHandledClipFingerprint = null
+            ClipboardCaptureState.clearFingerprint()
             refreshStats()
             _events.send(ClipboardEvent.Message(ClipboardMessage.TRASH_EMPTY))
         }
@@ -1243,6 +1257,8 @@ class ClipboardViewModel @Inject constructor(
         }
         viewModelScope.launch {
             retentionManager.clearAllUnpinned()
+            lastHandledClipFingerprint = null
+            ClipboardCaptureState.clearFingerprint()
             refreshStats()
             _events.send(ClipboardEvent.Message(ClipboardMessage.CLEARED))
         }
@@ -1431,6 +1447,8 @@ class ClipboardViewModel @Inject constructor(
                     // report a result for an explicit paste, otherwise the
                     // popup spinner waits forever for an event that never comes.
                     ClipboardSelfCopyGuard.consume(payload) -> {
+                        val fingerprint = ClipboardHashing.payloadFingerprint(payload)
+                        ClipboardCaptureState.markHandled(payload.clipTimestamp, fingerprint)
                         if (notify) emit(ClipboardMessage.BUMPED)
                     }
                     else -> {
@@ -1443,11 +1461,12 @@ class ClipboardViewModel @Inject constructor(
                         // produces a fresh ClipDescription timestamp, so a
                         // repeat copy of identical text is still processed.
                         val alreadyHandled = !notify && (
-                            if (clipTimestamp != null) {
-                                clipTimestamp <= lastHandledClipTimestamp
-                            } else {
-                                fingerprint == lastHandledClipFingerprint
-                            }
+                            ClipboardCaptureState.isAlreadyHandled(clipTimestamp, fingerprint) ||
+                                if (clipTimestamp != null) {
+                                    clipTimestamp <= lastHandledClipTimestamp
+                                } else {
+                                    fingerprint == lastHandledClipFingerprint
+                                }
                             )
                         if (!alreadyHandled) {
                             val result = captureProcessor.process(payload, exclude)
@@ -1457,11 +1476,14 @@ class ClipboardViewModel @Inject constructor(
                             if (result.outcome == ClipboardCaptureProcessor.Outcome.INSERTED) {
                                 aiProcessor.processQueued(1)
                             }
-                            lastHandledClipTimestamp = maxOf(
-                                lastHandledClipTimestamp,
-                                clipTimestamp ?: 0L,
-                            )
-                            lastHandledClipFingerprint = fingerprint
+                            if (result.outcome != ClipboardCaptureProcessor.Outcome.FAILED) {
+                                lastHandledClipTimestamp = maxOf(
+                                    lastHandledClipTimestamp,
+                                    clipTimestamp ?: 0L,
+                                )
+                                lastHandledClipFingerprint = fingerprint
+                                ClipboardCaptureState.markHandled(clipTimestamp, fingerprint)
+                            }
                         }
                     }
                 }
@@ -1520,9 +1542,11 @@ class ClipboardViewModel @Inject constructor(
         val items = buildList {
             for (index in 0 until clip.itemCount) {
                 val item = clip.getItemAt(index) ?: continue
+                val rawText = item.text?.toString()
+                    ?: if (item.uri == null) item.coerceToText(application)?.toString() else null
                 add(
                     ClipboardPayloadItem(
-                        text = item.text?.toString(),
+                        text = rawText,
                         html = item.htmlText,
                         uri = item.uri,
                         mimeType = description?.getMimeType(index),

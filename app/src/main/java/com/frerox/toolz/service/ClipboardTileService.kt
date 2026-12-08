@@ -31,7 +31,9 @@ class ClipboardTileService : TileService() {
         qsTile?.apply {
             state = Tile.STATE_INACTIVE
             label = getString(R.string.st_Manifest_ClipboardTile)
-            subtitle = getString(R.string.st_ClipboardTile_subtitle)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                subtitle = getString(R.string.st_ClipboardTile_subtitle)
+            }
             icon = Icon.createWithResource(this@ClipboardTileService, R.drawable.ic_clipboard)
             updateTile()
         }
