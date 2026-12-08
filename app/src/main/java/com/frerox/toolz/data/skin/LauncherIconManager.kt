@@ -8,8 +8,15 @@ package com.frerox.toolz.data.skin
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,15 +31,36 @@ import javax.inject.Singleton
  * circle mark (`.Icon_<san>_circle`). [shape] picks the variant, so Circle
  * genuinely reshapes the home-screen tile instead of being in-app only.
  *
- * Fail-open everywhere: launchers refresh on their own schedule, and some
- * take a few seconds to pick up the change.
+ * To prevent Android's ActivityManager from closing the foreground app when
+ * its active LAUNCHER alias is disabled, we enable the new alias immediately
+ * and defer disabling old aliases until the process moves to background
+ * (`ON_STOP`).
  */
 @Singleton
 class LauncherIconManager @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var pendingCleanupTarget: String? = null
+
+    @Volatile
+    private var lifecycleObserverRegistered = false
+
+    private val backgroundCleanupObserver = object : DefaultLifecycleObserver {
+        override fun onStop(owner: LifecycleOwner) {
+            val target = pendingCleanupTarget ?: return
+            pendingCleanupTarget = null
+            scope.launch {
+                disableNonTargetAliases(target)
+            }
+        }
+    }
+
     companion object {
         const val DEFAULT_PRESET_ID = IconCatalog.DEFAULT_ID
+        private val DEFAULT_ALIAS = ".Icon_${DEFAULT_PRESET_ID.replace('-', '_')}"
 
         /** Alias suffix per preset id (mirrors the manifest `.Icon_<san>` names). */
         fun aliasSuffix(presetId: String): String =
@@ -50,16 +78,31 @@ class LauncherIconManager @Inject constructor(
                 listOf(".Icon_$san", ".Icon_${san}_circle")
             }.distinct()
 
+        private fun isEffectivelyEnabled(pm: PackageManager, pkg: String, alias: String): Boolean {
+            val state = try {
+                pm.getComponentEnabledSetting(ComponentName(pkg, pkg + alias))
+            } catch (_: Exception) {
+                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+            }
+            return state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+                (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && alias == DEFAULT_ALIAS)
+        }
+
+        private fun isEffectivelyDisabled(pm: PackageManager, pkg: String, alias: String): Boolean {
+            val state = try {
+                pm.getComponentEnabledSetting(ComponentName(pkg, pkg + alias))
+            } catch (_: Exception) {
+                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+            }
+            return state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
+                (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && alias != DEFAULT_ALIAS)
+        }
+
         /** Ground truth for notifications: which tile alias is currently enabled. */
         fun enabledAlias(context: Context): String? = try {
             val pm = context.packageManager
             val pkg = context.packageName
-            allAliasNames().firstOrNull {
-                try {
-                    pm.getComponentEnabledSetting(ComponentName(pkg, pkg + it)) ==
-                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                } catch (_: Exception) { false }
-            }
+            allAliasNames().firstOrNull { isEffectivelyEnabled(pm, pkg, it) }
         } catch (_: Exception) { null }
 
         /** Preset id behind an alias name (`.Icon_grape_haze_circle` -> `grape-haze`). */
@@ -70,11 +113,9 @@ class LauncherIconManager @Inject constructor(
         }
     }
 
-    /** Enable the alias for [presetId] + [shape], disable every other icon alias. */
+    /** Enable the alias for [presetId] + [shape], deferring old alias removal if foregrounded. */
     suspend fun apply(presetId: String, shape: String? = null) = withContext(Dispatchers.IO) {
         val spec = IconCatalog.find(presetId)
-        // Mirror the pick to SharedPreferences so NotificationHelper (which can't
-        // touch DataStore synchronously) renders notification art for this preset.
         try {
             context.getSharedPreferences("toolz_icon", Context.MODE_PRIVATE).edit()
                 .putString("preset_id", spec.id)
@@ -82,38 +123,8 @@ class LauncherIconManager @Inject constructor(
                 .putInt("body_argb", spec.bodyStart.toInt())
                 .apply()
         } catch (_: Exception) { }
-        val target = aliasName(presetId, shape)
-        try {
-            val pm = context.packageManager
-            val pkg = context.packageName
-            var changed = false
-            for (alias in allAliasNames()) {
-                val want = if (alias == target) {
-                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                } else {
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                }
-                val current = try {
-                    pm.getComponentEnabledSetting(ComponentName(pkg, pkg + alias))
-                } catch (_: Exception) {
-                    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-                }
-                if (current != want) {
-                    try {
-                        pm.setComponentEnabledSetting(
-                            ComponentName(pkg, pkg + alias),
-                            want,
-                            PackageManager.DONT_KILL_APP,
-                        )
-                        changed = true
-                    } catch (_: Exception) { }
-                }
-            }
-            // Unknown ids (e.g. server "custom") fall back to the default alias,
-            // which is already enabled above when nothing matched.
-            if (!changed) Unit
-        } catch (_: Exception) { }
-        // Wake ongoing notifications so the shade follows the new tile immediately.
+
+        applyTargetAlias(aliasName(presetId, shape))
         try { com.frerox.toolz.util.IconChangeBus.notifyChanged() } catch (_: Exception) { }
     }
 
@@ -136,22 +147,88 @@ class LauncherIconManager @Inject constructor(
                 .putInt("body_argb", IconCatalog.find(fallback).bodyStart.toInt())
                 .apply()
         } catch (_: Exception) { }
+
+        applyTargetAlias(aliasName(fallback, shape))
+        try { com.frerox.toolz.util.IconChangeBus.notifyChanged() } catch (_: Exception) { }
+        true
+    }
+
+    private suspend fun applyTargetAlias(target: String) {
         try {
             val pm = context.packageManager
             val pkg = context.packageName
-            val target = aliasName(fallback, shape)
-            for (alias in allAliasNames()) {
+            val all = allAliasNames()
+
+            val alreadyClean = isEffectivelyEnabled(pm, pkg, target) &&
+                all.all { it == target || isEffectivelyDisabled(pm, pkg, it) }
+            if (alreadyClean) {
+                pendingCleanupTarget = null
+                return
+            }
+
+            // Always enable the new target alias FIRST so at least one LAUNCHER entry exists.
+            if (!isEffectivelyEnabled(pm, pkg, target)) {
                 try {
                     pm.setComponentEnabledSetting(
-                        ComponentName(pkg, pkg + alias),
-                        if (alias == target) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                        else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        ComponentName(pkg, pkg + target),
+                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                         PackageManager.DONT_KILL_APP,
                     )
                 } catch (_: Exception) { }
             }
+
+            // Check if any non-target alias still needs to be disabled.
+            val needsDisable = all.any { it != target && !isEffectivelyDisabled(pm, pkg, it) }
+            if (!needsDisable) {
+                pendingCleanupTarget = null
+                return
+            }
+
+            val isForeground = withContext(Dispatchers.Main.immediate) {
+                runCatching {
+                    ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                }.getOrDefault(true)
+            }
+
+            if (isForeground) {
+                // Defer disabling the old launcher alias until the user leaves the app,
+                // preventing ActivityManager from closing the active task mid-session.
+                pendingCleanupTarget = target
+                ensureLifecycleObserverRegistered()
+            } else {
+                pendingCleanupTarget = null
+                disableNonTargetAliases(target)
+            }
         } catch (_: Exception) { }
-        try { com.frerox.toolz.util.IconChangeBus.notifyChanged() } catch (_: Exception) { }
-        true
+    }
+
+    private suspend fun ensureLifecycleObserverRegistered() {
+        if (lifecycleObserverRegistered) return
+        withContext(Dispatchers.Main.immediate) {
+            if (!lifecycleObserverRegistered) {
+                try {
+                    ProcessLifecycleOwner.get().lifecycle.addObserver(backgroundCleanupObserver)
+                    lifecycleObserverRegistered = true
+                } catch (_: Exception) { }
+            }
+        }
+    }
+
+    private fun disableNonTargetAliases(target: String) {
+        try {
+            val pm = context.packageManager
+            val pkg = context.packageName
+            for (alias in allAliasNames()) {
+                if (alias != target && !isEffectivelyDisabled(pm, pkg, alias)) {
+                    try {
+                        pm.setComponentEnabledSetting(
+                            ComponentName(pkg, pkg + alias),
+                            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                            PackageManager.DONT_KILL_APP,
+                        )
+                    } catch (_: Exception) { }
+                }
+            }
+        } catch (_: Exception) { }
     }
 }

@@ -237,13 +237,62 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
     @Inject
     lateinit var updateManager: com.frerox.toolz.data.update.UpdateManager
 
+    @Inject
+    lateinit var clipboardCaptureProcessor: com.frerox.toolz.data.clipboard.ClipboardCaptureProcessor
+
     private val currentIntentState = mutableStateOf<Intent?>(null)
     private val currentIntentVersion = mutableStateOf(0L)
+    private var clipboardFocusJob: kotlinx.coroutines.Job? = null
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         ToolzApplication.setFocused(hasFocus)
         ToolzForegroundTracker.onWindowFocusChanged(hasFocus)
+        clipboardFocusJob?.cancel()
+        if (hasFocus) {
+            captureClipboardOnFocus()
+        }
+    }
+
+    private fun captureClipboardOnFocus() {
+        if (!::clipboardCaptureProcessor.isInitialized || !::settingsRepository.isInitialized) return
+        val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return
+        clipboardFocusJob = lifecycleScope.launch {
+            val monitoring = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { settingsRepository.clipboardMonitoringEnabled.first() }.getOrDefault(false)
+            }
+            if (!monitoring) return@launch
+            // Android 10–17 (and One UI) can fire onWindowFocusChanged(true) before
+            // WindowManager finishes transferring clipboard focus; retry briefly if null.
+            val retryDelaysMs = longArrayOf(0L, 160L, 380L)
+            for (delayMs in retryDelaysMs) {
+                if (delayMs > 0L) kotlinx.coroutines.delay(delayMs)
+                if (!hasWindowFocus()) return@launch
+                val payload = com.frerox.toolz.data.clipboard.readSystemClipboardPayload(
+                    context = this@MainActivity,
+                    manager = cm,
+                    source = com.frerox.toolz.data.clipboard.ClipboardSource.MANUAL,
+                ) ?: continue
+                val fingerprint = com.frerox.toolz.data.clipboard.ClipboardHashing.payloadFingerprint(payload)
+                if (com.frerox.toolz.data.clipboard.ClipboardSelfCopyGuard.consume(payload)) {
+                    com.frerox.toolz.data.clipboard.ClipboardCaptureState.markHandled(payload.clipTimestamp, fingerprint)
+                    return@launch
+                }
+                if (com.frerox.toolz.data.clipboard.ClipboardCaptureState.isAlreadyHandled(payload.clipTimestamp, fingerprint)) {
+                    return@launch
+                }
+                val exclude = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { settingsRepository.clipboardExcludeSensitive.first() }.getOrDefault(false)
+                }
+                val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    clipboardCaptureProcessor.process(payload, exclude)
+                }
+                if (result.outcome != com.frerox.toolz.data.clipboard.ClipboardCaptureProcessor.Outcome.FAILED) {
+                    com.frerox.toolz.data.clipboard.ClipboardCaptureState.markHandled(payload.clipTimestamp, fingerprint)
+                }
+                return@launch
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -573,7 +622,8 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
                     LoadingOverlay(
                         isVisible = loadingVisible,
                         loadingMessage = loadingMessage,
-                        loadingProgress = loadingProgress
+                        loadingProgress = loadingProgress,
+                        onSkip = loadingViewModel::skipLoading,
                     )
 
                     OfflineTransitionOverlay(
