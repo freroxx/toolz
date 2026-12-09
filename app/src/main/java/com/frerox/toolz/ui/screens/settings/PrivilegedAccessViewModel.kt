@@ -52,6 +52,7 @@ data class PrivilegedAccessUiState(
     val privNotifications: Boolean = true,
     val privNetwork: Boolean = true,
     val privWebToApp: Boolean = true,
+    val iconRestartPrompt: Boolean = false,
     val testingShell: Boolean = false,
     val shellTestResult: String? = null,
     val busyAction: String? = null,
@@ -260,16 +261,21 @@ class PrivilegedAccessViewModel @Inject constructor(
                 val preset = if (liquidGlass) IconCatalog.LIQUID_GLASS_ID
                 else runCatching { settingsRepository.appIconPresetId.first() }.getOrDefault(IconCatalog.DEFAULT_ID)
                 val shape = runCatching { settingsRepository.appIconShape.first() }.getOrNull()
-                launcherIconManager.forceApplyWithPrivileged(preset, shape)
+                launcherIconManager.forceApplyWithPrivileged(preset, shape, shizukuExecutor)
             }
             _runtime.update {
                 it.copy(
                     busyAction = null,
+                    iconRestartPrompt = ok,
                     actionFeedback = if (ok) "App icon applied — exactly one home-screen tile enabled."
-                    else "Could not apply the app icon.",
+                    else "Could not apply the app icon. Your current icon is unchanged.",
                 )
             }
         }
+    }
+
+    fun dismissIconRestartPrompt() {
+        _runtime.update { it.copy(iconRestartPrompt = false) }
     }
 
     fun clearFeedback() {

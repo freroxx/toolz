@@ -328,6 +328,24 @@ class ShizukuShellExecutor @Inject constructor(
         null
     }
 
+    /**
+     * Toggles a component through the Shizuku user service binder (shell
+     * user, `DONT_KILL_APP`). False when Shizuku is unavailable or the
+     * bound user service predates this method (stale process after update).
+     */
+    suspend fun setComponentEnabledSetting(component: String, enabled: Boolean): Boolean =
+        withContext(Dispatchers.IO) {
+            if (!ShizukuHelper.masterEnabled) return@withContext false
+            if (!ensureService()) return@withContext false
+            val service = userService ?: return@withContext false
+            try {
+                service.setComponentEnabledSetting(component, enabled)
+            } catch (e: Exception) {
+                android.util.Log.w("ShizukuShellExecutor", "Privileged component toggle failed: ${e.message}")
+                false
+            }
+        }
+
     private fun readClipboardViaRootSu(): String? {
         val result = executeViaRootSu("cmd clipboard get 2>/dev/null")
         val output = result.stdout

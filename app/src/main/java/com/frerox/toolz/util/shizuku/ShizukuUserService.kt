@@ -94,6 +94,44 @@ class ShizukuUserService : IUserService.Stub() {
         readClipboardViaBinder() ?: readClipboardViaShellCommand()
 
     /**
+     * Toggles a component through `IPackageManager` as the shell user, with
+     * `DONT_KILL_APP` so swapping the alias that hosts the foreground
+     * activity never kills this process. Used as the privileged fallback
+     * when the in-process PackageManager toggle cannot be verified (some
+     * ROMs silently drop it). Signature is reflected: hidden API shapes
+     * differ across releases (3-arg with flags, older 2-arg without).
+     */
+    override fun setComponentEnabledSetting(component: String, enabled: Boolean): Boolean = try {
+        val componentClass = Class.forName("android.content.ComponentName")
+        val cn = componentClass
+            .getMethod("unflattenFromString", String::class.java)
+            .invoke(null, component) ?: return false
+        val serviceManager = Class.forName("android.os.ServiceManager")
+        val binder = serviceManager
+            .getMethod("getService", String::class.java)
+            .invoke(null, "package") as? IBinder ?: return false
+        val stub = Class.forName("android.content.pm.IPackageManager\$Stub")
+        val pm = stub
+            .getMethod("asInterface", IBinder::class.java)
+            .invoke(null, binder) ?: return false
+        val method = pm.javaClass.methods.firstOrNull {
+            it.name == "setComponentEnabledSetting" && it.parameterCount == 3
+        } ?: pm.javaClass.methods.firstOrNull {
+            it.name == "setComponentEnabledSetting" && it.parameterCount == 2
+        } ?: return false
+        // COMPONENT_ENABLED_STATE_ENABLED = 1, DISABLED = 2, DONT_KILL_APP = 1.
+        if (method.parameterCount == 3) {
+            method.invoke(pm, cn, if (enabled) 1 else 2, 1)
+        } else {
+            method.invoke(pm, cn, if (enabled) 1 else 2)
+        }
+        true
+    } catch (e: Exception) {
+        e.printStackTrace()
+        false
+    }
+
+    /**
      * Calls `IClipboard.getPrimaryClip` directly. The method signature has
      * changed across Android releases, so the arguments are derived from the
      * reflected parameter types instead of hardcoding one version.

@@ -401,6 +401,19 @@ fun PrivilegedAccessScreen(
         }
     }
 
+    if (state.iconRestartPrompt) {
+        IconChangeRestartDialog(
+            title = "App icon applied",
+            message = "Restart Toolz so your launcher updates the home screen icon.",
+            cancelLabel = "Later",
+            onConfirmRestart = {
+                viewModel.dismissIconRestartPrompt()
+                restartToolzApp(context)
+            },
+            onCancelUndo = { viewModel.dismissIconRestartPrompt() },
+        )
+    }
+
     if (showSetupSheet) {
         ShizukuSetupBottomSheet(
             onDismiss = {

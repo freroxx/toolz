@@ -8,6 +8,7 @@ package com.frerox.toolz.data.skin
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import com.frerox.toolz.util.shizuku.ShizukuShellExecutor
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -83,8 +84,38 @@ class LauncherIconManager @Inject constructor(
         }
     }
 
-    /** Enable the alias for [presetId] + [shape], immediately disabling every other alias. */
-    suspend fun apply(presetId: String, shape: String? = null) = withContext(Dispatchers.IO) {
+    /** Enable the alias for [presetId] + [shape], immediately disabling every other alias. Verified. */
+    suspend fun apply(presetId: String, shape: String? = null): Boolean =
+        applyInternal(presetId, shape, executor = null)
+
+    /** Re-assert the persisted preset + shape (boot, update, cold start). */
+    suspend fun ensureApplied(presetId: String, shape: String? = null): Boolean =
+        apply(presetId, shape)
+
+    /**
+     * Force-apply the launcher icon, with a privileged fallback.
+     *
+     * The in-process PackageManager toggle is tried first and the result is
+     * verified by reading component state back. Only when that cannot be
+     * verified does the Shizuku user-service binder toggle run (shell user,
+     * still `DONT_KILL_APP`). The old shell variant ran `pm enable` /
+     * `pm disable` plus `am force-stop <launcher>`: disabling the alias
+     * hosting the foreground activity killed the task, and an interrupted
+     * disable list left a duplicate icon. This path never kills the process,
+     * never force-stops anything, and reports failure honestly instead of
+     * the previous unconditional success.
+     */
+    suspend fun forceApplyWithPrivileged(
+        presetId: String,
+        shape: String? = null,
+        executor: ShizukuShellExecutor? = null,
+    ): Boolean = applyInternal(presetId, shape, executor)
+
+    private suspend fun applyInternal(
+        presetId: String,
+        shape: String?,
+        executor: ShizukuShellExecutor?,
+    ): Boolean = withContext(Dispatchers.IO) {
         val spec = IconCatalog.find(presetId)
         try {
             context.getSharedPreferences("toolz_icon", Context.MODE_PRIVATE).edit()
@@ -94,30 +125,12 @@ class LauncherIconManager @Inject constructor(
                 .apply()
         } catch (_: Exception) { }
 
-        applyTargetAlias(aliasName(presetId, shape))
-        try { com.frerox.toolz.util.IconChangeBus.notifyChanged() } catch (_: Exception) { }
-    }
-
-    /** Re-assert the persisted preset + shape (boot, update, cold start). */
-    suspend fun ensureApplied(presetId: String, shape: String? = null) = apply(presetId, shape)
-
-    /**
-     * Force-apply the launcher icon.
-     *
-     * Reuses the PackageManager toggle path from [apply]. The previous shell
-     * variant ran `pm enable`/`pm disable` and `am force-stop <launcher>`:
-     * shell component toggles are applied without `DONT_KILL_APP`, so disabling
-     * the alias that hosts the foreground activity killed the task (which the
-     * launcher then relaunched — the crash loop), and if the long `;`-joined
-     * disable list was interrupted a second LAUNCHER alias survived, leaving an
-     * unremovable duplicate home-screen icon. PackageManager enables the target
-     * first, disables every other alias, and never kills this process.
-     */
-    suspend fun forceApplyWithPrivileged(presetId: String, shape: String? = null): Boolean =
-        withContext(Dispatchers.IO) {
-            apply(presetId, shape)
-            true
+        val ok = applyTargetAlias(aliasName(presetId, shape), executor)
+        if (ok) {
+            try { com.frerox.toolz.util.IconChangeBus.notifyChanged() } catch (_: Exception) { }
         }
+        ok
+    }
 
     /**
      * Custom device photo: there is no manifest alias for it, so the launcher
@@ -136,40 +149,77 @@ class LauncherIconManager @Inject constructor(
                 .apply()
         } catch (_: Exception) { }
 
-        applyTargetAlias(aliasName(fallback, shape))
-        try { com.frerox.toolz.util.IconChangeBus.notifyChanged() } catch (_: Exception) { }
-        true
+        val ok = applyTargetAlias(aliasName(fallback, shape), executor = null)
+        if (ok) {
+            try { com.frerox.toolz.util.IconChangeBus.notifyChanged() } catch (_: Exception) { }
+        }
+        ok
     }
 
-    private fun applyTargetAlias(target: String) {
-        try {
-            val pm = context.packageManager
-            val pkg = context.packageName
-            val all = allAliasNames()
+    /**
+     * Swap the enabled alias with verification at both steps.
+     *
+     * Step 1 enables the target and reads state back. If the target cannot
+     * be enabled, nothing else is touched: the currently enabled alias stays
+     * enabled (or, when none is, the manifest default is rescued). This is
+     * the case that used to strand the app with zero launcher icons, which
+     * reads exactly like wiped data. Step 2 disables every other alias and
+     * verifies each one. Returns true only when exactly the target is on.
+     */
+    private suspend fun applyTargetAlias(
+        target: String,
+        executor: ShizukuShellExecutor?,
+    ): Boolean {
+        val pm = context.packageManager
+        val pkg = context.packageName
+        val all = allAliasNames()
 
-            // Always enable the new target alias FIRST so at least one LAUNCHER entry exists.
+        fun setViaPm(alias: String, enabled: Boolean) {
+            try {
+                pm.setComponentEnabledSetting(
+                    ComponentName(pkg, pkg + alias),
+                    if (enabled) {
+                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    } else {
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    },
+                    PackageManager.DONT_KILL_APP,
+                )
+            } catch (_: Exception) { }
+        }
+
+        suspend fun setViaPrivileged(alias: String, enabled: Boolean): Boolean {
+            val exec = executor ?: return false
+            val flat = ComponentName(pkg, pkg + alias).flattenToShortString()
+            return exec.setComponentEnabledSetting(flat, enabled)
+        }
+
+        if (!isEffectivelyEnabled(pm, pkg, target)) {
+            setViaPm(target, enabled = true)
             if (!isEffectivelyEnabled(pm, pkg, target)) {
-                try {
-                    pm.setComponentEnabledSetting(
-                        ComponentName(pkg, pkg + target),
-                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                        PackageManager.DONT_KILL_APP,
-                    )
-                } catch (_: Exception) { }
+                setViaPrivileged(target, enabled = true)
             }
-
-            // Immediately disable every other alias so two launcher icons NEVER coexist.
-            for (alias in all) {
-                if (alias != target && !isEffectivelyDisabled(pm, pkg, alias)) {
-                    try {
-                        pm.setComponentEnabledSetting(
-                            ComponentName(pkg, pkg + alias),
-                            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                            PackageManager.DONT_KILL_APP,
-                        )
-                    } catch (_: Exception) { }
+        }
+        if (!isEffectivelyEnabled(pm, pkg, target)) {
+            val anyEnabled = all.any { isEffectivelyEnabled(pm, pkg, it) }
+            if (!anyEnabled) {
+                setViaPm(DEFAULT_ALIAS, enabled = true)
+                if (!isEffectivelyEnabled(pm, pkg, DEFAULT_ALIAS)) {
+                    setViaPrivileged(DEFAULT_ALIAS, enabled = true)
                 }
             }
-        } catch (_: Exception) { }
+            return false
+        }
+
+        for (alias in all) {
+            if (alias == target || isEffectivelyDisabled(pm, pkg, alias)) continue
+            setViaPm(alias, enabled = false)
+            if (!isEffectivelyDisabled(pm, pkg, alias)) {
+                setViaPrivileged(alias, enabled = false)
+            }
+        }
+
+        return isEffectivelyEnabled(pm, pkg, target) &&
+            all.filter { it != target }.all { isEffectivelyDisabled(pm, pkg, it) }
     }
 }
