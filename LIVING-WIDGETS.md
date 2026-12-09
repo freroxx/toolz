@@ -15,7 +15,11 @@ into private app storage, and never uploaded.
 - **Tool screen** — the Living Widgets route in Toolz (`living_frames` remains
   a legacy route alias).
 - **Background work** — WorkManager renders widgets after updates/resizes and
-  an hourly watchdog repairs lost slideshow alarms and stale bindings.
+  an hourly watchdog repairs lost slideshow alarms and stale bindings. The
+  provider declares `updatePeriodMillis="0"`
+  (`res/xml/living_frames_widget_info.xml`): there is no periodic AppWidget
+  broadcast — playback is the flipper inside the pushed `RemoteViews`, and
+  refreshes happen on configure/resize/tap/slideshow alarms plus the watchdog.
 - **Limits** — 900 frames per animation, 30 photos per slideshow, 640 MB per
   set, 1 GB total Living Widgets quota, and at least 256 MB free device
   storage before an import.
@@ -68,7 +72,10 @@ All imports are staged and published as follows:
 
 1. Decode and encode one frame at a time into `<id>.tmp/`.
 2. Enforce frame-count, per-set, quota, and free-space limits as bytes land.
-3. Write a cover image and `fsync` every file.
+3. Write the cover image (from the first frame) and `fsync` it. Frames are
+   deliberately **not** fsynced one by one — they are staging files until
+   publish, so a crash leaves an orphan for cleanup, never a half-published
+   set (`LivingFrameImporter.kt:717-719`).
 4. Move the complete staging directory into place.
 5. Persist metadata atomically; only then does the set appear in the library.
 
@@ -191,7 +198,10 @@ reclaimable orphan folders.
   bitmaps, not repeated display children, so a 60 fps request over a 12 fps
   source is not charged five times for the same picture. The plan returns null
   when the loop is too long, would need more than 240 children, or would have
-  to fall below the sharpness floor; only then does the widget stream.
+  to fall below the sharpness floor; then the widget streams. One exception:
+  if streaming also fails (some launchers reject collection widgets entirely),
+  a relaxed static loop at the 40% floor (`RELAXED_STATIC_SCALE`) is the last
+  resort before the placeholder (`LivingFramesWidgetHelper.kt:553-559`).
 - **Bitmap budget.** The RemoteViews ceiling is
   `6 × screen width × screen height × 4` bytes. Toolz uses at most 55% of it,
   counting unique bitmaps plus per-child binder overhead. An opaque video can
@@ -447,7 +457,8 @@ For a full build check:
 
 - Static playback now requires 80% of the widget's pixel size; otherwise the
   widget streams at a resolution the launcher can hold instead of pinning a
-  soft copy into the home screen.
+  soft copy into the home screen (with a relaxed 40% static loop only when a
+  launcher rejects streaming collections outright).
 - The static planner budgets unique bitmaps and chooses the highest fps that
   clears that floor, so repeated display children no longer inflate memory or
   force an unnecessary downscale.
@@ -470,9 +481,11 @@ For a full build check:
 - Added a real speed control (×0.25–×4) separate from FPS, plus a 40–100%
   render-resolution control. Speed resamples the display sequence; resolution
   lowers rendering cost. Neither re-encodes stored frames.
-- Long clips are the default: the clip sheet starts at 12 seconds, supports up
-  to 30 seconds, and has a scrollable body with a fixed **Create loop**
-  button. The selected import quality is passed explicitly to the importer.
+- Long clips are the default: the clip sheet started at 12 seconds in this
+  pass (later moved to the current 8-second default — see Video above),
+  supports up to 30 seconds, and has a scrollable body with a fixed
+  **Create loop** button. The selected import quality is passed explicitly
+  to the importer.
 - Imports can be hidden and keep running in the background, with a persistent
   library progress card, an ongoing notification, and cancel from either.
 - Storage estimates now use source dimensions and measured bits-per-pixel
@@ -485,8 +498,10 @@ For a full build check:
 
 ### Living Widgets hardening
 
-- Imports are streamed, staged, and only published after every frame is
-  durable; cancelled imports no longer leave partial sets.
+- Imports are streamed and staged, and only published after encoding
+  completes (frames are closed/flushed but deliberately not fsynced one by
+  one; the cover and metadata are fsynced); cancelled imports no longer
+  leave partial sets.
 - Metadata writes are atomic with automatic backup recovery, and library
   reads fail closed without deleting files or widget bindings.
 - Added exact per-widget set binding, a reconfigurable config activity, and a

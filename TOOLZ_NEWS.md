@@ -30,7 +30,12 @@ dashboard foreground version check, one-shot wake at scheduled transitions,
 manual refresh) → a local eligibility engine decides what pops up, what
 notifies, and what lands in history. There is no push channel and no
 per-device targeting; "targeting" means app-version rules evaluated on both
-ends.
+ends. Supabase is **not** involved: there are no news tables or edge functions
+under `supabase/` (that tree is Whisper-only), and the repo-root
+`update_manifest.json` is the separate Ed25519-signed app-update manifest
+(served via GitHub Pages, `UpdateConstants.MANIFEST_URL`) — it carries the
+app version/minimum-version floor, not news. News versioning is the
+`news:version` Redis counter below.
 
 Corrections and limits worth knowing up front:
 
@@ -71,12 +76,20 @@ Corrections and limits worth knowing up front:
   Room (history included). Non-disappearing expired items stay in history
   (90-day prune, or immediate prune when `showInHistory` is false).
 - `requiresAction` is enforced on-device (`toEntity` coerces it to
-  `priority == "critical"`); the server stores whatever validates.
+  `priority == "critical"` — always). The server coerces it off on full
+  create when the priority is not `critical`; a patch that sets
+  `requiresAction` without the priority is stored as sent, so rely on the
+  on-device coercion.
 - History shows everything cached locally, including expired and locally
   archived items (pruned only 90 days after expiry, or immediately if
   `showInHistory` is false).
 - News images must be `https://`. `toolz://` deep links are allowed for action
-  buttons only and open via a generic `ACTION_VIEW` intent.
+  buttons only and are dispatched via a generic `ACTION_VIEW` intent
+  (`NewsLinks.open`) — but no `toolz://` intent-filter is registered in
+  `AndroidManifest.xml` (only `whisper-auth`/`http`/`https`), so today a
+  `toolz://` CTA silently does nothing (the call is exception-isolated).
+  `discord://` action URLs are also server-validated (`urlOk`) and go through
+  the same `ACTION_VIEW` path, where a Discord app can claim them.
 
 ## 2. Data model and targeting semantics
 
@@ -92,15 +105,15 @@ Canonical shape (v1, `schemaVersion: 1`). Server validation lives in
 | `title` | 3–120 chars | Popup/history headline |
 | `body` | 1–2000 chars, HTML stripped | Advanced markdown (see below) |
 | `imageUrl` | https only, ≤500 chars, host-allowlisted | Optional cover, natural ratio (capped client-side) |
-| `actionLabel` / `actionUrl` | label ≤50 chars, URL ≤500 chars, https or `toolz://` | Custom CTA button text + target |
+| `actionLabel` / `actionUrl` | label ≤50 chars, URL ≤500 chars, https, `toolz://` or `discord://` (server `urlOk`) | Custom CTA button text + target |
 | `priority` | `info`/`feature`/`fix`/`promo`/`critical` | Chip color, sort boost, bypass key |
 | `status` | `draft`/`published`/`archived` | Only `published` is served/shown as popup |
 | `pinned` | bool | Sorts first in feed and history |
 | `publishAt` / `expiresAt` | ISO or null (= now / never) | Visibility window, checked on both ends |
 | `min/maxAppVersion` | semver or null | Range gate (`1.1` ≡ `1.1.0`, pre-release suffix ignored) |
-| `onlyVersions` / `excludedVersions` | ≤30 entries each | Allowlist (empty = all) / denylist (wins) |
+| `onlyVersions` / `excludedVersions` | ≤30 entries each | Allowlist (empty = all) / denylist (wins); membership is an **exact string match** on both ends (no `1.1`≡`1.1.0` normalisation, unlike the range gate) |
 | `frequency` | `once`/`every_launch`/`daily`/`weekly`/`interval` | Recurrence cap |
-| `intervalHours` | 1–720 | Only for `interval` |
+| `intervalHours` | 1–720 | Only for `interval` (Android falls back to 72 h when null) |
 | `maxImpressions` | 1–100 or null | Total popup count per device (`once` implies 1) |
 | `dismissible` | bool (default true) | ✕ button; scrim/back/swipe-down snooze |
 | `showInHistory` | bool (default true) | If false, pruned at expiry instead of kept |
@@ -112,12 +125,19 @@ Payload caps: 8 KB per item (server-enforced), ≤50 published items enforced
 (server rejects the 51st with "Published cap reached"), ≤20 per feed response
 (100 fetched, 20 served).
 
-Markdown support (same syntax everywhere — app popup/history, `/news` page,
-admin live preview, all verified against the renderers):
+Markdown support (a shared subset everywhere — app popup/history, `/news`
+page, admin live preview — plus app-only extensions; verified against the
+renderers):
 
-- Headings (`##`), **bold**, *italic*, `inline code`, links, images-alt text
-- Bullet, ordered and checkbox lists, blockquotes, fenced code blocks,
-  horizontal rules, tables (app + website page)
+- Everywhere: headings (`#`–`###` on the website, broader in the app),
+  **bold**, *italic*, `inline code`, links, bullet and ordered lists,
+  blockquotes, fenced code blocks, horizontal rules
+- App only (`MarkdownRenderer.kt`): tables and checkbox lists render as
+  real grids/checkboxes; `![alt](url)` degrades to its alt text
+- Website only renders the subset above (`NewsBody.tsx`): table source
+  shows as plain paragraph lines, `- [ ]` keeps its brackets as bullet
+  text, and there is no image syntax — so author tables/checklists only
+  when the app is the intended audience
 - App rendering is the shared `MarkdownContent` (`ui/components/`), popup at
   15 sp / 10 dp rhythm, history expanded at 16 sp / 10 dp, links open through
   `NewsLinks` (exception-isolated browser/share), tables keep raw-markdown
@@ -160,16 +180,21 @@ admin live preview, all verified against the renderers):
   RSS button with per-item `#news-<id>` links and image enclosures.
 
 `toolz-website/api/news-admin.ts` — same-origin JSON API
-(`vercel.json`: `maxDuration` 15). Actions via `?action=`:
-`login`, `logout`, `list` (optional `limit`/`offset`), `create`, `update`,
+(`vercel.json`: `maxDuration` 30). Actions via `?action=`:
+`login`, `logout`, `image`, `list` (optional `limit`/`offset`, limit
+clamped to 200), `create`, `update`,
 `publish`, `unpublish`, `archive`, `delete` (7-day trash),
 `restore`, `bulk` (1–50 ops, one round-trip), `export`/`import` (backup),
 `audit`, `feed-health`, `feed-history` (last 50 changes), `simulate`
-(dry-run, no writes), `repair-index`. Images upload
-through the separate `api/news-image.ts` proxy (`maxDuration` 30,
-`IMGBB_API_KEY` stays server-side, 5 MB cap, host-verified `i.ibb.co`
-response). Login takes `{ password }` in the
-JSON body only (`?pw=` in the URL is rejected; `?password=` is ignored);
+(dry-run, no writes), `repair-index`. Images upload through the `image`
+action in this same file (migrated from the old `/api/news-image`
+endpoint; `vercel.json` rewrites `/api/news-image` →
+`/api/news-admin?action=image`, and `/api/news-version` →
+`/api/news?action=version` — neither is a standalone file any more).
+`IMGBB_API_KEY` stays server-side, 5 MB cap, response host-verified
+against `i.ibb.co`/`ibb.co`. Login takes `{ password }` in the
+JSON body only (`?pw=` **and** `?password=` in the URL are both rejected
+with 400);
 failures return generic "Invalid password." (no attempt-count leak); sessions
 slide (active use refreshes the 6h TTL).
 
@@ -177,13 +202,14 @@ slide (active use refreshes the 6h TTL).
 feedVersion, nextTransitionAt, orphanIds, items: [{ id, title, status, publishAt, expiresAt,
 liveOnPublicFeed, reason }] }` using the exact feed rules (status + time
 window; version targeting is per-device). `reason` is `live`, `draft (not
-published)`, `archived`, `scheduled at <iso>`, `expired at <iso>`, and index
+published)`, `archived`, `scheduled at <iso>`, `expired at <iso>` (or
+`status=<x>` for an unrecognised status), and index
 members without payloads are reported as `orphanIds`.
 `repair-index` (authed POST) deletes orphan index members and returns
 `{ removed, orphans }`. Audit/tombstone key reads use non-blocking `SCAN`
 (KEYS fallback). `list` accepts optional `?limit=&offset=` (defaults to all,
 backward compatible). Session cookies omit `Secure` on localhost/http so dev
-login works; production keeps `HttpOnly; Secure; SameSite=Lax`.
+login works; production keeps `HttpOnly; Secure; SameSite=Strict`.
 `create`/`update`/`publish`/`unpublish`/`archive` responses include
 `visibility` (same verdict shape for the single saved item) so the admin can
 confirm "Saved — LIVE" vs "Saved — NOT live: <reason>" at save time.
@@ -201,7 +227,9 @@ Redis schema (shares the instance with the specs backend, no key overlap):
   `removedIds` so devices hard-delete cached copies on next sync
 - `news:trash:<id>` — deleted payload, 7-day TTL; restorable via `restore`
 - `news_admin_session:<tokenId>` — `{ csrf }`, 6 h TTL
-- `newsfails:<ip>` / `newsban:<ip>` — 5-strike lockout, 15-min window/ban
+- `newsfails:<bucketIp>` / `newsban:<bucketIp>` — 5-strike lockout, 15-min
+  window/ban; `<bucketIp>` is the client IP with IPv6 reduced to its `/64`
+  prefix (`api/_lib/http.ts:bucketIp`), IPv4 unchanged
 
 Patch semantics: any key present in an update patch (including explicit
 `null`/empty) is applied — clearing a field in the editor really clears it.
@@ -313,7 +341,7 @@ Public website surface (same feed, `?all=1`, no login):
   `publishedOrdered` + lightweight `publishedIds` for the unread fast-path,
   `markArchived`, prune incl. disappearing auto-delete).
 - `NewsDatabase.kt` — separate plain Room DB (`toolz_news_db`, v2 with
-  `NEWS_MIGRATION_1_2` adding `disappearing`, `exportSchema = false`). Deliberately separate from `AppDatabase` (v61,
+  `NEWS_MIGRATION_1_2` adding `disappearing`, `exportSchema = false`). Deliberately separate from `AppDatabase` (v75,
   SQLCipher, strict migration chain) so news never risks user data on schema
   drift. News is public content; no encryption needed.
 - `NewsRepository.kt` — `syncIfStale` (6 h stale gate, **single-flight mutex**
@@ -436,7 +464,7 @@ threading through `DashboardContent`/`HomeTabContent`, popup host with
 critical explainer dialog, history entry with unread count, manual sync) and
 an About-card "Toolz News" button (`SettingsScreen.kt`). All news-owned
 copy across popup/history/settings/dashboard is localized via the `st_News_*`
-block (66 keys in `values`, `values-es`, `values-pt-rBR`, `values-fr`).
+block (65 keys in `values`, `values-es`, `values-pt-rBR`, `values-fr`).
 
 ## 8. Notifications and workers
 
@@ -472,7 +500,7 @@ fallback always works.
 
 Separate `NEWS_ADMIN_PASSWORD` (never `SYNC_PASSWORD`); SHA-256 hash-then-
 `timingSafeEqual` (no length oracle); 6 h HMAC session cookie with sliding
-refresh on use (`HttpOnly`, `Secure` on https only, `SameSite=Lax`); generic
+refresh on use (`HttpOnly`, `Secure` on https only, `SameSite=Strict`); generic
 "Invalid password." (no attempt-count oracle); per-session CSRF required as header/body on all
 mutating calls (query-string CSRF rejected); IP ban after 5 failures; strict
 security headers; admin API same-origin (public feed alone is CORS `*`);
@@ -491,17 +519,19 @@ treated as sync failure (cached content kept).
 
 ## 12. Tests
 
-- Website: `src/test/news-schema.test.ts` (validation, version compare,
-  targeting), `src/test/news-body.test.tsx` (`stripMarkdown`, link-scheme
+- Website: `src/test/news-schema.test.ts` (4 tests: validation, version compare,
+  targeting), `src/test/news-body.test.tsx` (10 tests: `stripMarkdown`, link-scheme
   hardening — no `javascript:` href, `toolz://` inert — priority chip mapping),
-  `src/test/news-verdict.test.ts` (visibility verdicts),
-  `src/test/news-admin-tools.test.ts` (bulk/filter/sort/export/dupes) — `vitest run` 42 green;
-  `tsc --noEmit` clean.
-- Android: `app/src/test/.../news/NewsVersionTest` (ordering, short/pre-release
-  equality, eligibility matrix), `NewsDtoTest` (unknown-field tolerance),
-  `NewsPopupQueueTest` (critical-override rule), `NewsTimeTest` (16 tests:
+  `src/test/news-verdict.test.ts` (8 tests: visibility verdicts),
+  `src/test/news-admin-tools.test.ts` (5 tests: bulk/filter/sort/export/dupes),
+  `src/test/news-url-validation.test.ts` (6 tests: `urlOk` host/scheme rules,
+  incl. `discord://`) — 33 `it`s in total across the 5 files.
+- Android: `app/src/test/.../news/NewsVersionTest` (3 tests: ordering, short/pre-release
+  equality, eligibility matrix), `NewsDtoTest` (1 test: unknown-field tolerance),
+  `NewsPopupQueueTest` (1 test: critical-override rule), `NewsTimeTest` (16 tests:
   Today/Yesterday/date-fallback rendering, NEW/Expired boundaries,
-  relative-delta floors and 7-day cutoff) —
+  relative-delta floors and 7-day cutoff), `NewsReconciliationTest` (3 tests:
+  server-side deletion clears the local cache) —
   `:app:testDebugUnitTest --tests "com.frerox.toolz.news.*"` green, full
   `:app:compileDebugKotlin` green (which also type-checks all UI/nav wiring).
 
@@ -536,14 +566,17 @@ treated as sync failure (cached content kept).
    either a CTA or `dismissible` on (a non-dismissible item with no action can
    only be left via "View all news"); keep bodies short — 2000 chars max.
    Max 50 published enforced server-side.
-9. Locking out? Wait 15 min or clear `newsban:<ip>` / `newsfails:<ip>` in Redis.
+9. Locking out? Wait 15 min or clear `newsban:<bucketIp>` /
+   `newsfails:<bucketIp>` in Redis (IPv6 clients are keyed by their `/64`
+   prefix — clear that bucket key, not the full address).
    Rotate `NEWS_ADMIN_PASSWORD` + redeploy to rotate sessions.
    Activity is in the audit tab (90 days, hashed IPs).
 
 ## 14. File inventory
 
-Website (new): `api/news.ts`, `api/news-admin.ts`, `api/news-image.ts`,
-`api/news-version.ts`, `api/news-rss.ts`, `src/lib/news-schema.ts`,
+Website (new): `api/news.ts`, `api/news-admin.ts`, `api/news-rss.ts`
+(`/api/news-version` and `/api/news-image` are `vercel.json` rewrites to
+`?action=version` / `?action=image`, not separate files), `src/lib/news-schema.ts`,
 `src/lib/newsVerdict.ts`, `src/lib/newsStyle.ts`, `src/lib/stripMarkdown.ts`, `src/lib/newsAdminTools.ts`,
 `src/hooks/useNewsAdmin.ts`, `src/hooks/usePublicNews.ts`,
 `src/components/news-admin/` (8 files: +`NewsTestLab`, +`NewsStatusDashboard`), `src/components/landing/NewsSection.tsx`,
@@ -560,8 +593,8 @@ Android (new): `data/news/` (8 files), `di/NewsModule.kt`,
 `ui/screens/news/` (6 files: `NewsPopup`, `ToolzNewsScreen`,
 `NewsViewModel`, `NewsPreviews`, `NewsTime`, `NewsLinks`),
 `worker/NewsCheckWorker.kt`,
-`worker/NewsActionReceiver.kt`, `app/src/test/.../news/` (4 files incl.
-`NewsTimeTest`).
+`worker/NewsActionReceiver.kt`, `app/src/test/.../news/` (5 files incl.
+`NewsTimeTest` and `NewsReconciliationTest`).
 Android (edited): `MainActivity.kt`, `DashboardScreen.kt` (popup host
 re-zordered above the floating toolbar + spring entrance, localized news
 badge), `SettingsScreen.kt` (news section + About card localized via
@@ -575,7 +608,7 @@ full-history search, batched seen-on-visible, lastSync),
 `ui/screens/news/NewsPopup.kt` (expressive card redesign),
 `ui/screens/news/ToolzNewsScreen.kt` (error/sync states),
 `data/news/NewsNotifier.kt` (group + summary),
-`res/values*/strings.xml` (66-key `st_News_*` block, 4 locales).
+`res/values*/strings.xml` (65-key `st_News_*` block, 4 locales).
 
 ## 15. Draft announcement — legacy Whisper token migration (publish via `/admin/news`, not in-app seed)
 
@@ -595,8 +628,12 @@ Suggested payload:
 - `priority`: `critical`, `notify`: true, `frequency`: `once`,
   `requiresAction`: false (blocking dialog not needed; banner + login flow
   covers it), `actionLabel`: "Log in to migrate", `actionUrl`:
-  `toolz://whisper/login` (deep link resolved by the generic `navigate_to`
-  intent extra; falls back to opening Whisper).
+  `toolz://whisper/login` — **caveat:** as shipped, `NewsLinks.open` sends
+  this via a generic `ACTION_VIEW` intent and no `toolz://` intent-filter
+  (nor a `whisper/login` route — the routes are `whisper`/`whisper_auth`)
+  exists, so the CTA currently no-ops silently; it does not resolve via the
+  `navigate_to` extra and has no Whisper fallback. Register a `toolz://`
+  handler (or use an `https://` action URL) before relying on this button.
 - Targeting: no version gate (all versions), no expiry shorter than 30 days
   (`expiresAt` = publish + 30d, `disappearing`: false so it stays in history).
 - In-app banner strings: `st_Whisper_Legacy_Migrate_Title` /

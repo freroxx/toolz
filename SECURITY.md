@@ -29,7 +29,7 @@ I will acknowledge your email as soon as I review it and work on a fix. Please g
 ## What's in Scope
 
 - Flaws in SQLCipher vault encryption or key handling.
-- Cryptographic bypasses or key leakage in Whisper (X3DH, Double Ratchet, AES-GCM).
+- Cryptographic bypasses or key leakage in Whisper (X3DH, Double Ratchet, AES-GCM, the legacy v2 envelope fallback, or its package/certificate attestation headers).
 - Arbitrary code execution or sandbox escapes via media/document parsers (FFmpeg, PDF, ONNX).
 - Biometric unlock bypasses or credential leakage.
 - Leaking sensitive user data to system logs (logcat) or unencrypted storage.

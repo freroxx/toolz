@@ -18,8 +18,12 @@ beta tag; the locked panel explains what the console does before it is enabled.
   and the console shows its locked panel.
 - Sandbox fixtures are in-memory values. They must not be written into real Room
   tables, MediaStore, user files or network requests.
-- Destructive developer actions always require confirmation. Enabling or disabling
-  sandboxes never restarts the app automatically.
+- Destructive developer actions — clearing every Room table, resetting fixtures
+  or Developer Mode, running a crash test, restarting the app or resetting
+  onboarding — always require confirmation first. Low-risk clears (cache,
+  logcat, test notifications) run immediately; cache clear never touches
+  files, databases or preferences. Enabling or disabling sandboxes never
+  restarts the app automatically.
 
 ## Entry
 
@@ -32,7 +36,8 @@ beta tag; the locked panel explains what the console does before it is enabled.
   back-stack entry still renders the locked panel when the master is off.
 - Enabling uses a warning dialog that explains fixtures, blocked live data and the
   version-change reset.
-- Shake-to-open is opt-in in **System → Behavior**. The accelerometer listener is
+- Shake-to-open is opt-in in the console **System tab → Behavior** and only
+  fires while Toolz is in the foreground. The accelerometer listener is
   registered only while Developer Mode and shake-to-open are both enabled.
 - Turning Developer Mode off dismisses any open command palette and returns every
   tool to live data immediately. The per-tool selection is kept for the next
@@ -46,25 +51,37 @@ four tabs:
 ### Overview
 
 - Master power card with the current sandbox count.
-- Active sandbox chips. Each chip removes one sandbox from the active set;
-  **Manage all sandboxes** opens the full list and its configurators.
-- **Presets**: Showcase, Edge cases and Travel. Applying a preset is one atomic
-  write that sets the master switch, the exact sandbox set and the fixture values.
-- Live runtime stats: uptime, heap, native heap, threads and a short heap history.
+- Active sandbox chips. Tapping a chip opens its tool; the chip's remove
+  action returns that one sandbox to live data. **Manage all sandboxes**
+  opens the full list and its configurators.
+- **Presets**: Showcase, Edge cases, Travel, Sensors lab and Chaos (every
+  `DevToolId` entry — all 19). Applying a preset is one atomic write that
+  sets the master switch, the exact sandbox set and the fixture values.
+- Live runtime stats: heap (used/max), native heap, thread count, uptime and
+  density, plus a heap-pressure chart of the last 48 one-second samples with
+  a 75% warning guide.
 - Diagnostic report summary with a route to Diagnostics.
 
 ### Sandboxes
 
-- Search, an **Active** filter and group filters across all 18 sandboxes.
+- Search, an **Active** filter and group filters across all 19 sandboxes.
 - Grouped list rows keep the set scannable. Tapping a row opens the configurator;
   the switch turns that sandbox on or off without opening the sheet.
-- Each row shows the tool, group, network policy and a fixture-accurate summary.
+- Each row shows the tool, its network-policy pill and a fixture-accurate
+  summary, grouped under section headers that carry the group name with
+  active/total counts.
 
 The configurator is a bottom sheet with the live fixture summary, active switch
-and editable fixture fields. Slider writes happen on release. Text writes
-are debounced by 350 ms and local edits survive DataStore echoes. Pending text is
-flushed on dismissal or disposal. The sticky footer opens the live tool screen and
-dismisses the sheet once.
+and editable fixture fields. Nine of the 19 sandboxes expose field specs
+(Battery, Steps, Network, Sensors, Device, Music, Cleaner, Timers, QR); the
+other ten use a fixed fixture and the sheet says so. Where specs exist,
+**Randomize** picks a random value for each slider and flips each switch
+(text fields are left unchanged), while **Reset values** restores that tool's
+fields to `SpoofParams()` defaults — neither touches any other tool's values.
+Slider writes happen on release. Text writes are debounced by 350 ms and
+local edits survive DataStore echoes. Pending text is flushed on dismissal
+or disposal. The sticky footer opens the live tool screen and dismisses the
+sheet once.
 
 ### Diagnostics
 
@@ -82,14 +99,17 @@ dismisses the sheet once.
   stream. Full-system scope requires authorized Shizuku. The viewer supports live
   tail, severity filters, text search, copy-all, copy warnings/errors and a true
   clear. Clearing empties the local hub and applies a cutoff so stale system lines
-  do not immediately reappear. Tailing runs only while Diagnostics is visible and
+  do not immediately reappear. A failed fetch surfaces as an error notice
+  with the reason, so a broken or timed-out logcat is distinguishable from
+  an empty stream. Tailing runs only while Diagnostics is visible and
   the screen is resumed; switching tabs or backgrounding the app stops it. The
   logcat child process has a watchdog, and oversized records keep their parent
   line so stack traces remain readable.
 - **Crash lab**: crash-on-next-launch plus NPE, IllegalState, ANR and OOM tests.
   History is written before the failure and survives the crash. If the history
   write fails, the test aborts with an error snackbar and the app keeps running.
-- **Crash history**: the newest 20 events, presented newest-first.
+- **Crash history**: at most the newest 20 events are stored; the card shows
+  the latest 6 newest-first and expands to all of them.
 - **Notification lab**: six real test notifications on app channels with the stable
   ID band `60001–60006`. Sending respects `POST_NOTIFICATIONS`; cancel only removes
   that band. The matrix reflects notifications currently active in the system, not
@@ -99,13 +119,23 @@ dismisses the sheet once.
 
 - Application and build context, refreshed from the running process.
 - Appearance context: theme, language, font scale and layout direction are
-  read-only summaries with a route to the real appearance settings.
+  read-only summaries managed in Settings, with a route into Settings.
 - Behavior: shake-to-open.
-- Session: explicit **Restart app** and **Reset onboarding**.
-- Storage: cache size, app storage and a guarded clear-cache action that reports
-  the bytes actually freed.
-- Room inspector: read-only table names and row counts. SQLite/Room bookkeeping
-  tables are skipped; application tables are listed by name without redaction.
+- Session: explicit **Restart app**, **Preview onboarding** (opens the
+  welcome flow now, keeping all data) and **Reset onboarding**.
+- Android SDK override: pick **Real (API n)** or a simulated older API
+  (offered at 26–36, never above the device) to test version-gated tools.
+  The choice persists in the `toolz_dev_sdk` SharedPreferences, and
+  `SdkCompatibility` clamps it to `[O, Build.VERSION.SDK_INT]` on read and
+  write so it can never spoof upward.
+- Storage: cache, files and database sizes, with refresh and an immediate
+  **Clear cache** (no confirmation; files, databases and preferences are
+  untouched) that reports the bytes actually freed, or why files could not
+  be removed.
+- Room inspector: read-only table names and row counts. `sqlite_%`,
+  `room_%` and `android_%` bookkeeping tables are skipped; application
+  tables are listed by name (no redaction) with a row count, or
+  `unreadable` when the count query fails.
 - Preferences inspector: sorted, bounded and redacted for secrets, tokens, keys,
   passwords and cryptographic material.
 - Screen launcher and system/community links, including the Toolz Discord.
@@ -114,8 +144,10 @@ dismisses the sheet once.
 
 ## Sandbox data model
 
-- `DevToolId` is the single source of truth for the 18 tools, their stable
-  `spoof_*` preference keys, display order, group, network policy and open route.
+- `DevToolId` is the single source of truth for the 19 tools: enum order is
+  the console order, and each entry carries its stable `spoof_*` preference
+  key, title, subtitle and network policy. Group, icon, field specs and the
+  open route are extensions on the enum in `SpoofToolSpecs.kt`.
   `SettingsRepository.spoofKeyMap` is derived from that enum, so a new sandbox
   cannot silently lose its persisted flag.
 - `SpoofGrid(master, flags)` computes effective state. Persisted per-tool flags do
@@ -128,10 +160,15 @@ dismisses the sheet once.
   tool set.
 - `SpoofGate` is the hot read path used by tool ViewModels. `SpoofSandboxException`
   is the fail-closed guard for network-backed sends such as Whisper.
-- Tool screens render fixture-shaped content without banners or watermarks. The
-  dashboard star and long-press dialog identify an active sandbox and can turn it
-  off. The quick-fix dialog stays open and surfaces a write failure instead of
-  silently closing. `routeToDevTool()` is the only route-to-sandbox map.
+- Tool screens render fixture-shaped content. A slim global banner above the
+  navigation host — `Sandbox · <tool> · fixture data` with a red star — names
+  the active sandbox on any mapped tool screen and opens the console on tap;
+  it is hidden on the Dashboard and Developer Mode routes (Settings maps to
+  no tool). The dashboard star and long-press dialog likewise identify an
+  active sandbox and can turn it off. The quick-fix dialog stays open and
+  surfaces a write failure instead of silently closing. `routeToDevTool()`
+  in `DevRouteMap.kt` is the only route-to-sandbox map; the reverse
+  (tool-to-open-route) lives in `SpoofToolSpecs.kt` (`openRoute`).
 
 ## Version changes and reset
 
@@ -139,7 +176,7 @@ dismisses the sheet once.
 When the version code changes it atomically:
 
 - turns the master switch off;
-- turns all 18 sandbox flags off;
+- turns all 19 sandbox flags off;
 - clears crash history and the crash-on-next-launch marker;
 - keeps shake-to-open and fixture values, which carry no live-data risk.
 
@@ -157,10 +194,14 @@ the master is off, `On · console unlocked` when no sandbox is active, or
 - On failure it synchronously writes `files/fast_reports/pending_crash.json` with
   the exception, stack trace, app/device identity and the WARN+ logcat lines for
   the dying PID. The write uses a temporary file plus rename.
-- On the next launch `MainActivity` shows a crash-recovery popup above the normal
-  UI. **Fast report** generates and shares the Markdown file, then clears the
-  snapshot. **I don't mind** clears it without sharing. The info icon is always
-  available next to the action. A snapshot that cannot be parsed is discarded.
+- On the next launch `MainActivity` shows a crash-recovery popup
+  (`FastReportCrashPopup`, `ui/screens/diagnostics/FastReportPopup.kt`) at
+  the app root, above the normal UI. **Fast report** generates and shares
+  the Markdown file, and only clears the snapshot once the share handoff
+  succeeds — if no app accepts it, the popup stays open with an error.
+  **I don't mind** (or the close icon, scrim or back) clears it without
+  sharing. The info button sits beside the action whenever the popup is
+  idle. A snapshot that cannot be parsed is discarded on that launch.
 - Manual reports use the same Markdown shape and do not require a crash. Reports
   are written to `cache/fast_reports/toolz-fast-report-<timestamp>.md`, the newest
   12 are kept, and `FileProvider` exposes the cache path to the system chooser.
@@ -185,14 +226,15 @@ the master is off, `On · console unlocked` when no sandbox is active, or
 
 | Area | Files |
 |---|---|
-| Console shell | `ui/screens/developer/DeveloperModeScreen.kt`, `DeveloperConsole.kt`, `DeveloperConsoleComponents.kt`, `DeveloperCommands.kt` |
-| Tabs | `DeveloperOverviewTab.kt`, `DeveloperSandboxesTab.kt`, `DeveloperDiagnosticsTab.kt`, `DeveloperSystemTab.kt` |
-| Pure catalogs | `DevModels.kt`, `DevFormatters.kt`, `DevLogcat.kt`, `DevPresets.kt`, `DevRoutes.kt`, `DevToolFilters.kt`, `SpoofToolSpecs.kt` |
-| State/actions | `DeveloperModeViewModel.kt` |
-| Components | `DevWidgets.kt`, `SpoofSandboxRows.kt`, `SpoofConfiguratorSheet.kt`, `LogcatViewer.kt`, `RuntimeStatsCard.kt`, `CommandPalette.kt`, `CrashHistoryCard.kt`, `RouteLauncherSheet.kt`, `SpoofQuickFix.kt`, `DevRouteMap.kt`, `SpoofSandboxState.kt`, `FastReportPopup.kt` |
-| Data layer | `data/developer/DevToolId.kt`, `SpoofParams.kt`, `SpoofGrid.kt`, `SpoofGate.kt`, `SpoofSandboxException.kt`, `DevLogHub.kt`, `DevAppInfoCollector.kt`, `FastReport.kt`, `FastReportFormatter.kt`, `DevUiOverrider.kt`, `ShakeDetector.kt`, plus the `Fake*Sandbox` fixtures |
-| Persistence | `data/settings/SettingsRepository.kt`, `SettingsViewModel.kt` |
-| Entry points | `ToolzApplication.kt`, `MainActivity.kt`, `SettingsScreen.kt` |
+| Console shell (`ui/screens/developer/`) | `DeveloperModeScreen.kt`, `DeveloperConsole.kt`, `DeveloperConsoleComponents.kt`, `DeveloperCommands.kt` |
+| Tabs (`ui/screens/developer/`) | `DeveloperOverviewTab.kt`, `DeveloperSandboxesTab.kt`, `DeveloperDiagnosticsTab.kt`, `DeveloperSystemTab.kt` |
+| Pure catalogs | `data/developer/DevModels.kt`, `data/developer/DevFormatters.kt`, `data/developer/DevLogcat.kt`, `ui/screens/developer/DevPresets.kt`, `ui/screens/developer/DevRoutes.kt`, `ui/screens/developer/DevToolFilters.kt`, `ui/screens/developer/SpoofToolSpecs.kt` |
+| State/actions | `ui/screens/developer/DeveloperModeViewModel.kt` |
+| Components (`ui/screens/developer/components/`) | `DevWidgets.kt`, `SpoofSandboxRows.kt`, `SpoofConfiguratorSheet.kt`, `LogcatViewer.kt`, `RuntimeStatsCard.kt`, `CommandPalette.kt`, `CrashHistoryCard.kt`, `RouteLauncherSheet.kt`, `SpoofQuickFix.kt`, `DevRouteMap.kt`, `SpoofSandboxState.kt` |
+| Crash-recovery popup | `ui/screens/diagnostics/FastReportPopup.kt` (`FastReportCrashPopup`, `FastReportInfoButton`, `FastReportInfoDialog`) |
+| Data layer (`data/developer/`) | `DevToolId.kt`, `SpoofParams.kt`, `SpoofGrid.kt`, `SpoofGate.kt`, `SpoofSandboxException.kt`, `SpoofSim.kt`, `DevLogHub.kt`, `DevAppInfoCollector.kt`, `FastReport.kt`, `FastReportFormatter.kt`, `DevUiOverrider.kt`, `ShakeDetector.kt`, plus the `Fake*Sandbox` fixtures in this directory (Cleaner, Clipboard, Music, News, Notepad, Notification, Search, Tasks, Whisper) and `FakeRecorderSandbox.kt` in `ui/screens/sensors/` |
+| Persistence | `data/settings/SettingsRepository.kt`, `ui/screens/settings/SettingsViewModel.kt` |
+| Entry points | `ToolzApplication.kt`, `MainActivity.kt` (app root package), `ui/screens/settings/SettingsScreen.kt` |
 
 ## Verification
 
@@ -211,11 +253,13 @@ Manual checks:
    every sandbox inert.
 2. Enable: warning appears, console opens after the write completes, no locked
    flash.
-3. Enable all: all 18 flags and the master switch update atomically without a
+3. Enable all: all 19 flags and the master switch update atomically without a
    relaunch; use **Restart app** when a tool needs a cold process.
 4. Apply a preset: exact tool set and fixture values persist across process death.
 5. Configurator: sliders commit on release, text survives echoes, pending text is
-   flushed on dismissal, and the tool route opens once.
+   flushed on dismissal, the tool route opens once, tools without field specs
+   show the fixed-fixture notice, and **Randomize** / **Reset values** affect
+   only that tool's fields (Randomize leaves text unchanged).
 6. Logcat: tail pause/resume, app/system scope, severity and text filters, clear,
    copy, Shizuku fallback, and a tail that stops on tab change/background.
 7. Crash lab: the history event exists before the crash; crash-on-next-launch
@@ -230,5 +274,7 @@ Manual checks:
 10. Notifications: send all six, cancel only the band, restore permission state.
 11. System: cache clear reports freed bytes, Room/prefs refresh, report redaction,
     destructive confirmations.
-12. Dashboard star and long-press quick fix work for every mapped route,
-    including the failure path that keeps the dialog open with an error.
+12. Dashboard star, in-tool sandbox banner and long-press quick fix work for
+    every mapped route, including the failure path that keeps the dialog open
+    with an error; the banner is hidden on Dashboard and Developer Mode, and
+    tapping it opens the console.

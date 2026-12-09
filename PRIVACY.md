@@ -6,14 +6,18 @@ Toolz does not sell data.
 
 Contact: frerox.toolz@gmail.com
 
-Rule for everything below: **network happens only when you tap the feature**.
-Idle app makes no network calls except Whisper realtime/push (only if you signed
-into Whisper), periodic update checks (only if enabled in Settings), and Toolz News
-sync (on by default, toggle in Settings — see Toolz News section below).
+Rule for everything below: **network happens only when you tap the feature**,
+plus the scheduled/startup checks listed here. Idle app makes no network calls
+except Whisper realtime/push (only if you signed into Whisper), periodic update
+checks (always scheduled; auto-download only if enabled in Settings), Toolz News
+sync (scheduled 6-hourly; the Settings toggle gates display, not sync — see
+Toolz News), the AI model-catalog warmup and device-specs prefetch at app start
+(see AI Assistant and Music/catalog sections), and WorkManager jobs you
+scheduled yourself.
 
 ## What runs 100% on-device (locally)
 
-- **Background Remover** — ONNX Runtime Mobile 1.29.0 inference on your photos.
+- **Background Remover** — ONNX Runtime Mobile 1.32.0 inference on your photos.
   Models download once from GitHub Releases (see `BR-MODELS.md`), then inference,
   guided-filter matting, and PNG export are fully offline.
 - **Scanner / barcodes** — ZXing (`com.google.zxing:core` 3.5.4) on-device.
@@ -25,19 +29,28 @@ sync (on by default, toggle in Settings — see Toolz News section below).
 - **PDF text layer** — `android.graphics.pdf.PdfRenderer` + pdfbox-android 2.0.27.0,
   on-device. No cloud PDF service.
 - **Passwords, notes, notifications, clipboard, tasks, focus data** — Room database
-  encrypted with SQLCipher (`net.zetetic:sqlcipher-android` 4.18.0, key in
+  encrypted with SQLCipher (`net.zetetic:sqlcipher-android` 4.21.0, key in
   `EncryptedSharedPreferences` AES256-SIV/GCM via `util/security/KeyManager.kt`),
   settings in DataStore `settings`, AI keys in `EncryptedSharedPreferences`
-  (`ai_settings`). `allowBackup=false`.
+  (`ai_settings`; on devices where the encrypted-preferences stack is unavailable
+  the app falls back to private plaintext storage `ai_settings_plain` and flags
+  this in the UI). `allowBackup=false`. Note: if you export a backup archive
+  in-app, it can contain plaintext passwords and the SQLCipher passphrase (the
+  app warns you before export) — treat that file as a secret.
 - **Whisper keys** — P-256 ECDH identity + P-256 signing key in AndroidKeyStore;
   X25519 identity seed + SPK/OPK privates + ratchet sessions wrapped by a Keystore
   AES-256-GCM key (`whisper_protocol_wrap_key`), never plaintext on disk.
   Room `whisper_messages` / `whisper_outbox` caches hold **ciphertext only**.
+  Separately, messages you have opened on this device keep a device-local
+  plaintext snapshot in `whisper_plaintext_vault`, sealed with a Keystore
+  AES-256-GCM key inside the same SQLCipher database; it is kept across
+  sign-out, wiped when you clear local Whisper data, and never uploaded.
 - **LAN scan / traceroute probes** — subnet scan, ARP/mDNS, and `ping -c 1 -W 2 -t TTL`
-  traceroute run locally. Traceroute sends ICMP/TCP packets to the target you typed;
-  no per-hop ASN web lookup is performed by the traceroute path.
+  traceroute run locally (traceroute requires Shizuku). Traceroute sends ICMP/TCP
+  packets to the target you typed; no per-hop ASN web lookup is performed by the
+  traceroute path.
 
-## Network — only when you tap
+## Network — only when you tap (plus the scheduled/startup checks above)
 
 ### Overview / Public IP
 - `https://api.ipify.org?format=json` → `https://ipapi.co/json/` →
@@ -56,7 +69,8 @@ sync (on by default, toggle in Settings — see Toolz News section below).
 ### DNS / Wi-Fi
 - DNS Benchmark: DoH JSON to the provider's `dohUrl` you selected
   (`data/network/DnsProviderLibrary.kt` — Cloudflare, Google, Quad9, AdGuard,
-  NextDNS, Mullvad, OpenDNS, CleanBrowsing, ControlD, Yandex + family variants) +
+  NextDNS, Mullvad, OpenDNS, CleanBrowsing, ControlD, Comodo Secure DNS, Yandex
+  + family variants) +
   TCP `:53` fallback + optional DoT `:853` handshake. Web-search DoH factory
   (`data/search/dns/DohClientFactory.kt`) uses the same public resolvers when you set
   custom DNS in Web Search. Trigger: DNS → Benchmark / applying private DNS via
@@ -72,20 +86,40 @@ sync (on by default, toggle in Settings — see Toolz News section below).
 ### AI Assistant (optional, your keys)
 - Default provider Groq; supported: ChatGPT, Groq, DeepSeek, OpenRouter, OpenCode Zen/Go,
   Gemini, Anthropic/Claude (`data/ai/`). Keys you paste are stored in
-  `EncryptedSharedPreferences` and sent only to the provider you selected, only when
-  you ask. AI catalog fetches from `https://toolz-app.vercel.app/` (same backend as
-  Device Specs). No bundled keys, no background AI calls.
+  `EncryptedSharedPreferences` (see the plaintext-fallback note above) and sent only
+  to the provider you selected, only when you ask — with one exception: if you have
+  configured a Groq key, Notification Vault sends the app name and package name of
+  newly seen apps (never notification text) to Groq to categorize them. AI catalog
+  fetches from `https://toolz-app.vercel.app/` (same backend as Device Specs) run at
+  app start when the cache is stale, and on the loading path when "Live model
+  catalog updates" is enabled (on by default). No bundled keys, no background AI
+  chat calls.
+
+### Password breach check (optional)
+- When you save a password in Password Vault or tap the breach check, the app
+  sends the first 5 hex characters of the SHA-1 hash of that password to
+  `https://api.pwnedpasswords.com/range/…` (Have I Been Pwned k-anonymity range
+  API, `util/password/PwnedCheck.kt`) and matches the remainder locally. The
+  password itself never leaves the device; only the 5-character hash prefix does.
 
 ### Music / lyrics / catalog
-- Lyrics: `https://lrclib.net/api/`. Music catalog/stream resolve: YouTube InnerTube
+- Lyrics: `https://lrclib.net/api/`, with Lyrist (`lyrist.vericatch.com`) and
+  lyrics.ovh (`api.lyrics.ovh`) as fallbacks; fallback queries send the
+  artist/title you are looking up. Music catalog/stream resolve: YouTube InnerTube
   (public web key from `local.properties` `INNER_TUBE_API_KEY`, falls back to
   NewPipeExtractor on-device), direct `https://www.youtube.com/` stream URLs,
-  `https://toolz-app.vercel.app/` for catalog/device specs.
-- Media Downloader: TikTok / Instagram / remote YouTube via your deployed
-  `toolz-downloadz-api` (`DOWNLOADZ_API_URL`, default
-  `https://toolz-downloadz-api.vercel.app`, `DOWNLOADZ_API_KEY` required) —
-  configured in `local.properties`; blank = on-device YouTube engine only + setup hint
-  for TikTok/IG. YouTube fallback chain is InnerTube → NewPipe → yt-dlp on-device.
+  `https://toolz-app.vercel.app/` for catalog/device specs. At app start the
+  device-specs prefetch (`LoadingViewModel`) sends your `Build.MODEL` (falling
+  back to `Build.DEVICE`) as the `model` query to `GET /api/specs` on that
+  backend, at most once per 15-day cache window, and loads the returned image.
+- Media Downloader: TikTok / Instagram / remote YouTube via the deployed
+  `toolz-downloadz-api` (`DOWNLOADZ_API_URL` from `local.properties`, defaulting
+  to `https://toolz-downloadz-api.vercel.app` when unset — there is no embedded
+  API key). Each use creates an anonymous guest session (`POST
+  /api/v1/client-sessions`) keyed by a stable random installation UUID stored
+  in the private `downloadz_guest` preferences, so that identifier is sent to
+  the download server when you download. YouTube fallback chain is InnerTube →
+  NewPipe → yt-dlp on-device.
 
 ### Background Remover model downloads
 - `https://github.com/danielgatis/rembg/releases/download/v0.0.0/…` (u2netp, ISNet,
@@ -100,8 +134,10 @@ sync (on by default, toggle in Settings — see Toolz News section below).
   is fail-closed (`UpdateRepository.kt`) — a missing/invalid signature means
   "no update", so a tampered manifest can't forge the `minimumVersionCode`
   floor (Whisper is blocked below it) or swap a download URL.
-  Trigger: Settings → update check / periodic
-  `UpdateCheckWorker` (only if enabled). Downloads APK assets from GitHub Releases.
+  Trigger: Settings → update check, an app-start check when more than 24 h have
+  passed since the last one, and the periodic 24-hour `UpdateCheckWorker`
+  (always scheduled; only automatic downloading is gated by the
+  auto-update setting, off by default). Downloads APK assets from GitHub Releases.
 
 ### Toolz News
 - `GET https://toolz-app.vercel.app/api/news` + `GET https://toolz-app.vercel.app/api/news-version`
@@ -109,30 +145,45 @@ sync (on by default, toggle in Settings — see Toolz News section below).
   `platform=android` query params; no personal data, no identifiers.
 - Triggers: app start (`LoadingViewModel` fire-and-forget `syncIfStale`, 8 s capped);
   dashboard foreground (`DashboardScreen` → `NewsViewModel.checkNotifications` →
-  `syncAndNotify`); periodic 12 h `NewsCheckWorker` (`MainActivity.scheduleNewsCheck`,
+  `syncAndNotify`); periodic 6-hour `NewsCheckWorker` (`MainActivity.scheduleNewsCheck`,
   `NetworkType.CONNECTED` + battery-not-low, stale-gated 6 h); manual refresh
   (Settings → Toolz News → Check for news / `syncNow`).
 - Default ON (`SettingsRepository.newsEnabled` defaults to `true`); toggle in Settings
-  (`NewsViewModel.toggleNews`). Sync is stale-gated (6 h) and single-flight.
+  (`NewsViewModel.toggleNews`). The toggle gates whether news items are shown
+  (popups/notifications; critical items bypass it) — it does not stop the
+  background sync itself. Sync is stale-gated (6 h) and single-flight.
+
+### Community skins
+- Opening the Skins catalog or App Skin screens fetches
+  `GET https://toolz-app.vercel.app/api/skins` with `appVersion` and
+  `platform=android` params (stale-gated 6 h, `SkinApi`/`SkinRepository`).
+  Submitting a skin you created POSTs its name, author string, and skin
+  definition to the same backend; status checks send your submission IDs.
+  Nothing is sent until you open those screens or submit.
 
 ### Whisper messaging (only if you sign in)
 - Backend: your Supabase project (`SUPABASE_URL`, `SUPABASE_ANON_KEY` from
   `local.properties`) — PostgREST (`profiles`, `messages`, `message_reactions`,
-  `friendships`, `whisper_blocks`, `whisper_prekeys`, `whisper_push_targets`,
+  `friends`, `whisper_blocks`, `whisper_prekeys`, `whisper_push_targets`,
   `whisper_typing_signals`, `whisper_stories`, `whisper_story_recipients`,
   `whisper_story_views`, `whisper_story_reactions`,
-  `whisper_story_publish_quota`, quotas), Realtime (broadcast + postgres changes as
+  `whisper_story_publish_quota`, `whisper_groups`, `whisper_group_members`,
+  `whisper_group_messages`, group events/invites/receipts/typing/reactions/
+  join-requests, `whisper_devices`, quotas), Realtime (broadcast + postgres changes as
   fallback), Storage bucket `whisper-avatars`, Edge Functions
   (`whisper-attest`, `whisper-bundle-fetch`, `whisper-bypass-verify`,
   `whisper-delete-account`, `whisper-image-upload`, `whisper-image-delete`,
-  `whisper-push-send`, `whisper-story-sweep`).
+  `whisper-legacy-migrate`, `whisper-push-send`, `whisper-signup-gate`,
+  `whisper-story-sweep`).
 - Anti-mod attestation (no personal data): every `whisper-*` edge call
   carries `X-App-Package` (applicationId), `X-App-Cert-Sha256` (SHA-256 of
   the app's signing certificate) and `X-App-VersionCode` headers
   (`data/whisper/PlayIntegrityAttestor.kt` — local-only, computed from the
   platform PackageManager; no Google API, no Play Integrity dependency). The
-  server enforces package + cert + version (`supabase/functions/_shared/attest.ts`,
-  inlined into `whisper-bundle-fetch` and `whisper-image-upload`; the
+  server enforces package + version always, and the certificate fingerprint
+  when the `OFFICIAL_CERT_SHA256` secret is configured server-side
+  (`supabase/functions/_shared/attest.ts`, inlined into `whisper-bundle-fetch`,
+  `whisper-image-upload` and `whisper-signup-gate`; the
   standalone `whisper-attest` endpoint returns your build's verdict) and
   answers 428 "Unofficial build blocked" otherwise. Headers carry no
   personal data — package name, cert fingerprint, version code only.
@@ -141,9 +192,11 @@ sync (on by default, toggle in Settings — see Toolz News section below).
 - Push: UnifiedPush wake pings (`WhisperPushService`, no Google dependency in
   the app itself). With the embedded FCM fallback distributor (requires Google
   Play Services or microG on-device) the payload is RFC 8291-encrypted
-  (aes128gcm + RFC 8292 VAPID) before it reaches Google's push service — it
-  carries only `{whisper_new_message, senderId, messageId}` / friend-request
-  pings and **no message text ever leaves your encryption**. With an external
+  (aes128gcm + RFC 8292 VAPID) before it reaches Google's push service — message
+  pings carry only `{whisper_new_message, senderId, messageId}`, friend-request,
+  group, and story pings additionally carry the sender/poster/group names and
+  IDs needed to render the notification, and **no message text ever leaves your
+  encryption**. With an external
   UnifiedPush distributor (ntfy/NextPush), that distributor's server sees the
   same content-free wake JSON. Endpoints and Web Push keys stored in
   `whisper_push_targets`.
@@ -162,13 +215,14 @@ sync (on by default, toggle in Settings — see Toolz News section below).
   + password (≥10 chars), or 64-char hex token → `SHA-256(token)@whisper.toolz.app`.
   Lose the token, lose the account. Delete Account calls `whisper-delete-account`
   (server wipes data before GoTrue deletion) then wipes local sessions/Room.
-  Legacy token accounts (pre-2026 truncated-email era): token login makes one
-  attempt with the current full-hash derivation and only then probes the three
-  legacy derivations once each; a legacy hit signs the legacy session straight
-  back out and shows a one-time "Legacy account found — tap Migrate" banner
-  (30-day window). Migrating retires the legacy GoTrue identity via the
-  `whisper-legacy-migrate` edge function (Auth admin API) and records it in
-  the `whisper_legacy_disabled` registry; the new credential keeps your chats.
+  Legacy token accounts (pre-2026 truncated-email era): token login first tries
+  the current full-hash derivation; on a miss it probes the three legacy
+  derivations once each, signs a legacy hit straight back out, and first tries
+  to migrate automatically via the `whisper-legacy-migrate` edge function
+  (Auth admin API, records the retired identity in `whisper_legacy_disabled`;
+  the new credential keeps your chats). Only if that server migration is
+  unreachable does it fall back to the manual "Legacy account found — tap
+  Migrate" prompt (30-day window).
 - Presence/typing (same for everyone): `last_seen_at` stamps update while the
   app is in the foreground and `whisper_public_profiles`/discover report them
   directly; typing signals are always sent while typing (8-second freshness).
@@ -194,16 +248,26 @@ sync (on by default, toggle in Settings — see Toolz News section below).
 
 ## Privileged access (only when you enable it)
 
-- **Accessibility (OFF by default, runs only during a run you start):**
-  `FocusFlowAccessibilityService`, `PurgeShotAccessibilityService`,
-  `CleanerAccessibilityService` ("Toolz Cleaner Auto-clear" opens each selected app's
-  system Settings page and taps Clear cache). Revocable in system Accessibility
-  settings. No screen-content harvesting, no background runs, no exfiltration.
-- **Shizuku (optional):** read-only privileged listing (`Android/obb` leftovers) and
-  `pm trim-caches`. Deletes always go through the app trash/restore pipeline, never
-  over Shizuku.
+- **Accessibility (OFF by default — inactive until you enable each service in
+  system Accessibility settings; revocable there):** all four services declare
+  `canRetrieveWindowContent`, but each reads only what its job needs, on-device,
+  and none of them uploads screen content:
+  `FocusFlowAccessibilityService` and `CaffeinateAccessibilityService` watch
+  window-state changes and read only the foreground app's package name (Focus
+  Flow to enforce your app limits, Caffeinate Auto to keep the screen on in
+  listed apps) whenever enabled; `PurgeShotAccessibilityService` runs in the
+  background (even if Toolz was killed) and inspects notification/window event
+  text for screenshot keywords, gated by the PurgeShot setting;
+  `CleanerAccessibilityService` ("Toolz Cleaner Auto-clear") reads the system
+  Settings app-info window only during an auto-clear run you start, to tap
+  Clear cache for each selected app.
+- **Shizuku (optional):** read-only privileged listing (`Android/obb` leftovers),
+  `pm trim-caches`, and the ping-TTL traceroute above. Deletes always go through
+  the app trash/restore pipeline, never over Shizuku.
 - **Notification Listener (Notification Vault):** captures notifications locally into
-  encrypted Room for your own auditing. Never uploaded.
+  encrypted Room for your own auditing. Notification content is never uploaded;
+  the only network use is the optional Groq app-categorization of name/package
+  described under AI Assistant.
 - **Usage Access (Focus Flow / Cleaner):** per-app usage/cache sizes, on-device only.
 - **All-files access + media access (Cleaner / Converter / Music / PDF):** finding
   leftovers/junk, indexing local media you picked. Each requested with an in-app

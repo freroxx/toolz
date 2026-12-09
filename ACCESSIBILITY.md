@@ -2,12 +2,18 @@
 
 Toolz is designed to be accessible to anyone who wants a clean, unified utility app on Android.
 
+This statement is about using Toolz with assistive technology such as TalkBack.
+It is separate from the app's own optional Android Accessibility Services
+(Focus Flow, Caffeinate, PurgeShot, Cleaner), which are automation features you
+grant in system settings — see the Privileged access section of `PRIVACY.md`.
+
 ## What's Built In
 
-- **Jetpack Compose Semantics**: Buttons, switches, sliders, and navigation items use standard Compose components with `contentDescription` attributes so screen readers (like TalkBack) can identify what controls do.
-- **Touch Targets**: Interactive controls aim for standard Android touch targets (minimum 48×48 dp) with sensible padding.
+- **Jetpack Compose Semantics**: Buttons, switches, sliders, and navigation items use standard Compose/Material 3 components, which expose their roles and state to screen readers. Icon-only controls carry explicit `contentDescription` labels so TalkBack can identify what they do.
+- **Touch Targets**: Interactive controls aim for standard Android touch targets (minimum 48×48 dp) with sensible padding; Material 3 icon buttons and switches enforce their minimum sizes by default.
 - **Font & Display Scaling**: Layouts use `sp` units for text so system font scale settings apply properly.
-- **Dark & Light Surfaces**: Visual elements use Material 3 color tokens for readability against background surfaces.
+- **Dark & Light Surfaces**: Visual elements use Material 3 color tokens for readability against background surfaces, in both dark and light themes.
+- **Right-to-Left Layouts**: The app declares `supportsRtl`, so layouts mirror correctly in RTL languages.
 
 ## Known Limitations
 

@@ -5,8 +5,8 @@ Thanks for considering contributing to Toolz! Toolz is built to be a fast, zero-
 ## Ground Rules
 
 1. **Local-first & No Bloat**: Core tools must run offline. No analytics SDKs, telemetry frameworks, or hidden tracking.
-2. **Dependencies**: Don't add new libraries to `build.gradle.kts` without opening an issue or discussing on Discord first. Every dependency is maintenance overhead and attack surface.
-3. **Quality over Quantity**: Toolz already has 50+ tools. Fixes, UI polish, and performance boosts to existing tools are prioritized over adding random single-use utilities.
+2. **Dependencies**: Don't add new libraries (declared via `gradle/libs.versions.toml`, consumed in `app/build.gradle.kts`) without opening an issue or discussing on Discord first. Every dependency is maintenance overhead and attack surface.
+3. **Quality over Quantity**: Toolz already ships 51 dashboard tools (see `DefaultToolCatalog.kt`) plus the Network Power Suite screen. Fixes, UI polish, and performance boosts to existing tools are prioritized over adding random single-use utilities.
 
 ## Legal & Licensing (Important)
 
@@ -19,11 +19,12 @@ By opening a pull request, you confirm that:
 
 ## Dev Setup
 
-- **IDE**: Android Studio (Ladybug or newer recommended)
+- **IDE**: Android Studio (latest stable; must support AGP 9.5.3 from `gradle/libs.versions.toml`)
 - **JDK**: JDK 17
 - **SDK**: compileSdk 37, targetSdk 37, minSdk 26 (Android 8.0+)
-- **UI**: Jetpack Compose only (Material 3 Expressive). No XML layouts.
-- **DI / Architecture**: Hilt for injection, MVI/MVVM pattern with `StateFlow`.
+- **Config (optional)**: copy `local.properties.example` to `local.properties` for Supabase (Whisper), InnerTube, and downloader API settings — all have safe defaults, so the build works without them
+- **UI**: Screens are Jetpack Compose (Material 3 Expressive). XML layouts remain only where required — homescreen widgets/RemoteViews, overlays, and autofill surfaces under `app/src/main/res/layout/`
+- **DI / Architecture**: Hilt ViewModels (`@HiltViewModel`) exposing `StateFlow`; screens typically collect with `collectAsStateWithLifecycle()`
 
 ```bash
 # Build debug APK

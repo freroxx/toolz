@@ -1,15 +1,20 @@
 # Background Remover — Model Info
 
-> Renamed from `MODELS.md` → `BR-MODELS.md`. Code references
-> (`BackgroundModel.kt:24`, `BackgroundModel.kt:116`) point here.
+> Renamed from `MODELS.md` → `BR-MODELS.md`. The code reference
+> `BackgroundModel.kt:24` ("See BR-MODELS.md (repo root) for the full audit
+> trail: source, license, SHA-256") points here.
 
 Every model below runs **fully on-device** and is **downloaded on-demand** from the
-Model Hub. Nothing ships inside the APK. Each entry pins a SHA-256 hash enforced at
+Model Hub. No model weights ship inside the APK (there is no `.onnx`/`.tflite`
+anywhere in the repo — `app/src/main/assets/` holds only Tesseract data and
+`world_map.txt`), though the ONNX Runtime native libraries themselves ship via
+ABI splits. Each entry pins a SHA-256 hash enforced at
 download time (`data/media/ModelDownloadManager.kt`) and cached via a
 `.sha256.ok` marker so large files are never re-hashed on cold start.
 
 One runtime: **ONNX Runtime Mobile** (`com.microsoft.onnxruntime:onnxruntime-android`
-1.30.0, MIT, ~+32 MB arm64-v8a via ABI splits) for all quality tiers. The former LiteRT
+1.32.0, `gradle/libs.versions.toml:52`; MIT, ~+32 MB arm64-v8a via ABI splits per
+`app/build.gradle.kts:254-255`) for all quality tiers. The former LiteRT
 Instant fallback was removed: Fast ONNX at 4.4 MB covers the tiny/fast role at
 strictly better quality.
 
@@ -43,9 +48,13 @@ Model Hub behavior (`data/media/ModelDownloadManager.kt`, UI in
 - Files live in `filesDir/models/`. Streams to `.tmp` then atomic rename; resume via
   `Range` (servers answering 200 restart from scratch; 403/416 on a resumed signed CDN
   URL retries once from scratch).
-- Integrity: `expectedSizeBytes` sanity (slack 8 KB >5 MB, else 2 KB; quarantine when
-  wildly off), HTML sniff (content-type + magic bytes), pinned SHA-256 quarantine on
-  mismatch with ` stagnant `. Missing `.sha256.ok` triggers one re-verification.
+- Integrity: `expectedSizeBytes` sanity in `isVerified` (slack 8 KB for models
+  >5 MB, else 2 KB — `ModelDownloadManager.kt:108-114`); on the download path a
+  file wildly off that size (<½ expected) is deleted as corrupt (`:344-356`),
+  an HTML body is sniffed out via content-type + magic bytes (`:303-308,:358-363`),
+  and a pinned SHA-256 mismatch deletes the `.tmp` — a wrong hash never reaches
+  the models directory (`:364-372`). A missing `.sha256.ok` marker triggers one
+  re-verification on next `isVerified`, then the marker is rewritten (`:116-123`).
 - Network: Pro/Ultra set `gatedOnWifi = true` — metered connections require explicit
   consent (`downloadNeedsMeteredConsent`). Pro additionally sets
   `requiresNonCommercialConsent = true` — the download path refuses without an
@@ -74,17 +83,24 @@ Preprocessing (bugs here are silent quality killers, so it's explicit per model 
 - Portrait (`portrait_rvm`, long edge capped at 512, aspect kept): 0..1 RGB directly,
   single still-image pass with zero `[1,1,1,1]` recurrent states (`r1i..r4i`) and
   `downsample_ratio = (256 / max(w,h)).coerceIn(0.25, 1.0)` computed from the fed
-  resolution (upstream ONNX contract, `OnnxInferenceEngine.runRvm`).
+  resolution by the caller in `BackgroundRemoverViewModel.runOnnxInference`
+  (`:686`) and passed into `OnnxInferenceEngine.runRvm` (upstream ONNX contract).
 - Post (`data/media/MaskDecoder.kt`): rembg-parity min-max stretch on all single-mask
   ONNX outputs (guarded: flat input → zeros, never NaN); sigmoid first for raw-logit
   exports (BiRefNet family — Ultra ships on this path via `onnxPostSigmoid = true`).
   RVM alpha is calibrated and exempt from both. Confidence is re-analysed after post
   (`MaskQualityAnalyzer`) so the matting engine gets the cooked profile.
 - Matting (`util/BackgroundRemoverEngine.kt`): bounded 1440px refine, 1–2 guided-filter
-  passes + gradient refinement + colour decontamination; Ultra/Pro/Portrait always run
-  the full pipeline.
+  passes + gradient refinement, then colour decontamination + composite — with the
+  second pass, gradient step and decontamination gated on full-pipeline/complex/noisy
+  masks (`:131-147`). Ultra/Pro/Portrait are in `HIGH_QUALITY_MODEL_IDS` (`:76`) and
+  always run the full pipeline regardless of mask confidence.
 
 ## Evaluated but not shipped (2026-09-10, measured on Ryzen 5600 CPU)
+
+> Sizes below are upstream release-asset sizes recorded at evaluation time.
+> None of these files exist in this repo, and none are bundled with or
+> downloadable from the app — they are listed only so the exclusions are auditable.
 
 | Model | Size | License | Result |
 |---|---|---|---|

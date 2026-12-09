@@ -480,7 +480,8 @@ v3 row had no re-read path and rendered locked permanently.
 *Fix: the persistent self-read store (`WhisperSelfReadStore`).* At send time
 the plaintext is sealed with the hardware-backed Keystore AES key
 (`WhisperCrypto.wrapWithKeystoreAes`) and written to the Room table
-`whisper_self_read` (schema v66), which itself lives inside the
+`whisper_self_read` (introduced in AppDatabase schema v66; since the v69 split it
+lives in `toolz_whisper_db`, WhisperDatabase schema v3), which itself lives inside the
 SQLCipher-encrypted database — double-protected at rest, and never the
 peer-facing ciphertext. The sealed payload is `SR1|messageId|plaintext`, so a
 blob cannot be swapped onto another message; rows are keyed by
@@ -968,7 +969,7 @@ it). The shape:
 | Domain | Tables / constructs |
 |---|---|
 | Messaging | `messages` (`content_hash` replay guard, block-aware insert guard, sender-authorized tombstone exception), `message_reactions` |
-| People | `profiles` (identity binding, keys, presence, discoverability), `friendships`/`friends` (pending-only transitions, block-aware), `whisper_blocks` |
+| People | `profiles` (identity binding, keys, presence, discoverability), `friends` (friendships: pending-only transitions, block-aware), `whisper_blocks` |
 | Keying | `whisper_prekeys` (signed SPK + OPKs), rotation cert columns, identity archive triggers |
 | Presence/signals | `whisper_typing_signals` (8-second freshness), presence stamps on profiles (opt-out switches deliberately removed — these features are unconditional and uniform) |
 | Push | `whisper_push_targets` (endpoint + provider + Web Push binding keys) |
@@ -1811,8 +1812,10 @@ Whisper's cryptography is pinned with a deliberately paranoid test stack:
   `:app:compileDebugKotlin` and finishes with the same seven pre-existing
   failures (all in unrelated engine suites, none Whisper-related). The frozen
   starting point was 530 tests; each wave records its exact total in its gate
-  log, and no new name may fail. W5 and W6 land at 561 tests with the same
-  frozen seven (W6 adds no tests, so the total is unchanged). Nothing
+  log, and no new name may fail. That cycle's gate log recorded 561 tests at
+  W5/W6 with the same frozen seven (W6 added no tests) — a historical baseline,
+  not today's total (a current grep counts 856 `@Test` annotations under
+  `app/src/test`). Nothing
   behavioral lands outside that gate. That UI cycle deliberately left the
   SQL/edge surfaces untouched; a later, separate Groups/Daily-Ups audit
   hardened them (next bullet) and they still belong to the ship-day runbook
@@ -2031,7 +2034,7 @@ grouping, rail order, viewer order), `WhisperProfileTab.kt`,
 `WhisperPushNotifier.kt`.
 
 **Backend — `supabase/`:** `migrations/main-whisper-sql.sql` (canonical
-baseline), `functions/` (see §8.2), `whisper-sql-info.md`,
+baseline), `functions/` (see §8.2), `migrations/whisper-sql-info.md`,
 `POST_DEPLOY_SMOKE.md` (ops runbook).
 
 **Workers:** `WhisperDeliveryWorker.kt`, `WhisperLocalCleanupWorker.kt`,
@@ -2057,7 +2060,7 @@ baseline), `functions/` (see §8.2), `whisper-sql-info.md`,
 | **Realtime publication** | The set of tables whose changes stream to subscribed clients |
 | **Remote wake ping** | A push notification carrying no content — only IDs + event kinds (encrypted on FCM-fallback hops) |
 | **ratchet lost / placeholder** | The honest UI state for a message that cannot open because part of the session history is unrecoverable |
-| **Self-read store** | `whisper_self_read` (Room v66) + `WhisperSelfReadStore` — the durable, Keystore-sealed copy of this device's own sent plaintext, keyed by `(ownerId, messageId)` and bound to the message id; the in-process `sentV3PlaintextMemo` is only its hot-path cache (§3.9) |
+| **Self-read store** | `whisper_self_read` (WhisperDatabase/Room v3 in `toolz_whisper_db`; table introduced at AppDatabase v66) + `WhisperSelfReadStore` — the durable, Keystore-sealed copy of this device's own sent plaintext, keyed by `(ownerId, messageId)` and bound to the message id; the in-process `sentV3PlaintextMemo` is only its hot-path cache (§3.9) |
 | **Static envelope** | §3.2's v2 sealed body; called "static" because it uses pinned long-term identities |
 | **TOFU** | Trust-on-first-use — pin the first key seen; subsequent changes are fail-closed |
 | **Web Push (RFC 8291/8292)** | Standard browser-push encryption/auth; used on the FCM-fallback hop |
