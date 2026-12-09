@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -567,8 +568,21 @@ fun ExpressiveFilterChip(
             },
             backdrop = backdrop,
             modifier = modifier,
+            enabled = enabled,
         ) {
-            leadingIcon?.invoke()
+            if (leadingIcon != null) {
+                leadingIcon.invoke()
+            } else if (selected) {
+                // M3 FilterChip: selected state shows a check when there is
+                // no leading icon of its own.
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+            }
             label()
             trailingIcon?.invoke()
         }

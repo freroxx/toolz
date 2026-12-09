@@ -57,6 +57,12 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.ui.components.bouncyClick
@@ -77,12 +83,15 @@ import com.kyant.shapes.Capsule
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Glass Card
+// Shape defaults follow the M3 scale: card = large (16 dp), dialog =
+// extra-large (28 dp), chip = full (capsule). Glass replaces the container
+// fill only; sizes, state layers, and semantics stay the M3 component's.
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(28.dp),
+    shape: Shape = RoundedCornerShape(16.dp),
     tint: Color = Color.Unspecified,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -105,12 +114,12 @@ fun GlassCard(
 fun GlassCard(
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(28.dp),
+    shape: Shape = RoundedCornerShape(16.dp),
     tint: Color = Color.Unspecified,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cornerShape: CornerBasedShape = (shape as? CornerBasedShape)
-        ?: RoundedCornerShape(28.dp)
+        ?: RoundedCornerShape(16.dp)
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
     val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
@@ -120,7 +129,7 @@ fun GlassCard(
         Surface(
             modifier = modifier,
             shape = cornerShape,
-            color = if (tint.isSpecified) tint else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            color = if (tint.isSpecified) tint else MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(content = content)
         }
@@ -198,7 +207,7 @@ fun GlassCard(
 fun GlassSettingsRow(
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
-    shape: CornerBasedShape = RoundedCornerShape(20.dp),
+    shape: CornerBasedShape = RoundedCornerShape(16.dp),
     content: @Composable () -> Unit,
 ) {
     val config = LocalLiquidGlassConfig.current
@@ -210,7 +219,7 @@ fun GlassSettingsRow(
         Surface(
             modifier = modifier,
             shape = shape,
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             content()
         }
@@ -269,7 +278,7 @@ fun GlassSettingsRow(
 fun LiquidGlassDialogContainer(
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
-    shape: CornerBasedShape = RoundedCornerShape(36.dp),
+    shape: CornerBasedShape = RoundedCornerShape(28.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val config = LocalLiquidGlassConfig.current
@@ -340,6 +349,7 @@ fun LiquidGlassChip(
     onClick: () -> Unit,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     val config = LocalLiquidGlassConfig.current
@@ -351,9 +361,14 @@ fun LiquidGlassChip(
     if (backdrop == null) {
         Surface(
             onClick = onClick,
-            modifier = modifier,
+            enabled = enabled,
+            modifier = modifier.semantics {
+                role = Role.Checkbox
+                this.selected = selected
+                if (!enabled) disabled()
+            },
             shape = Capsule(),
-            color = if (selected) accent.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -401,7 +416,14 @@ fun LiquidGlassChip(
 
     Row(
         modifier = modifier
-            .bouncyClick(onClick = onClick)
+            .defaultMinSize(minHeight = 32.dp)
+            .semantics {
+                role = Role.Checkbox
+                this.selected = selected
+                if (!enabled) disabled()
+            }
+            .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
+            .bouncyClick(enabled = enabled, onClick = onClick)
             .then(chipGlassModifier)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -421,7 +443,7 @@ fun LiquidGlassChip(
 @Composable
 fun Modifier.liquidGlassEffect(
     backdrop: Backdrop? = LocalLiquidGlassBackdrop.current,
-    shape: CornerBasedShape = RoundedCornerShape(28.dp),
+    shape: CornerBasedShape = RoundedCornerShape(16.dp),
     tint: Color = Color.Unspecified,
     refractionFactor: Float = 1.0f,
     shadowRadius: Dp = 12.dp,
@@ -588,6 +610,7 @@ fun LiquidGlassIconButton(
     backdrop: Backdrop? = LocalLiquidGlassBackdrop.current,
     size: Dp = 48.dp,
     shape: Shape = CircleShape,
+    contentDescription: String? = null,
     content: @Composable () -> Unit,
 ) {
     val config = LocalLiquidGlassConfig.current
@@ -614,12 +637,20 @@ fun LiquidGlassIconButton(
             enabled = enabled,
             modifier = modifier
                 .defaultMinSize(minWidth = size, minHeight = size)
+                .semantics {
+                    role = Role.Button
+                    if (contentDescription != null) this.contentDescription = contentDescription
+                    if (!enabled) disabled()
+                }
                 .graphicsLayer { scaleX = scale; scaleY = scale },
             shape = shape,
             interactionSource = interactionSource,
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
-            Box(contentAlignment = Alignment.Center) { content() }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.graphicsLayer { alpha = if (enabled) 1f else 0.38f },
+            ) { content() }
         }
         return
     }
@@ -673,6 +704,11 @@ fun LiquidGlassIconButton(
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = size, minHeight = size)
+            .semantics {
+                role = Role.Button
+                if (contentDescription != null) this.contentDescription = contentDescription
+                if (!enabled) disabled()
+            }
             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .then(iconGlassModifier)
             .clip(shape)
@@ -684,6 +720,8 @@ fun LiquidGlassIconButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        content()
+        Box(modifier = Modifier.graphicsLayer { alpha = if (enabled) 1f else 0.38f }) {
+            content()
+        }
     }
 }
