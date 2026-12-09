@@ -5,8 +5,8 @@ release builds behind a visible Settings switch, but every fixture and diagnosti
 is local. There is no account, no upload path and no telemetry: reports leave only
 when the user copies them or chooses a destination in the system share sheet.
 
-The console top bar always carries a small **BETA** tag. Tapping it opens a short
-note that Developer Mode is experimental, including while the console is locked.
+Developer Mode is a released feature, not a beta. The console top bar carries no
+beta tag; the locked panel explains what the console does before it is enabled.
 
 ## Naming and contracts
 
@@ -227,10 +227,8 @@ Manual checks:
    next launch. **Fast report** shares and clears the snapshot; **I don't mind**
    clears it without sharing; the info dialog opens from both the popup and the
    Diagnostics action.
-10. BETA tag: visible with the console locked and unlocked; the dialog explains
-    the experimental status and dismisses with **Got it**.
-11. Notifications: send all six, cancel only the band, restore permission state.
-12. System: cache clear reports freed bytes, Room/prefs refresh, report redaction,
+10. Notifications: send all six, cancel only the band, restore permission state.
+11. System: cache clear reports freed bytes, Room/prefs refresh, report redaction,
     destructive confirmations.
-13. Dashboard star and long-press quick fix work for every mapped route,
+12. Dashboard star and long-press quick fix work for every mapped route,
     including the failure path that keeps the dialog open with an error.
