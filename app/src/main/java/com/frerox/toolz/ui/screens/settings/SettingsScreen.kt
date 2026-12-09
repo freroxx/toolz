@@ -118,7 +118,6 @@ fun SettingsScreen(
     val eventReminderNotifications by viewModel.eventReminderNotifications.collectAsState(initial = true)
     val pomodoroNotifications by viewModel.pomodoroNotifications.collectAsState(initial = true)
     val backupNotifications by viewModel.backupNotifications.collectAsState(initial = true)
-    val notificationRetentionDays by viewModel.notificationRetentionDays.collectAsState(initial = 30)
     val flashlightNotificationsEnabled by viewModel.flashlightNotificationsEnabled.collectAsState(initial = false)
     val caffeinateNotificationsEnabled by viewModel.caffeinateNotificationsEnabled.collectAsState(initial = true)
     val purgeShotNotifications by viewModel.purgeShotNotifications.collectAsState(initial = true)
@@ -1157,41 +1156,6 @@ fun SettingsScreen(
                                         checked = notificationVaultEnabled,
                                         onCheckedChange = { viewModel.setNotificationVaultEnabled(it) }
                                     )
-                                }
-                                if (matches(searchQuery, "retention", "history", "days", "keep", "vault", "cleanup")) {
-                                    SettingsItem(
-                                        title = "History retention",
-                                        subtitle = "Keep notification history for $notificationRetentionDays days",
-                                        icon = Icons.Rounded.Schedule
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            listOf(7, 30, 90).forEach { days ->
-                                                val isSelected = notificationRetentionDays == days
-                                                Surface(
-                                                    onClick = {
-                                                        vibrationManager?.vibrateClick()
-                                                        viewModel.setNotificationRetentionDays(days)
-                                                    },
-                                                    modifier = Modifier.weight(1f).height(44.dp).bouncyClick {},
-                                                    shape = RoundedCornerShape(14.dp),
-                                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                                                    border = if (!isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)) else null
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        Text(
-                                                            text = "$days days",
-                                                            fontWeight = FontWeight.Black,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
                                 }
 
                                 // ── Activity & timers ──

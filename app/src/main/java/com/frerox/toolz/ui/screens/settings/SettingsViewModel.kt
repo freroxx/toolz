@@ -97,7 +97,6 @@ class SettingsViewModel @Inject constructor(
     val backupNotifications = repository.backupNotifications
     val flashlightNotificationsEnabled = repository.flashlightNotificationsEnabled
     val purgeShotNotifications = repository.purgeShotNotificationsEnabled
-    val notificationRetentionDays = repository.notificationRetentionDays
 
     val widgetBackgroundColor = repository.widgetBackgroundColor
     val widgetAccentColor = repository.widgetAccentColor
@@ -235,7 +234,6 @@ class SettingsViewModel @Inject constructor(
     fun setBackupNotifications(enabled: Boolean) = viewModelScope.launch { repository.setBackupNotifications(enabled) }
     fun setFlashlightNotificationsEnabled(enabled: Boolean) = viewModelScope.launch { repository.setFlashlightNotificationsEnabled(enabled) }
     fun setPurgeShotNotifications(enabled: Boolean) = viewModelScope.launch { repository.setPurgeShotNotificationsEnabled(enabled) }
-    fun setNotificationRetentionDays(days: Int) = viewModelScope.launch { repository.setNotificationRetentionDays(days) }
 
     fun setWidgetBackgroundColor(color: Int) = viewModelScope.launch { repository.setWidgetBackgroundColor(color); refreshWidgets() }
     fun setWidgetAccentColor(color: Int) = viewModelScope.launch { repository.setWidgetAccentColor(color); refreshWidgets() }
