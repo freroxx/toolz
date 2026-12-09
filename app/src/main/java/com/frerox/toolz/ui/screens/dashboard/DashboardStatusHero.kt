@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.BatteryChargingFull
@@ -113,6 +114,7 @@ fun DashboardStatusHero(
     onHideStatus: () -> Unit,
     onShowStatus: () -> Unit,
     onOpenCustomize: () -> Unit,
+    onOpenPrivilegedAccess: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (!visible && !isEditMode) return
@@ -235,7 +237,13 @@ fun DashboardStatusHero(
                     onClick = {
                         if (!isEditMode) {
                             vibrationManager?.vibrateTick()
-                            rotationStep++
+                            // The privileged setup warning is actionable:
+                            // one tap goes straight to the fix.
+                            if (candidate.id == "privileged_setup") {
+                                onOpenPrivilegedAccess()
+                            } else {
+                                rotationStep++
+                            }
                         }
                     },
                     onLongClick = {
@@ -318,6 +326,16 @@ fun DashboardStatusHero(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {
+            if (candidate.id == "privileged_setup") {
+                DropdownMenuItem(
+                    text = { Text("Set up privileged access") },
+                    leadingIcon = { Icon(Icons.Rounded.AdminPanelSettings, null) },
+                    onClick = {
+                        menuExpanded = false
+                        onOpenPrivilegedAccess()
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text("Hide status bar") },
                 leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
@@ -434,4 +452,5 @@ private fun resolveStatusIcon(candidate: StatusCandidate): ImageVector = when (c
     StatusIconKey.TASKS -> Icons.Rounded.CheckCircle
     StatusIconKey.STEPS -> Icons.Rounded.DirectionsWalk
     StatusIconKey.SPARK -> Icons.Rounded.AutoAwesome
+    StatusIconKey.PRIVILEGED -> Icons.Rounded.AdminPanelSettings
 }

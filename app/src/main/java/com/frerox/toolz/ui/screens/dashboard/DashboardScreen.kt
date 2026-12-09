@@ -76,6 +76,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.frerox.toolz.R
@@ -338,10 +340,39 @@ fun DashboardScreen(
     val pinnedTools  by settingsRepository.pinnedTools.collectAsState(emptySet())
     val recentTools  by settingsRepository.recentTools.collectAsState(emptyList())
     val recentToolsRows by settingsRepository.recentToolsRows.collectAsState(1)
-    val showRecent   by settingsRepository.showRecentTools.collectAsState(true)
-    val showNotes    by settingsRepository.showQuickNotes.collectAsState(true)
-    val showStats    by settingsRepository.showDashboardStats.collectAsState(true)
+    // Dashboard sections are always shown. Their settings toggles were
+    // removed: in Grid mode they only seeded the layout once, then did
+    // nothing. Section visibility is managed in the home editor instead.
+    val showRecent   = true
+    val showNotes    = true
+    val showStats    = true
     val savedView    by settingsRepository.dashboardView.collectAsState("DEFAULT")
+
+    // Privileged setup snapshot for the status warning. Authorized state is
+    // a live flow; installed/running/root are re-read on every resume so
+    // returning from the Shizuku app updates the warning immediately.
+    val privilegedMaster by settingsRepository.privilegedMasterEnabled.collectAsState(true)
+    val shizukuAuthorized by com.frerox.toolz.util.shizuku.ShizukuHelper.authorizedState.collectAsStateWithLifecycle()
+    val dashboardContext = LocalContext.current
+    var privilegedResumeTick by remember { mutableIntStateOf(0) }
+    val dashboardLifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(dashboardLifecycleOwner) {
+        snapshotFlow { dashboardLifecycleOwner.lifecycle.currentState }.collect { state ->
+            if (state.isAtLeast(Lifecycle.State.RESUMED)) privilegedResumeTick++
+        }
+    }
+    val shizukuInstalled = remember(privilegedResumeTick, shizukuAuthorized) {
+        com.frerox.toolz.util.shizuku.ShizukuHelper.isInstalled(dashboardContext)
+    }
+    val shizukuRunning = remember(privilegedResumeTick, shizukuAuthorized) {
+        com.frerox.toolz.util.shizuku.ShizukuHelper.isRunningRaw()
+    }
+    val privIsSui = remember(privilegedResumeTick, shizukuAuthorized) {
+        com.frerox.toolz.util.shizuku.ShizukuHelper.isSuiRaw()
+    }
+    val rootSuAvailable = remember(privilegedResumeTick, shizukuAuthorized) {
+        com.frerox.toolz.util.shizuku.ShizukuHelper.isRootBinaryAvailableRaw()
+    }
 
     val searchQuery    by viewModel.searchQuery.collectAsStateWithLifecycle()
     val isAiSearching  by viewModel.isAiSearching.collectAsStateWithLifecycle()
@@ -442,6 +473,12 @@ fun DashboardScreen(
         updateVersion,
         newsUnread,
         dueTasksCount,
+        privilegedMaster,
+        shizukuInstalled,
+        shizukuRunning,
+        shizukuAuthorized,
+        privIsSui,
+        rootSuAvailable,
     ) {
         com.frerox.toolz.data.dashboard.StatusEvidenceContext(
             userName = userName,
@@ -470,6 +507,12 @@ fun DashboardScreen(
             updateAvailable = updateVersion != null,
             unreadNewsCount = newsUnread,
             dueTasksCount = dueTasksCount,
+            privilegedMasterEnabled = privilegedMaster,
+            shizukuInstalled = shizukuInstalled,
+            shizukuRunning = shizukuRunning,
+            shizukuAuthorized = shizukuAuthorized,
+            isSui = privIsSui,
+            rootSuAvailable = rootSuAvailable,
         )
     }
 
@@ -588,6 +631,7 @@ fun DashboardScreen(
                 developerModeActive = developerModeActive,
                 onHideStatus        = { viewModel.setStatusBarVisible(false) },
                 onShowStatus        = { viewModel.setStatusBarVisible(true) },
+                onOpenPrivilegedAccess = { onNavigate(Screen.PrivilegedAccess.route) },
                 onRemoveControlItem = { id -> viewModel.setControlBarItems(controlBarIds.filterNot { it == id }) },
                 onOpenControlEditor = { showControlBarEditor = true },
                 onOpenDeveloper     = { navigate(Screen.DeveloperMode.route) },
@@ -918,6 +962,7 @@ fun DashboardContent(
     developerModeActive: Boolean = false,
     onHideStatus: () -> Unit = {},
     onShowStatus: () -> Unit = {},
+    onOpenPrivilegedAccess: () -> Unit = {},
     onRemoveControlItem: (String) -> Unit = {},
     onOpenControlEditor: () -> Unit = {},
     onOpenDeveloper: () -> Unit = {},
@@ -1120,6 +1165,7 @@ fun DashboardContent(
                                             onHideStatus = onHideStatus,
                                             onShowStatus = onShowStatus,
                                             onOpenCustomize = { onSetEditMode(true) },
+                                            onOpenPrivilegedAccess = onOpenPrivilegedAccess,
                                         )
                                         DashboardControlBar(
                                             itemIds = controlBarIds,
@@ -1166,6 +1212,8 @@ fun DashboardContent(
                     showRecentTools = showRecentTools,
                     showQuickNotes = showQuickNotes,
                     showDashboardStats = showDashboardStats,
+                    statusEvidence = statusEvidence,
+                    onOpenPrivilegedAccess = onOpenPrivilegedAccess,
                     stats = stats,
                     spotlightTool = spotlightTool,
                     notes = notes,
@@ -1220,6 +1268,9 @@ fun HomeTabContent(
     showRecentTools: Boolean,
     showQuickNotes: Boolean,
     showDashboardStats: Boolean,
+    statusEvidence: com.frerox.toolz.data.dashboard.StatusEvidenceContext =
+        com.frerox.toolz.data.dashboard.StatusEvidenceContext(),
+    onOpenPrivilegedAccess: () -> Unit = {},
     stats: DashboardStats,
     spotlightTool: ToolItem?,
     notes: List<Note>,
@@ -1264,6 +1315,13 @@ fun HomeTabContent(
                     onNewsClick = onNewsClick,
                 )
             }
+        }
+
+        item(key = "privileged_setup_warning") {
+            PrivilegedSetupWarningRow(
+                evidenceContext = statusEvidence,
+                onOpenPrivilegedAccess = onOpenPrivilegedAccess,
+            )
         }
 
         if (showDashboardStats) {
@@ -1950,6 +2008,67 @@ private fun SearchRow(tool: ToolItem, onClick: () -> Unit) {
 // ─────────────────────────────────────────────────────────────────────────────
 // GREETING HEADER
 // ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Brief privileged-access warning for Default dashboard mode, which has no
+ * status hero. Same candidate and copy as the Grid status hero; tap opens
+ * Privileged Access setup. Renders nothing when setup is complete.
+ */
+@Composable
+private fun PrivilegedSetupWarningRow(
+    evidenceContext: com.frerox.toolz.data.dashboard.StatusEvidenceContext,
+    onOpenPrivilegedAccess: () -> Unit,
+) {
+    val candidate = remember(evidenceContext) {
+        com.frerox.toolz.data.dashboard.DashboardStatusEngine.privilegedSetupCandidate(evidenceContext)
+    } ?: return
+    val cs = MaterialTheme.colorScheme
+    val vibrationManager = LocalVibrationManager.current
+    Surface(
+        onClick = {
+            vibrationManager?.vibrateTick()
+            onOpenPrivilegedAccess()
+        },
+        shape = RoundedCornerShape(16.dp),
+        color = cs.tertiaryContainer,
+        contentColor = cs.onTertiaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = DashSpace.L),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = DashSpace.L, vertical = DashSpace.M),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AdminPanelSettings,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(DashSpace.M))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = candidate.eyebrow,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = candidate.headline,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = "Set up",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
 
 @Composable
 fun DashboardHeader(

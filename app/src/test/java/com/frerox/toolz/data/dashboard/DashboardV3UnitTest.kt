@@ -21,6 +21,59 @@ class DashboardV3UnitTest {
     }
 
     @Test
+    fun `privileged setup candidate explains each missing backend briefly`() {
+        val base = StatusEvidenceContext(userName = "Alex", hourOfDay = 9)
+
+        // Nothing set up at all.
+        assertEquals(
+            "No Shizuku, Sui or root detected",
+            DashboardStatusEngine.privilegedSetupCandidate(base)?.headline,
+        )
+        // Installed but not running.
+        assertEquals(
+            "Shizuku is installed, not running",
+            DashboardStatusEngine.privilegedSetupCandidate(
+                base.copy(shizukuInstalled = true),
+            )?.headline,
+        )
+        // Running but not authorized.
+        assertEquals(
+            "Allow Toolz in the Shizuku app",
+            DashboardStatusEngine.privilegedSetupCandidate(
+                base.copy(shizukuInstalled = true, shizukuRunning = true),
+            )?.headline,
+        )
+        // Sui variant of the same state.
+        assertEquals(
+            "Sui runs, but Toolz is not allowed",
+            DashboardStatusEngine.privilegedSetupCandidate(
+                base.copy(shizukuRunning = true, isSui = true),
+            )?.headline,
+        )
+        // Root alone does not clear the warning.
+        assertEquals(
+            "Root found, Shizuku still missing",
+            DashboardStatusEngine.privilegedSetupCandidate(
+                base.copy(rootSuAvailable = true),
+            )?.headline,
+        )
+        // Master switch off is its own message.
+        assertEquals(
+            "Master switch is off",
+            DashboardStatusEngine.privilegedSetupCandidate(
+                base.copy(privilegedMasterEnabled = false, shizukuAuthorized = true),
+            )?.headline,
+        )
+        // Authorized with master on: no warning anywhere in the pool.
+        val ready = base.copy(shizukuInstalled = true, shizukuRunning = true, shizukuAuthorized = true)
+        assertEquals(null, DashboardStatusEngine.privilegedSetupCandidate(ready))
+        assertFalse(DashboardStatusEngine.candidates(ready).any { it.id == "privileged_setup" })
+        assertTrue(
+            DashboardStatusEngine.candidates(base).any { it.id == "privileged_setup" },
+        )
+    }
+
+    @Test
     fun `status engine includes music and caps urgent candidates to one`() {
         val ctx = StatusEvidenceContext(
             userName = "Alex",

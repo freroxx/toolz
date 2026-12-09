@@ -43,6 +43,7 @@ enum class StatusIconKey {
     TASKS,
     STEPS,
     SPARK,
+    PRIVILEGED,
 }
 
 enum class StatusTier {
@@ -80,6 +81,12 @@ data class StatusEvidenceContext(
     val unreadNewsCount: Int = 0,
     val dueTasksCount: Int = 0,
     val recentToolTitle: String? = null,
+    val privilegedMasterEnabled: Boolean = true,
+    val shizukuInstalled: Boolean = false,
+    val shizukuRunning: Boolean = false,
+    val shizukuAuthorized: Boolean = false,
+    val isSui: Boolean = false,
+    val rootSuAvailable: Boolean = false,
 ) {
     fun stateSignature(): Int {
         var h = 17
@@ -96,6 +103,12 @@ data class StatusEvidenceContext(
         h = 31 * h + (if (updateAvailable) 1 else 0)
         h = 31 * h + unreadNewsCount
         h = 31 * h + dueTasksCount
+        h = 31 * h + (if (privilegedMasterEnabled) 1 else 0)
+        h = 31 * h + (if (shizukuInstalled) 1 else 0)
+        h = 31 * h + (if (shizukuRunning) 1 else 0)
+        h = 31 * h + (if (shizukuAuthorized) 1 else 0)
+        h = 31 * h + (if (isSui) 1 else 0)
+        h = 31 * h + (if (rootSuAvailable) 1 else 0)
         return h
     }
 }
@@ -329,6 +342,8 @@ object DashboardStatusEngine {
             )
         }
 
+        privilegedSetupCandidate(ctx)?.let { result += it }
+
         if (!ctx.recentToolTitle.isNullOrBlank()) {
             result += StatusCandidate(
                 id = "recent_tool",
@@ -343,6 +358,42 @@ object DashboardStatusEngine {
         }
 
         return result
+    }
+
+    /**
+     * One brief setup warning when no privileged backend can serve Toolz.
+     * Null when Shizuku (or Sui, which reports through the same authorized
+     * state) is authorized with the master switch on. Root `su` alone does
+     * not clear the warning: background clipboard needs Shizuku.
+     */
+    fun privilegedSetupCandidate(ctx: StatusEvidenceContext): StatusCandidate? {
+        if (ctx.privilegedMasterEnabled && ctx.shizukuAuthorized) return null
+        val (eyebrow, headline) = when {
+            !ctx.privilegedMasterEnabled ->
+                "Privileged access" to "Master switch is off"
+            ctx.isSui && ctx.shizukuRunning ->
+                "Setup needed" to "Sui runs, but Toolz is not allowed"
+            ctx.shizukuInstalled && !ctx.shizukuRunning ->
+                "Setup needed" to "Shizuku is installed, not running"
+            ctx.shizukuRunning ->
+                "Setup needed" to "Allow Toolz in the Shizuku app"
+            ctx.rootSuAvailable ->
+                "Setup needed" to "Root found, Shizuku still missing"
+            else ->
+                "Setup needed" to "No Shizuku, Sui or root detected"
+        }
+        return StatusCandidate(
+            id = "privileged_setup",
+            eyebrow = eyebrow,
+            headline = headline,
+            icon = StatusIconKey.PRIVILEGED,
+            accent = StatusAccent.TERTIARY,
+            tier = StatusTier.AMBIENT,
+            weight = 5,
+            evidence = "privMaster=${ctx.privilegedMasterEnabled},installed=${ctx.shizukuInstalled}," +
+                "running=${ctx.shizukuRunning},authorized=${ctx.shizukuAuthorized}," +
+                "sui=${ctx.isSui},root=${ctx.rootSuAvailable}",
+        )
     }
 
     /**
