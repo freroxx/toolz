@@ -1858,8 +1858,11 @@
         <!--  WIDGETS (Glance suite — M3 Expressive)                -->
         <!-- ══════════════════════════════════════════════════════ -->
 
-        <!-- Music (Glance) -->
+        <!-- Music (Glance). App widgets disabled entirely (Coming soon):
+             receivers stay declared but disabled, so the picker hides them
+             and no update broadcast lands until they are re-enabled. -->
         <receiver android:name=".widget.glance.MusicWidgetReceiver"
+            android:enabled="false"
             android:exported="true"
             android:label="@string/widget_music_label">
             <intent-filter>
@@ -1871,6 +1874,7 @@
 
         <!-- Pomodoro Timer (Glance) -->
         <receiver android:name=".widget.glance.PomodoroWidgetReceiver"
+            android:enabled="false"
             android:exported="true"
             android:label="@string/widget_pomodoro_label">
             <intent-filter>
@@ -1885,6 +1889,7 @@
 
         <!-- Quick Actions toolbar (Glance, upgrades old search bar in place) -->
         <receiver android:name=".widget.glance.SearchBarWidgetReceiver"
+            android:enabled="false"
             android:exported="true"
             android:label="@string/widget_toolbar_label">
             <intent-filter>
@@ -1896,6 +1901,7 @@
 
         <!-- Stopwatch (Glance — replaces Timer in place, same component) -->
         <receiver android:name=".widget.glance.TimerWidgetReceiver"
+            android:enabled="false"
             android:exported="true"
             android:label="@string/widget_stopwatch_label">
             <intent-filter>
