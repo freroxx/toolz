@@ -198,6 +198,7 @@ fun MusicPlayerScreen(
     val catalogState by catalogViewModel.uiState.collectAsState()
     val duration by viewModel.duration.collectAsState()
     val sliderPos by viewModel.sliderPosition.collectAsState()
+    val musicSandboxed = rememberSandboxActive(com.frerox.toolz.data.developer.DevToolId.MUSIC)
     val context = LocalContext.current
 
     LaunchedEffect(initialUri) {
@@ -238,7 +239,13 @@ fun MusicPlayerScreen(
     var showKaraokeSettings by remember { mutableStateOf(false) }
     var selectedTrackForDownload by remember { mutableStateOf<CatalogTrack?>(null) }
 
-    val onDownloadTrack: (MusicTrack) -> Unit = { track ->
+    val onDownloadTrack: (MusicTrack) -> Unit = onDownloadTrack@{ track ->
+        // DEV-SPOOF: fixture tracks have no downloadable source — never open the sheet.
+        if (musicSandboxed) {
+            android.util.Log.w("DevSpoof", "Download entry suppressed — music sandbox: ${track.uri}")
+            android.widget.Toast.makeText(context, "Downloads are disabled in the music sandbox", android.widget.Toast.LENGTH_SHORT).show()
+            return@onDownloadTrack
+        }
         val trackId = track.sourceUrl?.substringAfter("v=")?.substringBefore("&")
             ?: track.uri.hashCode().toString()
         selectedTrackForDownload = CatalogTrack(
@@ -279,11 +286,16 @@ fun MusicPlayerScreen(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
         uri?.let {
-            try {
-                context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                viewModel.addCustomFolder(it)
-            } catch (e: Exception) {
-                viewModel.addCustomFolder(it)
+            // DEV-SPOOF: taking a persistable grant is a real side effect — skip it.
+            if (musicSandboxed) {
+                android.util.Log.w("DevSpoof", "Custom folder suppressed — music sandbox (no permission grant)")
+            } else {
+                try {
+                    context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    viewModel.addCustomFolder(it)
+                } catch (e: Exception) {
+                    viewModel.addCustomFolder(it)
+                }
             }
         }
     }
@@ -439,7 +451,7 @@ fun MusicPlayerScreen(
                 // library needs no real audio files. Reactive hook so a sandbox
                 // flip mid-session re-evaluates the placeholder.
                 !musicPermission.status.isGranted
-                    && !rememberSandboxActive(com.frerox.toolz.data.developer.DevToolId.MUSIC) -> {
+                    && !musicSandboxed -> {
                     PermissionPlaceholder(
                         onAllow = { musicPermission.launchPermissionRequest() }
                     )
@@ -602,9 +614,14 @@ fun MusicPlayerScreen(
                 onPlayTrack = { track, list -> viewModel.playTrack(track, list) },
                 currentTrackUri = state.currentTrack?.uri,
                 onToggleFavorite = { viewModel.toggleFavorite(it) },
-                onDownload = {
-                    val trackId = it.sourceUrl?.substringAfter("v=")?.substringBefore("&") ?: it.uri.hashCode().toString()
-                    selectedTrackForDownload = CatalogTrack(id = trackId, title = it.title, artist = it.artist ?: "Unknown", sourceUrl = it.sourceUrl ?: "", thumbnailUrl = it.thumbnailUri ?: "", duration = it.duration)
+                onDownload = { track ->
+                    if (musicSandboxed) {
+                        android.util.Log.w("DevSpoof", "Download entry suppressed — music sandbox: ${track.uri}")
+                        android.widget.Toast.makeText(context, "Downloads are disabled in the music sandbox", android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        val trackId = track.sourceUrl?.substringAfter("v=")?.substringBefore("&") ?: track.uri.hashCode().toString()
+                        selectedTrackForDownload = CatalogTrack(id = trackId, title = track.title, artist = track.artist ?: "Unknown", sourceUrl = track.sourceUrl ?: "", thumbnailUrl = track.thumbnailUri ?: "", duration = track.duration)
+                    }
                 }
             )
         }
@@ -669,7 +686,14 @@ fun MusicPlayerScreen(
                 onSeek = { viewModel.seekTo(it) },
                 onToggleKaraoke = { viewModel.toggleKaraokeMode() },
                 onSetMutedByAi = { viewModel.setMutedByAi(it) },
-                onPlayRecommendation = { recommendation ->
+                onPlayRecommendation = onPlayRecommendation@{ recommendation ->
+                    // DEV-SPOOF: this path resolves a stream and drives viewModel.player
+                    // directly, bypassing every VM sandbox guard — refuse it whole.
+                    if (musicSandboxed) {
+                        android.util.Log.w("DevSpoof", "AI recommendation playback suppressed — music sandbox")
+                        android.widget.Toast.makeText(context, "Online recommendations are disabled in the music sandbox", android.widget.Toast.LENGTH_SHORT).show()
+                        return@onPlayRecommendation
+                    }
                     // Convert AiRecommendation to a CatalogTrack to use the existing discovery/playback pipeline
                     val catalogTrack = com.frerox.toolz.data.catalog.CatalogTrack(
                         id = recommendation.videoId ?: recommendation.title.hashCode().toString(),

@@ -56,7 +56,8 @@ class MusicDownloadWorker @AssistedInject constructor(
     @Assisted workerParams: WorkerParameters,
     private val catalogRepository: CatalogRepository,
     private val musicRepository: MusicRepository,
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    private val gate: com.frerox.toolz.data.developer.SpoofGate
 ) : CoroutineWorker(context, workerParams) {
 
     private val notificationManager =
@@ -80,7 +81,14 @@ class MusicDownloadWorker @AssistedInject constructor(
         const val TAG_DOWNLOAD_PREFIX = "download_"
     }
 
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+    override suspend fun doWork(): Result {
+        // DEV-SPOOF: a download queued before the sandbox turned on must not
+        // touch network/files/Room while MUSIC is sandboxed.
+        if (gate.isActive(com.frerox.toolz.data.developer.DevToolId.MUSIC)) {
+            android.util.Log.w("DevSpoof", "MusicDownloadWorker suppressed — music sandbox active")
+            return Result.failure()
+        }
+        return withContext(Dispatchers.IO) {
         val trackId = inputData.getString(KEY_TRACK_ID) ?: return@withContext Result.failure()
         val title = inputData.getString(KEY_TRACK_TITLE) ?: "Unknown"
         val artist = inputData.getString(KEY_TRACK_ARTIST) ?: "Unknown"
@@ -226,6 +234,7 @@ class MusicDownloadWorker @AssistedInject constructor(
         } catch (e: Exception) {
             showErrorNotification(notificationId, title, e.localizedMessage ?: "Download error")
             Result.failure()
+        }
         }
     }
 

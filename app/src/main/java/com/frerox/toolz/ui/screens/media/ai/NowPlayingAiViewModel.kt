@@ -37,6 +37,8 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.frerox.toolz.data.ai.*
 import com.frerox.toolz.data.catalog.CatalogRepository
+import com.frerox.toolz.data.developer.DevToolId
+import com.frerox.toolz.data.developer.SpoofGate
 import com.frerox.toolz.data.catalog.CatalogTrack
 import com.frerox.toolz.data.music.MusicRepository
 import com.frerox.toolz.data.music.MusicTrack
@@ -151,8 +153,15 @@ class NowPlayingAiViewModel @Inject constructor(
     private val lrcLibService      : LrcLibService,
     private val moshi              : Moshi,
     private val vibrationManager   : VibrationManager,
+    private val gate               : SpoofGate,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
+
+    // DEV-SPOOF: while MUSIC is sandboxed this VM serves fixture-track lyrics
+    // from RAM only — no LRCLIB/Groq/catalog network, no Room AI-cache writes,
+    // no instrumental player, no microphone recording.
+    private val musicSandboxed: Boolean
+        get() = gate.sandboxed(DevToolId.MUSIC)
 
     private val _uiState = MutableStateFlow(NowPlayingAiUiState())
     val uiState: StateFlow<NowPlayingAiUiState> = _uiState.asStateFlow()
@@ -268,6 +277,10 @@ class NowPlayingAiViewModel @Inject constructor(
         }
 
     fun setInstrumentalPlayerVolume(volume: Float) {
+        if (musicSandboxed) {
+            Log.w(TAG, "Instrumental volume suppressed — music sandbox (no player created)")
+            return
+        }
         viewModelScope.launch(Dispatchers.Main.immediate) {
             instrumentalPlayer.volume = volume
         }
@@ -288,6 +301,10 @@ class NowPlayingAiViewModel @Inject constructor(
 
         prefetchJob = viewModelScope.launch(Dispatchers.IO) {
             delay(10_000)
+            if (musicSandboxed) {
+                Log.w(TAG, "Lyrics pre-fetch suppressed — music sandbox")
+                return@launch
+            }
             preFetchAllLyrics()
         }
 
@@ -450,6 +467,13 @@ class NowPlayingAiViewModel @Inject constructor(
         synchronized(recognitionBuffer) { recognitionBuffer.clear() }
         rebuildPhoneticCache(_uiState.value.lyricsState.syncedLyrics)
 
+        // DEV-SPOOF: fixture lyrics already came in on the track — skip every
+        // fetch/search below (network + Room writes + instrumental player).
+        if (musicSandboxed) {
+            Log.w(TAG, "Music sandbox: fixture lyrics only, no fetch/search for ${track.uri}")
+            return
+        }
+
         if (_uiState.value.lyricsState.lyrics.isEmpty()) fetchLyrics()
         loadDataForTab(_uiState.value.selectedTab, forceRefresh = false)
 
@@ -608,6 +632,10 @@ class NowPlayingAiViewModel @Inject constructor(
     // ─────────────────────────────────────────────────────────────────────────
 
     private fun fetchLyrics() {
+        if (musicSandboxed) {
+            Log.w(TAG, "fetchLyrics suppressed — music sandbox")
+            return
+        }
         val uri  = currentTrackUri ?: return
         val song = _uiState.value.currentSong ?: return
         val songIdOnStart = uri
@@ -841,6 +869,10 @@ class NowPlayingAiViewModel @Inject constructor(
     }
 
     private suspend fun preFetchAllLyrics() {
+        if (musicSandboxed) {
+            Log.w(TAG, "preFetchAllLyrics suppressed — music sandbox")
+            return
+        }
         val tracksList = musicRepository.allTracks.first()
         tracksList.filter { it.aiLyrics == null }.forEach { track ->
             try {
@@ -945,6 +977,10 @@ class NowPlayingAiViewModel @Inject constructor(
         settingsManager.getApiKey("Groq").ifBlank { settingsManager.getApiKey() }
 
     private fun fetchAiMoreInfo() {
+        if (musicSandboxed) {
+            Log.w(TAG, "fetchAiMoreInfo suppressed — music sandbox")
+            return
+        }
         val uri  = currentTrackUri ?: return
         val song = _uiState.value.currentSong ?: return
 
@@ -986,6 +1022,10 @@ class NowPlayingAiViewModel @Inject constructor(
     }
 
     private fun fetchAiRecommendations() {
+        if (musicSandboxed) {
+            Log.w(TAG, "fetchAiRecommendations suppressed — music sandbox")
+            return
+        }
         val uri  = currentTrackUri ?: return
         val song = _uiState.value.currentSong ?: return
 
@@ -1080,6 +1120,10 @@ class NowPlayingAiViewModel @Inject constructor(
     }
 
     private fun searchInstrumental(track: MusicTrack) {
+        if (musicSandboxed) {
+            Log.w(TAG, "Instrumental search suppressed — music sandbox")
+            return
+        }
         instrumentalSearchJob?.cancel()
         instrumentalSearchJob = viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isSearchingInstrumental = true, instrumentalMatch = null) }
@@ -1143,6 +1187,10 @@ class NowPlayingAiViewModel @Inject constructor(
     }
 
     fun searchInstrumentalCustom(query: String) {
+        if (musicSandboxed) {
+            Log.w(TAG, "Custom instrumental search suppressed — music sandbox")
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             currentInstrumentalQuery = query
             _uiState.update { it.copy(isSearchingInstrumental = true, instrumentalSearchResults = emptyList()) }
@@ -1159,6 +1207,10 @@ class NowPlayingAiViewModel @Inject constructor(
     }
 
     fun loadMoreInstrumentalSearch() {
+        if (musicSandboxed) {
+            Log.w(TAG, "loadMoreInstrumentalSearch suppressed — music sandbox")
+            return
+        }
         val query = currentInstrumentalQuery ?: return
         val page = nextInstrumentalSearchPage ?: return
         if (_uiState.value.isSearchingInstrumental) return
@@ -1215,6 +1267,11 @@ class NowPlayingAiViewModel @Inject constructor(
     }
 
     fun toggleSingConfidentlyActive(active: Boolean, autoPlay: Boolean = true, onSync: (Long) -> Unit) {
+        // DEV-SPOOF: activating would resolve+play a real instrumental stream.
+        if (active && musicSandboxed) {
+            Log.w(TAG, "Sing Confidently suppressed — music sandbox")
+            return
+        }
         Log.d(TAG, "toggleSingConfidentlyActive: active=$active, autoPlay=$autoPlay")
         if (active) {
             val match = _uiState.value.instrumentalMatch ?: run {
@@ -1339,6 +1396,10 @@ class NowPlayingAiViewModel @Inject constructor(
     }
 
     fun playInstrumental() {
+        if (musicSandboxed) {
+            Log.w(TAG, "playInstrumental suppressed — music sandbox")
+            return
+        }
         viewModelScope.launch(Dispatchers.Main.immediate) {
             onSetMutedByAi?.invoke(true)
             onPauseOriginal?.invoke(false)
@@ -1499,6 +1560,11 @@ class NowPlayingAiViewModel @Inject constructor(
     // The recognizer runs on the MAIN thread (mandatory for SpeechRecognizer).
 
     fun startKaraokeRecording() {
+        // DEV-SPOOF: no microphone session for fixture playback.
+        if (musicSandboxed) {
+            Log.w(TAG, "Karaoke recording suppressed — music sandbox")
+            return
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             Log.w(TAG, "SpeechRecognizer not available on this device")
             return

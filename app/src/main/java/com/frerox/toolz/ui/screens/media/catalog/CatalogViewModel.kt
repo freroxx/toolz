@@ -31,6 +31,9 @@ import com.frerox.toolz.data.catalog.CatalogRepository
 import com.frerox.toolz.data.catalog.CatalogSearchEntry
 import com.frerox.toolz.data.catalog.CatalogTrack
 import com.frerox.toolz.data.catalog.normalizeYoutubeUrl
+import com.frerox.toolz.data.developer.DevToolId
+import com.frerox.toolz.data.developer.FakeMusicSandbox
+import com.frerox.toolz.data.developer.SpoofGate
 import com.frerox.toolz.data.music.MusicRepository
 import com.frerox.toolz.data.music.MusicTrack
 import com.frerox.toolz.data.music.Playlist
@@ -102,8 +105,42 @@ class CatalogViewModel @Inject constructor(
     private val appDatabase: com.frerox.toolz.data.AppDatabase,
     val musicRepository: MusicRepository,
     private val settingsRepository: SettingsRepository,
+    private val gate: SpoofGate,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
+
+    // DEV-SPOOF: while MUSIC is sandboxed the catalog serves RAM fixtures only —
+    // no NewPipe network, no search-history Room writes, no downloads.
+    private val musicSandboxed: Boolean
+        get() = gate.sandboxed(DevToolId.MUSIC)
+
+    private fun applySandboxCatalog(query: String = "") {
+        val all = FakeMusicSandbox.catalog(gate.params.value)
+        val filtered = if (query.isBlank()) all else all.filter {
+            it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true)
+        }
+        _uiState.update {
+            it.copy(
+                quickPicks = all.take(6),
+                trending = all,
+                justForYou = all,
+                tracks = filtered,
+                isLoading = false,
+                isLoadingMore = false,
+                isRefreshing = false,
+                isLoadingRecommendations = false,
+                isLoadingMoreRecommendations = false,
+                isResolving = false,
+                error = null,
+                query = query,
+                mode = if (query.isBlank()) CatalogMode.TRENDING else CatalogMode.SEARCH,
+                canLoadMore = false,
+                downloadingTracks = emptyMap(),
+                activeDownload = null,
+                showDownloadPopup = false,
+            )
+        }
+    }
 
     private val _uiState = MutableStateFlow(CatalogUiState())
     val uiState = _uiState.asStateFlow()
@@ -139,8 +176,21 @@ class CatalogViewModel @Inject constructor(
     private val networkSemaphore = kotlinx.coroutines.sync.Semaphore(8)
 
     init {
+        // DEV-SPOOF: refresh fixture rows when the sandbox toggles or params edit.
+        viewModelScope.launch {
+            gate.active(DevToolId.MUSIC).collect { spoofed ->
+                if (spoofed) applySandboxCatalog(_uiState.value.query)
+            }
+        }
+        viewModelScope.launch {
+            gate.params.collect {
+                if (musicSandboxed) applySandboxCatalog(_uiState.value.query)
+            }
+        }
+
         // Restore active download track if any
         viewModelScope.launch {
+            if (musicSandboxed) return@launch
             val json = settingsRepository.activeDownloadJson.first()
             if (json != null) {
                 try {
@@ -157,6 +207,7 @@ class CatalogViewModel @Inject constructor(
 
         WorkManager.getInstance(context).getWorkInfosByTagFlow(MusicDownloadWorker.TAG_MUSIC_DOWNLOAD)
             .onEach { workInfos ->
+                if (musicSandboxed) return@onEach
                 val taggedInfos = workInfos.mapNotNull { info ->
                     val trackId = info.tags
                         .firstOrNull { it.startsWith(MusicDownloadWorker.TAG_DOWNLOAD_PREFIX) }
@@ -234,6 +285,11 @@ class CatalogViewModel @Inject constructor(
             searchQueryFlow
                 .debounce(500)
                 .collect { query ->
+                    if (musicSandboxed) {
+                        currentSearchJob?.cancel()
+                        applySandboxCatalog(query)
+                        return@collect
+                    }
                     currentSearchJob?.cancel()
                     if (query.isBlank()) {
                         loadStorefront(currentContextTrack)
@@ -261,6 +317,11 @@ class CatalogViewModel @Inject constructor(
     }
 
     fun loadStorefront(currentTrack: MusicTrack? = currentContextTrack, isRefresh: Boolean = false) {
+        if (musicSandboxed) {
+            android.util.Log.w("CatalogVM", "Storefront suppressed — music sandbox, serving fixtures")
+            applySandboxCatalog("")
+            return
+        }
         currentContextTrack = currentTrack
         storefrontJob?.cancel()
         storefrontJob = viewModelScope.launch {
@@ -322,6 +383,11 @@ class CatalogViewModel @Inject constructor(
     }
 
     fun onGenreSelected(genre: String?) {
+        if (musicSandboxed) {
+            _uiState.update { it.copy(selectedGenre = genre) }
+            applySandboxCatalog(genre ?: "")
+            return
+        }
         _uiState.update { it.copy(selectedGenre = genre, query = genre ?: "") }
         if (genre == null) {
             loadStorefront(currentContextTrack)
@@ -331,11 +397,19 @@ class CatalogViewModel @Inject constructor(
     }
 
     fun onSearchQueryChange(query: String) {
+        if (musicSandboxed) {
+            applySandboxCatalog(query)
+            return
+        }
         _uiState.update { it.copy(query = query, isLoading = query.isNotBlank()) }
         searchQueryFlow.tryEmit(query)
     }
 
     fun loadMore() {
+        if (musicSandboxed) {
+            android.util.Log.w("CatalogVM", "loadMore suppressed — music sandbox")
+            return
+        }
         if (_uiState.value.query.isNotBlank()) {
             if (_uiState.value.isLoading || _uiState.value.isLoadingMore || nextPage == null) return
             viewModelScope.launch {
@@ -360,6 +434,12 @@ class CatalogViewModel @Inject constructor(
     }
 
     fun downloadTrack(track: CatalogTrack) {
+        // DEV-SPOOF: never enqueue the real download worker (network + file writes).
+        if (musicSandboxed) {
+            android.util.Log.w("DevSpoof", "Catalog download suppressed — music sandbox: ${track.title}")
+            _uiState.update { it.copy(downloadError = "Downloads are disabled while the music sandbox is on", showDownloadPopup = false) }
+            return
+        }
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -456,6 +536,17 @@ class CatalogViewModel @Inject constructor(
         forceOnline: Boolean = false,
         onStreamResolved: (Uri, String, String, String, String) -> Unit
     ) {
+        // DEV-SPOOF: no Room lookup, no stream resolution (network) while sandboxed.
+        // Fixture rows carry fixture:// sourceUrls and play via playUri instead.
+        if (musicSandboxed && !track.sourceUrl.startsWith("fixture://")) {
+            android.util.Log.w("DevSpoof", "resolveAndPlay suppressed — music sandbox: ${track.sourceUrl}")
+            _uiState.update { it.copy(error = "Online playback is disabled while the music sandbox is on") }
+            return
+        }
+        if (musicSandboxed) {
+            onStreamResolved(Uri.parse(track.sourceUrl), track.title, track.artist, track.thumbnailUrl, track.sourceUrl)
+            return
+        }
         viewModelScope.launch {
             // 1. Check if the song has already been downloaded (offline playback)
             val normalizedUrl = track.sourceUrl.normalizeYoutubeUrl()
@@ -556,6 +647,12 @@ class CatalogViewModel @Inject constructor(
     }
 
     fun fetchCaptionsAsLrc(track: CatalogTrack, onResult: (String?) -> Unit) {
+        // DEV-SPOOF: captions are a network fetch — serve the fixture lyrics text.
+        if (musicSandboxed) {
+            android.util.Log.w("DevSpoof", "Caption fetch suppressed — music sandbox, serving fixture lyrics")
+            onResult(gate.params.value.musicLyrics)
+            return
+        }
         viewModelScope.launch {
             runCatching { repository.fetchCaptions(track.sourceUrl) }
                 .onSuccess(onResult)
@@ -564,6 +661,11 @@ class CatalogViewModel @Inject constructor(
     }
 
     fun addToPlaylist(playlist: Playlist, track: CatalogTrack) {
+        // DEV-SPOOF: would insertTrack + updatePlaylist in Room — honest no-op here.
+        if (musicSandboxed) {
+            android.util.Log.w("DevSpoof", "Catalog addToPlaylist suppressed — music sandbox: ${track.title}")
+            return
+        }
         viewModelScope.launch {
             val musicTrack = MusicTrack(
                 uri = track.sourceUrl,
@@ -586,6 +688,11 @@ class CatalogViewModel @Inject constructor(
     }
 
     private suspend fun performSearch(query: String, isNewSearch: Boolean) {
+        // DEV-SPOOF: real search hits network + Room search-history writes.
+        if (musicSandboxed) {
+            applySandboxCatalog(query)
+            return
+        }
         if (isNewSearch) {
             _uiState.update {
                 it.copy(
@@ -687,6 +794,7 @@ class CatalogViewModel @Inject constructor(
     }
 
     private suspend fun loadJustForYou(reset: Boolean, currentTrack: MusicTrack?) {
+        if (musicSandboxed) return
         if (reset) {
             recommendationCycle++
             recommendationPage = null

@@ -25,6 +25,7 @@ import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.state.updateAppWidgetState
 import com.frerox.toolz.service.MusicPlayerService
 import com.frerox.toolz.util.VibrationManager
+import com.frerox.toolz.widget.AppWidgetGate
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -65,6 +66,7 @@ class MusicActionCallback : ActionCallback {
     interface MusicWidgetEntryPoint {
         fun vibrationManager(): VibrationManager
         fun settingsRepository(): com.frerox.toolz.data.settings.SettingsRepository
+        fun spoofGate(): com.frerox.toolz.data.developer.SpoofGate
     }
 
     override suspend fun onAction(
@@ -79,6 +81,16 @@ class MusicActionCallback : ActionCallback {
         )
         val haptics = entry.vibrationManager()
 
+        // DEV-SPOOF: widget taps forward straight to MusicPlayerService — while
+        // MUSIC is sandboxed they must not start the real service/player.
+        val sandboxed = runCatching {
+            entry.spoofGate().isActive(com.frerox.toolz.data.developer.DevToolId.MUSIC)
+        }.getOrDefault(false)
+        if (sandboxed) {
+            android.util.Log.w("DevSpoof", "Widget music action suppressed — music sandbox active")
+            return
+        }
+
         // 1. Immediate Haptic Feedback (respects WIDGETS settings toggle).
         try {
             val enabled = entry.settingsRepository().widgetHaptics.firstOrNull() ?: true
@@ -90,7 +102,10 @@ class MusicActionCallback : ActionCallback {
         // 2. Optimistic UI Updates
         // Toggling these keys locally in Preferences makes Glance re-render
         // the icons instantly while the service works in the background.
-        if (action == ACTION_TOGGLE || action == ACTION_FAVORITE || action == ACTION_SHUFFLE || action == ACTION_REPEAT) {
+        // Skipped entirely while the receiver is manifest-disabled.
+        if (AppWidgetGate.isEnabled(context, MusicWidgetReceiver::class.java) &&
+            (action == ACTION_TOGGLE || action == ACTION_FAVORITE || action == ACTION_SHUFFLE || action == ACTION_REPEAT)
+        ) {
             updateAppWidgetState(context, glanceId) { prefs ->
                 when (action) {
                     ACTION_TOGGLE -> {
