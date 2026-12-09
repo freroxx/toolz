@@ -32,11 +32,17 @@ import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastFirstOrNull
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassGravityAngle
+import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.kyant.backdrop.Backdrop
@@ -57,10 +63,12 @@ fun LiquidSlider(
     visibilityThreshold: Float,
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onValueChangeFinished: (() -> Unit)? = null
 ) {
     val isDark = LocalIsDarkTheme.current
     val performanceMode = LocalPerformanceMode.current
+    val reducedMotion = rememberReducedMotionEnabled()
     val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
     val haptic = rememberToolzHapticFeedback()
 
@@ -93,12 +101,12 @@ fun LiquidSlider(
         val activeFraction = (if (dragFraction >= 0f) dragFraction else externalFraction).coerceIn(0f, 1f)
 
         val thumbScale by animateFloatAsState(
-            targetValue = if (isDragging && !performanceMode) 1.12f else 1f,
+            targetValue = if (isDragging && !performanceMode && !reducedMotion) 1.12f else 1f,
             animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
             label = "LiquidSliderThumbScale",
         )
 
-        val thumbGlassModifier = remember(backdrop, performanceMode, isDark, gravityAngle) {
+        val thumbGlassModifier = remember(backdrop, performanceMode, isDark, gravityAngle, density) {
             if (performanceMode) {
                 Modifier
                     .shadow(4.dp, Capsule())
@@ -150,7 +158,26 @@ fun LiquidSlider(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .pointerInput(usableWidthPx, thumbWidthPx, range, isLtr) {
+                // No Role.Slider exists in Compose; range info + setProgress is
+                // the adjustable contract (same as foundation progressSemantics).
+                // mergeDescendants makes the node screen-reader focusable.
+                .semantics(mergeDescendants = true) {
+                    progressBarRangeInfo = ProgressBarRangeInfo(activeFraction, 0f..1f)
+                    if (!enabled) disabled()
+                    setProgress { newFraction ->
+                        if (enabled) {
+                            val frac = newFraction.coerceIn(0f, 1f)
+                            dragFraction = if (isLtr) frac else 1f - frac
+                            currentOnValueChange(valueRange.start + frac * range)
+                            currentOnValueChangeFinished?.invoke()
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                }
+                .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
+                .then(if (enabled) Modifier.pointerInput(usableWidthPx, thumbWidthPx, range, valueRange, isLtr) {
                     val touchSlop = viewConfiguration.touchSlop
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -202,7 +229,7 @@ fun LiquidSlider(
                         isDragging = false
                         dragFraction = -1f
                     }
-                },
+                } else Modifier),
             contentAlignment = Alignment.CenterStart
         ) {
             // Capsule track

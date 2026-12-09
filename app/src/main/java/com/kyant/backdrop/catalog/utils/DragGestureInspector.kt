@@ -30,6 +30,10 @@ suspend fun PointerInputScope.inspectDragGestures(
             }
 
             if (change.changedToUpIgnoreConsumed()) {
+                // Consume the up so an ancestor clickable (e.g. a settings row
+                // hosting a switch) does not also fire for the same tap.
+                // Same-node pointerInput blocks still receive the event.
+                change.consume()
                 onDragEnd(change)
                 break
             }

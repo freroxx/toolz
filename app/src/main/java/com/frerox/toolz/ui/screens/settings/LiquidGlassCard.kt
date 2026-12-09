@@ -13,12 +13,12 @@
 package com.frerox.toolz.ui.screens.settings
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +47,7 @@ import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.liquidglass.GlassCard
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
 import com.frerox.toolz.ui.liquidglass.ToolzMarkGlass
+import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
 import com.kyant.backdrop.catalog.components.LiquidButton
@@ -82,10 +83,11 @@ fun LiquidGlassCard(
     val vibrationManager = LocalVibrationManager.current
     val scheme = MaterialTheme.colorScheme
     val backdrop = LocalLiquidGlassBackdrop.current
+    val reducedMotion = rememberReducedMotionEnabled()
 
-    // Use theme-aware surface color so sliders look correct on both light & dark themes
-    val isDark = isSystemInDarkTheme()
-    val surfaceColor = if (isDark) Color(0xFF1C1B1F) else Color(0xFFFFFBFE)
+    // Canvas fallback samples the themed surface (not the system dark flag,
+    // which disagrees with the app theme when the user forces light/dark).
+    val surfaceColor = scheme.surface
     val effectiveBackdrop = backdrop ?: rememberCanvasBackdrop {
         drawRect(surfaceColor)
     }
@@ -198,8 +200,8 @@ fun LiquidGlassCard(
             // ── Expandable Customization Sliders ──────────────────────────────
             AnimatedVisibility(
                 visible = enabled,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
+                enter = if (reducedMotion) fadeIn(tween(1)) else expandVertically() + fadeIn(),
+                exit = if (reducedMotion) fadeOut(tween(1)) else shrinkVertically() + fadeOut(),
             ) {
                 Column(
                     modifier = Modifier
@@ -209,7 +211,7 @@ fun LiquidGlassCard(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     HorizontalDivider(
-                        color = Color.White.copy(alpha = 0.10f),
+                        color = scheme.outlineVariant.copy(alpha = 0.45f),
                         thickness = 0.5.dp,
                     )
 
@@ -254,7 +256,7 @@ fun LiquidGlassCard(
                     }
 
                     HorizontalDivider(
-                        color = Color.White.copy(alpha = 0.06f),
+                        color = scheme.outlineVariant.copy(alpha = 0.30f),
                         thickness = 0.5.dp,
                     )
 
@@ -269,7 +271,9 @@ fun LiquidGlassCard(
                                 text = "Glass Blur",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (performanceMode) scheme.onSurfaceVariant else scheme.onSurface,
+                                // Sliders stay interactive in performance mode (values
+                                // apply again when it is off), so labels keep full colour.
+                                color = scheme.onSurface,
                             )
                             Text(
                                 text = "${blurRadius.toInt()} dp",
@@ -305,7 +309,9 @@ fun LiquidGlassCard(
                                 text = "Glass Opacity",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (performanceMode) scheme.onSurfaceVariant else scheme.onSurface,
+                                // Sliders stay interactive in performance mode (values
+                                // apply again when it is off), so labels keep full colour.
+                                color = scheme.onSurface,
                             )
                             Text(
                                 text = "${(tintAlpha * 100).toInt()}%",
@@ -340,7 +346,9 @@ fun LiquidGlassCard(
                                 text = "Lens Refraction",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (performanceMode) scheme.onSurfaceVariant else scheme.onSurface,
+                                // Sliders stay interactive in performance mode (values
+                                // apply again when it is off), so labels keep full colour.
+                                color = scheme.onSurface,
                             )
                             Text(
                                 text = "${refraction.toInt()} dp",
@@ -382,7 +390,8 @@ fun LiquidGlassCard(
                                 text = "Reset Defaults",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                // Button tint is scheme.primary; onPrimary guarantees contrast.
+                                color = scheme.onPrimary,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             )
                         }

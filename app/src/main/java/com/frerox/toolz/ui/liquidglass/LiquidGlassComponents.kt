@@ -12,26 +12,19 @@
 
 package com.frerox.toolz.ui.liquidglass
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -40,10 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +48,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -70,7 +62,6 @@ import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.catalog.utils.InteractiveHighlight
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -80,6 +71,17 @@ import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
+
+/**
+ * Translucent tint drawn over the blurred backdrop. Alpha is clamped so the
+ * surface always reads as solid glass (text contrast) in both themes.
+ */
+private fun liquidGlassBaseSurface(isDark: Boolean, tintAlpha: Float): Color =
+    if (isDark) {
+        Color(0xFF141822).copy(alpha = (tintAlpha * 1.15f).coerceIn(0.18f, 0.42f))
+    } else {
+        Color.White.copy(alpha = (tintAlpha * 0.85f).coerceIn(0.14f, 0.36f))
+    }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Glass Card
@@ -118,17 +120,17 @@ fun GlassCard(
     tint: Color = Color.Unspecified,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val cornerShape: CornerBasedShape = (shape as? CornerBasedShape)
-        ?: RoundedCornerShape(16.dp)
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
-    val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
+    val gravityAngle = LocalLiquidGlassGravityAngle.current
     val isLight = !LocalIsDarkTheme.current
+    val density = LocalDensity.current
 
-    if (backdrop == null) {
+    // No backdrop to sample, or performance mode: flat surface, zero shader cost.
+    if (backdrop == null || performanceMode) {
         Surface(
             modifier = modifier,
-            shape = cornerShape,
+            shape = shape,
             color = if (tint.isSpecified) tint else MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(content = content)
@@ -136,49 +138,43 @@ fun GlassCard(
         return
     }
 
-    val effBlur = if (performanceMode) (config.blurRadiusDp * 0.4f).coerceIn(2f, 5f) else config.blurRadiusDp.coerceIn(3f, 14f)
-    val effRefractH = if (performanceMode) (config.refractionDp * 0.22f).coerceIn(3f, 6f) else (config.refractionDp * 0.46f).coerceIn(6f, 14f)
-    val effRefractAmt = if (performanceMode) (config.refractionDp * 0.35f).coerceIn(6f, 12f) else (config.refractionDp * 0.85f).coerceIn(12f, 26f)
-    val baseGlassSurface = if (isLight) {
-        Color.White.copy(alpha = (config.tintAlpha * 0.85f).coerceIn(0.14f, 0.36f))
-    } else {
-        Color(0xFF141822).copy(alpha = (config.tintAlpha * 1.15f).coerceIn(0.18f, 0.42f))
-    }
+    val effBlur = config.blurRadiusDp.coerceIn(3f, 14f)
+    val effRefractH = (config.refractionDp * 0.46f).coerceIn(6f, 14f)
+    val effRefractAmt = (config.refractionDp * 0.85f).coerceIn(12f, 26f)
+    val baseGlassSurface = liquidGlassBaseSurface(isDark = !isLight, tintAlpha = config.tintAlpha)
 
     val glassModifier = remember(
         backdrop,
-        cornerShape,
+        shape,
         tint,
-        performanceMode,
         config,
         gravityAngle,
         isLight,
+        density,
     ) {
         Modifier.drawBackdrop(
             backdrop = backdrop,
-            shape = { cornerShape },
+            shape = { shape },
             effects = {
-                if (!performanceMode) {
-                    vibrancy()
-                }
+                vibrancy()
                 blur(effBlur.dp.toPx())
                 lens(
                     refractionHeight = effRefractH.dp.toPx(),
                     refractionAmount = effRefractAmt.dp.toPx(),
-                    depthEffect = !performanceMode,
+                    depthEffect = true,
                     chromaticAberration = false,
                 )
             },
             highlight = {
                 Highlight(
                     style = HighlightStyle.Default(
-                        color = Color.White.copy(alpha = if (performanceMode) 0.30f else if (isLight) 0.62f else 0.36f),
+                        color = Color.White.copy(alpha = if (isLight) 0.62f else 0.36f),
                         angle = gravityAngle,
-                        falloff = if (performanceMode) 1.8f else 1.3f,
+                        falloff = 1.3f,
                     )
                 )
             },
-            shadow = { Shadow(radius = if (performanceMode) 4.dp else 10.dp, color = Color.Black.copy(alpha = if (performanceMode) 0.10f else 0.14f)) },
+            shadow = { Shadow(radius = 10.dp, color = Color.Black.copy(alpha = 0.14f)) },
             innerShadow = null,
             onDrawSurface = {
                 if (tint.isSpecified) {
@@ -191,7 +187,9 @@ fun GlassCard(
     }
 
     Column(
-        modifier = modifier.then(glassModifier),
+        // Clip after the backdrop pass so children cannot paint square corners
+        // over the rounded glass; the shadow is drawn outside this clip.
+        modifier = modifier.then(glassModifier).clip(shape),
         content = content,
     )
 }
@@ -212,10 +210,10 @@ fun GlassSettingsRow(
 ) {
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
-    val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
     val isLight = !LocalIsDarkTheme.current
+    val density = LocalDensity.current
 
-    if (backdrop == null) {
+    if (backdrop == null || performanceMode) {
         Surface(
             modifier = modifier,
             shape = shape,
@@ -226,22 +224,17 @@ fun GlassSettingsRow(
         return
     }
 
-    val effBlur = if (performanceMode) (config.blurRadiusDp * 0.4f).coerceIn(2f, 5f) else config.blurRadiusDp.coerceIn(3f, 14f)
-    val effRefractH = if (performanceMode) (config.refractionDp * 0.20f).coerceIn(2f, 5f) else (config.refractionDp * 0.42f).coerceIn(5f, 12f)
-    val effRefractAmt = if (performanceMode) (config.refractionDp * 0.30f).coerceIn(5f, 10f) else (config.refractionDp * 0.72f).coerceIn(10f, 22f)
-    val baseGlassSurface = if (isLight) {
-        Color.White.copy(alpha = (config.tintAlpha * 0.85f).coerceIn(0.14f, 0.36f))
-    } else {
-        Color(0xFF141822).copy(alpha = (config.tintAlpha * 1.15f).coerceIn(0.18f, 0.42f))
-    }
+    val effBlur = config.blurRadiusDp.coerceIn(3f, 14f)
+    val effRefractH = (config.refractionDp * 0.42f).coerceIn(5f, 12f)
+    val effRefractAmt = (config.refractionDp * 0.72f).coerceIn(10f, 22f)
+    val baseGlassSurface = liquidGlassBaseSurface(isDark = !isLight, tintAlpha = config.tintAlpha)
 
     val rowGlassModifier = remember(
         backdrop,
         shape,
-        performanceMode,
         config,
-        gravityAngle,
         isLight,
+        density,
     ) {
         Modifier.drawBackdrop(
             backdrop = backdrop,
@@ -264,7 +257,7 @@ fun GlassSettingsRow(
     }
 
     Box(
-        modifier = modifier.then(rowGlassModifier),
+        modifier = modifier.then(rowGlassModifier).clip(shape),
     ) {
         content()
     }
@@ -284,57 +277,60 @@ fun LiquidGlassDialogContainer(
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
     val isLight = !LocalIsDarkTheme.current
-    val containerColor = if (isLight) Color(0xFFFAFAFA).copy(alpha = config.tintAlpha)
-    else Color(0xFF121212).copy(alpha = config.tintAlpha)
+    val density = LocalDensity.current
+    // Clamp the glass alpha: a near-transparent dialog container destroys text
+    // contrast over busy content, whatever the user slider is set to.
+    val containerAlpha = config.tintAlpha.coerceIn(0.55f, 0.95f)
+    val containerColor = if (isLight) Color(0xFFFAFAFA).copy(alpha = containerAlpha)
+    else Color(0xFF121212).copy(alpha = containerAlpha)
 
-    if (backdrop == null) {
+    if (backdrop == null || performanceMode) {
         Surface(
             modifier = modifier,
             shape = shape,
-            color = containerColor,
+            // Flat fallback must be effectively opaque to keep dialog text readable.
+            color = if (performanceMode) containerColor.copy(alpha = 0.98f) else containerColor,
         ) {
             Column(content = content)
         }
         return
     }
 
-    val effBlur = if (performanceMode) (config.blurRadiusDp * 0.5f).coerceIn(3f, 8f) else config.blurRadiusDp.coerceIn(3f, 14f)
-    val effRefractH = if (performanceMode) (config.refractionDp * 0.4f).coerceIn(4f, 10f) else (config.refractionDp * 0.6f).coerceIn(6f, 16f)
-    val effRefractAmt = if (performanceMode) (config.refractionDp * 0.6f).coerceIn(6f, 14f) else (config.refractionDp * 1.1f).coerceIn(12f, 28f)
+    val effBlur = config.blurRadiusDp.coerceIn(3f, 14f)
+    val effRefractH = (config.refractionDp * 0.6f).coerceIn(6f, 16f)
+    val effRefractAmt = (config.refractionDp * 1.1f).coerceIn(12f, 28f)
 
     val dialogGlassModifier = remember(
         backdrop,
         shape,
-        performanceMode,
         config,
         isLight,
+        density,
     ) {
         Modifier.drawBackdrop(
             backdrop = backdrop,
             shape = { shape },
             effects = {
-                if (!performanceMode) vibrancy()
+                vibrancy()
                 blur(effBlur.dp.toPx())
                 lens(
                     refractionHeight = effRefractH.dp.toPx(),
                     refractionAmount = effRefractAmt.dp.toPx(),
-                    depthEffect = !performanceMode,
-                    chromaticAberration = !performanceMode,
+                    depthEffect = true,
+                    chromaticAberration = true,
                 )
             },
             highlight = { Highlight.Plain },
-            shadow = { Shadow(radius = if (performanceMode) 10.dp else 24.dp, color = Color.Black.copy(alpha = 0.25f)) },
+            shadow = { Shadow(radius = 24.dp, color = Color.Black.copy(alpha = 0.25f)) },
             innerShadow = {
-                if (!performanceMode) {
-                    InnerShadow(radius = 6.dp, color = Color.White.copy(alpha = 0.25f))
-                } else null
+                InnerShadow(radius = 6.dp, color = Color.White.copy(alpha = 0.25f))
             },
             onDrawSurface = { drawRect(containerColor) },
         )
     }
 
     Column(
-        modifier = modifier.then(dialogGlassModifier),
+        modifier = modifier.then(dialogGlassModifier).clip(shape),
         content = content,
     )
 }
@@ -354,11 +350,11 @@ fun LiquidGlassChip(
 ) {
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
-    val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
     val isLight = !LocalIsDarkTheme.current
+    val density = LocalDensity.current
     val accent = MaterialTheme.colorScheme.primary
 
-    if (backdrop == null) {
+    if (backdrop == null || performanceMode) {
         Surface(
             onClick = onClick,
             enabled = enabled,
@@ -379,16 +375,15 @@ fun LiquidGlassChip(
         return
     }
 
-    val effBlur = if (performanceMode) (config.blurRadiusDp * 0.3f).coerceIn(2f, 4f) else (config.blurRadiusDp * 0.5f)
+    val effBlur = config.blurRadiusDp * 0.5f
 
     val chipGlassModifier = remember(
         backdrop,
         selected,
-        performanceMode,
         config,
-        gravityAngle,
         isLight,
         accent,
+        density,
     ) {
         Modifier.drawBackdrop(
             backdrop = backdrop,
@@ -396,8 +391,8 @@ fun LiquidGlassChip(
             effects = {
                 blur(effBlur.dp.toPx())
                 lens(
-                    refractionHeight = (if (performanceMode) 4f else 8f).dp.toPx(),
-                    refractionAmount = (if (performanceMode) 8f else 14f).dp.toPx(),
+                    refractionHeight = 8f.dp.toPx(),
+                    refractionAmount = 14f.dp.toPx(),
                     depthEffect = false,
                     chromaticAberration = false,
                 )
@@ -438,7 +433,11 @@ fun LiquidGlassChip(
 /**
  * Universal modifier extension to apply authentic liquid glass backdrop effects.
  *
- * Reads [LocalLiquidGlassConfig] dynamically and tracks device orientation with [rememberUISensor].
+ * Reads [LocalLiquidGlassConfig] dynamically. Highlight angle is the static
+ * [LocalLiquidGlassGravityAngle]; no sensor is tracked.
+ *
+ * When glass is disabled or performance mode is on this is a no-op — the
+ * caller's own background shows through with zero shader cost.
  */
 @Composable
 fun Modifier.liquidGlassEffect(
@@ -449,30 +448,26 @@ fun Modifier.liquidGlassEffect(
     shadowRadius: Dp = 12.dp,
     innerGlow: Boolean = true,
 ): Modifier {
-    val enabled = LocalLiquidGlassEnabled.current
-    if (!enabled) return this
+    val config = LocalLiquidGlassConfig.current
+    val performanceMode = LocalPerformanceMode.current || config.performanceMode
+    if (!LocalLiquidGlassEnabled.current || performanceMode) return this
     val isDark = LocalIsDarkTheme.current
     val fallbackColor = if (isDark) Color(0xFF1C1B1F) else Color(0xFFFFFBFE)
     val effectiveBackdrop = backdrop ?: com.kyant.backdrop.backdrops.rememberCanvasBackdrop {
         drawRect(fallbackColor)
     }
-    val config = LocalLiquidGlassConfig.current
-    val performanceMode = LocalPerformanceMode.current || config.performanceMode
-    val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
+    val gravityAngle = LocalLiquidGlassGravityAngle.current
+    val density = LocalDensity.current
 
-    val effBlur = if (performanceMode) (config.blurRadiusDp * 0.4f).coerceIn(2f, 5f) else config.blurRadiusDp.coerceIn(3f, 14f)
-    val effRefractH = if (performanceMode) (config.refractionDp * 0.20f * refractionFactor) else (config.refractionDp * 0.46f * refractionFactor)
-    val effRefractAmt = if (performanceMode) (config.refractionDp * 0.35f * refractionFactor) else (config.refractionDp * 0.80f * refractionFactor)
-    val effShadow = if (performanceMode) shadowRadius * 0.33f else shadowRadius
+    val effBlur = config.blurRadiusDp.coerceIn(3f, 14f)
+    val effRefractH = config.refractionDp * 0.46f * refractionFactor
+    val effRefractAmt = config.refractionDp * 0.80f * refractionFactor
 
-    val baseGlassSurface = if (isDark) {
-        Color(0xFF141822).copy(alpha = (config.tintAlpha * 1.10f).coerceIn(0.16f, 0.40f))
-    } else {
-        Color.White.copy(alpha = (config.tintAlpha * 0.75f).coerceIn(0.14f, 0.34f))
-    }
+    val baseGlassSurface = liquidGlassBaseSurface(isDark = isDark, tintAlpha = config.tintAlpha)
 
     // Keep the node itself stable across recompositions so drawBackdrop offscreen
     // layers stay cached until structural parameters or gravityAngle change.
+    // Density is a key: every dp.toPx() below is baked in at remember time.
     val glassModifier = remember(
         effectiveBackdrop,
         shape,
@@ -480,38 +475,36 @@ fun Modifier.liquidGlassEffect(
         refractionFactor,
         shadowRadius,
         innerGlow,
-        performanceMode,
         config,
         gravityAngle,
         isDark,
+        density,
     ) {
         Modifier.drawBackdrop(
             backdrop = effectiveBackdrop,
             shape = { shape },
             effects = {
-                if (!performanceMode) {
-                    vibrancy()
-                }
+                vibrancy()
                 blur(effBlur.dp.toPx())
                 lens(
                     refractionHeight = effRefractH.dp.toPx(),
                     refractionAmount = effRefractAmt.dp.toPx(),
-                    depthEffect = !performanceMode,
-                    chromaticAberration = !performanceMode,
+                    depthEffect = true,
+                    chromaticAberration = true,
                 )
             },
             highlight = {
                 Highlight(
                     style = HighlightStyle.Default(
-                        color = Color.White.copy(alpha = if (performanceMode) 0.32f else if (isDark) 0.36f else 0.60f),
+                        color = Color.White.copy(alpha = if (isDark) 0.36f else 0.60f),
                         angle = gravityAngle,
                         falloff = 1.3f,
                     )
                 )
             },
-            shadow = { Shadow(radius = effShadow, color = Color.Black.copy(alpha = 0.16f)) },
+            shadow = { Shadow(radius = shadowRadius, color = Color.Black.copy(alpha = 0.16f)) },
             innerShadow = {
-                if (!performanceMode && innerGlow) {
+                if (innerGlow) {
                     InnerShadow(radius = 3.dp, color = Color.White.copy(alpha = if (isDark) 0.12f else 0.22f))
                 } else null
             },
@@ -615,23 +608,24 @@ fun LiquidGlassIconButton(
 ) {
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
-    val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
+    val gravityAngle = LocalLiquidGlassGravityAngle.current
     val isLight = !LocalIsDarkTheme.current
+    val density = LocalDensity.current
+    val reducedMotion = rememberReducedMotionEnabled()
     val haptic = rememberToolzHapticFeedback()
     val currentOnClick by rememberUpdatedState(onClick)
-    val animationScope = rememberCoroutineScope()
-    val interactiveHighlight = remember(animationScope) {
-        InteractiveHighlight(animationScope = animationScope)
-    }
 
-    if (backdrop == null) {
-        val interactionSource = remember { MutableInteractionSource() }
-        val isPressed by interactionSource.collectIsPressedAsState()
-        val scale by animateFloatAsState(
-            targetValue = if (isPressed && enabled && !performanceMode) 0.92f else 1f,
-            animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
-            label = "LiquidIconButtonScale"
-        )
+    // One interaction source/scale for both paths, hoisted above the branch so
+    // toggling backdrop/performance mode never recreates them mid-press.
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed && enabled && !performanceMode && !reducedMotion) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
+        label = "LiquidGlassIconButtonScale"
+    )
+
+    if (backdrop == null || performanceMode) {
         Surface(
             onClick = { haptic.click(); currentOnClick() },
             enabled = enabled,
@@ -642,7 +636,7 @@ fun LiquidGlassIconButton(
                     if (contentDescription != null) this.contentDescription = contentDescription
                     if (!enabled) disabled()
                 }
-                .graphicsLayer { scaleX = scale; scaleY = scale },
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale },
             shape = shape,
             interactionSource = interactionSource,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -655,51 +649,43 @@ fun LiquidGlassIconButton(
         return
     }
 
-    val effBlur = if (performanceMode) (config.blurRadiusDp * 0.3f).coerceIn(2f, 4f) else (config.blurRadiusDp * 0.5f)
+    val effBlur = config.blurRadiusDp * 0.5f
     val iconGlassModifier = remember(
         backdrop,
         shape,
-        performanceMode,
         config,
         gravityAngle,
         isLight,
+        density,
     ) {
         Modifier.drawBackdrop(
             backdrop = backdrop,
             shape = { shape },
             effects = {
-                if (!performanceMode) vibrancy()
+                vibrancy()
                 blur(effBlur.dp.toPx())
                 lens(
-                    refractionHeight = (if (performanceMode) 5f else 10f).dp.toPx(),
-                    refractionAmount = (if (performanceMode) 8f else 16f).dp.toPx(),
-                    depthEffect = !performanceMode,
-                    chromaticAberration = !performanceMode,
+                    refractionHeight = 10f.dp.toPx(),
+                    refractionAmount = 16f.dp.toPx(),
+                    depthEffect = true,
+                    chromaticAberration = true,
                 )
             },
             highlight = {
                 Highlight(
                     style = HighlightStyle.Default(
-                        color = Color.White.copy(alpha = if (performanceMode) 0.36f else if (isLight) 0.64f else 0.38f),
+                        color = Color.White.copy(alpha = if (isLight) 0.64f else 0.38f),
                         angle = gravityAngle,
                         falloff = 1.2f,
                     )
                 )
             },
-            shadow = { Shadow(radius = if (performanceMode) 3.dp else 8.dp, color = Color.Black.copy(alpha = 0.14f)) },
+            shadow = { Shadow(radius = 8.dp, color = Color.Black.copy(alpha = 0.14f)) },
             onDrawSurface = {
                 drawRect(if (isLight) Color.White.copy(alpha = 0.22f) else Color(0xFF141822).copy(alpha = config.tintAlpha.coerceIn(0.20f, 0.42f)))
             },
         )
     }
-
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !performanceMode) 0.92f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
-        label = "LiquidGlassIconButtonScale"
-    )
 
     Box(
         modifier = modifier

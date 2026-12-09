@@ -17,6 +17,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,11 +48,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -160,10 +162,87 @@ fun LiquidGlassActivationOverlay(
     onFinished: () -> Unit,
 ) {
     if (!visible) return
-    if (enabling) {
+    // The 6.9s cinematic is a long, motion-heavy sequence (waves, iris,
+    // sparks). With system animations disabled it collapses to a brief
+    // static confirmation instead.
+    if (rememberReducedMotionEnabled()) {
+        ReducedMotionTransition(enabling, onFinished)
+    } else if (enabling) {
         EnableTransition(onFinished)
     } else {
         DisableTransition(onFinished)
+    }
+}
+
+/** Static, motion-free confirmation used when reduced motion is on. */
+@Composable
+private fun ReducedMotionTransition(enabling: Boolean, onFinished: () -> Unit) {
+    val currentOnFinished by rememberUpdatedState(onFinished)
+    val finished = remember { mutableStateOf(false) }
+    val finishOnce: () -> Unit = remember(currentOnFinished) {
+        {
+            if (!finished.value) {
+                finished.value = true
+                currentOnFinished()
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        delay(450L)
+        finishOnce()
+    }
+
+    Dialog(
+        onDismissRequest = finishOnce,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect { window?.setDimAmount(0f) }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF0F0E17).copy(alpha = 0.97f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { finishOnce() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(horizontal = 28.dp),
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_liquid_glass_mark),
+                    contentDescription = null,
+                    modifier = Modifier.size(96.dp),
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                Text(
+                    text = if (enabling) "Toolz got a new look" else "Material 3 Expressive",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    ),
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = if (enabling) "Liquid Glass Mode Activated" else "Standard Mode Restored",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = Lilac,
+                    ),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
     }
 }
 
@@ -175,6 +254,17 @@ fun LiquidGlassActivationOverlay(
 private fun EnableTransition(onFinished: () -> Unit) {
     val vibrationManager = LocalVibrationManager.current
     val currentOnFinished by rememberUpdatedState(onFinished)
+    // Tap-to-skip, back press and natural completion can race in the same
+    // frame; the parent must only ever be finished once.
+    val finished = remember { mutableStateOf(false) }
+    val finishOnce: () -> Unit = remember(currentOnFinished) {
+        {
+            if (!finished.value) {
+                finished.value = true
+                currentOnFinished()
+            }
+        }
+    }
 
     val clock = remember { Animatable(0f) }
     val time = remember(clock) { { clock.value } }
@@ -201,11 +291,11 @@ private fun EnableTransition(onFinished: () -> Unit) {
             vibrationManager?.vibrateClick()
         }
         clock.animateTo(Beat.TOTAL, tween(Beat.TOTAL.toInt(), easing = LinearEasing))
-        currentOnFinished()
+        finishOnce()
     }
 
     Dialog(
-        onDismissRequest = { currentOnFinished() },
+        onDismissRequest = finishOnce,
         properties = DialogProperties(
             dismissOnBackPress = true,
             dismissOnClickOutside = false,
@@ -224,7 +314,7 @@ private fun EnableTransition(onFinished: () -> Unit) {
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                 ) {
-                    if (time() > 600f) currentOnFinished()
+                    if (time() > 600f) finishOnce()
                 }
         ) {
             // ── World layer: scrim, aurora, vignette, bloom, shockwaves, shards, iris ──
@@ -375,7 +465,7 @@ private fun EnableTransition(onFinished: () -> Unit) {
 
             // ── Skip Button ────────────────────────────────────────────────────
             Surface(
-                onClick = { currentOnFinished() },
+                onClick = finishOnce,
                 shape = CircleShape,
                 color = Color.Black.copy(alpha = 0.50f),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
@@ -383,11 +473,12 @@ private fun EnableTransition(onFinished: () -> Unit) {
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
                     .padding(16.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                 ) {
                     Text(
                         text = "Skip",
@@ -415,6 +506,18 @@ private fun EnableTransition(onFinished: () -> Unit) {
 private fun DisableTransition(onFinished: () -> Unit) {
     val vibrationManager = LocalVibrationManager.current
     val currentOnFinished by rememberUpdatedState(onFinished)
+    // Tap-to-skip, back press and natural completion can race in the same
+    // frame; the parent must only ever be finished once.
+    val finished = remember { mutableStateOf(false) }
+    val finishOnce: () -> Unit = remember(currentOnFinished) {
+        {
+            if (!finished.value) {
+                finished.value = true
+                currentOnFinished()
+            }
+        }
+    }
+
     val clock = remember { Animatable(0f) }
     val time = remember(clock) { { clock.value } }
 
@@ -432,11 +535,11 @@ private fun DisableTransition(onFinished: () -> Unit) {
             vibrationManager?.vibrateSuccess()
         }
         clock.animateTo(1800f, tween(1800, easing = LinearEasing))
-        currentOnFinished()
+        finishOnce()
     }
 
     Dialog(
-        onDismissRequest = { currentOnFinished() },
+        onDismissRequest = finishOnce,
         properties = DialogProperties(
             dismissOnBackPress = true,
             dismissOnClickOutside = false,
@@ -454,7 +557,7 @@ private fun DisableTransition(onFinished: () -> Unit) {
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                 ) {
-                    if (time() > 300f) currentOnFinished()
+                    if (time() > 300f) finishOnce()
                 }
         ) {
             Canvas(
@@ -563,7 +666,7 @@ private fun DisableTransition(onFinished: () -> Unit) {
 
             // Skip button
             Surface(
-                onClick = { currentOnFinished() },
+                onClick = finishOnce,
                 shape = CircleShape,
                 color = Color.Black.copy(alpha = 0.50f),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
@@ -571,11 +674,12 @@ private fun DisableTransition(onFinished: () -> Unit) {
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
                     .padding(16.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                 ) {
                     Text(
                         text = "Skip",

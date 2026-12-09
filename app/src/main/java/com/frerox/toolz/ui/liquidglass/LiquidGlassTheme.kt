@@ -12,11 +12,14 @@
 
 package com.frerox.toolz.ui.liquidglass
 
+import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
 import com.kyant.backdrop.Backdrop
 
 /**
@@ -33,10 +36,34 @@ data class LiquidGlassConfig(
 val LocalLiquidGlassConfig = compositionLocalOf { LiquidGlassConfig() }
 
 /**
- * Shared specular highlight gravity angle from a single UISensor at the scene root.
- * Eliminates N-1 duplicate accelerometer listeners across glass components.
+ * Specular highlight gravity angle. Deliberately static (135°, top-lit):
+ * a live accelerometer angle recomposes every glass surface at sensor rate
+ * for no visible benefit, so no sensor is registered anywhere.
  */
 val LocalLiquidGlassGravityAngle = compositionLocalOf { 135f }
+
+/**
+ * True when the user has disabled animations system-wide
+ * (`Settings.Global.ANIMATOR_DURATION_SCALE == 0`, the "Remove animations"
+ * accessibility setting). Glass motion must collapse to instant/static in
+ * that case. Read once per composition entry (cached per context); the
+ * activation overlay re-reads it on every show.
+ */
+@Composable
+fun rememberReducedMotionEnabled(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        try {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        } catch (_: Exception) {
+            false
+        }
+    }
+}
 
 /**
  * Whether Liquid Glass mode is active.
@@ -67,7 +94,7 @@ fun LiquidGlassSceneRoot(
     config: LiquidGlassConfig = LocalLiquidGlassConfig.current,
     content: @Composable () -> Unit,
 ) {
-    // Static 135f angle avoids 60Hz accelerometer recompositions across all glass surfaces.
+    // Static 135f angle: zero sensor cost, no per-frame recompositions.
     val gravityAngle = 135f
     CompositionLocalProvider(
         LocalLiquidGlassEnabled provides enabled,
