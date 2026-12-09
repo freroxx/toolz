@@ -783,7 +783,6 @@ private fun DashboardWidgetContent(
     spanY: Int,
     data: DashboardWidgetData,
     onNavigate: (String) -> Unit,
-    onDismissFeatured: (String) -> Unit,
 ) {
     when (refId) {
         DashboardWidgetRef.STATS -> StatsRow(data.stats, onNavigate)
@@ -792,7 +791,6 @@ private fun DashboardWidgetContent(
             showReasons = data.showFeaturedReasons,
             compact = spanY == 1,
             onNavigate = onNavigate,
-            onDismiss = onDismissFeatured,
         )
         DashboardWidgetRef.RECENT_TOOLS -> {
             if (data.recentTools.isNotEmpty()) {
@@ -1231,11 +1229,10 @@ fun HomeGridPage(
     pdfViewModel: PdfViewModel,
     isEditMode: Boolean,
     gridColumns: Int,
-    showToolLabels: Boolean = true,
+    showToolLabels: Boolean = false,
     onEnterEditMode: () -> Unit,
     onNavigate: (String) -> Unit,
     onExecuteAction: (CustomActionEntity) -> Unit,
-    onDismissFeatured: (String) -> Unit,
     onResizeItem: (itemId: String, spanX: Int, spanY: Int) -> Unit,
     onSwapItems: (firstId: String, secondId: String) -> Unit,
     onReorderItems: (homeId: String, orderedIds: List<String>) -> Unit = { _, _ -> },
@@ -1544,7 +1541,6 @@ fun HomeGridPage(
                                                 data = widgetData,
                                                 isEditMode = isEditMode,
                                                 onNavigate = onNavigate,
-                                                onDismissFeatured = onDismissFeatured,
                                                 onRemoveItem = onRemoveItem,
                                                 onInspectItem = onInspectItem,
                                             )
@@ -1565,7 +1561,6 @@ fun HomeGridPage(
                                             onEnterEditMode = onEnterEditMode,
                                             onNavigate = onNavigate,
                                             onExecuteAction = onExecuteAction,
-                                            onDismissFeatured = onDismissFeatured,
                                             onResizeItem = onResizeItem,
                                             onSwapItems = onSwapItems,
                                             onCommitOrder = { bandOrder ->
@@ -1824,7 +1819,6 @@ private fun FullWidthBandItem(
     data: DashboardWidgetData,
     isEditMode: Boolean,
     onNavigate: (String) -> Unit,
-    onDismissFeatured: (String) -> Unit,
     onRemoveItem: (String) -> Unit,
     onInspectItem: (DashboardGridItemEntity) -> Unit,
 ) {
@@ -1882,9 +1876,6 @@ private fun FullWidthBandItem(
                 data = data,
                 onNavigate = { route ->
                     if (isEditMode) onInspectItem(item) else onNavigate(route)
-                },
-                onDismissFeatured = { route ->
-                    if (!isEditMode) onDismissFeatured(route)
                 },
             )
         }
@@ -1946,7 +1937,6 @@ private fun ControlCenter2DGrid(
     onEnterEditMode: () -> Unit,
     onNavigate: (String) -> Unit,
     onExecuteAction: (CustomActionEntity) -> Unit,
-    onDismissFeatured: (String) -> Unit,
     onResizeItem: (itemId: String, spanX: Int, spanY: Int) -> Unit,
     onSwapItems: (firstId: String, secondId: String) -> Unit,
     onCommitOrder: (List<String>) -> Unit,
@@ -2141,7 +2131,6 @@ private fun ControlCenter2DGrid(
                         onEnterEditMode = onEnterEditMode,
                         onNavigate = onNavigate,
                         onExecuteAction = onExecuteAction,
-                        onDismissFeatured = onDismissFeatured,
                         onResizeItem = onResizeItem,
                         onSwapItems = onSwapItems,
                         onReorderLocal = { bandOrder ->
@@ -2214,7 +2203,6 @@ private fun BoxScope.GridCell(
     onEnterEditMode: () -> Unit,
     onNavigate: (String) -> Unit,
     onExecuteAction: (CustomActionEntity) -> Unit,
-    onDismissFeatured: (String) -> Unit,
     onResizeItem: (itemId: String, spanX: Int, spanY: Int) -> Unit,
     onSwapItems: (firstId: String, secondId: String) -> Unit,
     onReorderLocal: (List<String>) -> Unit,
@@ -2436,7 +2424,6 @@ private fun BoxScope.GridCell(
                 showToolLabels = true,
                 onNavigate = {},
                 onExecuteAction = {},
-                onDismissFeatured = {},
                 onInspectItem = {},
             )
         }
@@ -2648,7 +2635,6 @@ private fun BoxScope.GridCell(
                 showToolLabels = showToolLabels,
                 onNavigate = onNavigate,
                 onExecuteAction = onExecuteAction,
-                onDismissFeatured = onDismissFeatured,
                 onInspectItem = onInspectItem,
             )
 
@@ -2852,7 +2838,6 @@ private fun GridTileContent(
     showToolLabels: Boolean,
     onNavigate: (String) -> Unit,
     onExecuteAction: (CustomActionEntity) -> Unit,
-    onDismissFeatured: (String) -> Unit,
     onInspectItem: (DashboardGridItemEntity) -> Unit,
 ) {
     val vibrationManager = LocalVibrationManager.current
@@ -2903,7 +2888,6 @@ private fun GridTileContent(
                         spanY = item.spanY,
                         data = data,
                         onNavigate = onNavigate,
-                        onDismissFeatured = onDismissFeatured,
                     )
                 }
             }
@@ -3245,7 +3229,6 @@ fun FeaturedForYouSection(
     showReasons: Boolean,
     compact: Boolean = false,
     onNavigate: (String) -> Unit,
-    onDismiss: (String) -> Unit,
 ) {
     val items = remember(suggestions) { suggestions.take(4) }
     if (items.isEmpty()) return
@@ -3266,9 +3249,14 @@ fun FeaturedForYouSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(DashSpace.S),
     ) {
+        // Peek of the next card signals the pager scrolls. Motion purpose:
+        // settle coupling only (scale/alpha follow drag offset), no loop
+        // and no entrance choreography beyond the existing band stagger.
         HorizontalPager(
             state = pagerState,
+            contentPadding = if (items.size > 1) PaddingValues(end = 44.dp) else PaddingValues(0.dp),
             pageSpacing = DashSpace.M,
+            beyondViewportPageCount = 1,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (compact) 76.dp else 96.dp),
@@ -3279,7 +3267,7 @@ fun FeaturedForYouSection(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = DashSpace.L, end = DashSpace.S),
+                        .padding(horizontal = DashSpace.L),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
@@ -3319,20 +3307,6 @@ fun FeaturedForYouSection(
                             )
                         }
                     }
-                    IconButton(
-                        onClick = {
-                            vibrationManager?.vibrateTick()
-                            onDismiss(tool.route)
-                        },
-                        modifier = Modifier.size(30.dp),
-                    ) {
-                        Icon(
-                            Icons.Rounded.Close,
-                            contentDescription = "Dismiss",
-                            tint = cs.onSurfaceVariant.copy(alpha = 0.45f),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
                 }
             }
 
@@ -3342,10 +3316,10 @@ fun FeaturedForYouSection(
                     if (!performanceMode) {
                         val offset = ((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction)
                             .absoluteValue.coerceIn(0f, 1f)
-                        val scale = 1f - offset * 0.04f
+                        val scale = 1f - offset * 0.05f
                         scaleX = scale
                         scaleY = scale
-                        alpha = 1f - offset * 0.25f
+                        alpha = 1f - offset * 0.3f
                     }
                 }
                 .bouncyClick {
@@ -3375,35 +3349,45 @@ fun FeaturedForYouSection(
             }
         }
 
-        // Material 3 Expressive reactive indicator dots (up to 4)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val currentPos = pagerState.currentPage + pagerState.currentPageOffsetFraction
-            items.forEachIndexed { index, item ->
-                val proximity = (1f - (currentPos - index).absoluteValue).coerceIn(0f, 1f)
-                val dotWidth = androidx.compose.ui.unit.lerp(7.dp, 24.dp, proximity)
-                val dotHeight = androidx.compose.ui.unit.lerp(7.dp, 8.dp, proximity)
-                val dotColor = androidx.compose.ui.graphics.lerp(
-                    cs.onSurfaceVariant.copy(alpha = 0.24f),
-                    item.tool.color,
-                    proximity,
-                )
-                Box(
-                    modifier = Modifier
-                        .height(dotHeight)
-                        .width(dotWidth)
-                        .clip(CircleShape)
-                        .background(dotColor)
-                        .clickable {
-                            vibrationManager?.vibrateTick()
-                            coroutineScope.launch {
-                                pagerState.animateScrollToPage(index)
-                            }
-                        },
-                )
+        // Reactive indicator: active page stretches into a pill in its tool
+        // colour. The pill is drawn small, but the tap area is 24 dp tall.
+        if (items.size > 1) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val currentPos = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                items.forEachIndexed { index, item ->
+                    val proximity = (1f - (currentPos - index).absoluteValue).coerceIn(0f, 1f)
+                    val dotWidth = androidx.compose.ui.unit.lerp(7.dp, 24.dp, proximity)
+                    val dotHeight = androidx.compose.ui.unit.lerp(7.dp, 8.dp, proximity)
+                    val dotColor = androidx.compose.ui.graphics.lerp(
+                        cs.onSurfaceVariant.copy(alpha = 0.24f),
+                        item.tool.color,
+                        proximity,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .height(24.dp)
+                            .width(dotWidth)
+                            .clickable {
+                                vibrationManager?.vibrateTick()
+                                coroutineScope.launch {
+                                    pagerState.animateScrollToPage(index)
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .height(dotHeight)
+                                .width(dotWidth)
+                                .clip(CircleShape)
+                                .background(dotColor),
+                        )
+                    }
+                }
             }
         }
     }

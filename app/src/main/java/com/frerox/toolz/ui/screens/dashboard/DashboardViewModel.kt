@@ -516,10 +516,6 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
-    fun dismissFeaturedTool(route: String) {
-        viewModelScope.launch { recommendationEngine.dismissSuggestion(route) }
-    }
-
     // ── Homes & Grid Customization ────────────────────────────────────────────
 
     fun createHome(title: String, iconName: String, accentColorHex: Long? = null) {
