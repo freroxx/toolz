@@ -436,20 +436,7 @@ class HomeDragCoordinator internal constructor(
     fun titleFor(homeId: String): String? = titleOf(homeId)
     fun targetTitleFor(delta: Int): String? = targetTitleOf(delta)
 
-    /** Drops the held item onto the adjacent home and ends the drag immediately. */
-    internal fun dropOnEdgeSwitch(delta: Int): Boolean {
-        val held = item ?: return false
-        val targetId = targetIdOf(delta) ?: return false
-        if (targetId == held.homeId) return false
-        item = null
-        edge = 0
-        dwell = 0f
-        pageBusy = false
-        dropping = true
-        dropOnHome(held.id, targetId)
-        switchHome(delta)
-        return true
-    }
+    internal fun targetIdFor(delta: Int): String? = targetIdOf(delta)
 
     internal fun begin(
         item: DashboardGridItemEntity,
@@ -481,20 +468,23 @@ class HomeDragCoordinator internal constructor(
         val targetHome = hoverHomeId
         val targetSection = hoverSectionId
         val crossedHome = targetHome != null && targetHome != held.homeId
-        val crossedSection = !crossedHome && targetSection != null && targetSection != held.sectionId
+        // A hovered section wins over the bare home: the section repository
+        // path resolves the section's own home, so cross-home drops land in
+        // the exact section the finger is over instead of a general bucket.
+        val crossedSection = targetSection != null && targetSection != held.sectionId
         item = null
         edge = 0
         dwell = 0f
         pageBusy = false
         hoverSectionId = null
         when {
-            crossedHome -> {
-                dropping = true
-                dropOnHome(held.id, targetHome!!)
-            }
             crossedSection -> {
                 dropping = true
                 dropOnSection(held.id, targetSection!!)
+            }
+            crossedHome -> {
+                dropping = true
+                dropOnHome(held.id, targetHome!!)
             }
             else -> {
                 ghost = null
@@ -568,19 +558,30 @@ fun HomeDragOverlay(
             coordinator.edge = dir
             coordinator.dwell = 0f
             if (dir == 0) return@collectLatest
-            if (coordinator.canSwitch(dir)) {
+            // Dwell switches the page but never ends the drag. The user keeps
+            // holding, can traverse several homes, and releases to drop on
+            // the home (or section) under the finger. Releasing mid-dwell
+            // cancels via collectLatest without switching.
+            while (coordinator.isDragging) {
+                if (!coordinator.canSwitch(dir)) break
                 vibration?.vibrateTick()
                 animate(0f, 1f, animationSpec = tween(EdgeDwellMillis, easing = LinearEasing)) { v, _ ->
                     coordinator.dwell = v
                 }
+                if (!coordinator.isDragging) break
                 vibration?.vibrateClick()
-                if (!coordinator.dropOnEdgeSwitch(dir)) {
-                    coordinator.pageBusy = true
-                    coordinator.requestSwitch(dir)
-                    coordinator.dwell = 0f
-                    delay(EdgeCooldownMillis)
-                    coordinator.pageBusy = false
-                }
+                // Optimistic hover sync: finish() must see the destination
+                // home even when the finger lifts during the page animation.
+                coordinator.targetIdFor(dir)?.let { coordinator.hoverHomeId = it }
+                coordinator.pageBusy = true
+                coordinator.requestSwitch(dir)
+                coordinator.dwell = 0f
+                delay(EdgeCooldownMillis)
+                coordinator.pageBusy = false
+                if (!coordinator.isDragging) break
+                val x = coordinator.pointer.x - origin.x
+                val stillAtEdge = if (dir < 0) x < zonePx else x > size.width - zonePx
+                if (!stillAtEdge) break
             }
         }
     }
@@ -1338,9 +1339,17 @@ fun HomeGridPage(
             LaunchedEffect(dragCoordinator?.isDragging, dragCoordinator?.pointer, dragCoordinator?.edge, scrollState.value) {
                 val co = dragCoordinator ?: return@LaunchedEffect
                 if (!co.isDragging || co.edge != 0) return@LaunchedEffect
+                // Only the hovered home's sections may claim the hover; the
+                // neighbouring pager page runs the same probe and must not
+                // fight over stale sections from the previous home.
+                val hoverHome = co.hoverHomeId
+                if (hoverHome != null && hoverHome != home.id) return@LaunchedEffect
                 val ptr = co.pointer
                 val hit = sectionBounds.entries.firstOrNull { (_, rect) -> rect.contains(ptr) }?.key
-                if (co.hoverSectionId != hit) {
+                // Sticky hover: gaps between sections keep the last section
+                // instead of clearing it, so releasing just past a section
+                // edge still lands in that section.
+                if (hit != null && co.hoverSectionId != hit) {
                     co.hoverSectionId = hit
                 }
             }
@@ -2365,6 +2374,14 @@ private fun BoxScope.GridCell(
         if (crossed) {
             transferred = true
             gestures.draggingId = null
+            // Persist same-home reorders made earlier in this drag. The
+            // layout repository serializes reorder vs move writes, and its
+            // reorder filters by current home, so the moved tile is excluded
+            // and other tiles keep their new order either way round.
+            if (orderChanged) {
+                orderChanged = false
+                currentOnCommit()
+            }
             return
         }
         releaseFrom = gestures.dragCenter - baseCenter()

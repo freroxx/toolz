@@ -1090,7 +1090,9 @@ fun DashboardContent(
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     HorizontalPager(
                         state = pagerState,
-                        beyondViewportPageCount = 1,
+                        // Keep origin pages composed during cross-home drags so
+                        // the held cell is not disposed mid-traverse.
+                        beyondViewportPageCount = (homes.size - 1).coerceIn(1, 3),
                         userScrollEnabled = dragCoordinator.item == null,
                         modifier = Modifier.fillMaxSize(),
                     ) { pageIdx ->

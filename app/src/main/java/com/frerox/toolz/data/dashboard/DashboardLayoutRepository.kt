@@ -95,6 +95,14 @@ class DashboardLayoutRepository @Inject constructor(
 ) {
     private val initMutex = Mutex()
 
+    /**
+     * Serializes read-modify-write layout mutations (reorder, move, swap).
+     * A drag commits its origin-home reorder and its cross-home/section
+     * move as two launched writes; without this lock the second read can
+     * race the first write and resurrect the tile in its old home.
+     */
+    private val layoutWriteMutex = Mutex()
+
     val homes: Flow<List<DashboardHomeEntity>> = dao.observeHomes()
     val sections: Flow<List<DashboardSectionEntity>> = dao.observeSections()
     val allGridItems: Flow<List<DashboardGridItemEntity>> = dao.observeAllGridItems()
@@ -740,35 +748,45 @@ class DashboardLayoutRepository @Inject constructor(
     }
 
     suspend fun moveItemToHome(itemId: String, targetHomeId: String, targetSectionId: String? = null) {
-        val all = dao.getAllGridItemsOnce()
-        val item = all.find { it.id == itemId } ?: return
-        if (item.homeId == targetHomeId && targetSectionId == null) return
-        val resolvedSectionId = targetSectionId ?: ensureGeneralSection(targetHomeId).id
-        val targetOrder = (all.filter { it.homeId == targetHomeId }.maxOfOrNull { it.sortOrder } ?: -1) + 1
-        dao.upsertGridItem(item.copy(homeId = targetHomeId, sectionId = resolvedSectionId, sortOrder = targetOrder))
+        layoutWriteMutex.withLock {
+            val all = dao.getAllGridItemsOnce()
+            val item = all.find { it.id == itemId } ?: return@withLock
+            if (item.homeId == targetHomeId && targetSectionId == null) return@withLock
+            val resolvedSectionId = targetSectionId ?: ensureGeneralSection(targetHomeId).id
+            val targetOrder = (all.filter { it.homeId == targetHomeId }.maxOfOrNull { it.sortOrder } ?: -1) + 1
+            dao.upsertGridItem(item.copy(homeId = targetHomeId, sectionId = resolvedSectionId, sortOrder = targetOrder))
+        }
     }
 
     suspend fun moveItemToSection(itemId: String, targetSectionId: String) {
-        val all = dao.getAllGridItemsOnce()
-        val item = all.find { it.id == itemId } ?: return
-        val targetSec = dao.getSectionsOnce().firstOrNull { it.id == targetSectionId } ?: return
-        if (item.sectionId == targetSectionId && item.homeId == targetSec.homeId) return
-        val nextOrder = (all.filter { it.homeId == targetSec.homeId && it.sectionId == targetSectionId }
-            .maxOfOrNull { it.sortOrder } ?: -1) + 1
-        dao.upsertGridItem(item.copy(homeId = targetSec.homeId, sectionId = targetSectionId, sortOrder = nextOrder))
+        layoutWriteMutex.withLock {
+            val all = dao.getAllGridItemsOnce()
+            val item = all.find { it.id == itemId } ?: return@withLock
+            val targetSec = dao.getSectionsOnce().firstOrNull { it.id == targetSectionId } ?: return@withLock
+            if (item.sectionId == targetSectionId && item.homeId == targetSec.homeId) return@withLock
+            val nextOrder = (all.filter { it.homeId == targetSec.homeId && it.sectionId == targetSectionId }
+                .maxOfOrNull { it.sortOrder } ?: -1) + 1
+            dao.upsertGridItem(item.copy(homeId = targetSec.homeId, sectionId = targetSectionId, sortOrder = nextOrder))
+        }
     }
 
     suspend fun reorderItemsInHome(homeId: String, orderedItemIds: List<String>) {
-        val homeItems = dao.getAllGridItemsOnce().filter { it.homeId == homeId }.associateBy { it.id }
-        val updated = orderedItemIds.mapIndexedNotNull { idx, id ->
-            homeItems[id]?.copy(sortOrder = idx)
-        }
-        if (updated.isNotEmpty()) {
-            dao.upsertGridItems(updated)
+        layoutWriteMutex.withLock {
+            val homeItems = dao.getAllGridItemsOnce().filter { it.homeId == homeId }.associateBy { it.id }
+            val updated = orderedItemIds.mapIndexedNotNull { idx, id ->
+                homeItems[id]?.copy(sortOrder = idx)
+            }
+            if (updated.isNotEmpty()) {
+                dao.upsertGridItems(updated)
+            }
         }
     }
 
     suspend fun swapItemsInHome(homeId: String, firstId: String, secondId: String) {
+        layoutWriteMutex.withLock { swapItemsInHomeLocked(homeId, firstId, secondId) }
+    }
+
+    private suspend fun swapItemsInHomeLocked(homeId: String, firstId: String, secondId: String) {
         if (firstId == secondId) return
         val ordered = dao.getAllGridItemsOnce()
             .filter { it.homeId == homeId }
