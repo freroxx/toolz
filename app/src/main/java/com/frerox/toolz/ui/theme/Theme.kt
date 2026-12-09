@@ -39,6 +39,7 @@ import androidx.core.view.WindowCompat
 import com.frerox.toolz.util.VibrationManager
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 
 val LocalPerformanceMode = staticCompositionLocalOf { false }
@@ -47,7 +48,7 @@ val LocalHapticIntensity = staticCompositionLocalOf { 0.5f }
 val LocalBackgroundGradientEnabled = staticCompositionLocalOf { true }
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
 val LocalVibrationManager = staticCompositionLocalOf<VibrationManager?> { null }
-val LocalShowTopAppBarDescriptions = staticCompositionLocalOf { true }
+val LocalShowTopAppBarDescriptions = staticCompositionLocalOf { false }
 
 private val ToolzExpressiveShapes = Shapes(
     extraSmall = RoundedCornerShape(14.dp),
@@ -132,11 +133,14 @@ private val LightColorScheme = lightColorScheme(
 fun toolzAppBackgroundBrush(
     darkTheme: Boolean,
     performanceMode: Boolean,
-    gradientEnabled: Boolean = true
+    gradientEnabled: Boolean = true,
+    primaryColor: Color? = null,
+    secondaryColor: Color? = null,
+    backgroundColor: Color? = null
 ): Brush {
-    val primary = if (darkTheme) PrimaryDark else PrimaryLight
-    val secondary = if (darkTheme) SecondaryDark else SecondaryLight
-    val background = if (darkTheme) BackgroundDark else BackgroundLight
+    val primary = primaryColor ?: if (darkTheme) PrimaryDark else PrimaryLight
+    val secondary = secondaryColor ?: if (darkTheme) SecondaryDark else SecondaryLight
+    val background = backgroundColor ?: if (darkTheme) BackgroundDark else BackgroundLight
     
     if (!gradientEnabled) return SolidColor(background)
 
@@ -177,7 +181,13 @@ fun Modifier.toolzBackground(): Modifier = composed {
 
     if (performanceMode) {
         return@composed this.background(
-            toolzAppBackgroundBrush(isDark, performanceMode = true)
+            toolzAppBackgroundBrush(
+                isDark,
+                performanceMode = true,
+                primaryColor = colorScheme.primary,
+                secondaryColor = colorScheme.secondary,
+                backgroundColor = colorScheme.background
+            )
         )
     }
 
@@ -225,6 +235,57 @@ fun Modifier.toolzBackground(): Modifier = composed {
     }
 }
 
+private fun Color.relativeLuminanceValue(): Float {
+    fun lin(c: Float): Float =
+        if (c <= 0.04045f) c / 12.92f else ((c + 0.055f) / 1.055f).pow(2.4f)
+    return 0.2126f * lin(red) + 0.7152f * lin(green) + 0.0722f * lin(blue)
+}
+
+private fun Color.contrastRatioAgainst(other: Color): Float {
+    val a = relativeLuminanceValue()
+    val b = other.relativeLuminanceValue()
+    return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+}
+
+/** White or black, whichever contrasts more against [solid] (always >= ~4.5:1). */
+private fun readableOnSolid(solid: Color): Color =
+    if (solid.contrastRatioAgainst(Color.White) >= solid.contrastRatioAgainst(Color.Black)) {
+        Color.White
+    } else {
+        Color.Black
+    }
+
+private fun Color.blendedOverOpaque(bg: Color): Color {
+    val a = alpha
+    return Color(
+        red = red * a + bg.red * (1f - a),
+        green = green * a + bg.green * (1f - a),
+        blue = blue * a + bg.blue * (1f - a),
+        alpha = 1f
+    )
+}
+
+/**
+ * [preferred] if it reaches 4.5:1 against [effectiveContainer], else the same
+ * hue blended toward [toward] (black in light themes) until it does. Keeps the
+ * tinted-label look for dark accents, fixes pale accents (yellow/white picks)
+ * that were unreadable on their own 12% container tint.
+ */
+private fun readableOnContainer(effectiveContainer: Color, preferred: Color, toward: Color): Color {
+    if (preferred.contrastRatioAgainst(effectiveContainer) >= 4.5f) return preferred
+    for (i in 1..20) {
+        val f = i / 20f
+        val blended = Color(
+            red = preferred.red + (toward.red - preferred.red) * f,
+            green = preferred.green + (toward.green - preferred.green) * f,
+            blue = preferred.blue + (toward.blue - preferred.blue) * f,
+            alpha = 1f
+        )
+        if (blended.contrastRatioAgainst(effectiveContainer) >= 4.5f) return blended
+    }
+    return toward
+}
+
 @Composable
 fun ToolzTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -235,31 +296,55 @@ fun ToolzTheme(
     performanceMode: Boolean = false,
     hapticEnabled: Boolean = true,
     hapticIntensity: Float = 0.5f,
-    showTopAppBarDescriptions: Boolean = true,
+    showTopAppBarDescriptions: Boolean = false,
     vibrationManager: VibrationManager? = null,
     liquidGlassModeEnabled: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    // Dynamic color only exists on API 31+. Below that the request is a no-op,
+    // so explicit custom colors must apply instead of being silently dropped
+    // for the static brand palette.
+    val dynamicAvailable = dynamicColor &&
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     val colorScheme = when {
-        (!dynamicColor) && (customPrimary != null || customSecondary != null) -> {
+        (!dynamicAvailable) && (customPrimary != null || customSecondary != null) -> {
             val base = if (darkTheme) DarkColorScheme else LightColorScheme
-            val primary = customPrimary ?: base.primary
-            val secondary = customSecondary ?: base.secondary
+            val bg = if (darkTheme) BackgroundDark else BackgroundLight
+            // Custom picks are opaque by construction; normalize so a stray
+            // translucent value cannot make primary surfaces disappear.
+            val primary = (customPrimary ?: base.primary).copy(alpha = 1f)
+            val secondary = (customSecondary ?: base.secondary).copy(alpha = 1f)
+            val primaryContainer = primary.copy(alpha = if (darkTheme) 0.25f else 0.12f)
+            val secondaryContainer = secondary.copy(alpha = if (darkTheme) 0.25f else 0.12f)
             base.copy(
                 primary = primary,
-                primaryContainer = primary.copy(alpha = if (darkTheme) 0.25f else 0.12f),
-                onPrimaryContainer = if (darkTheme) Color.White else primary,
+                // Base onPrimary/onSecondary are tuned to the *brand* primaries;
+                // a near-white or near-black pick made them invisible. Only
+                // re-derive the slot the user actually overrode.
+                onPrimary = if (customPrimary != null) readableOnSolid(primary) else base.onPrimary,
+                primaryContainer = primaryContainer,
+                onPrimaryContainer = readableOnContainer(
+                    effectiveContainer = primaryContainer.blendedOverOpaque(bg),
+                    preferred = if (darkTheme) Color.White else primary,
+                    toward = if (darkTheme) Color.White else Color.Black
+                ),
                 secondary = secondary,
-                secondaryContainer = secondary.copy(alpha = if (darkTheme) 0.25f else 0.12f),
-                onSecondaryContainer = if (darkTheme) Color.White else secondary,
+                onSecondary = if (customSecondary != null) readableOnSolid(secondary) else base.onSecondary,
+                secondaryContainer = secondaryContainer,
+                onSecondaryContainer = readableOnContainer(
+                    effectiveContainer = secondaryContainer.blendedOverOpaque(bg),
+                    preferred = if (darkTheme) Color.White else secondary,
+                    toward = if (darkTheme) Color.White else Color.Black
+                ),
+                surfaceTint = primary,
                 surfaceVariant = secondary.copy(alpha = if (darkTheme) 0.08f else 0.04f),
                 onSurface = if (darkTheme) Color(0xFFFBF8FF) else Color(0xFF1B1B1F),
-                background = if (darkTheme) BackgroundDark else BackgroundLight,
+                background = bg,
                 surface = if (darkTheme) SurfaceDark else SurfaceLight,
                 onBackground = if (darkTheme) Color(0xFFFBF8FF) else Color(0xFF1B1B1F)
             )
         }
-        dynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S -> {
+        dynamicAvailable -> {
             val context = LocalContext.current
             val dynamic = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             dynamic.copy(
@@ -276,7 +361,7 @@ fun ToolzTheme(
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as Activity).window
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
             val insetsController = WindowCompat.getInsetsController(window, view)
             insetsController.isAppearanceLightStatusBars = !darkTheme
             insetsController.isAppearanceLightNavigationBars = !darkTheme

@@ -428,6 +428,7 @@ fun SettingsScreen(
                             "preset", "look", "visual", "visuals", "theme", "dark", "light", "mode", "dynamic",
                             "color", "material", "wallpaper", "palette", "accent", "gradient", "background",
                             "performance", "animations", "blur", "top bar", "description",
+                            "liquid", "glass", "liquid glass", "dark mode", "light mode", "performance mode",
                         )
                     ) StaggeredEntrance(index = 1) {
                         SettingsExpandableSection(
@@ -436,7 +437,7 @@ fun SettingsScreen(
                             isExpanded = expandedSection == "APPSKIN" || searchQuery.isNotEmpty(),
                             onExpandToggle = { expandedSection = if (expandedSection == "APPSKIN") null else "APPSKIN" }
                         ) {
-                            if (matches(searchQuery, "skin", "app skin", "icon", "icons", "catalog", "appearance", "theme pack", "preset", "look", "visual", "visuals", "theme", "dark", "light", "mode", "dynamic", "color", "material", "wallpaper", "palette", "accent", "gradient", "background", "performance", "animations", "blur", "top bar", "description")) {
+                            if (matches(searchQuery, "skin", "app skin", "icon", "icons", "catalog", "appearance", "theme pack", "preset", "look", "visual", "visuals", "theme", "dark", "light", "mode", "dynamic", "color", "material", "wallpaper", "palette", "accent", "gradient", "background", "performance", "animations", "blur", "top bar", "description", "liquid", "glass", "liquid glass", "dark mode", "light mode", "performance mode")) {
                                 SettingsItem(
                                     title = stringResource(R.string.st_AppSkin_open_title),
                                     subtitle = stringResource(R.string.st_AppSkin_open_subtitle),
@@ -1705,6 +1706,9 @@ fun AdvancedThemeDialog(
 ) {
     var primaryHex by remember { mutableStateOf(String.format("#%06X", 0xFFFFFF and currentPrimary)) }
     var secondaryHex by remember { mutableStateOf(String.format("#%06X", 0xFFFFFF and currentSecondary)) }
+    // Invalid hex used to save the old color silently (parseHexSafe fallback)
+    // and close as if applied. Block Apply until both fields parse.
+    val hexesValid = isValidThemeHex(primaryHex) && isValidThemeHex(secondaryHex)
 
     val vibrationManager = LocalVibrationManager.current
 
@@ -1775,6 +1779,7 @@ fun AdvancedThemeDialog(
                     }
 
                     Button(
+                        enabled = hexesValid,
                         onClick = {
                             vibrationManager?.vibrateSuccess()
                             val p = parseHexSafe(primaryHex, Color(currentPrimary)).toArgb()
@@ -1837,6 +1842,11 @@ fun ThemeHexInput(
             )
         }
     }
+}
+
+private fun isValidThemeHex(hex: String): Boolean {
+    val h = hex.trim().removePrefix("#")
+    return h.length == 6 && h.all { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' }
 }
 
 private fun parseHexSafe(hex: String, fallback: Color): Color {
