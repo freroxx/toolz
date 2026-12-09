@@ -170,9 +170,6 @@ fun SettingsScreen(
     val featuredEngineEnabled by viewModel.featuredEngineEnabled.collectAsState(initial = true)
     val featuredShowReasons by viewModel.featuredShowReasons.collectAsState(initial = true)
 
-    val showDashboardStats by viewModel.showDashboardStats.collectAsState(initial = true)
-    val showRecentTools by viewModel.showRecentTools.collectAsState(initial = true)
-    val showQuickNotes by viewModel.showQuickNotes.collectAsState(initial = true)
     val recentToolsRows by viewModel.recentToolsRows.collectAsState(initial = 1)
     val appLanguage by viewModel.appLanguage.collectAsState(initial = "en")
 
@@ -679,14 +676,6 @@ fun SettingsScreen(
                             }
 
                             if (matches(searchQuery, "recent", "quick notes", "home", "dashboard", "sections", "visibility", "rows", "tools")) {
-                                SettingsToggleItem(
-                                    title = "Recent tools",
-                                    subtitle = "Show recently used tools on Home",
-                                    icon = Icons.Rounded.History,
-                                    checked = showRecentTools,
-                                    onCheckedChange = { viewModel.setShowRecentTools(it) }
-                                )
-                                if (showRecentTools) {
                                     SettingsItem(
                                         title = "Recent tools rows",
                                         subtitle = "Display $recentToolsRows ${if (recentToolsRows == 1) "row" else "rows"} in Home & Grid mode",
@@ -726,24 +715,6 @@ fun SettingsScreen(
                                             }
                                         }
                                     }
-                                }
-                                SettingsToggleItem(
-                                    title = "Quick notes",
-                                    subtitle = "Show quick notes on Home",
-                                    icon = Icons.AutoMirrored.Rounded.StickyNote2,
-                                    checked = showQuickNotes,
-                                    onCheckedChange = { viewModel.setShowQuickNotes(it) }
-                                )
-                            }
-
-                            if (matches(searchQuery, "dashboard", "stats", "battery", "storage", "info")) {
-                                SettingsToggleItem(
-                                    title = stringResource(R.string.st_SettingsScreen_u9v1),
-                                    subtitle = stringResource(R.string.st_SettingsScreen_w1x3),
-                                    icon = Icons.Rounded.BarChart,
-                                    checked = showDashboardStats,
-                                    onCheckedChange = { viewModel.setShowDashboardStats(it) }
-                                )
                             }
 
                             // ── Smart Pill & Recommendations ──

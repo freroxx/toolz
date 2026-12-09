@@ -418,9 +418,6 @@ fun OnboardingScreen(
                                 onNotificationsChange = viewModel::updateNotifications,
                                 onWhisperNotificationsChange = viewModel::updateWhisperNotifications,
                                 onHapticChange = viewModel::updateHapticFeedback,
-                                onRecentToolsChange = viewModel::updateShowRecentTools,
-                                onQuickNotesChange = viewModel::updateShowQuickNotes,
-                                onDashboardStatsChange = viewModel::updateShowDashboardStats,
                                 onToolzPillChange = viewModel::updateShowToolzPill,
                                 onNewsChange = viewModel::updateNewsEnabled,
                                 onNewsNotificationsChange = viewModel::updateNewsNotifications,
@@ -1521,9 +1518,6 @@ fun PreferencesStep(
     onNotificationsChange: (Boolean) -> Unit,
     onWhisperNotificationsChange: (Boolean) -> Unit,
     onHapticChange: (Boolean) -> Unit,
-    onRecentToolsChange: (Boolean) -> Unit,
-    onQuickNotesChange: (Boolean) -> Unit,
-    onDashboardStatsChange: (Boolean) -> Unit,
     onToolzPillChange: (Boolean) -> Unit,
     onNewsChange: (Boolean) -> Unit,
     onNewsNotificationsChange: (Boolean) -> Unit,
@@ -1572,9 +1566,6 @@ fun PreferencesStep(
                     CardEyebrow("Interface (Interaction & HUD)")
                     OnboardingToggleExpressive("Haptic feedback", "Touch vibrations", Icons.Rounded.Vibration, state.hapticFeedback, onHapticChange)
                     OnboardingToggleExpressive("Floating pill", "Quick Toolz overlay", Icons.Rounded.Hub, state.showToolzPill, onToolzPillChange)
-                    OnboardingToggleExpressive("Recent tools", "Show on home", Icons.Rounded.History, state.showRecentTools, onRecentToolsChange)
-                    OnboardingToggleExpressive("Quick notes", "Notes on dashboard", Icons.Rounded.EditNote, state.showQuickNotes, onQuickNotesChange)
-                    OnboardingToggleExpressive("Home stats", "Dashboard usage stats", Icons.Rounded.Insights, state.showDashboardStats, onDashboardStatsChange)
                     Spacer(Modifier.height(8.dp))
                     CardEyebrow("News")
                     OnboardingToggleExpressive("Toolz News", "Announcement popups (critical always shows)", Icons.Rounded.Newspaper, state.newsEnabled, onNewsChange)
@@ -2045,9 +2036,6 @@ fun PreferencesStepPreview() {
             onNotificationsChange = {},
             onWhisperNotificationsChange = {},
             onHapticChange = {},
-            onRecentToolsChange = {},
-            onQuickNotesChange = {},
-            onDashboardStatsChange = {},
             onToolzPillChange = {},
             onNewsChange = {},
             onNewsNotificationsChange = {},

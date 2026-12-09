@@ -78,10 +78,7 @@ class SettingsViewModel @Inject constructor(
     val worldClockZones = repository.worldClockZones
     
     val dashboardView = repository.dashboardView
-    val showRecentTools = repository.showRecentTools
     val recentToolsRows = repository.recentToolsRows
-    val showQuickNotes = repository.showQuickNotes
-    val showDashboardStats = repository.showDashboardStats
 
     val notificationsEnabled = repository.notificationsEnabled
     val notificationVaultEnabled = repository.notificationVaultEnabled
@@ -219,10 +216,7 @@ class SettingsViewModel @Inject constructor(
     fun setBackgroundGradientEnabled(enabled: Boolean) = viewModelScope.launch { repository.setBackgroundGradientEnabled(enabled) }
     
     fun setDashboardView(view: String) = viewModelScope.launch { repository.setDashboardView(view) }
-    fun setShowRecentTools(enabled: Boolean) = viewModelScope.launch { repository.setShowRecentTools(enabled) }
     fun setRecentToolsRows(rows: Int) = viewModelScope.launch { repository.setRecentToolsRows(rows) }
-    fun setShowQuickNotes(enabled: Boolean) = viewModelScope.launch { repository.setShowQuickNotes(enabled) }
-    fun setShowDashboardStats(enabled: Boolean) = viewModelScope.launch { repository.setShowDashboardStats(enabled) }
 
     fun setNotificationsEnabled(enabled: Boolean) = viewModelScope.launch { repository.setNotificationsEnabled(enabled) }
     fun setNotificationVaultEnabled(enabled: Boolean) = viewModelScope.launch { repository.setNotificationVaultEnabled(enabled) }

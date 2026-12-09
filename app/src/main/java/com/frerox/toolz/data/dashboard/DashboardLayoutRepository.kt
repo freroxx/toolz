@@ -259,7 +259,7 @@ class DashboardLayoutRepository @Inject constructor(
 
         // Main Home — Overview: minimalist Stats + Recent Tools + Quick Notes right up front
         val mainOverviewSec = ensureSection(HOME_ID_MAIN, "sec_${HOME_ID_MAIN}_overview", "Overview")
-        if (settingsRepository.showDashboardStats.first()) {
+        run {
             items += newGridItem(
                 homeId = HOME_ID_MAIN,
                 itemType = GridItemType.WIDGET,
@@ -270,7 +270,7 @@ class DashboardLayoutRepository @Inject constructor(
                 sectionId = mainOverviewSec,
             )
         }
-        if (settingsRepository.showRecentTools.first()) {
+        run {
             val recentSec = ensureSection(HOME_ID_MAIN, "sec_${HOME_ID_MAIN}_recent", "Recently used")
             items += newGridItem(
                 homeId = HOME_ID_MAIN,
@@ -282,7 +282,7 @@ class DashboardLayoutRepository @Inject constructor(
                 sectionId = recentSec,
             )
         }
-        if (settingsRepository.showQuickNotes.first()) {
+        run {
             items += newGridItem(
                 homeId = HOME_ID_MAIN,
                 itemType = GridItemType.WIDGET,

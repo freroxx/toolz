@@ -73,9 +73,6 @@ class OnboardingViewModel @Inject constructor(
         val notepadAiTools: Boolean = true,
         val musicAi: Boolean = true,
         val hapticFeedback: Boolean = true,
-        val showRecentTools: Boolean = true,
-        val showQuickNotes: Boolean = true,
-        val showDashboardStats: Boolean = true,
         val showToolzPill: Boolean = true,
         val newsEnabled: Boolean = true,
         val newsNotifications: Boolean = true,
@@ -131,9 +128,6 @@ class OnboardingViewModel @Inject constructor(
     fun updateNotepadAiTools(enabled: Boolean) = _uiState.update { it.copy(notepadAiTools = enabled) }
     fun updateMusicAi(enabled: Boolean) = _uiState.update { it.copy(musicAi = enabled) }
     fun updateHapticFeedback(enabled: Boolean) = _uiState.update { it.copy(hapticFeedback = enabled) }
-    fun updateShowRecentTools(enabled: Boolean) = _uiState.update { it.copy(showRecentTools = enabled) }
-    fun updateShowQuickNotes(enabled: Boolean) = _uiState.update { it.copy(showQuickNotes = enabled) }
-    fun updateShowDashboardStats(enabled: Boolean) = _uiState.update { it.copy(showDashboardStats = enabled) }
     fun updateShowToolzPill(enabled: Boolean) = _uiState.update { it.copy(showToolzPill = enabled) }
     fun updateNewsEnabled(enabled: Boolean) = _uiState.update { it.copy(newsEnabled = enabled) }
     fun updateNewsNotifications(enabled: Boolean) = _uiState.update { it.copy(newsNotifications = enabled) }
@@ -194,9 +188,6 @@ class OnboardingViewModel @Inject constructor(
                 settingsRepository.setNotepadAiToolsEnabled(s.notepadAiTools)
                 settingsRepository.setMusicAiEnabled(s.musicAi)
                 settingsRepository.setHapticFeedback(s.hapticFeedback)
-                settingsRepository.setShowRecentTools(s.showRecentTools)
-                settingsRepository.setShowQuickNotes(s.showQuickNotes)
-                settingsRepository.setShowDashboardStats(s.showDashboardStats)
                 settingsRepository.setShowToolzPill(s.showToolzPill)
                 settingsRepository.setNewsEnabled(s.newsEnabled)
                 settingsRepository.setNewsNotificationsEnabled(s.newsNotifications)
