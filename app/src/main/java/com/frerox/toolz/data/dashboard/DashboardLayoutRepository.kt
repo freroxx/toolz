@@ -723,28 +723,35 @@ class DashboardLayoutRepository @Inject constructor(
         customLabel: String? = null,
         sectionId: String? = null,
     ) {
-        val resolvedSectionId = sectionId ?: ensureGeneralSection(homeId).id
-        val current = dao.getAllGridItemsOnce().filter { it.homeId == homeId }
-        val nextOrder = (current.maxOfOrNull { it.sortOrder } ?: -1) + 1
-        dao.upsertGridItem(
-            newGridItem(
-                homeId = homeId,
-                itemType = itemType,
-                refId = refId,
-                sortOrder = nextOrder,
-                spanX = spanX,
-                spanY = spanY,
-                customLabel = customLabel,
-                sectionId = resolvedSectionId,
+        layoutWriteMutex.withLock {
+            val resolvedSectionId = sectionId ?: ensureGeneralSection(homeId).id
+            val current = dao.getAllGridItemsOnce().filter { it.homeId == homeId }
+            val nextOrder = (current.maxOfOrNull { it.sortOrder } ?: -1) + 1
+            dao.upsertGridItem(
+                newGridItem(
+                    homeId = homeId,
+                    itemType = itemType,
+                    refId = refId,
+                    sortOrder = nextOrder,
+                    spanX = spanX,
+                    spanY = spanY,
+                    customLabel = customLabel,
+                    sectionId = resolvedSectionId,
+                )
             )
-        )
+        }
     }
 
     suspend fun resizeGridItem(itemId: String, newSpanX: Int, newSpanY: Int, maxCols: Int = 4) {
-        val item = dao.getAllGridItemsOnce().find { it.id == itemId } ?: return
-        val limits = GridSpanLimits(item.minSpanX, item.minSpanY, item.maxSpanX, item.maxSpanY)
-        val (cx, cy) = limits.clamp(newSpanX, newSpanY, maxCols)
-        dao.upsertGridItem(item.copy(spanX = cx, spanY = cy))
+        // Whole-entity upsert under the same lock as reorder/move: unlocked, a
+        // concurrent reorder resurrects the old span (or this resurrects the
+        // old sortOrder) depending on write order.
+        layoutWriteMutex.withLock {
+            val item = dao.getAllGridItemsOnce().find { it.id == itemId } ?: return@withLock
+            val limits = GridSpanLimits(item.minSpanX, item.minSpanY, item.maxSpanX, item.maxSpanY)
+            val (cx, cy) = limits.clamp(newSpanX, newSpanY, maxCols)
+            dao.upsertGridItem(item.copy(spanX = cx, spanY = cy))
+        }
     }
 
     suspend fun moveItemToHome(itemId: String, targetHomeId: String, targetSectionId: String? = null) {
@@ -804,7 +811,9 @@ class DashboardLayoutRepository @Inject constructor(
     }
 
     suspend fun removeGridItem(itemId: String) {
-        dao.deleteGridItem(itemId)
+        // Locked so a reorder that read the item just before the delete
+        // cannot upsert it back into existence.
+        layoutWriteMutex.withLock { dao.deleteGridItem(itemId) }
     }
 
     companion object {

@@ -107,6 +107,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -359,6 +361,14 @@ private class GridGestureState {
 
     /** Re-runs the swap hit-test; the grid calls it while auto-scrolling under a still finger. */
     var probe: (() -> Unit)? = null
+
+    /**
+     * Optimistic band order (item ids) while a drag reorders locally. Derived
+     * against the host item list at composition time, so host span/label/home
+     * changes always win immediately and a system-cancel just drops the
+     * override. Cleared by the grid once the host order catches up.
+     */
+    var orderOverride by mutableStateOf<List<String>?>(null)
 }
 
 private class SwapMemory {
@@ -448,6 +458,12 @@ class HomeDragCoordinator internal constructor(
         ghost = null
         dropping = false
         hoverSectionId = null
+        // An overturned edge switch may have left the overlay's cooldown
+        // delay cancelled before it cleared these; a stale pageBusy would
+        // block every swap probe of the next drag.
+        edge = 0
+        dwell = 0f
+        pageBusy = false
     }
 
     // Owned by HomeDragOverlay.
@@ -490,6 +506,10 @@ class HomeDragCoordinator internal constructor(
         this.dropping = false
         this.edge = 0
         this.dwell = 0f
+        this.pageBusy = false
+        // The grab always happens on the tile's own Home; never inherit a
+        // stale other-home hover from the previous drag's settled page.
+        this.hoverHomeId = item.homeId
         this.hoverSectionId = item.sectionId
     }
 
@@ -1347,7 +1367,10 @@ fun HomeGridPage(
     val vibrationManager = LocalVibrationManager.current
     val toolsByRoute = remember(allTools) { allTools.associateBy { it.route } }
     val actionsById = remember(customActions) { customActions.associateBy { it.id } }
-    val scrollState = rememberScrollState()
+    // Keyed by home: pager pages are indexed, so a deleted/reordered home
+    // reuses this composition slot for a different home — scroll position
+    // (and the states below) must not leak across homes.
+    val scrollState = remember(home.id) { ScrollState(0) }
 
     val widgetData = DashboardWidgetData(
         featuredSuggestions = featuredSuggestions,
@@ -1367,12 +1390,9 @@ fun HomeGridPage(
         showToolLabels = showToolLabels,
     )
 
-    var viewportBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .onGloballyPositioned { viewportBounds = it.boundsInWindow() }
             .let {
                 if (performanceMode) it
                 else it.fadingEdges(scrollState, top = 22.dp, bottom = 36.dp)
@@ -1407,11 +1427,11 @@ fun HomeGridPage(
                 )
             }
 
-        var renamingSection by remember { mutableStateOf<com.frerox.toolz.data.dashboard.DashboardSectionEntity?>(null) }
-        var renameInput by remember { mutableStateOf("") }
-        var deletingSection by remember { mutableStateOf<Pair<com.frerox.toolz.data.dashboard.DashboardSectionEntity, Int>?>(null) }
-        var creatingSection by remember { mutableStateOf(false) }
-        var newSectionTitle by remember { mutableStateOf("") }
+        var renamingSection by remember(home.id) { mutableStateOf<com.frerox.toolz.data.dashboard.DashboardSectionEntity?>(null) }
+        var renameInput by remember(home.id) { mutableStateOf("") }
+        var deletingSection by remember(home.id) { mutableStateOf<Pair<com.frerox.toolz.data.dashboard.DashboardSectionEntity, Int>?>(null) }
+        var creatingSection by remember(home.id) { mutableStateOf(false) }
+        var newSectionTitle by remember(home.id) { mutableStateOf("") }
 
         if (items.isEmpty() && sections.size <= 1 && !isEditMode) {
             EmptyHomeCard(onClick = onEnterEditMode)
@@ -1437,7 +1457,7 @@ fun HomeGridPage(
                 }
             }
 
-            val sectionBounds = remember { mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
+            val sectionBounds = remember(home.id) { mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
             LaunchedEffect(dragCoordinator?.isDragging, dragCoordinator?.pointer, dragCoordinator?.edge, scrollState.value) {
                 val co = dragCoordinator ?: return@LaunchedEffect
                 if (!co.isDragging || co.edge != 0) return@LaunchedEffect
@@ -1447,7 +1467,12 @@ fun HomeGridPage(
                 val hoverHome = co.hoverHomeId
                 if (hoverHome != null && hoverHome != home.id) return@LaunchedEffect
                 val ptr = co.pointer
-                val hit = sectionBounds.entries.firstOrNull { (_, rect) -> rect.contains(ptr) }?.key
+                // Bounds are only ever written for composed sections; guard
+                // against a stale rect outliving its section anyway.
+                val validSectionIds = orderedSections.mapTo(HashSet()) { it.id }
+                val hit = sectionBounds.entries.firstOrNull { (id, rect) ->
+                    id in validSectionIds && rect.contains(ptr)
+                }?.key
                 // Sticky hover: gaps between sections keep the last section
                 // instead of clearing it, so releasing just past a section
                 // edge still lands in that section.
@@ -2050,27 +2075,38 @@ private fun ControlCenter2DGrid(
             gestures.settlingId = null
             gestures.resizePreview = null
             gestures.probe = null
+            gestures.orderOverride = null
             coordinator?.cancel()
         }
     }
 
-    // Optimistic band order: drags reorder this list immediately (no Room
-    // round-trip), and the host persists the final order once on drop.
-    val localItems = remember {
-        mutableStateListOf<DashboardGridItemEntity>().apply { addAll(items) }
-    }
-    LaunchedEffect(items) {
-        val canSync = gestures.draggingId == null && gestures.resizingId == null
-        if (canSync) {
-            val same = localItems.size == items.size &&
-                localItems.zip(items).all { (a, b) ->
-                    a.id == b.id && a.spanX == b.spanX && a.spanY == b.spanY &&
-                        a.customLabel == b.customLabel && a.customColorHex == b.customColorHex
-                }
-            if (!same) {
-                localItems.clear()
-                localItems.addAll(items)
+    // Optimistic band order: drags reorder by id immediately (no Room
+    // round-trip) and the host persists the final order once on drop.
+    // Derived from the host list on every composition, so host changes
+    // (spans, labels, removals, cross-section moves) land mid-drag instead
+    // of being swallowed by a sync that only ran when idle — the old
+    // snapshot-list sync never re-ran after a cancel, leaving the band in
+    // its cancelled order until some unrelated emission arrived.
+    val overrideOrder = gestures.orderOverride
+    val effectiveItems = remember(items, overrideOrder) {
+        if (overrideOrder == null) {
+            items
+        } else {
+            val byId = items.associateBy { it.id }
+            val seen = HashSet<String>(overrideOrder.size)
+            val reordered = overrideOrder.mapNotNull { id ->
+                byId[id]?.also { seen.add(it.id) }
             }
+            reordered + items.filter { it.id !in seen }
+        }
+    }
+    // Once the host order matches the optimistic one, drop the override so
+    // later host reorders (options-sheet move-step, undo) are not overridden.
+    SideEffect {
+        if (gestures.orderOverride != null &&
+            effectiveItems.map { it.id } == items.map { it.id }
+        ) {
+            gestures.orderOverride = null
         }
     }
 
@@ -2141,8 +2177,8 @@ private fun ControlCenter2DGrid(
             with(density) { GridGeometry(effectiveCols, cellSizeDp.toPx(), gapDp.toPx()) }
         }
 
-        val placement = remember(localItems.toList(), effectiveCols, data.recentToolsRows) {
-            placeItemsOn2DGrid(localItems.toList(), effectiveCols, data.recentToolsRows)
+        val placement = remember(effectiveItems, effectiveCols, data.recentToolsRows) {
+            placeItemsOn2DGrid(effectiveItems, effectiveCols, data.recentToolsRows)
         }
 
         val targetHeightPx = run {
@@ -2228,14 +2264,9 @@ private fun ControlCenter2DGrid(
                         onResizeItem = onResizeItem,
                         onSwapItems = onSwapItems,
                         onReorderLocal = { bandOrder ->
-                            val byId = localItems.associateBy { it.id }
-                            val reordered = bandOrder.mapNotNull { byId[it] }
-                            if (reordered.size == localItems.size) {
-                                localItems.clear()
-                                localItems.addAll(reordered)
-                            }
+                            gestures.orderOverride = bandOrder
                         },
-                        onCommitOrder = { onCommitOrder(localItems.map { it.id }) },
+                        onCommitOrder = { onCommitOrder(effectiveItems.map { it.id }) },
                         onRemoveItem = onRemoveItem,
                         onInspectItem = onInspectItem,
                     )
@@ -2406,10 +2437,33 @@ private fun BoxScope.GridCell(
 
     // Set once the tile has been handed to another Home; hides it until the host removes it here.
     var transferred by remember { mutableStateOf(false) }
+    // Self-heal if that host removal never lands (failed write): resurrect
+    // the tile instead of leaving an invisible, still-grabbable cell.
+    LaunchedEffect(transferred) {
+        if (transferred) {
+            delay(1200)
+            transferred = false
+        }
+    }
 
+    val currentCoordinator by rememberUpdatedState(coordinator)
     // If this page is disposed mid-drag (pager moved two pages away), still complete the drop.
+    // Also release this grid's finger state: disposal cancels the pointer
+    // detectors without onDragCancel, so a stuck draggingId would keep the
+    // edge auto-scroll loop (and the blocked host sync) alive forever.
     DisposableEffect(item.id) {
-        onDispose { coordinator?.finish(item.id) }
+        onDispose {
+            if (gestures.draggingId == item.id) {
+                gestures.probe = null
+                gestures.draggingId = null
+            }
+            if (gestures.resizingId == item.id) {
+                gestures.resizingId = null
+                gestures.resizePreview = null
+            }
+            if (gestures.settlingId == item.id) gestures.settlingId = null
+            currentCoordinator?.finish(item.id)
+        }
     }
 
     fun baseCenter(): Offset = Offset(
@@ -2422,6 +2476,7 @@ private fun BoxScope.GridCell(
     // left its footprint. Together these stop tiles of different sizes from ping-ponging.
     val swapMemory = remember { SwapMemory() }
     var orderChanged by remember { mutableStateOf(false) }
+    var swapRetryPending by remember { mutableStateOf(false) }
     fun probeReorder() {
         val co = coordinator
         if (co != null && (co.pageBusy || co.edge != 0 || co.isOverOtherHome)) return
@@ -2462,6 +2517,16 @@ private fun BoxScope.GridCell(
                 orderChanged = true
                 currentOnReorder(reordered)
             }
+        } else if (!swapRetryPending) {
+            // Finger arrived inside a target during the anti-ping-pong
+            // window and then stopped: no further drag events would ever
+            // re-probe, so the swap (and the drop) would silently miss.
+            swapRetryPending = true
+            scope.launch {
+                delay((220L - (now - swapMemory.clock)).coerceAtLeast(1L))
+                swapRetryPending = false
+                if (gestures.draggingId == item.id) probeReorder()
+            }
         }
     }
 
@@ -2469,11 +2534,12 @@ private fun BoxScope.GridCell(
 
     fun cancelDrag() {
         // System-cancelled gesture: revert. No finish (no home or section
-        // move), no reorder commit; the host item flow resyncs local order
-        // once draggingId clears. The tile animates back to its slot.
+        // move), no reorder commit; dropping the order override restores
+        // host order. The tile animates back to its slot.
         coordinator?.cancel()
         gestures.probe = null
         gestures.draggingId = null
+        gestures.orderOverride = null
         orderChanged = false
         releaseFrom = gestures.dragCenter - baseCenter()
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -2522,7 +2588,7 @@ private fun BoxScope.GridCell(
     }
 
     // What the overlay draws while this tile is held (kept live so timers keep ticking).
-    val ghostContent = remember {
+    val ghostContent = remember(item.id) {
         val content: @Composable () -> Unit = {
             GridTileContent(
                 item = latestItem,
@@ -2553,9 +2619,17 @@ private fun BoxScope.GridCell(
             var pendingCenter = Offset.Zero
             var pendingDown = Offset.Zero
 
-            fun beginActiveDrag() {
-                if (dragBegun) return
+            fun beginActiveDrag(): Boolean {
+                if (dragBegun) return true
+                // A resize in flight on this tile owns the finger, and a
+                // second finger must not steal the coordinator mid-drag:
+                // claiming either would run drag and resize against the
+                // same pointer (and the loser's endDrag would clear the
+                // winner's draggingId).
+                if (gestures.resizingId != null) return false
+                if (coordinator?.isDragging == true && coordinator.item?.id != item.id) return false
                 dragBegun = true
+                transferred = false
                 gestures.dragCenter = pendingCenter
                 gestures.fingerOffset = pendingDown - Offset(animSize.width / 2f, animSize.height / 2f)
                 gestures.draggingId = item.id
@@ -2568,6 +2642,7 @@ private fun BoxScope.GridCell(
                     tileCenter = tileWindow(),
                     ghost = ghostContent,
                 )
+                return true
             }
 
             detectDragGesturesAfterLongPress(
@@ -2777,12 +2852,17 @@ private fun BoxScope.GridCell(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
+                        .semantics { contentDescription = "Resize tile" }
                         .pointerInput(item.id) {
                             var accum = Offset.Zero
                             var startSpan = 1 to 1
                             detectDragGestures(
                                 onDragStart = {
                                     vibrationManager?.vibrateTick()
+                                    // If this tile's long-press drag somehow
+                                    // began first (held handle), revert it so
+                                    // resize owns the pointer outright.
+                                    if (gestures.draggingId == latestItem.id) cancelDrag()
                                     accum = Offset.Zero
                                     startSpan = latestPlaced.spanX to latestPlaced.spanY
                                     gestures.resizingId = latestItem.id
@@ -2790,7 +2870,9 @@ private fun BoxScope.GridCell(
                                 },
                                 onDragEnd = {
                                     val result = gestures.resizePreview
-                                    if (result != null && result != startSpan) {
+                                    if (gestures.resizingId == latestItem.id &&
+                                        result != null && result != startSpan
+                                    ) {
                                         vibrationManager?.vibrateClick()
                                         currentOnResize(latestItem.id, result.first, result.second)
                                     }
@@ -3034,6 +3116,7 @@ private fun GridTileContent(
                         cornerDp = cornerDp.dp,
                         interactionSource = interactionSource,
                         data = data,
+                        isEditMode = isEditMode,
                         onClick = {
                             if (isEditMode) {
                                 onInspectItem(item)
@@ -3043,6 +3126,43 @@ private fun GridTileContent(
                             }
                         },
                     )
+                } else {
+                    // Orphaned tile (action deleted/imported away): render a
+                    // visible placeholder instead of a dead blank cell, and
+                    // let a tap open the options sheet so it can be removed.
+                    Surface(
+                        shape = RoundedCornerShape(cornerDp.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(cornerDp.dp))
+                            .clickable { onInspectItem(item) }
+                            .semantics { contentDescription = "Missing action. Tap for options." },
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(DashSpace.S),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Bolt,
+                                null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Missing action",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -3237,117 +3357,171 @@ private fun ResizableActionTile(
     cornerDp: Dp,
     interactionSource: MutableInteractionSource,
     data: DashboardWidgetData,
+    isEditMode: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val accent = Color(action.colorHex)
+    // colorHex 0 is an unset accent (transparent): fall back to primary ink
+    // surface instead of rendering an invisible white-on-transparent tile.
+    val accent = if (action.colorHex != 0L) Color(action.colorHex) else MaterialTheme.colorScheme.primary
     val ink = onAccent(accent)
     val icon = DashboardIconCatalog.resolve(action.iconName, Icons.Rounded.Bolt)
-    val liveSubtitle = when {
+    val sandboxed = isRouteSandboxed(action.toolRoute)
+    val displayTitle = action.title.ifBlank {
+        action.subtitle?.takeIf { it.isNotBlank() } ?: "Action"
+    }
+    // Live state mirrors the tool tile (rememberToolLiveStatus): timer,
+    // pomodoro, stopwatch, music and recorder actions report their running
+    // state instead of the static subtitle.
+    val liveSubtitle: String? = when {
         action.actionTypeId.startsWith("timer") && data.timerState.isRunning ->
             "${formatClock(data.timerState.remainingTime)} running"
+        action.actionTypeId.startsWith("pomodoro") && data.pomodoroState.isRunning ->
+            "${formatClock(data.pomodoroState.remainingTime)} running"
+        action.actionTypeId.startsWith("stopwatch") && data.stopwatchState.isRunning ->
+            formatClock(data.stopwatchState.elapsedTime)
         action.actionTypeId.startsWith("music") && data.musicState.isPlaying ->
             data.musicState.currentTrack?.title ?: "Playing"
-        else -> action.subtitle ?: "Tap to run"
+        action.actionTypeId.startsWith("recorder") && data.recordingState.isRecording ->
+            "Recording"
+        else -> null
+    }
+    val subtitle = liveSubtitle
+        ?: action.subtitle?.takeIf { it.isNotBlank() }
+        ?: "Tap to run"
+    val tileSemantics = if (isEditMode) {
+        "$displayTitle, action options"
+    } else {
+        "$displayTitle. $subtitle"
     }
 
     val shape = RoundedCornerShape(cornerDp)
-    TileSurface(
-        shape = shape,
-        glassTint = accent.copy(alpha = 0.25f),
-        containerColor = accent,
-        interactionSource = interactionSource,
-        onClick = onClick,
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .semantics(mergeDescendants = true) { contentDescription = tileSemantics },
     ) {
-        when (tileLayoutFor(spanX, spanY)) {
-            TileLayout.Compact -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(DashSpace.S),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(icon, null, tint = ink, modifier = Modifier.size(26.dp))
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = action.title,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-            TileLayout.Wide -> {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = DashSpace.L),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(icon, null, tint = ink, modifier = Modifier.size(26.dp))
-                    Spacer(Modifier.width(DashSpace.M))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = action.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = liveSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ink.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Icon(Icons.Rounded.PlayArrow, null, tint = ink)
-                }
-            }
-            TileLayout.Large -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(DashSpace.L),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(icon, null, tint = ink, modifier = Modifier.size(28.dp))
-                        Surface(
-                            shape = CircleShape,
-                            color = ink.copy(alpha = 0.22f),
-                            modifier = Modifier.size(28.dp),
+        TileSurface(
+            shape = shape,
+            glassTint = accent.copy(alpha = 0.25f),
+            containerColor = accent,
+            interactionSource = interactionSource,
+            onClick = onClick,
+        ) {
+            when (tileLayoutFor(spanX, spanY)) {
+                TileLayout.Compact -> {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(DashSpace.S),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.PlayArrow, null, tint = ink, modifier = Modifier.size(16.dp))
-                            }
+                            Icon(icon, null, tint = ink, modifier = Modifier.size(26.dp))
+                            Spacer(Modifier.height(6.dp))
+                            // One line only at 1x1: live text replaces the
+                            // title, matching ResizableToolTile compact.
+                            Text(
+                                text = liveSubtitle ?: displayTitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        if (sandboxed) {
+                            SpoofSandboxStar(
+                                Modifier.align(Alignment.TopEnd).padding(6.dp),
+                            )
                         }
                     }
-                    Column {
-                        Text(
-                            text = action.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = liveSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ink.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                }
+                TileLayout.Wide -> {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = DashSpace.L),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(icon, null, tint = ink, modifier = Modifier.size(26.dp))
+                            Spacer(Modifier.width(DashSpace.M))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = displayTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ink.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Icon(Icons.Rounded.PlayArrow, null, tint = ink)
+                        }
+                        if (sandboxed) {
+                            SpoofSandboxStar(
+                                Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp),
+                            )
+                        }
+                    }
+                }
+                TileLayout.Large -> {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(DashSpace.L),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(icon, null, tint = ink, modifier = Modifier.size(28.dp))
+                                Surface(
+                                    shape = CircleShape,
+                                    color = ink.copy(alpha = 0.22f),
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.PlayArrow, null, tint = ink, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                            Column {
+                                Text(
+                                    text = displayTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ink.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (sandboxed) {
+                            // Below the play affordance, which owns the top-right slot.
+                            SpoofSandboxStar(
+                                Modifier.align(Alignment.TopEnd).padding(end = DashSpace.L, top = 52.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -3468,7 +3642,14 @@ fun FeaturedForYouSection(
                     shape = DashShape.Card,
                     tint = surfaceTint,
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) { cardContent() }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        cardContent()
+                        if (isRouteSandboxed(tool.route)) {
+                            SpoofSandboxStar(
+                                Modifier.align(Alignment.TopEnd).padding(DashSpace.S),
+                            )
+                        }
+                    }
                 }
             } else {
                 Surface(
@@ -3476,7 +3657,14 @@ fun FeaturedForYouSection(
                     shape = DashShape.Card,
                     color = solidColor,
                 ) {
-                    cardContent()
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        cardContent()
+                        if (isRouteSandboxed(tool.route)) {
+                            SpoofSandboxStar(
+                                Modifier.align(Alignment.TopEnd).padding(DashSpace.S),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -3619,6 +3807,8 @@ fun GridItemOptionsSheet(
         isNotes -> "Synced with Notepad · $currentSectionTitle"
         isFeatured -> "Local context-aware picks · $currentSectionTitle"
         isRecentTools -> "$recentToolsRows ${if (recentToolsRows == 1) "row" else "rows"} visible · $currentSectionTitle"
+        isAction && matchedAction == null -> "Missing action · $currentHomeTitle · $currentSectionTitle"
+        isAction && matchedAction != null -> "${matchedAction.subtitle?.takeIf { it.isNotBlank() } ?: "Tap to run"} · $currentSectionTitle"
         isTool && toolItem != null -> stringResource(toolItem.descriptionRes)
         else -> "$currentHomeTitle · $currentSectionTitle"
     }
@@ -3697,7 +3887,7 @@ fun GridItemOptionsSheet(
                         onDismiss()
                         onOpenToolOrNotes()
                     }
-                    isAction && onExecuteAction != null -> "Run" to {
+                    isAction && matchedAction != null && onExecuteAction != null -> "Run" to {
                         onDismiss()
                         onExecuteAction()
                     }
@@ -3827,7 +4017,7 @@ fun GridItemOptionsSheet(
                 }
             }
 
-            if (isAction && onEditAction != null) {
+            if (isAction && matchedAction != null && onEditAction != null) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = cs.surfaceContainer,
@@ -3844,6 +4034,44 @@ fun GridItemOptionsSheet(
                             onEditAction()
                         },
                     )
+                }
+            }
+
+            // ── Size ────────────────────────────────────────────────────────
+            // The only non-drag resize path (the corner handle needs a
+            // precise drag). Recent-tools is excluded: its
+            // height comes from the rows setting above, not stored span.
+            val sizePresets = remember(item.id, item.spanX, item.spanY, maxCols) {
+                validSizePresetsFor(item, maxCols)
+            }
+            if (capabilities.canResize && !isRecentTools && sizePresets.size > 1) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = cs.surfaceContainer,
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Size",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            sizePresets.forEach { (sx, sy) ->
+                                FilterChip(
+                                    selected = item.spanX == sx && item.spanY == sy,
+                                    onClick = {
+                                        vibrationManager?.vibrateTick()
+                                        onResize(sx, sy)
+                                    },
+                                    label = { Text("$sx × $sy") },
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -4052,6 +4280,7 @@ private fun PickerTile(
     label: String,
     tonal: Boolean = false,
     count: Int = 0,
+    allowRepeat: Boolean = false,
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -4075,7 +4304,7 @@ private fun PickerTile(
             ),
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (isAdded) Modifier else Modifier.bouncyClick { onClick() }),
+                .then(if (isAdded && !allowRepeat) Modifier else Modifier.bouncyClick { onClick() }),
         ) {
             Column(
                 modifier = Modifier
@@ -4146,6 +4375,12 @@ fun AddToHomeSheet(
     val existingToolRoutes = remember(existingItems) {
         existingItems.filter { it.itemType == GridItemType.TOOL }.mapTo(HashSet()) { it.refId }
     }
+    val existingActionCounts = remember(existingItems) {
+        existingItems
+            .filter { it.itemType == GridItemType.ACTION_BUTTON || it.itemType == GridItemType.ACTION_WIDGET }
+            .groupingBy { it.refId }
+            .eachCount()
+    }
     var selectedSectionId by remember(home.id, initialSectionId) {
         mutableStateOf(
             initialSectionId?.takeIf { id -> orderedSections.any { it.id == id } }
@@ -4171,6 +4406,15 @@ fun AddToHomeSheet(
         if (q.isEmpty()) labeledTools
         else labeledTools.filter { (tool, title) ->
             title.contains(q, ignoreCase = true) || tool.route.contains(q, ignoreCase = true)
+        }
+    }
+    val filteredActions = remember(customActions, search) {
+        val q = search.trim()
+        if (q.isEmpty()) customActions
+        else customActions.filter { action ->
+            action.title.contains(q, ignoreCase = true) ||
+                (action.subtitle ?: "").contains(q, ignoreCase = true) ||
+                action.toolRoute.contains(q, ignoreCase = true)
         }
     }
     val widgetOptions = remember {
@@ -4282,7 +4526,7 @@ fun AddToHomeSheet(
             }
 
             AnimatedVisibility(
-                visible = tab == "TOOLS",
+                visible = tab == "TOOLS" || tab == "ACTIONS",
                 enter = expandVertically(spatialSpring()) + fadeIn(tween(200)),
                 exit = shrinkVertically(spatialSpring()) + fadeOut(tween(150)),
             ) {
@@ -4291,7 +4535,7 @@ fun AddToHomeSheet(
                     OutlinedTextField(
                         value = search,
                         onValueChange = { search = it },
-                        placeholder = { Text("Search tools") },
+                        placeholder = { Text(if (tab == "ACTIONS") "Search actions" else "Search tools") },
                         leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
                         trailingIcon = {
                             if (search.isNotEmpty()) {
@@ -4450,20 +4694,40 @@ fun AddToHomeSheet(
                                         .padding(vertical = 20.dp),
                                 )
                             }
+                        } else if (filteredActions.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }, contentType = "no_match_actions") {
+                                Text(
+                                    text = "No actions match “$search”",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 20.dp),
+                                )
+                            }
                         }
                         gridItems(
-                            items = customActions,
+                            items = filteredActions,
                             key = { it.id },
                             contentType = { "action" },
                         ) { action ->
                             val key = "action:${action.id}"
+                            // Badge counts copies already on this Home plus
+                            // this session's adds; repeats stay tappable so
+                            // the same action can sit in several sections.
+                            val count = (existingActionCounts[action.id] ?: 0) + (added[key] ?: 0)
                             PickerTile(
                                 icon = DashboardIconCatalog.resolve(action.iconName, Icons.Rounded.Bolt),
-                                color = Color(action.colorHex),
+                                color = if (action.colorHex != 0L) Color(action.colorHex) else cs.primary,
                                 label = action.title,
                                 tonal = true,
-                                count = added[key] ?: 0,
-                                onClick = { add(key, GridItemType.ACTION_WIDGET, action.id, 2, 2) },
+                                count = count,
+                                allowRepeat = true,
+                                onClick = {
+                                    val (sx, sy) = DashboardDensity.spanFor(GridItemType.ACTION_WIDGET, action.id, density)
+                                    add(key, GridItemType.ACTION_WIDGET, action.id, sx, sy)
+                                },
                             )
                         }
                     }

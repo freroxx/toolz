@@ -86,7 +86,11 @@ object DashMotion {
 /**
  * Ink colour for text/icons sitting on an accent fill. Keeps light accents
  * (yellow, lime, mint) readable instead of forcing white everywhere.
+ *
+ * Threshold is the white/dark crossover (~0.20 relative luminance): above
+ * it white ink drops below ~4.2:1 while the dark ink stays above it, so
+ * saturated mid-tones (orange, teal, lime) get dark ink instead of white.
  */
 fun onAccent(color: Color): Color =
-    if (color.luminance() > 0.55f) Color(0xFF1B1408) else Color.White
+    if (color.luminance() > 0.20f) Color(0xFF1B1408) else Color.White
 

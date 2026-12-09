@@ -78,8 +78,12 @@ data class GridSpanLimits(
     val maxSpanY: Int,
 ) {
     fun clamp(spanX: Int, spanY: Int, maxCols: Int = 4): Pair<Int, Int> {
-        val clampedX = spanX.coerceIn(minSpanX, maxSpanX.coerceAtMost(maxCols))
-        val clampedY = spanY.coerceIn(minSpanY, maxSpanY)
+        // coerceIn throws when min > max: a minSpanX wider than the grid
+        // (e.g. a 4-wide widget on a 3-column setting) must not crash.
+        val maxX = maxSpanX.coerceAtMost(maxCols).coerceAtLeast(minSpanX)
+        val maxY = maxSpanY.coerceAtLeast(minSpanY)
+        val clampedX = spanX.coerceIn(minSpanX, maxX)
+        val clampedY = spanY.coerceIn(minSpanY, maxY)
         return clampedX to clampedY
     }
 
