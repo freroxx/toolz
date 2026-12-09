@@ -11,6 +11,7 @@ package com.frerox.toolz.ui.screens.developer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Terminal
@@ -109,6 +111,8 @@ internal fun buildDeveloperCommands(
                     DevPreset.SHOWCASE -> Icons.Rounded.AutoAwesome
                     DevPreset.EDGE_CASES -> Icons.Rounded.WarningAmber
                     DevPreset.TRAVEL -> Icons.Rounded.Public
+                    DevPreset.SENSORS_LAB -> Icons.Rounded.Sensors
+                    DevPreset.CHAOS -> Icons.Rounded.Casino
                 },
                 run = { viewModel.applyPreset(preset) },
             ),

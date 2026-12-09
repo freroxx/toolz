@@ -37,6 +37,7 @@ class DevRoutesTest {
             DevToolId.SEARCH to "search",
             DevToolId.FILES to "pdf_reader",
             DevToolId.SYSTEM to "flashlight",
+            DevToolId.RECORDER to "voice_recorder",
         )
 
         assertEquals(DevToolId.entries.toSet(), samples.keys)

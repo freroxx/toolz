@@ -37,6 +37,7 @@ fun routeToDevTool(route: String?): DevToolId? {
         "file_converter", "pdf_reader", "smart_encrypter",
         "background_remover" -> DevToolId.FILES
         "flashlight", "screen_light", "caffeinate", "purge_shot" -> DevToolId.SYSTEM
+        "voice_recorder" -> DevToolId.RECORDER
         else -> null
     }
 }

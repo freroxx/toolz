@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -92,6 +93,10 @@ val DevToolId.fieldSpecs: List<SpoofFieldSpec>
         DevToolId.MUSIC -> listOf(
             SpoofFieldSpec.FixtureText("Track", { it.musicTrack }, { p, v -> p.copy(musicTrack = v) }, 128),
             SpoofFieldSpec.FixtureText("Artist", { it.musicArtist }, { p, v -> p.copy(musicArtist = v) }, 128),
+            SpoofFieldSpec.FixtureText("Album", { it.musicAlbum }, { p, v -> p.copy(musicAlbum = v) }, 64),
+            SpoofFieldSpec.FixtureSlider("Duration", SpoofParams.MUSIC_DURATION_MIN.toFloat(), SpoofParams.MUSIC_DURATION_MAX.toFloat(), { it.musicDurationSecs.toFloat() }, { p, v -> p.copy(musicDurationSecs = v.toInt()) }, { formatTimerDuration(it.toInt()) }),
+            SpoofFieldSpec.FixtureSlider("Start position", SpoofParams.MUSIC_START_MIN.toFloat(), SpoofParams.MUSIC_START_MAX.toFloat(), { it.musicStartPositionSecs.toFloat() }, { p, v -> p.copy(musicStartPositionSecs = v.toInt()) }, { "${it.toInt()}s in" }),
+            SpoofFieldSpec.FixtureText("Lyrics", { it.musicLyrics }, { p, v -> p.copy(musicLyrics = v) }, 1024),
         )
         DevToolId.CLEANER -> listOf(
             SpoofFieldSpec.FixtureSlider("Storage full", SpoofParams.STORAGE_MIN.toFloat(), SpoofParams.STORAGE_MAX.toFloat(), { it.storageFullPct.toFloat() }, { p, v -> p.copy(storageFullPct = v.toInt()) }, { "${it.toInt()}% full" }),
@@ -126,6 +131,7 @@ val DevToolId.icon: ImageVector
         DevToolId.SEARCH -> Icons.Rounded.Search
         DevToolId.FILES -> Icons.Rounded.PictureAsPdf
         DevToolId.SYSTEM -> Icons.Rounded.FlashlightOn
+        DevToolId.RECORDER -> Icons.Rounded.Mic
     }
 
 /** Short offline summary of the fixture this tool's sandbox shows. */
@@ -165,6 +171,7 @@ fun spoofFixtureSummary(tool: DevToolId, p: SpoofParams): String = when (tool) {
     DevToolId.SEARCH -> "Canned results • engines offline"
     DevToolId.FILES -> "Fixture PDF/conversion • workers idle"
     DevToolId.SYSTEM -> "Torch + caffeinate fixtures • hardware off"
+    DevToolId.RECORDER -> "5 fixture recordings • mic untouched"
 }
 
 /** Grouping used by the Sandboxes tab so 18 tools read as sections. */
@@ -182,7 +189,7 @@ val DevToolId.group: DevToolGroup
         DevToolId.CLIPBOARD, DevToolId.NOTIFICATIONS, DevToolId.TASKS, DevToolId.QR,
         DevToolId.TIMERS, DevToolId.FILES -> DevToolGroup.APP_MACHINERY
         DevToolId.MUSIC, DevToolId.DOWNLOADER, DevToolId.CLEANER, DevToolId.WHISPER,
-        DevToolId.SYSTEM -> DevToolGroup.SYSTEM_LIKE
+        DevToolId.SYSTEM, DevToolId.RECORDER -> DevToolGroup.SYSTEM_LIKE
     }
 
 /** Which primary screen the configurator's "Open tool" button navigates to. */
@@ -206,4 +213,5 @@ val DevToolId.openRoute: String
         DevToolId.SEARCH -> "search"
         DevToolId.FILES -> "file_converter"
         DevToolId.SYSTEM -> "flashlight"
+        DevToolId.RECORDER -> "voice_recorder"
     }

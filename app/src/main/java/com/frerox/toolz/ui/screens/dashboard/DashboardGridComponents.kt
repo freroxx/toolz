@@ -126,8 +126,11 @@ import com.frerox.toolz.data.dashboard.DashboardIconCatalog
 import com.frerox.toolz.data.dashboard.DashboardWidgetRef
 import com.frerox.toolz.data.dashboard.FeaturedSuggestion
 import com.frerox.toolz.data.dashboard.GridItemType
+import com.frerox.toolz.data.developer.DevToolId
 import com.frerox.toolz.data.notepad.Note
 import com.frerox.toolz.shortcuts.ToolShortcutDefinitions
+import com.frerox.toolz.ui.screens.developer.components.SpoofSandboxStar
+import com.frerox.toolz.ui.screens.developer.components.routeToDevTool
 import com.frerox.toolz.shortcuts.ToolShortcutManager
 import com.frerox.toolz.ui.components.AutoMarqueeText
 import com.frerox.toolz.ui.components.bouncyClick
@@ -391,6 +394,19 @@ private class SwapMemory {
 //      }
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Tools with an active sandbox, provided once at the dashboard root.
+ * Tiles whose route maps to a tool in this set wear a red star.
+ */
+val LocalSandboxedTools = staticCompositionLocalOf<Set<DevToolId>> { emptySet() }
+
+/** True when [route]'s tool currently runs on local fixture data. */
+@Composable
+fun isRouteSandboxed(route: String): Boolean {
+    val tool = routeToDevTool(route) ?: return false
+    return tool in LocalSandboxedTools.current
+}
+
 @Stable
 class HomeDragCoordinator internal constructor(
     private val canSwitchHome: (delta: Int) -> Boolean,
@@ -400,6 +416,8 @@ class HomeDragCoordinator internal constructor(
     private val titleOf: (homeId: String) -> String?,
     private val targetTitleOf: (delta: Int) -> String? = { null },
     private val targetIdOf: (delta: Int) -> String? = { null },
+    private val sectionHomeOf: (sectionId: String) -> String? = { null },
+    private val sectionTitleOf: (sectionId: String) -> String? = { null },
 ) {
     /** The tile currently held, or null. */
     var item by mutableStateOf<DashboardGridItemEntity?>(null)
@@ -453,6 +471,10 @@ class HomeDragCoordinator internal constructor(
 
     internal fun targetIdFor(delta: Int): String? = targetIdOf(delta)
 
+    fun sectionHomeFor(sectionId: String): String? = sectionHomeOf(sectionId)
+
+    fun sectionTitleFor(sectionId: String): String? = sectionTitleOf(sectionId)
+
     internal fun begin(
         item: DashboardGridItemEntity,
         size: IntSize,
@@ -486,7 +508,14 @@ class HomeDragCoordinator internal constructor(
         // A hovered section wins over the bare home: the section repository
         // path resolves the section's own home, so cross-home drops land in
         // the exact section the finger is over instead of a general bucket.
-        val crossedSection = targetSection != null && targetSection != held.sectionId
+        // The section must belong to the effective target home: hover is
+        // sticky and section probes pause at screen edges, so an origin-home
+        // section can still be recorded after a page switch. Dropping into
+        // it would silently cancel the cross-home move.
+        val effectiveHome = targetHome ?: held.homeId
+        val sectionHome = targetSection?.let { sectionHomeOf(it) }
+        val crossedSection = targetSection != null && targetSection != held.sectionId &&
+            (sectionHome == null || sectionHome == effectiveHome)
         item = null
         edge = 0
         dwell = 0f
@@ -523,6 +552,8 @@ fun rememberHomeDragCoordinator(
     homeTitle: (homeId: String) -> String?,
     targetHomeTitle: (delta: Int) -> String? = { null },
     targetHomeId: (delta: Int) -> String? = { null },
+    sectionHome: (sectionId: String) -> String? = { null },
+    sectionTitle: (sectionId: String) -> String? = { null },
 ): HomeDragCoordinator {
     val canSwitch by rememberUpdatedState(canSwitchHome)
     val switch by rememberUpdatedState(onSwitchHome)
@@ -531,6 +562,8 @@ fun rememberHomeDragCoordinator(
     val title by rememberUpdatedState(homeTitle)
     val targetTitle by rememberUpdatedState(targetHomeTitle)
     val targetId by rememberUpdatedState(targetHomeId)
+    val secHome by rememberUpdatedState(sectionHome)
+    val secTitle by rememberUpdatedState(sectionTitle)
     return remember {
         HomeDragCoordinator(
             canSwitchHome = { canSwitch(it) },
@@ -540,6 +573,8 @@ fun rememberHomeDragCoordinator(
             titleOf = { title(it) },
             targetTitleOf = { targetTitle(it) },
             targetIdOf = { targetId(it) },
+            sectionHomeOf = { secHome(it) },
+            sectionTitleOf = { secTitle(it) },
         )
     }
 }
@@ -557,13 +592,19 @@ fun HomeDragOverlay(
     val vibration = LocalVibrationManager.current
     var origin by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val zonePx = with(density) { 64.dp.toPx() }
+    // Edge zone is measured from the TILE CENTER, not the finger: resting
+    // the finger at the last column is a normal drop, not a page switch.
+    // 30dp keeps the rightmost column's centre safely outside the zone.
+    val zonePx = with(density) { 30.dp.toPx() }
 
-    // Edge dwell: rest at an edge → ring fills → page changes → short cooldown → repeat while held.
+    // Edge dwell: tile centre rests in the zone, ring fills, ONE page switch.
+    // The drag never ends on switch. Re-entering the zone after leaving it
+    // (dir 1 -> 0 -> 1) is required for the next switch, so parking the
+    // finger at the edge can never auto-traverse homes on its own.
     LaunchedEffect(coordinator.isDragging, size) {
         if (!coordinator.isDragging || size.width == 0) return@LaunchedEffect
         snapshotFlow {
-            val x = coordinator.pointer.x - origin.x
+            val x = coordinator.tileCenter.x - origin.x
             when {
                 x < zonePx -> -1
                 x > size.width - zonePx -> 1
@@ -573,31 +614,63 @@ fun HomeDragOverlay(
             coordinator.edge = dir
             coordinator.dwell = 0f
             if (dir == 0) return@collectLatest
-            // Dwell switches the page but never ends the drag. The user keeps
-            // holding, can traverse several homes, and releases to drop on
-            // the home (or section) under the finger. Releasing mid-dwell
-            // cancels via collectLatest without switching.
-            while (coordinator.isDragging) {
-                if (!coordinator.canSwitch(dir)) break
-                vibration?.vibrateTick()
-                animate(0f, 1f, animationSpec = tween(EdgeDwellMillis, easing = LinearEasing)) { v, _ ->
-                    coordinator.dwell = v
-                }
-                if (!coordinator.isDragging) break
-                vibration?.vibrateClick()
-                // Optimistic hover sync: finish() must see the destination
-                // home even when the finger lifts during the page animation.
-                coordinator.targetIdFor(dir)?.let { coordinator.hoverHomeId = it }
-                coordinator.pageBusy = true
-                coordinator.requestSwitch(dir)
-                coordinator.dwell = 0f
-                delay(EdgeCooldownMillis)
-                coordinator.pageBusy = false
-                if (!coordinator.isDragging) break
-                val x = coordinator.pointer.x - origin.x
-                val stillAtEdge = if (dir < 0) x < zonePx else x > size.width - zonePx
-                if (!stillAtEdge) break
+            if (!coordinator.canSwitch(dir)) return@collectLatest
+            vibration?.vibrateTick()
+            animate(0f, 1f, animationSpec = tween(EdgeDwellMillis, easing = LinearEasing)) { v, _ ->
+                coordinator.dwell = v
             }
+            if (!coordinator.isDragging) return@collectLatest
+            vibration?.vibrateClick()
+            // Optimistic hover sync: finish() must see the destination
+            // home even when the finger lifts during the page animation.
+            coordinator.targetIdFor(dir)?.let { coordinator.hoverHomeId = it }
+            coordinator.pageBusy = true
+            coordinator.requestSwitch(dir)
+            coordinator.dwell = 0f
+            delay(EdgeCooldownMillis)
+            coordinator.pageBusy = false
+            // No loop: dir stays 1 while parked, so collectLatest waits for
+            // a genuine exit and re-entry before any further switch.
+        }
+    }
+
+    // Ghost physics: spring-smoothed follow plus a velocity lean, so the
+    // held tile trails the finger slightly and tips into fast moves. The
+    // animatable is keyed by the held item so pickup starts exactly on the
+    // tile instead of springing in from the window corner.
+    val ghostAnimX = remember(coordinator.item?.id) { Animatable(coordinator.tileCenter.x) }
+    val ghostAnimY = remember(coordinator.item?.id) { Animatable(coordinator.tileCenter.y) }
+    val ghostScope = rememberCoroutineScope()
+    LaunchedEffect(coordinator.tileCenter) {
+        val spec = spring<Float>(dampingRatio = 0.88f, stiffness = 320f)
+        ghostScope.launch { ghostAnimX.animateTo(coordinator.tileCenter.x, spec) }
+        ghostScope.launch { ghostAnimY.animateTo(coordinator.tileCenter.y, spec) }
+    }
+    var ghostTilt by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(coordinator) {
+        var last = coordinator.tileCenter
+        var lastSampleNs = System.nanoTime()
+        snapshotFlow { coordinator.tileCenter }.collect { center ->
+            val nowNs = System.nanoTime()
+            if (!coordinator.isDragging) {
+                last = center
+                lastSampleNs = nowNs
+                return@collect
+            }
+            val dtMs = ((nowNs - lastSampleNs) / 1_000_000f).coerceAtLeast(1f)
+            val velocityPxPerSec = (center.x - last.x) / dtMs * 1000f
+            val target = (velocityPxPerSec * 0.004f).coerceIn(-7f, 7f)
+            ghostTilt = ghostTilt * 0.65f + target * 0.35f
+            last = center
+            lastSampleNs = nowNs
+        }
+    }
+    LaunchedEffect(coordinator.isDragging) {
+        if (!coordinator.isDragging) return@LaunchedEffect
+        while (coordinator.isDragging) {
+            delay(80)
+            if (!coordinator.isDragging) break
+            ghostTilt *= 0.72f
         }
     }
 
@@ -640,8 +713,8 @@ fun HomeDragOverlay(
                 modifier = Modifier
                     .offset {
                         IntOffset(
-                            (coordinator.tileCenter.x - origin.x - w / 2f).roundToInt(),
-                            (coordinator.tileCenter.y - origin.y - h / 2f).roundToInt(),
+                            (ghostAnimX.value - origin.x - w / 2f).roundToInt(),
+                            (ghostAnimY.value - origin.y - h / 2f).roundToInt(),
                         )
                     }
                     .size(with(density) { w.toDp() }, with(density) { h.toDp() })
@@ -649,12 +722,14 @@ fun HomeDragOverlay(
                         val s = lifted * (0.82f + 0.18f * present)
                         scaleX = s
                         scaleY = s
+                        rotationZ = ghostTilt * present
                         alpha = present
                         shadowElevation = 14.dp.toPx() * present
                         shape = TileShape
                         clip = false
                     },
             ) { ghost() }
+
         }
     }
 }
@@ -814,6 +889,7 @@ private fun DashboardWidgetContent(
 }
 
 /** Unified section label: ALL CAPS, labelLarge, black weight, 1.4sp tracking. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DashboardSectionHeader(
     title: String,
@@ -821,6 +897,7 @@ fun DashboardSectionHeader(
     isEnabled: Boolean = true,
     isCollapsed: Boolean = false,
     isEditMode: Boolean = false,
+    onLongPress: (() -> Unit)? = null,
     onToggleCollapse: (() -> Unit)? = null,
     onToggleEnabled: (() -> Unit)? = null,
     onMoveUp: (() -> Unit)? = null,
@@ -835,12 +912,23 @@ fun DashboardSectionHeader(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (onToggleCollapse != null && !isEditMode) {
-                    Modifier.clickable {
+                when {
+                    onLongPress != null -> Modifier.combinedClickable(
+                        onClick = {
+                            vibrationManager?.vibrateTick()
+                            if (!isEditMode) onToggleCollapse?.invoke()
+                        },
+                        onLongClick = {
+                            vibrationManager?.vibrateLongClick()
+                            onLongPress()
+                        },
+                    )
+                    onToggleCollapse != null && !isEditMode -> Modifier.clickable {
                         vibrationManager?.vibrateTick()
                         onToggleCollapse()
                     }
-                } else Modifier
+                    else -> Modifier
+                }
             )
             .padding(top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1424,6 +1512,9 @@ fun HomeGridPage(
                                 onToggleCollapse = {
                                     onToggleSectionCollapsed(section.id, !section.isCollapsed)
                                 },
+                                onLongPress = if (!isEditMode) {
+                                    { onEnterEditMode() }
+                                } else null,
                                 onToggleEnabled = {
                                     onToggleSectionEnabled(section.id, !section.isEnabled)
                                 },
@@ -1543,6 +1634,7 @@ fun HomeGridPage(
                                                 onNavigate = onNavigate,
                                                 onRemoveItem = onRemoveItem,
                                                 onInspectItem = onInspectItem,
+                                                onEnterEditMode = onEnterEditMode,
                                             )
                                         }
                                     } else {
@@ -1821,6 +1913,7 @@ private fun FullWidthBandItem(
     onNavigate: (String) -> Unit,
     onRemoveItem: (String) -> Unit,
     onInspectItem: (DashboardGridItemEntity) -> Unit,
+    onEnterEditMode: () -> Unit = {},
 ) {
     val vibrationManager = LocalVibrationManager.current
     val scope = rememberCoroutineScope()
@@ -1861,6 +1954,7 @@ private fun FullWidthBandItem(
                 onClick = { if (isEditMode) onInspectItem(item) },
                 onLongClick = {
                     vibrationManager?.vibrateLongClick()
+                    if (!isEditMode) onEnterEditMode()
                     onInspectItem(item)
                 },
             )
@@ -2373,6 +2467,23 @@ private fun BoxScope.GridCell(
 
     var showContextMenu by remember { mutableStateOf(false) }
 
+    fun cancelDrag() {
+        // System-cancelled gesture: revert. No finish (no home or section
+        // move), no reorder commit; the host item flow resyncs local order
+        // once draggingId clears. The tile animates back to its slot.
+        coordinator?.cancel()
+        gestures.probe = null
+        gestures.draggingId = null
+        orderChanged = false
+        releaseFrom = gestures.dragCenter - baseCenter()
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            gestures.settlingId = item.id
+            settle.snapTo(1f)
+            settle.animateTo(0f, spatialSpring())
+            if (gestures.settlingId == item.id) gestures.settlingId = null
+        }
+    }
+
     fun endDrag(openMenuOrOptions: Boolean) {
         val crossed = coordinator?.finish(item.id) == true
         gestures.probe = null
@@ -2486,7 +2597,7 @@ private fun BoxScope.GridCell(
                 },
                 onDragCancel = {
                     if (dragBegun) {
-                        endDrag(openMenuOrOptions = false)
+                        cancelDrag()
                     }
                 },
                 onDrag = { change, dragAmount ->
@@ -2950,6 +3061,7 @@ private fun ResizableToolTile(
     onClick: () -> Unit,
 ) {
     val isLive = liveStatus != null
+    val sandboxed = isRouteSandboxed(tool.route)
     val liveInk = onAccent(tool.color)
     val iconTint by animateColorAsState(
         targetValue = if (isLive) liveInk else tool.color,
@@ -3000,17 +3112,23 @@ private fun ResizableToolTile(
                             )
                         }
                     }
+                    if (sandboxed) {
+                        SpoofSandboxStar(
+                            Modifier.align(Alignment.TopEnd).padding(6.dp),
+                        )
+                    }
                     if (isLive) {
                         LiveDot(
                             color = liveInk,
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
+                                .align(if (sandboxed) Alignment.TopStart else Alignment.TopEnd)
                                 .padding(10.dp),
                         )
                     }
                 }
             }
             TileLayout.Wide -> {
+              Box(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -3042,8 +3160,15 @@ private fun ResizableToolTile(
                         LiveDot(color = liveInk)
                     }
                 }
+                if (sandboxed) {
+                    SpoofSandboxStar(
+                        Modifier.align(Alignment.TopEnd).padding(horizontal = DashSpace.S, vertical = 6.dp),
+                    )
+                }
+              }
             }
             TileLayout.Large -> {
+              Box(modifier = Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -3092,6 +3217,13 @@ private fun ResizableToolTile(
                         }
                     }
                 }
+                if (sandboxed) {
+                    // Below the live-status pill, which owns the top-right slot.
+                    SpoofSandboxStar(
+                        Modifier.align(Alignment.TopEnd).padding(end = DashSpace.L, top = 44.dp),
+                    )
+                }
+              }
             }
         }
     }

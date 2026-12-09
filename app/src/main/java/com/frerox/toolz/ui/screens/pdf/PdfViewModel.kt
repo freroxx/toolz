@@ -51,6 +51,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -120,8 +121,19 @@ class PdfViewModel @Inject constructor(
 ) : ViewModel() {
 
     // DEV-SPOOF: reading real PDFs is safe and stays enabled, but demo never
-    // imports, renames, pins or deletes anything, and AI calls are refused.
+    // imports, renames, pins or deletes anything for real. Pin, delete, and
+    // rename apply to RAM overrides only, so the fixture list behaves fully
+    // while real files and metadata stay untouched. AI calls return fixture
+    // text instead of running the processors.
     private val FILES = com.frerox.toolz.data.developer.DevToolId.FILES
+
+    private data class SandboxFileOverrides(
+        val pins: Map<String, Boolean> = emptyMap(),
+        val deleted: Set<String> = emptySet(),
+        val renames: Map<String, String> = emptyMap(),
+    )
+
+    private val _sandboxOverrides = MutableStateFlow(SandboxFileOverrides())
 
     private val _uiState = MutableStateFlow<PdfUiState>(PdfUiState.Loading)
     val uiState: StateFlow<PdfUiState> = _uiState.asStateFlow()
@@ -168,6 +180,8 @@ class PdfViewModel @Inject constructor(
     private val prefetching = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     fun prefetchInfo(file: PdfFile) {
+        // DEV-SPOOF: enrichment writes metadata rows; never while sandboxed.
+        if (gate.sandboxed(FILES)) return
         val key = file.uri.toString()
         if (file.pageCount > 0 && file.docTitle != null) return
         if (!prefetching.add(key)) return
@@ -218,13 +232,15 @@ class PdfViewModel @Inject constructor(
     }
 
     /** Enriched + filtered + sorted vault list. */
-    val pdfFiles = combine(_rawPdfFiles, _metadata, _sortOrder, _searchQuery) { files, meta, sort, query ->
+    val pdfFiles = combine(_rawPdfFiles, _metadata, _sortOrder, _searchQuery, _sandboxOverrides) { files, meta, sort, query, overrides ->
         val metaMap = meta.associateBy { it.uri }
-        var list = files.map { file ->
+        var list = files.filter { it.uri.toString() !in overrides.deleted }.map { file ->
             val m = metaMap[file.uri.toString()]
+            val renamed = overrides.renames[file.uri.toString()]
             file.copy(
-                isPinned = m?.isPinned ?: false,
-                docTitle = m?.title,
+                name = renamed ?: file.name,
+                isPinned = overrides.pins[file.uri.toString()] ?: m?.isPinned ?: false,
+                docTitle = renamed ?: m?.title,
                 author = m?.author,
                 pageCount = if (m != null && m.pageCount > 0) m.pageCount else file.pageCount,
                 lastPage = m?.lastPage ?: 0,
@@ -254,14 +270,15 @@ class PdfViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Continue-reading shelf: top docs with saved progress. */
-    val recentFiles = combine(_rawPdfFiles, _metadata) { files, meta ->
-        val byUri = files.associateBy { it.uri.toString() }
-        meta.filter { it.lastAccessed > 0 && it.lastPage >= 0 }
+    val recentFiles = combine(_rawPdfFiles, _metadata, _sandboxOverrides) { files, meta, overrides ->
+        val byUri = files.filter { it.uri.toString() !in overrides.deleted }
+            .associateBy { it.uri.toString() }
+        meta.filter { it.lastAccessed > 0 && it.lastPage >= 0 && it.uri !in overrides.deleted }
             .sortedByDescending { it.lastAccessed }
             .take(10)
             .mapNotNull { m ->
                 byUri[m.uri]?.copy(
-                    isPinned = m.isPinned,
+                    isPinned = overrides.pins[m.uri] ?: m.isPinned,
                     docTitle = m.title,
                     author = m.author,
                     pageCount = if (m.pageCount > 0) m.pageCount else 0,
@@ -277,7 +294,7 @@ class PdfViewModel @Inject constructor(
                             size = 0L,
                             lastModified = m.lastAccessed / 1000,
                             pageCount = m.pageCount,
-                            isPinned = m.isPinned,
+                            isPinned = overrides.pins[m.uri] ?: m.isPinned,
                             docTitle = m.title,
                             author = m.author,
                             lastPage = m.lastPage,
@@ -389,8 +406,13 @@ class PdfViewModel @Inject constructor(
     val isSummarizing: StateFlow<Boolean> = _isSummarizing.asStateFlow()
 
     fun summarizePdf(text: String) {
-        // DEV-SPOOF: demo never calls the summarizer (model compute suppressed).
-        if (gate.sandboxed(FILES)) return
+        // DEV-SPOOF: fixture summary only — the summarizer never runs.
+        if (gate.sandboxed(FILES)) {
+            _pdfSummary.value =
+                "Sandbox summary (fixture): this document was not processed. " +
+                    "The Files sandbox shows fixed text instead of running AI summarisation."
+            return
+        }
         viewModelScope.launch {
             _isSummarizing.value = true
             _pdfSummary.value = ocrProcessor.summarizePdf(text)
@@ -422,6 +444,12 @@ class PdfViewModel @Inject constructor(
 
     /** Rewrite the whole document text as clean Markdown for reading. */
     fun enhanceDocument() {
+        // DEV-SPOOF: fixture enhanced text only — the enhancer never runs.
+        if (gate.sandboxed(FILES)) {
+            _enhancedText.value =
+                "# Sandbox enhanced document\n\nFixture text. The real document was not processed."
+            return
+        }
         val text = fullDocumentText()
         if (text.isBlank() || _isEnhancing.value) return
         viewModelScope.launch {
@@ -852,8 +880,12 @@ class PdfViewModel @Inject constructor(
     }
 
     fun togglePin(uri: String) {
-        // DEV-SPOOF: demo leaves the user's real pin rows alone.
-        if (gate.sandboxed(FILES)) return
+        // DEV-SPOOF: pin flips in RAM overrides only; real rows untouched.
+        if (gate.sandboxed(FILES)) {
+            val current = pdfFiles.value.firstOrNull { it.uri.toString() == uri }?.isPinned ?: false
+            _sandboxOverrides.update { it.copy(pins = it.pins + (uri to !current)) }
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val current = metadataDao.getMetadata(uri)
@@ -864,8 +896,14 @@ class PdfViewModel @Inject constructor(
     }
 
     fun deleteFile(file: PdfFile) {
-        // DEV-SPOOF: demo deletes no real PDF and no metadata row.
-        if (gate.sandboxed(FILES)) return
+        // DEV-SPOOF: delete hides the row in RAM only; file and metadata stay.
+        if (gate.sandboxed(FILES)) {
+            _sandboxOverrides.update {
+                it.copy(deleted = it.deleted + file.uri.toString())
+            }
+            if (_activeUri.value == file.uri) closeViewer()
+            return
+        }
         viewModelScope.launch {
             val ok = try { repository.deletePdf(file.uri) } catch (_: Exception) { false }
             if (ok) {
@@ -880,8 +918,14 @@ class PdfViewModel @Inject constructor(
     }
 
     fun renameFile(file: PdfFile, newName: String) {
-        // DEV-SPOOF: demo renames no real file.
-        if (gate.sandboxed(FILES)) return
+        // DEV-SPOOF: rename applies in RAM overrides only; the file keeps
+        // its real name on disk.
+        if (gate.sandboxed(FILES)) {
+            _sandboxOverrides.update {
+                it.copy(renames = it.renames + (file.uri.toString() to newName))
+            }
+            return
+        }
         viewModelScope.launch {
             val ok = try { repository.renamePdf(file.uri, newName) } catch (_: Exception) { false }
             if (ok) loadPdfFiles()

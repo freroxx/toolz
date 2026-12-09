@@ -92,7 +92,9 @@ import com.frerox.toolz.data.browser.BrowserSitePermission
 import com.frerox.toolz.data.password.PasswordEntity
 import com.frerox.toolz.ui.components.*
 import com.frerox.toolz.ui.screens.browser.components.AutofillBottomSheet
+import com.frerox.toolz.data.developer.DevToolId
 import com.frerox.toolz.ui.screens.browser.components.AutofillSuccessOverlay
+import com.frerox.toolz.ui.screens.developer.components.rememberSandboxActive
 import com.frerox.toolz.ui.screens.browser.components.DownloadsSheet
 import com.frerox.toolz.ui.screens.browser.components.ManualPasswordBottomSheet
 import com.frerox.toolz.ui.screens.browser.components.ReaderViewSheet
@@ -143,6 +145,14 @@ fun WebViewScreen(
     var canGoBack    by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
     var blockedRequests by remember { mutableIntStateOf(0) }
+
+    // DEV-SPOOF: the SEARCH sandbox is BLOCK_ALL. While it is on, no
+    // navigation loads: tab switches, popup targets, and the initial URL
+    // all route through loadDestination, which refuses to touch the network.
+    val searchSandboxActive = rememberSandboxActive(DevToolId.SEARCH)
+    fun loadDestination(destination: String) {
+        if (!searchSandboxActive) webView?.loadUrl(destination)
+    }
 
     // UI state
     var showFindInPage by remember { mutableStateOf(false) }
@@ -300,7 +310,7 @@ fun WebViewScreen(
                 // Load unconditionally on an actual tab switch: a URL equality check
                 // silently skipped loading when two tabs shared the same URL (e.g. the
                 // new-tab page), leaving the previous tab's content on screen.
-                webView?.loadUrl(tab.url)
+                loadDestination(tab.url)
             }
         }
     }
@@ -315,6 +325,23 @@ fun WebViewScreen(
 
     // ── Root layout ───────────────────────────────────────────────────────────
     Box(modifier = Modifier.fillMaxSize()) {
+
+        if (searchSandboxActive) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 24.dp),
+            ) {
+                Text(
+                    text = "Search sandbox is on.\nNetwork loading is disabled; this screen shows fixture state only.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
 
         Column(modifier = Modifier.fillMaxSize()) {
 
@@ -810,7 +837,7 @@ fun WebViewScreen(
                                                 val newTab = viewModel.addTab(destination, isPrivate = currentTabIsPrivate)
                                                 // The screen owns one rendering WebView; the temporary popup
                                                 // only resolves the destination, then hands it to the new tab.
-                                                webView?.loadUrl(destination)
+                                                loadDestination(destination)
                                                 currentUrl = destination
                                                 viewModel.updateTab(url = destination)
                                                 popupView?.stopLoading()
@@ -839,7 +866,7 @@ fun WebViewScreen(
                                 }
                             }
 
-                            loadUrl(url)
+                            if (!searchSandboxActive) loadUrl(url)
                             webView = this
                             if (defaultUserAgent == null) {
                                 defaultUserAgent = settings.userAgentString
@@ -1014,7 +1041,7 @@ fun WebViewScreen(
                             when (val dest = BrowserAddressResolver.resolveDestination(q)) {
                                 is com.frerox.toolz.data.browser.AddressDestination.DirectUrl -> {
                                     viewModel.resolveAddress(q) { target ->
-                                        webView?.loadUrl(target)
+                                        loadDestination(target)
                                         currentUrl = target
                                         viewModel.updateTab(url = target)
                                     }
@@ -1119,7 +1146,7 @@ fun WebViewScreen(
                                             .clickable {
                                                 showSearchOverlay = false
                                                 viewModel.resolveAddress(suggestion.url) { target ->
-                                                    webView?.loadUrl(target)
+                                                    loadDestination(target)
                                                     currentUrl = target
                                                     viewModel.updateTab(url = target)
                                                 }

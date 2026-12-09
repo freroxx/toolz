@@ -86,6 +86,7 @@ import com.frerox.toolz.data.repository.FlashlightRepository
 import com.frerox.toolz.service.FlashlightService
 import com.frerox.toolz.ui.navigation.Screen
 import com.frerox.toolz.ui.screens.LoadingOverlay
+import com.frerox.toolz.ui.screens.developer.components.SandboxRouteBanner
 import com.frerox.toolz.ui.screens.LoadingViewModel
 import com.frerox.toolz.ui.screens.OnboardingScreen
 import com.frerox.toolz.ui.screens.dashboard.DashboardScreen
@@ -606,6 +607,8 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
                                     onSwitchWhisperAccount = ::switchWhisperAccountFromIntent,
                                 )
                             }
+
+                            SandboxRouteBanner(navController)
 
                             UpdateOverlay(
                                 settingsRepository = settingsRepository,

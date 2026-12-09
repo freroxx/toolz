@@ -227,6 +227,12 @@ class BatteryInfoViewModel @Inject constructor(
 
     fun startListening() {
         if (listeningJob?.isActive == true) return
+        // DEV-SPOOF: configurator edits (level, temp, charging) re-emit the
+        // fixture live while the Battery screen stays open.
+        viewModelScope.launch {
+            combine(batterySandboxed, settingsRepository.spoofParamsJson) { sandboxed, _ -> sandboxed }
+                .collect { sandboxed -> if (sandboxed) emitSpoofBattery() }
+        }
         listeningJob = viewModelScope.launch {
             try {
                 // DataStore emits the persisted value on collection, so this

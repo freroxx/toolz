@@ -543,6 +543,21 @@ fun DashboardScreen(
 
     val pagerPositionState = remember { mutableFloatStateOf(0f) }
 
+    // Sandbox badges: red star on every dashboard tile whose tool runs on
+    // Developer Mode fixtures. One flow read at the root, consumed as a
+    // set by grid, recent, and spotlight tiles.
+    val devModeForBadges by settingsRepository.developerModeEnabled.collectAsState(false)
+    val spoofFlagsForBadges by settingsRepository.allSpoofFlags.collectAsState(emptyMap())
+    val sandboxedTools = remember(devModeForBadges, spoofFlagsForBadges) {
+        if (!devModeForBadges) {
+            emptySet()
+        } else {
+            com.frerox.toolz.data.developer.DevToolId.entries
+                .filterTo(mutableSetOf()) { spoofFlagsForBadges[it.prefKey] == true }
+        }
+    }
+
+    CompositionLocalProvider(LocalSandboxedTools provides sandboxedTools) {
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -743,6 +758,7 @@ fun DashboardScreen(
                 }
             )
         }
+    }
     }
 
     // ── Dashboard customization & actions sheets ─────────────────────────────
@@ -1081,6 +1097,8 @@ fun DashboardContent(
                     homeTitle = { id -> homes.firstOrNull { it.id == id }?.title },
                     targetHomeTitle = { delta -> homes.getOrNull(pagerState.currentPage + delta)?.title },
                     targetHomeId = { delta -> homes.getOrNull(pagerState.currentPage + delta)?.id },
+                    sectionHome = { secId -> sections.firstOrNull { it.id == secId }?.homeId },
+                    sectionTitle = { secId -> sections.firstOrNull { it.id == secId }?.title },
                 )
                 LaunchedEffect(pagerState.settledPage, homes) {
                     dragCoordinator.hoverHomeId = homes.getOrNull(pagerState.settledPage)?.id
@@ -1091,7 +1109,7 @@ fun DashboardContent(
                         state = pagerState,
                         // Keep origin pages composed during cross-home drags so
                         // the held cell is not disposed mid-traverse.
-                        beyondViewportPageCount = (homes.size - 1).coerceIn(1, 3),
+                        beyondViewportPageCount = (homes.size - 1).coerceIn(1, 5),
                         userScrollEnabled = dragCoordinator.item == null,
                         modifier = Modifier.fillMaxSize(),
                     ) { pageIdx ->
@@ -1480,6 +1498,7 @@ fun SpotlightSection(tool: ToolItem, onNavigate: (String) -> Unit) {
             border = null,
             elevation = 0.dp
         ) {
+          Box(modifier = Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier.fillMaxSize().padding(DashSpace.Xl),
                 verticalAlignment = Alignment.CenterVertically
@@ -1500,6 +1519,10 @@ fun SpotlightSection(tool: ToolItem, onNavigate: (String) -> Unit) {
                 }
                 Icon(Icons.Rounded.AutoAwesome, null, tint = tool.color, modifier = Modifier.size(20.dp))
             }
+            if (isRouteSandboxed(tool.route)) {
+                SpoofSandboxStar(Modifier.align(Alignment.TopEnd).padding(DashSpace.M))
+            }
+          }
         }
     }
 }
@@ -2465,6 +2488,7 @@ private fun RecentCard(tool: ToolItem, onNavigate: (String) -> Unit, showToolLab
         shape = DashShape.Tile,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
+      Box(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2491,6 +2515,10 @@ private fun RecentCard(tool: ToolItem, onNavigate: (String) -> Unit, showToolLab
                 )
             }
         }
+        if (isRouteSandboxed(tool.route)) {
+            SpoofSandboxStar(Modifier.align(Alignment.TopEnd).padding(4.dp))
+        }
+      }
     }
 }
 

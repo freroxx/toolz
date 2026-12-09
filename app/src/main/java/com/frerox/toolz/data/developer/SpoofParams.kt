@@ -28,6 +28,10 @@ data class SpoofParams(
     val deviceModel: String = "Pixel 9 Pro",
     val musicTrack: String = "Debug Symphony",
     val musicArtist: String = "Null Pointer",
+    val musicAlbum: String = "Fixture Sessions",
+    val musicDurationSecs: Int = 205,
+    val musicStartPositionSecs: Int = 12,
+    val musicLyrics: String = DEFAULT_MUSIC_LYRICS,
     val timerSecs: Int = 3,
     val qrPayload: String = "WIFI:T:WPA;S:FakeNet;;",
 ) {
@@ -48,6 +52,10 @@ data class SpoofParams(
         .put("deviceModel", deviceModel)
         .put("musicTrack", musicTrack)
         .put("musicArtist", musicArtist)
+        .put("musicAlbum", musicAlbum)
+        .put("musicDurationSecs", musicDurationSecs)
+        .put("musicStartPositionSecs", musicStartPositionSecs)
+        .put("musicLyrics", musicLyrics)
         .put("timerSecs", timerSecs)
         .put("qrPayload", qrPayload)
         .toString()
@@ -77,6 +85,15 @@ data class SpoofParams(
         const val STORAGE_MAX = 100
         const val TIMER_MIN = 1
         const val TIMER_MAX = 3_600
+        const val MUSIC_DURATION_MIN = 30
+        const val MUSIC_DURATION_MAX = 1_800
+        const val MUSIC_START_MIN = 0
+        const val MUSIC_START_MAX = 120
+        const val DEFAULT_MUSIC_LYRICS =
+            "Fixture verse one, playing nowhere real\n" +
+                "Fixture chorus, RAM only tonight\n" +
+                "No file, no stream, no network bytes\n" +
+                "Just a sandbox keeping perfect time"
 
         fun parse(raw: String?): SpoofParams {
             if (raw.isNullOrBlank()) return SpoofParams()
@@ -111,6 +128,12 @@ data class SpoofParams(
                     deviceModel = o.optString("deviceModel", "Pixel 9 Pro").take(64),
                     musicTrack = o.optString("musicTrack", "Debug Symphony").take(128),
                     musicArtist = o.optString("musicArtist", "Null Pointer").take(128),
+                    musicAlbum = o.optString("musicAlbum", "Fixture Sessions").take(64),
+                    musicDurationSecs = o.optInt("musicDurationSecs", 205)
+                        .coerceIn(MUSIC_DURATION_MIN, MUSIC_DURATION_MAX),
+                    musicStartPositionSecs = o.optInt("musicStartPositionSecs", 12)
+                        .coerceIn(MUSIC_START_MIN, MUSIC_START_MAX),
+                    musicLyrics = o.optString("musicLyrics", DEFAULT_MUSIC_LYRICS).take(2048),
                     timerSecs = o.optInt("timerSecs", 3).coerceIn(TIMER_MIN, TIMER_MAX),
                     qrPayload = o.optString("qrPayload", "WIFI:T:WPA;S:FakeNet;;").take(512),
                 )

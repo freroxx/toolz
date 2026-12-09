@@ -91,13 +91,13 @@ class SpoofQuickFixViewModel @Inject constructor(
     }
 }
 
-/** Small accent star marking a sandboxed tool's card (top-right on grid, right on list). */
+/** Small red star marking a sandboxed tool's card (top-right on grid, right on list). */
 @Composable
 fun SpoofSandboxStar(modifier: Modifier = Modifier) {
     Icon(
         Icons.Rounded.Star,
         contentDescription = "Sandbox active: local fixture data",
-        tint = MaterialTheme.colorScheme.tertiary,
+        tint = MaterialTheme.colorScheme.error,
         modifier = modifier
             .size(18.dp)
             .background(

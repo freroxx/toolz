@@ -181,6 +181,9 @@ class DeveloperModeViewModel @Inject constructor(
     private val _logLines = MutableStateFlow<List<String>>(emptyList())
     val logLines: StateFlow<List<String>> = _logLines.asStateFlow()
 
+    private val _logcatError = MutableStateFlow<String?>(null)
+    val logcatError: StateFlow<String?> = _logcatError.asStateFlow()
+
     private val _logcatTail = MutableStateFlow(true)
     val logcatTail: StateFlow<Boolean> = _logcatTail.asStateFlow()
 
@@ -393,6 +396,7 @@ class DeveloperModeViewModel @Inject constructor(
             groups += DevLogHub.getLines()
 
             var fetched = false
+            var fetchError: String? = null
             if (shizuku.authorized) {
                 val command = if (scope == LogcatScope.SYSTEM) {
                     "logcat -d -v epoch -t 350"
@@ -406,17 +410,21 @@ class DeveloperModeViewModel @Inject constructor(
                         fetched = true
                     } else {
                         val detail = result.stderr.take(160).ifBlank { "exit ${result.exitCode}" }
+                        fetchError = "Shizuku logcat failed ($detail). Showing the in-app ring buffer."
                         DevLogHub.w(DevLogHub.TAG, "Shizuku logcat: $detail")
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    fetchError = "Shizuku logcat failed (${e.message ?: "unknown error"}). Showing the in-app ring buffer."
                     DevLogHub.w(DevLogHub.TAG, "Shizuku logcat failed", e)
                 }
             }
 
             if (!fetched) {
-                groups += readProcessLogcat()
+                val processRead = readProcessLogcat()
+                groups += processRead.first
+                if (fetchError == null) fetchError = processRead.second
             }
 
             val merged = filterLogcatSince(
@@ -428,12 +436,14 @@ class DeveloperModeViewModel @Inject constructor(
                 // never let pre-clear lines reappear after the stream is cleared.
                 if (generation == logGeneration) {
                     _logLines.value = merged
+                    _logcatError.value = fetchError
                 }
             }
         }
     }
 
-    private fun readProcessLogcat(): List<String> {
+    /** Lines plus a failure reason, so the UI can tell "no logs" from "logcat broke". */
+    private fun readProcessLogcat(): Pair<List<String>, String?> {
         var process: java.lang.Process? = null
         return try {
             val running = ProcessBuilder(
@@ -469,13 +479,16 @@ class DeveloperModeViewModel @Inject constructor(
             if (!running.waitFor(5, TimeUnit.SECONDS)) {
                 running.destroy()
                 reader.join(500)
-                return emptyList()
+                return emptyList<String>() to "System logcat timed out. Showing the in-app ring buffer."
             }
             reader.join(500)
-            if (reader.isAlive || running.exitValue() != 0) emptyList()
-            else output.filter { it.isNotBlank() }
-        } catch (_: Exception) {
-            emptyList()
+            if (reader.isAlive || running.exitValue() != 0) {
+                emptyList<String>() to "System logcat exited badly. Showing the in-app ring buffer."
+            } else {
+                output.filter { it.isNotBlank() } to null
+            }
+        } catch (e: Exception) {
+            emptyList<String>() to "System logcat unavailable (${e.message ?: "unknown error"}). Showing the in-app ring buffer."
         } finally {
             process?.destroy()
         }

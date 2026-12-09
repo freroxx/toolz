@@ -24,13 +24,16 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowOutward
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -142,6 +145,55 @@ fun SpoofConfiguratorSheet(
 
                 item {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                }
+
+                if (specs.isNotEmpty()) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val random = kotlin.random.Random(System.nanoTime())
+                                    onUpdate { p ->
+                                        specs.fold(p) { acc, spec ->
+                                            when (spec) {
+                                                is SpoofFieldSpec.FixtureSlider -> spec.set(
+                                                    acc,
+                                                    spec.min + random.nextFloat() * (spec.max - spec.min),
+                                                )
+                                                is SpoofFieldSpec.FixtureSwitch -> spec.set(acc, !spec.get(acc))
+                                                is SpoofFieldSpec.FixtureText -> acc
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Text("Randomize", modifier = Modifier.padding(start = 6.dp))
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val defaults = SpoofParams()
+                                    onUpdate { p ->
+                                        specs.fold(p) { acc, spec ->
+                                            when (spec) {
+                                                is SpoofFieldSpec.FixtureSlider -> spec.set(acc, spec.get(defaults))
+                                                is SpoofFieldSpec.FixtureSwitch -> spec.set(acc, spec.get(defaults))
+                                                is SpoofFieldSpec.FixtureText -> spec.set(acc, spec.get(defaults))
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Text("Reset values", modifier = Modifier.padding(start = 6.dp))
+                            }
+                        }
+                    }
                 }
 
                 if (specs.isEmpty()) {

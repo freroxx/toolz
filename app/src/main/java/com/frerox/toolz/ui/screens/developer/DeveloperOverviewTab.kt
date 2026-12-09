@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Science
@@ -61,6 +63,7 @@ fun DeveloperOverviewTab(
     onOpenDiagnostics: () -> Unit,
     onCopyReport: () -> Unit,
     onShareReport: () -> Unit,
+    onOpenRoute: (String) -> Unit = {},
 ) {
     val activeTools = DevToolId.entries.filter { spoofs[it] == true }
 
@@ -92,7 +95,7 @@ fun DeveloperOverviewTab(
                     supporting = if (activeTools.isEmpty()) {
                         "No sandboxes are active"
                     } else {
-                        "Remove a chip to return that tool to live data"
+                        "Tap a chip to open its tool, remove to return to live data"
                     },
                     action = if (activeTools.isNotEmpty()) {
                         { DevPill("${activeTools.size}") }
@@ -118,6 +121,7 @@ fun DeveloperOverviewTab(
                             ActiveToolChip(
                                 title = tool.title,
                                 onRemove = { onDisableTool(tool) },
+                                onOpen = { onOpenRoute(tool.openRoute) },
                             )
                         }
                     }
@@ -223,4 +227,6 @@ private fun presetIcon(preset: DevPreset): ImageVector = when (preset) {
     DevPreset.SHOWCASE -> Icons.Rounded.AutoAwesome
     DevPreset.EDGE_CASES -> Icons.Rounded.WarningAmber
     DevPreset.TRAVEL -> Icons.Rounded.Public
+    DevPreset.SENSORS_LAB -> Icons.Rounded.Sensors
+    DevPreset.CHAOS -> Icons.Rounded.Casino
 }

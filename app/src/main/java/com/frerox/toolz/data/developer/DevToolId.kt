@@ -131,6 +131,12 @@ enum class DevToolId(
         "Fixture torch and caffeinate. No real wakelock or file deletion.",
         SpoofNetworkPolicy.JOBS_PAUSED,
     ),
+    RECORDER(
+        "spoof_recorder",
+        "Voice recorder",
+        "Fixture recordings and a silent fake capture. Mic and files stay untouched.",
+        SpoofNetworkPolicy.SENSORS_OFF,
+    ),
 }
 
 enum class SpoofNetworkPolicy(val label: String) {

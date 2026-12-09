@@ -35,6 +35,8 @@ import com.frerox.toolz.data.dashboard.RecommendationContext
 import com.frerox.toolz.data.dashboard.ToolActionRegistry
 import com.frerox.toolz.data.dashboard.ToolRecommendationFeedbackEntity
 import com.frerox.toolz.data.dashboard.ToolUsageEventEntity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
 import com.frerox.toolz.ui.navigation.Screen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -157,6 +159,72 @@ class DashboardOverhaulTest {
         val twoRows = placeItemsOn2DGrid(listOf(recent), maxCols = 4, recentToolsRows = 2)
         assertEquals(2, twoRows.placed[0].spanY)
         assertEquals(2, twoRows.totalRows)
+    }
+
+    @Test
+    fun `drag finish ignores stale section from origin home`() {
+        val drops = mutableListOf<String>()
+        val coordinator = HomeDragCoordinator(
+            canSwitchHome = { true },
+            switchHome = {},
+            dropOnHome = { id, home -> drops += "home:$id->$home" },
+            dropOnSection = { id, sec -> drops += "section:$id->$sec" },
+            titleOf = { it },
+            sectionHomeOf = { sec -> if (sec == "secB") "homeB" else "homeA" },
+        )
+        val item = DashboardGridItemEntity(
+            "t1", "homeA", GridItemType.TOOL, "timer", 0, spanX = 1, spanY = 1, sectionId = "secA",
+        )
+        coordinator.begin(item, IntSize(80, 80), Offset(90f, 90f), Offset(50f, 50f)) {}
+        // Page already switched (optimistic hover), but the recorded section
+        // is still the origin home's: dropping must go to the home, not back
+        // into the origin section.
+        coordinator.hoverHomeId = "homeB"
+        coordinator.hoverSectionId = "secA"
+        assertTrue(coordinator.finish("t1"))
+        assertEquals(listOf("home:t1->homeB"), drops)
+    }
+
+    @Test
+    fun `drag finish prefers valid target section across homes`() {
+        val drops = mutableListOf<String>()
+        val coordinator = HomeDragCoordinator(
+            canSwitchHome = { true },
+            switchHome = {},
+            dropOnHome = { id, home -> drops += "home:$id->$home" },
+            dropOnSection = { id, sec -> drops += "section:$id->$sec" },
+            titleOf = { it },
+            sectionHomeOf = { sec -> if (sec == "secB") "homeB" else "homeA" },
+        )
+        val item = DashboardGridItemEntity(
+            "t1", "homeA", GridItemType.TOOL, "timer", 0, spanX = 1, spanY = 1, sectionId = "secA",
+        )
+        coordinator.begin(item, IntSize(80, 80), Offset(90f, 90f), Offset(50f, 50f)) {}
+        coordinator.hoverHomeId = "homeB"
+        coordinator.hoverSectionId = "secB"
+        assertTrue(coordinator.finish("t1"))
+        assertEquals(listOf("section:t1->secB"), drops)
+    }
+
+    @Test
+    fun `drag cancel clears held item without dropping`() {
+        val drops = mutableListOf<String>()
+        val coordinator = HomeDragCoordinator(
+            canSwitchHome = { true },
+            switchHome = {},
+            dropOnHome = { id, home -> drops += "home:$id->$home" },
+            dropOnSection = { id, sec -> drops += "section:$id->$sec" },
+            titleOf = { it },
+        )
+        val item = DashboardGridItemEntity(
+            "t1", "homeA", GridItemType.TOOL, "timer", 0, spanX = 1, spanY = 1, sectionId = "secA",
+        )
+        coordinator.begin(item, IntSize(80, 80), Offset(90f, 90f), Offset(50f, 50f)) {}
+        coordinator.hoverHomeId = "homeB"
+        coordinator.cancel()
+        assertFalse(coordinator.isDragging)
+        assertFalse(coordinator.finish("t1"))
+        assertTrue(drops.isEmpty())
     }
 
     @Test

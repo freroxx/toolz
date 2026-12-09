@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import androidx.datastore.core.DataStore
@@ -190,13 +191,22 @@ class MediaDownloaderViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 dataStore.data.map { prefs -> decodeHistory(prefs[HISTORY_KEY]) }
-                    .collect { _history.value = it }
+                    // While sandboxed the fixture rail owns the list; a
+                    // DataStore emit (any key in the file) must not overwrite it.
+                    .collect { if (!gate.sandboxed(DOWNLOADER)) _history.value = it }
             } catch (_: Exception) { }
         }
         // Sandbox: while active, swap the history rail to RAM fixture rows;
         // when it turns off, the DataStore feed takes over again.
         viewModelScope.launch {
             gate.active(DOWNLOADER).collect { active ->
+                if (!active) {
+                    // Sandbox off: reload the real history now instead of
+                    // leaving fixture rows until the next DataStore write.
+                    try {
+                        _history.value = decodeHistory(dataStore.data.first()[HISTORY_KEY])
+                    } catch (_: Exception) { }
+                }
                 if (active) {
                     _history.value = listOf(
                         HistoryEntry(

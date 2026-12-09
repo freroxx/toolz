@@ -45,12 +45,13 @@ class DevCatalogTest {
             "spoof_search",
             "spoof_files",
             "spoof_system",
+            "spoof_recorder",
         )
 
         val actual = DevToolId.entries.map { it.prefKey }
 
         assertEquals(expected, actual)
-        assertEquals(18, actual.size)
+        assertEquals(19, actual.size)
         assertEquals(actual.size, actual.toSet().size)
         assertTrue(actual.all { it.startsWith("spoof_") })
     }
@@ -66,7 +67,7 @@ class DevCatalogTest {
 
     @Test
     fun `presets contain valid tools and round-trip their fixture values`() {
-        assertEquals(3, DevPreset.entries.size)
+        assertEquals(5, DevPreset.entries.size)
         assertEquals(DevPreset.entries.size, DevPreset.entries.map { it.title }.toSet().size)
 
         DevPreset.entries.forEach { preset ->

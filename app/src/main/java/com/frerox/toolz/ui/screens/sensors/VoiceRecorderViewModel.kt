@@ -67,8 +67,16 @@ data class RecordingState(
 @HiltViewModel
 class VoiceRecorderViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val gate: com.frerox.toolz.data.developer.SpoofGate,
 ) : ViewModel() {
+
+    private val recorderSandboxed: Boolean
+        get() = gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.RECORDER)
+
+    private var fakeRecordJob: Job? = null
+    private var fakePlaybackJob: Job? = null
+    private var fakeMemoCounter = 0
 
     private val _uiState = MutableStateFlow(RecordingState())
     val uiState: StateFlow<RecordingState> = _uiState.asStateFlow()
@@ -136,6 +144,24 @@ class VoiceRecorderViewModel @Inject constructor(
                 loadRecordings()
             }
         }
+        // DEV-SPOOF: entering the recorder sandbox swaps the list to fixtures
+        // and tears down any real capture or playback; leaving reloads files.
+        viewModelScope.launch {
+            gate.active(com.frerox.toolz.data.developer.DevToolId.RECORDER).collect { spoofed ->
+                if (spoofed) {
+                    fakeRecordJob?.cancel()
+                    fakePlaybackJob?.cancel()
+                    recorderService?.stopRecording(save = false)
+                    stopPlayback()
+                    _uiState.update {
+                        it.copy(isRecording = false, isPaused = false, durationMillis = 0L, marks = emptyList())
+                    }
+                    loadRecordings()
+                } else {
+                    loadRecordings()
+                }
+            }
+        }
         discoverDevices()
     }
 
@@ -151,7 +177,7 @@ class VoiceRecorderViewModel @Inject constructor(
 
     fun setGainLevel(level: Float) {
         _uiState.update { it.copy(gainLevel = level) }
-        recorderService?.setGainLevel(level)
+        if (!recorderSandboxed) recorderService?.setGainLevel(level)
     }
 
     fun setBackgroundEnabled(enabled: Boolean) {
@@ -163,6 +189,11 @@ class VoiceRecorderViewModel @Inject constructor(
     }
 
     private fun loadRecordings() {
+        // DEV-SPOOF: fixture list replaces the real recordings folder scan.
+        if (recorderSandboxed) {
+            _uiState.update { it.copy(recordings = FakeRecorderSandbox.entries(context)) }
+            return
+        }
         val files = mutableListOf<File>()
         
         // Load from default internal recordings folder
@@ -213,18 +244,77 @@ class VoiceRecorderViewModel @Inject constructor(
 
     fun startRecording() {
         stopPlayback()
+        // DEV-SPOOF: fake capture advances duration and amplitude in RAM.
+        // The microphone and the recorder service are never engaged.
+        if (recorderSandboxed) {
+            fakeRecordJob?.cancel()
+            _uiState.update {
+                it.copy(isRecording = true, isPaused = false, durationMillis = 0L, maxAmplitude = 0, marks = emptyList())
+            }
+            fakeRecordJob = viewModelScope.launch {
+                while (true) {
+                    delay(100)
+                    if (!recorderSandboxed || !_uiState.value.isRecording) break
+                    if (!_uiState.value.isPaused) {
+                        val now = _uiState.value.durationMillis + 100L
+                        val amplitude = (kotlin.math.abs(kotlin.math.sin(now / 420.0)) * 24_000).toInt()
+                        _uiState.update {
+                            it.copy(
+                                durationMillis = now,
+                                maxAmplitude = (amplitude * it.gainLevel).toInt(),
+                            )
+                        }
+                    }
+                }
+            }
+            return
+        }
         recorderService?.startRecording()
     }
 
     fun pauseRecording() {
+        if (recorderSandboxed) {
+            _uiState.update { it.copy(isPaused = true) }
+            return
+        }
         recorderService?.pauseRecording()
     }
 
     fun resumeRecording() {
+        if (recorderSandboxed) {
+            _uiState.update { it.copy(isPaused = false) }
+            return
+        }
         recorderService?.resumeRecording()
     }
 
     fun stopRecording() {
+        // DEV-SPOOF: stopping a fake capture mints a RAM fixture recording.
+        if (recorderSandboxed) {
+            fakeRecordJob?.cancel()
+            if (_uiState.value.isRecording) {
+                fakeMemoCounter++
+                val file = File(
+                    FakeRecorderSandbox.fixtureDir(context),
+                    "fixture-memo-$fakeMemoCounter.m4a",
+                )
+                if (!file.exists()) file.createNewFile()
+                val duration = _uiState.value.durationMillis
+                FakeRecorderSandbox.register(file, duration.coerceAtLeast(1_000L))
+                val item = RecordingItem(file, _uiState.value.marks)
+                _uiState.update {
+                    it.copy(
+                        recordings = listOf(item) + it.recordings,
+                        isRecording = false,
+                        isPaused = false,
+                        durationMillis = 0L,
+                        maxAmplitude = 0,
+                        marks = emptyList(),
+                    )
+                }
+            }
+            return
+        }
         // Capture path + marks NOW, before the service clears currentPath.
         val marks = _uiState.value.marks
         val path = recorderService?.currentPath?.value
@@ -242,12 +332,57 @@ class VoiceRecorderViewModel @Inject constructor(
     }
 
     fun togglePlayback(file: File) {
+        // DEV-SPOOF: fixture playback advances a fake position; MediaPlayer
+        // never opens the zero-byte fixture files.
+        if (recorderSandboxed && FakeRecorderSandbox.isFixture(file)) {
+            val state = _uiState.value
+            when {
+                state.playingFile == file && state.isPlaying -> {
+                    fakePlaybackJob?.cancel()
+                    _uiState.update { it.copy(isPlaying = false) }
+                }
+                state.playingFile == file -> {
+                    _uiState.update { it.copy(isPlaying = true) }
+                    startFakePlaybackTimer(file)
+                }
+                else -> {
+                    fakePlaybackJob?.cancel()
+                    val duration = FakeRecorderSandbox.durationFor(file).toInt()
+                    _uiState.update {
+                        it.copy(
+                            playingFile = file,
+                            isPlaying = true,
+                            playbackDuration = duration,
+                            playbackPosition = 0,
+                        )
+                    }
+                    startFakePlaybackTimer(file)
+                }
+            }
+            return
+        }
         if (_uiState.value.playingFile == file && _uiState.value.isPlaying) {
             pausePlayback()
         } else if (_uiState.value.playingFile == file && !_uiState.value.isPlaying) {
             resumePlayback()
         } else {
             startPlayback(file)
+        }
+    }
+
+    private fun startFakePlaybackTimer(file: File) {
+        fakePlaybackJob?.cancel()
+        fakePlaybackJob = viewModelScope.launch {
+            while (_uiState.value.isPlaying && _uiState.value.playingFile == file) {
+                delay(100)
+                if (!_uiState.value.isPlaying) break
+                val next = _uiState.value.playbackPosition + 100
+                if (next >= _uiState.value.playbackDuration) {
+                    stopPlayback()
+                    break
+                }
+                _uiState.update { it.copy(playbackPosition = next) }
+            }
         }
     }
 
@@ -277,18 +412,26 @@ class VoiceRecorderViewModel @Inject constructor(
     }
 
     private fun pausePlayback() {
+        fakePlaybackJob?.cancel()
         mediaPlayer?.pause()
         _uiState.update { it.copy(isPlaying = false) }
         playbackJob?.cancel()
     }
 
     private fun resumePlayback() {
+        if (recorderSandboxed) {
+            val file = _uiState.value.playingFile ?: return
+            _uiState.update { it.copy(isPlaying = true) }
+            startFakePlaybackTimer(file)
+            return
+        }
         mediaPlayer?.start()
         _uiState.update { it.copy(isPlaying = true) }
         startPlaybackTimer()
     }
 
     private fun stopPlayback() {
+        fakePlaybackJob?.cancel()
         mediaPlayer?.release()
         mediaPlayer = null
         playbackJob?.cancel()
@@ -309,6 +452,13 @@ class VoiceRecorderViewModel @Inject constructor(
         if (_uiState.value.playingFile == file) {
             stopPlayback()
         }
+        // DEV-SPOOF: RAM list removal only; no file is deleted.
+        if (recorderSandboxed) {
+            _uiState.update { st ->
+                st.copy(recordings = st.recordings.filterNot { it.file == file })
+            }
+            return
+        }
         if (file.exists()) {
             file.delete()
             loadRecordings()
@@ -317,6 +467,20 @@ class VoiceRecorderViewModel @Inject constructor(
 
     fun renameRecording(file: File, newName: String) {
         if (newName.isBlank()) return
+        // DEV-SPOOF: RAM rename only; the fixture file keeps its real name.
+        if (recorderSandboxed) {
+            val renamed = File(file.parentFile, "$newName.${file.extension}")
+            FakeRecorderSandbox.register(renamed, FakeRecorderSandbox.durationFor(file))
+            _uiState.update { st ->
+                st.copy(
+                    recordings = st.recordings.map { item ->
+                        if (item.file == file) item.copy(file = renamed) else item
+                    },
+                    playingFile = if (st.playingFile == file) renamed else st.playingFile,
+                )
+            }
+            return
+        }
         val extension = file.extension
         val folder = file.parentFile ?: return
         val newFile = File(folder, "$newName.$extension")
@@ -335,5 +499,6 @@ class VoiceRecorderViewModel @Inject constructor(
             context.unbindService(connection)
         }
         stopPlayback()
+        fakeRecordJob?.cancel()
     }
 }

@@ -548,8 +548,11 @@ fun ActiveToolChip(
     title: String,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpen: (() -> Unit)? = null,
 ) {
     Surface(
+        onClick = { onOpen?.invoke() },
+        enabled = onOpen != null,
         modifier = modifier,
         shape = RoundedCornerShape(50),
         color = MaterialTheme.colorScheme.primaryContainer,

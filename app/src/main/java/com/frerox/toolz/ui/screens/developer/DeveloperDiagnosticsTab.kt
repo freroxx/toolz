@@ -59,6 +59,7 @@ import com.frerox.toolz.ui.screens.diagnostics.FastReportInfoDialog
 fun DeveloperDiagnosticsTab(
     appInfo: DevAppInfo,
     logs: List<String>,
+    logcatError: String? = null,
     logcatTail: Boolean,
     logcatScope: LogcatScope,
     shizuku: DevShizukuState,
@@ -171,6 +172,14 @@ fun DeveloperDiagnosticsTab(
                     supporting = "Local ring buffer · app stream, or full system with Shizuku",
                     action = { DevPill("${logs.size}") },
                 )
+                if (logcatError != null) {
+                    DevInlineNotice(
+                        icon = Icons.Rounded.WarningAmber,
+                        text = logcatError,
+                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
                 LogcatViewer(
                     lines = logs,
                     tail = logcatTail,

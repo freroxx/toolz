@@ -62,6 +62,7 @@ internal fun DeveloperConsole(
     val crashNext by viewModel.devCrashOnNextLaunch.collectAsStateWithLifecycle()
     val crashHistory by viewModel.crashHistory.collectAsStateWithLifecycle()
     val logs by viewModel.logLines.collectAsStateWithLifecycle()
+    val logcatError by viewModel.logcatError.collectAsStateWithLifecycle()
     val logcatTail by viewModel.logcatTail.collectAsStateWithLifecycle()
     val logcatScope by viewModel.logcatScope.collectAsStateWithLifecycle()
     val logcatClearedAtMs by viewModel.logcatClearedAtMs.collectAsStateWithLifecycle()
@@ -175,6 +176,7 @@ internal fun DeveloperConsole(
                     onOpenDiagnostics = { onSelectTab(DeveloperTab.DIAGNOSTICS) },
                     onCopyReport = viewModel::copyBugReport,
                     onShareReport = viewModel::shareBugReport,
+                    onOpenRoute = onOpenRoute,
                 )
 
                 DeveloperTab.SANDBOXES -> DeveloperSandboxesTab(
@@ -190,6 +192,7 @@ internal fun DeveloperConsole(
                 DeveloperTab.DIAGNOSTICS -> DeveloperDiagnosticsTab(
                     appInfo = appInfo,
                     logs = logs,
+                    logcatError = logcatError,
                     logcatTail = logcatTail,
                     logcatScope = logcatScope,
                     shizuku = shizuku,

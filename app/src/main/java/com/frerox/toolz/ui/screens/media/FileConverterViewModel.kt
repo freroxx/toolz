@@ -280,17 +280,21 @@ class FileConverterViewModel @Inject constructor(
     }
 
     fun clearHistory() {
-        // The sandbox keeps the user's real conversion history intact.
-        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) return
+        // The sandbox clears history in RAM only; real history stays intact
+        // and returns when the sandbox turns off.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) {
+            _uiState.update { it.copy(recentConversions = emptyList()) }
+            return
+        }
         prefs.edit().remove("recent_conversions").apply()
         _uiState.update { it.copy(recentConversions = emptyList()) }
     }
 
     fun removeHistoryItem(recent: RecentConversion) {
-        // The sandbox keeps the user's real conversion history intact.
-        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) return
+        // RAM-only removal while sandboxed (see clearHistory).
         val updated = _uiState.value.recentConversions - recent
         _uiState.update { it.copy(recentConversions = updated) }
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) return
         saveHistory(updated)
     }
 

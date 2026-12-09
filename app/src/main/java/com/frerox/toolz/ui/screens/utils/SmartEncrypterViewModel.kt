@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -103,8 +104,25 @@ class SmartEncrypterViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(EncrypterUiState())
     val uiState = _uiState.asStateFlow()
 
-    val history: StateFlow<List<CryptoHistoryEntry>> = cryptoDao.getAllHistory()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    // DEV-SPOOF: delete and clear while sandboxed mutate RAM overrides only;
+    // the real Room history returns untouched when the sandbox turns off.
+    private val _sandboxDeletedHistory = MutableStateFlow<Set<Long>>(emptySet())
+    private val _sandboxHistoryCleared = MutableStateFlow(false)
+
+    val history: StateFlow<List<CryptoHistoryEntry>> = combine(
+        cryptoDao.getAllHistory(),
+        _sandboxDeletedHistory,
+        _sandboxHistoryCleared,
+        gate.active(com.frerox.toolz.data.developer.DevToolId.FILES),
+    ) { list, deleted, cleared, spoofed ->
+        if (!spoofed) {
+            list
+        } else if (cleared) {
+            emptyList()
+        } else {
+            list.filter { it.id !in deleted }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private var autoClearJob: Job? = null
     private var liveProcessJob: Job? = null
@@ -457,8 +475,11 @@ class SmartEncrypterViewModel @Inject constructor(
     }
 
     fun deleteHistoryEntry(entry: CryptoHistoryEntry) {
-        // DEV-SPOOF: demo never deletes the user's real history rows.
-        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) return
+        // DEV-SPOOF: RAM-only removal; the real row stays in Room.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) {
+            _sandboxDeletedHistory.update { it + entry.id }
+            return
+        }
         viewModelScope.launch {
             cryptoDao.deleteEntry(entry)
         }
@@ -479,8 +500,11 @@ class SmartEncrypterViewModel @Inject constructor(
     }
 
     fun clearHistory() {
-        // DEV-SPOOF: demo never wipes the user's real history rows.
-        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) return
+        // DEV-SPOOF: RAM-only clear; real rows return when sandbox turns off.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) {
+            _sandboxHistoryCleared.value = true
+            return
+        }
         viewModelScope.launch {
             cryptoDao.clearHistory()
         }

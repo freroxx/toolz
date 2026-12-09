@@ -43,8 +43,13 @@ object FakeMusicSandbox {
             uri = "fixture://0",
             title = p.musicTrack.ifBlank { "Debug Symphony" },
             artist = p.musicArtist.ifBlank { "Null Pointer" },
-            album = "Fixture Sessions",
-            duration = 205_000L,
+            album = p.musicAlbum.ifBlank { "Fixture Sessions" },
+            duration = p.musicDurationSecs.coerceIn(30, 1800) * 1000L,
+            isFavorite = false,
+            lastPlayed = System.currentTimeMillis(),
+            playCount = 42,
+            totalListenMs = 3_600_000L,
+            aiLyrics = p.musicLyrics.ifBlank { SpoofParams.DEFAULT_MUSIC_LYRICS },
         )
         return listOf(head) + pool.mapIndexed { i, (title, artist, duration) ->
             MusicTrack(
@@ -53,6 +58,12 @@ object FakeMusicSandbox {
                 artist = artist,
                 album = "Fixture Sessions",
                 duration = duration,
+                isFavorite = i == 1,
+                lastPlayed = System.currentTimeMillis() - (i + 1) * 86_400_000L,
+                playCount = (i + 1) * 7,
+                totalListenMs = duration * (i + 1) / 2,
+                aiLyrics = "Fixture lyrics for $title\nSung by $artist in RAM\n" +
+                    "No stream, no file, no radio wave\nJust the sandbox on parade",
             )
         }
     }

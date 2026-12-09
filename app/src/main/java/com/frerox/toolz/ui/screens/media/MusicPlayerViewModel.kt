@@ -124,6 +124,8 @@ class MusicPlayerViewModel @Inject constructor(
     private val _sandboxControllerReady = MutableStateFlow(true)
     private var musicSandboxJob: Job? = null
     private var realMusicPipelineStarted = false
+    private var sandboxSessionActive = false
+    private var sandboxSleepRemainingMs: Long? = null
 
     // Exposed flows delegating to controllers (public API identical). The DEV-SPOOF
     // music sandbox takes precedence: every consumer reads the fake stream instead.
@@ -423,6 +425,7 @@ class MusicPlayerViewModel @Inject constructor(
         // wire the DB or MediaStore observer — the fake track stream runs instead.
         // Leaving the sandbox wires the real pipeline up (idempotent guard below).
         if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.MUSIC)) {
+            sandboxSessionActive = true
             startMusicSandbox()
         } else {
             realMusicPipelineStarted = true
@@ -434,7 +437,24 @@ class MusicPlayerViewModel @Inject constructor(
         }
         viewModelScope.launch {
             gate.active(com.frerox.toolz.data.developer.DevToolId.MUSIC).collect { spoofed ->
-                if (spoofed) startMusicSandbox() else stopMusicSandbox()
+                // Edge-triggered: unrelated gate emissions (other tools'
+                // spooftoggles) must not restart the fixture session and
+                // wipe queue edits, favourites, and position.
+                if (spoofed && !sandboxSessionActive) {
+                    sandboxSessionActive = true
+                    startMusicSandbox()
+                } else if (!spoofed && sandboxSessionActive) {
+                    sandboxSessionActive = false
+                    stopMusicSandbox()
+                }
+            }
+        }
+        viewModelScope.launch {
+            // Live fixture params: editing track, album, duration, or lyrics
+            // in the configurator updates the playing fixture in place
+            // instead of waiting for a sandbox re-toggle.
+            gate.params.collect { p ->
+                if (sandboxSessionActive) applySandboxParams(p)
             }
         }
     }
@@ -445,8 +465,10 @@ class MusicPlayerViewModel @Inject constructor(
 
     private fun startMusicSandbox() {
         musicSandboxJob?.cancel()
+        sandboxSleepRemainingMs = null
         val p = gate.params.value
         val tracks = com.frerox.toolz.data.developer.FakeMusicSandbox.library(p)
+        val startPosition = (p.musicStartPositionSecs * 1000L).coerceIn(0L, tracks[0].duration - 1_000L)
         _uiState.update {
             it.copy(
                 tracks = tracks,
@@ -459,7 +481,7 @@ class MusicPlayerViewModel @Inject constructor(
                 isPlaying = true,
                 playWhenReady = true,
                 duration = tracks[0].duration,
-                playbackPosition = SANDBOX_START_POSITION_MS,
+                playbackPosition = startPosition,
                 isLoading = false,
                 playbackError = null,
                 playbackErrorCode = null,
@@ -470,28 +492,43 @@ class MusicPlayerViewModel @Inject constructor(
             )
         }
         _sandboxDuration.value = tracks[0].duration
-        _sandboxPosition.value = SANDBOX_START_POSITION_MS
+        _sandboxPosition.value = startPosition
         _sandboxQueue.value = tracks.map { QueueEntry("spoof-${it.uri}", it) }
         _sandboxQueueIndex.value = 0
         _sandboxControllerReady.value = true
         musicSandboxJob = viewModelScope.launch {
             while (true) {
                 if (_uiState.value.isPlaying) {
-                    val next = _sandboxPosition.value + 250L
-                    if (next >= _sandboxDuration.value) {
-                        // DevSPOOF auto-advance: a track "finishes" and the next starts.
-                        val queue = _sandboxQueue.value
-                        val index = (_sandboxQueueIndex.value + 1) % queue.size
-                        val nextTrack = queue[index].track
-                        _sandboxQueueIndex.value = index
-                        _sandboxDuration.value = nextTrack.duration
-                        _sandboxPosition.value = 0L
-                        _uiState.update {
-                            it.copy(currentTrack = nextTrack, playbackPosition = 0L, duration = nextTrack.duration)
+                    val speed = _uiState.value.playbackSpeed.coerceIn(0.25f, 4f)
+                    val advance = (250L * speed).toLong().coerceAtLeast(10L)
+                    // Sandbox sleep timer: counts down with playback, then pauses.
+                    val remaining = sandboxSleepRemainingMs
+                    if (remaining != null) {
+                        val nextRemaining = remaining - advance
+                        if (nextRemaining <= 0L) {
+                            sandboxSleepRemainingMs = null
+                            _uiState.update {
+                                it.copy(
+                                    isPlaying = false,
+                                    playWhenReady = false,
+                                    sleepTimerMinutes = null,
+                                    sleepTimerActive = false,
+                                    sleepTimerRemaining = null,
+                                )
+                            }
+                        } else {
+                            sandboxSleepRemainingMs = nextRemaining
+                            _uiState.update { it.copy(sleepTimerRemaining = nextRemaining) }
                         }
-                    } else {
-                        _sandboxPosition.value = next
-                        _uiState.update { it.copy(playbackPosition = next) }
+                    }
+                    if (_uiState.value.isPlaying) {
+                        val next = _sandboxPosition.value + advance
+                        if (next >= _sandboxDuration.value) {
+                            sandboxTrackEnded()
+                        } else {
+                            _sandboxPosition.value = next
+                            _uiState.update { it.copy(playbackPosition = next) }
+                        }
                     }
                     _sandboxVisualizer.value = com.frerox.toolz.data.developer.SpoofSim
                         .visualizerBins(SystemClock.elapsedRealtime(), 32)
@@ -520,18 +557,89 @@ class MusicPlayerViewModel @Inject constructor(
         android.util.Log.w("DevSpoof", "Music sandbox over — real player pipelines resumed")
     }
 
-    /** DEV-SPOOF: advance (or rewind) through the fake queue. */
-    private fun advanceSandboxQueue(delta: Int) {
+    /** DEV-SPOOF: jump the fake transport to a queue index. Play state is preserved. */
+    private fun jumpSandboxToIndex(index: Int) {
         val queue = _sandboxQueue.value
         if (queue.isEmpty()) return
-        val index = (queue.size + _sandboxQueueIndex.value + delta) % queue.size
-        val next = queue[index].track
-        _sandboxQueueIndex.value = index
+        val idx = index.mod(queue.size)
+        val next = queue[idx].track
+        _sandboxQueueIndex.value = idx
         _sandboxDuration.value = next.duration
         _sandboxPosition.value = 0L
         _uiState.update {
-            it.copy(currentTrack = next, playbackPosition = 0L, duration = next.duration, isPlaying = true)
+            it.copy(currentTrack = next, playbackPosition = 0L, duration = next.duration)
         }
+    }
+
+    private fun sandboxRandomIndex(): Int {
+        val queue = _sandboxQueue.value
+        if (queue.size <= 1) return 0
+        var idx = kotlin.random.Random.nextInt(queue.size)
+        while (idx == _sandboxQueueIndex.value) {
+            idx = kotlin.random.Random.nextInt(queue.size)
+        }
+        return idx
+    }
+
+    /** DEV-SPOOF: natural track end — honours repeat and shuffle like ExoPlayer. */
+    private fun sandboxTrackEnded() {
+        val queue = _sandboxQueue.value
+        val state = _uiState.value
+        when {
+            queue.isEmpty() -> _uiState.update { it.copy(isPlaying = false, playWhenReady = false) }
+            state.repeatMode == Player.REPEAT_MODE_ONE -> {
+                _sandboxPosition.value = 0L
+                _uiState.update { it.copy(playbackPosition = 0L) }
+            }
+            state.isShuffleOn -> jumpSandboxToIndex(sandboxRandomIndex())
+            _sandboxQueueIndex.value < queue.lastIndex -> jumpSandboxToIndex(_sandboxQueueIndex.value + 1)
+            state.repeatMode == Player.REPEAT_MODE_ALL -> jumpSandboxToIndex(0)
+            else -> {
+                _sandboxPosition.value = _sandboxDuration.value
+                _uiState.update {
+                    it.copy(
+                        isPlaying = false,
+                        playWhenReady = false,
+                        playbackPosition = _sandboxDuration.value,
+                    )
+                }
+            }
+        }
+    }
+
+    /** DEV-SPOOF: live configurator edits replace fixture track data in place. */
+    private fun applySandboxParams(p: com.frerox.toolz.data.developer.SpoofParams) {
+        val fresh = com.frerox.toolz.data.developer.FakeMusicSandbox.library(p)
+        val byUri = fresh.associateBy { it.uri }
+        fun remap(track: MusicTrack): MusicTrack =
+            byUri[track.uri]?.copy(isFavorite = track.isFavorite) ?: track
+        _uiState.update { st ->
+            val newTracks = st.tracks.map { remap(it) }
+            val newCurrent = st.currentTrack?.let { cur -> newTracks.firstOrNull { it.uri == cur.uri } ?: cur }
+            st.copy(
+                tracks = newTracks,
+                currentTrack = newCurrent,
+                favoriteTracks = st.favoriteTracks.map { remap(it) },
+                recentlyPlayed = st.recentlyPlayed.map { remap(it) },
+                mostPlayed = st.mostPlayed.map { remap(it) },
+                folders = st.folders.mapValues { (_, list) -> list.map { remap(it) } },
+                duration = newCurrent?.duration ?: st.duration,
+            )
+        }
+        _sandboxQueue.update { queue -> queue.map { entry -> entry.copy(track = remap(entry.track)) } }
+        val currentUri = _uiState.value.currentTrack?.uri
+        byUri[currentUri]?.let { head ->
+            _sandboxDuration.value = head.duration
+            if (_sandboxPosition.value > head.duration) {
+                _sandboxPosition.value = (head.duration - 1_000L).coerceAtLeast(0L)
+                _uiState.update { it.copy(playbackPosition = _sandboxPosition.value) }
+            }
+        }
+    }
+
+    /** DEV-SPOOF: advance (or rewind) through the fake queue. Play state is preserved. */
+    private fun advanceSandboxQueue(delta: Int) {
+        jumpSandboxToIndex(_sandboxQueueIndex.value + delta)
     }
 
     private fun toggleSandboxPlayback() {
@@ -893,7 +1001,22 @@ class MusicPlayerViewModel @Inject constructor(
     fun removeQueueItem(index: Int) = queueManager.removeQueueItem(index)
     fun undoRemoveQueueItem() = queueManager.undoRemove()
     fun hasUndoQueue() = queueManager.hasUndo()
-    fun shuffleRemaining() = queueManager.shuffleRemaining()
+    fun shuffleRemaining() {
+        if (musicSandboxed) {
+            // Shuffle the not-yet-played tail of the fake queue in RAM.
+            val queue = _sandboxQueue.value
+            val from = _sandboxQueueIndex.value + 1
+            if (from < queue.lastIndex) {
+                val shuffled = queue.toMutableList()
+                val tail = shuffled.subList(from, shuffled.size).shuffled(kotlin.random.Random(System.nanoTime()))
+                for (i in tail.indices) shuffled[from + i] = tail[i]
+                _sandboxQueue.value = shuffled
+                _uiState.update { it.copy(queue = shuffled) }
+            }
+            return
+        }
+        queueManager.shuffleRemaining()
+    }
     fun clearQueue() = queueManager.clearQueue()
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -903,8 +1026,25 @@ class MusicPlayerViewModel @Inject constructor(
     fun setVisualizerSensitivity(sensitivity: Float) = visualizerDelegate.setVisualizerSensitivity(sensitivity)
     fun setVisualizerAutoSensitivity(enabled: Boolean) = visualizerDelegate.setVisualizerAutoSensitivity(enabled)
 
-    fun setCustomEqualizerGain(band: Int, gain: Float) = equalizerController.setCustomEqualizerGain(band, gain)
-    fun setEqualizerPreset(preset: String) = equalizerController.setEqualizerPreset(preset)
+    fun setCustomEqualizerGain(band: Int, gain: Float) {
+        if (musicSandboxed) {
+            _uiState.update { st ->
+                val gains = st.customEqualizerGains.toMutableList()
+                if (band in gains.indices) gains[band] = gain
+                st.copy(customEqualizerGains = gains, equalizerPreset = "Custom")
+            }
+            return
+        }
+        equalizerController.setCustomEqualizerGain(band, gain)
+    }
+
+    fun setEqualizerPreset(preset: String) {
+        if (musicSandboxed) {
+            _uiState.update { it.copy(equalizerPreset = preset) }
+            return
+        }
+        equalizerController.setEqualizerPreset(preset)
+    }
 
     // ─────────────────────────────────────────────────────────────────────────
     // Facade delegations — Playback Transport
@@ -915,7 +1055,11 @@ class MusicPlayerViewModel @Inject constructor(
         if (musicSandboxed) { seekTo(position); return }
         playbackTransport.onSliderChange(position)
     }
-    fun onSliderChangeFinished() = playbackTransport.onSliderChangeFinished()
+    fun onSliderChangeFinished() {
+        // DEV-SPOOF: scrub commits already landed in seekTo; never seek the real player.
+        if (musicSandboxed) return
+        playbackTransport.onSliderChangeFinished()
+    }
 
     // Throttled silent entry sync — the lag-free replacement for the old
     // "full scan + thumbnail pass on every open". Cached Room Flows render
@@ -943,6 +1087,7 @@ class MusicPlayerViewModel @Inject constructor(
     fun refreshLibraryOnOpen() = onScreenOpened()
 
     fun refreshLibrarySilent() {
+        if (musicSandboxed) return
         if (!repository.hasAudioPermission()) return
         if (autoScanJob?.isActive == true) return
         autoScanJob = viewModelScope.launch(Dispatchers.IO) {
@@ -974,6 +1119,8 @@ class MusicPlayerViewModel @Inject constructor(
 
     /** Explicit user recovery: steal audio focus back and resume playback. */
     fun forceResumeMusic() {
+        // DEV-SPOOF: never poke the real playback service while sandboxed.
+        if (musicSandboxed) return
         runCatching {
             val intent = Intent(context, MusicPlayerService::class.java).apply {
                 action = MusicPlayerService.ACTION_FORCE_RESUME
@@ -986,6 +1133,7 @@ class MusicPlayerViewModel @Inject constructor(
     }
 
     private fun resetServiceAudioFocus() {
+        if (musicSandboxed) return
         runCatching {
             val intent = Intent(context, MusicPlayerService::class.java).apply {
                 action = MusicPlayerService.ACTION_RESET_AUDIO_FOCUS
@@ -997,6 +1145,7 @@ class MusicPlayerViewModel @Inject constructor(
     }
 
     fun fixThumbnails() {
+        if (musicSandboxed) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             repository.fixAllThumbnails()
@@ -1006,6 +1155,7 @@ class MusicPlayerViewModel @Inject constructor(
     }
 
     fun addCustomFolder(uri: Uri) {
+        if (musicSandboxed) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             repository.scanCustomFolder(uri)
@@ -1069,6 +1219,13 @@ class MusicPlayerViewModel @Inject constructor(
         thumbUrl: String? = null,
         sourceUrl: String? = null
     ) {
+        // DEV-SPOOF: a real URI must never reach the player while sandboxed.
+        // Fixture URIs adopt the matching fake track instead.
+        if (musicSandboxed) {
+            _uiState.value.tracks.firstOrNull { it.uri == uri.toString() }
+                ?.let { playTrack(it) }
+            return
+        }
         startPlayerService()
         if (controller == null && !isConnecting) connectToMediaController()
         playbackTransport.playUri(uri, title, artist, thumbUrl, sourceUrl)
@@ -1096,18 +1253,29 @@ class MusicPlayerViewModel @Inject constructor(
 
     fun playCatalogTracks(tracks: List<CatalogTrack>, startIndex: Int = 0) {
         if (tracks.isEmpty()) return
+        // DEV-SPOOF: catalog streams are network-backed; the sandbox refuses them.
+        if (musicSandboxed) {
+            android.util.Log.w("DevSpoof", "Catalog playback suppressed in music sandbox")
+            return
+        }
         startPlayerService()
         if (controller == null && !isConnecting) connectToMediaController()
         playbackTransport.playCatalogTracks(tracks, startIndex)
     }
 
-    fun addToQueue(track: CatalogTrack) = playbackTransport.addToQueue(track)
+    fun addToQueue(track: CatalogTrack) {
+        if (!musicSandboxed) playbackTransport.addToQueue(track)
+    }
 
-    fun playNext(track: CatalogTrack) = playbackTransport.playNext(track)
+    fun playNext(track: CatalogTrack) {
+        if (!musicSandboxed) playbackTransport.playNext(track)
+    }
 
     fun setResolvingCatalog(resolving: Boolean) = playbackTransport.setResolvingCatalog(resolving)
 
-    fun enqueueCatalogTrack(track: CatalogTrack, playNext: Boolean) = playbackTransport.enqueueCatalogTrack(track, playNext)
+    fun enqueueCatalogTrack(track: CatalogTrack, playNext: Boolean) {
+        if (!musicSandboxed) playbackTransport.enqueueCatalogTrack(track, playNext)
+    }
 
     // ─────────────────────────────────────────────────────────────────────────
     // Playlist helpers — delegated to PlaylistManager
@@ -1156,17 +1324,29 @@ class MusicPlayerViewModel @Inject constructor(
         playbackTransport.seekTo(position)
     }
 
-    fun setVolume(volume: Float) = playbackTransport.setVolume(volume)
+    fun setVolume(volume: Float) {
+        if (!musicSandboxed) playbackTransport.setVolume(volume)
+    }
 
-    fun setMutedByAi(muted: Boolean) = playbackTransport.setMutedByAi(muted)
+    fun setMutedByAi(muted: Boolean) {
+        if (musicSandboxed) {
+            _uiState.update { it.copy(isMutedByAi = muted) }
+            return
+        }
+        playbackTransport.setMutedByAi(muted)
+    }
 
     fun updateKaraokeStats(count: Int, avgScore: Int) {
         _uiState.update { it.copy(karaokeSessionsCount = count, karaokeAvgScore = avgScore) }
     }
 
     fun skipNext() {
-        // DEV-SPOOF: sandboxed → walk the fake queue.
-        if (musicSandboxed) { advanceSandboxQueue(1); return }
+        // DEV-SPOOF: sandboxed → walk the fake queue (random when shuffled).
+        if (musicSandboxed) {
+            if (_uiState.value.isShuffleOn) jumpSandboxToIndex(sandboxRandomIndex())
+            else advanceSandboxQueue(1)
+            return
+        }
         playbackTransport.skipNext()
     }
 
@@ -1206,7 +1386,13 @@ class MusicPlayerViewModel @Inject constructor(
     }
 
     /** Loop the current item (used by note attachments so one song repeats). */
-    fun setRepeatMode(mode: Int) = playbackTransport.setRepeatMode(mode)
+    fun setRepeatMode(mode: Int) {
+        if (musicSandboxed) {
+            _uiState.update { it.copy(repeatMode = mode) }
+            return
+        }
+        playbackTransport.setRepeatMode(mode)
+    }
 
     fun setSortOrder(order: SortOrder) {
         playbackTransport.setSortOrder(order)
@@ -1216,6 +1402,22 @@ class MusicPlayerViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setMusicDownloadedOnlyFilter(!_uiState.value.downloadedOnlyFilter); hapticClick() }
     }
     fun setLrcOffset(track: MusicTrack, offsetMs: Long) {
+        // DEV-SPOOF: offset applies to the RAM fixture copy only.
+        if (musicSandboxed) {
+            val clamped = offsetMs.coerceIn(-2000L, 2000L)
+            _uiState.update { s ->
+                s.copy(
+                    tracks = s.tracks.map { if (it.uri == track.uri) it.copy(lrcOffsetMs = clamped) else it },
+                    currentTrack = if (s.currentTrack?.uri == track.uri) {
+                        s.currentTrack?.copy(lrcOffsetMs = clamped)
+                    } else {
+                        s.currentTrack
+                    },
+                )
+            }
+            hapticTick()
+            return
+        }
         viewModelScope.launch {
             val clamped = offsetMs.coerceIn(-2000L, 2000L)
             repository.updateTrack(track.copy(lrcOffsetMs = clamped))
@@ -1225,7 +1427,21 @@ class MusicPlayerViewModel @Inject constructor(
         }
     }
 
-    fun setSleepTimer(minutes: Int?) = sleepTimerManager.setSleepTimer(minutes)
+    fun setSleepTimer(minutes: Int?) {
+        // DEV-SPOOF: the fake ticker owns the countdown while sandboxed.
+        if (musicSandboxed) {
+            sandboxSleepRemainingMs = minutes?.toLong()?.times(60_000L)
+            _uiState.update {
+                it.copy(
+                    sleepTimerMinutes = minutes,
+                    sleepTimerActive = minutes != null,
+                    sleepTimerRemaining = sandboxSleepRemainingMs,
+                )
+            }
+            return
+        }
+        sleepTimerManager.setSleepTimer(minutes)
+    }
 
     fun toggleSleepTimerDialog() = sleepTimerManager.toggleSleepTimerDialog()
 
@@ -1237,6 +1453,20 @@ class MusicPlayerViewModel @Inject constructor(
     }
 
     fun toggleKaraokeMode() {
+        // DEV-SPOOF: karaoke pauses the fake transport only; the real
+        // player must never be paused by a fixture screen.
+        if (musicSandboxed) {
+            _uiState.update { st ->
+                val newActive = !st.isKaraokeActive
+                st.copy(
+                    isKaraokeActive = newActive,
+                    isPlaying = if (newActive) false else st.isPlaying,
+                    playWhenReady = if (newActive) false else st.playWhenReady,
+                )
+            }
+            hapticClick()
+            return
+        }
         _uiState.update {
             val newActive = !it.isKaraokeActive
             if (newActive) {
@@ -1250,6 +1480,17 @@ class MusicPlayerViewModel @Inject constructor(
     }
 
     fun setKaraokeMode(enabled: Boolean) {
+        if (musicSandboxed) {
+            _uiState.update { st ->
+                st.copy(
+                    isKaraokeActive = enabled,
+                    isPlaying = if (enabled) false else st.isPlaying,
+                    playWhenReady = if (enabled) false else st.playWhenReady,
+                )
+            }
+            hapticClick()
+            return
+        }
         _uiState.update {
             if (enabled && !it.isKaraokeActive) {
                 val p: Player = controller ?: player
@@ -1261,6 +1502,10 @@ class MusicPlayerViewModel @Inject constructor(
     }
 
     fun incrementKaraokeSingCount(track: MusicTrack) {
+        if (musicSandboxed) {
+            _uiState.update { it.copy(karaokeSessionsCount = it.karaokeSessionsCount + 1) }
+            return
+        }
         viewModelScope.launch { repository.incrementKaraokeSingCount(track.uri) }
     }
 
@@ -1276,25 +1521,131 @@ class MusicPlayerViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setMusicPipEnabled(!_uiState.value.pipEnabled); hapticClick() }
     }
 
-    fun createPlaylist(name: String, thumbnailUri: String? = null) = playlistManager.createPlaylist(name, thumbnailUri)
+    // DEV-SPOOF: playlist and track mutations while sandboxed apply to the
+    // RAM uiState only. Room playlists, files, and metadata stay untouched,
+    // and sandbox-off restores the real lists from their flows.
+    fun createPlaylist(name: String, thumbnailUri: String? = null) {
+        if (musicSandboxed) {
+            _uiState.update { st ->
+                val id = (st.playlists.maxOfOrNull { it.id } ?: 0) + 1
+                st.copy(playlists = st.playlists + Playlist(id = id, name = name, thumbnailUri = thumbnailUri))
+            }
+            return
+        }
+        playlistManager.createPlaylist(name, thumbnailUri)
+    }
 
-    fun addTrackToPlaylist(playlist: Playlist, track: MusicTrack) = playlistManager.addTrackToPlaylist(playlist, track)
+    fun addTrackToPlaylist(playlist: Playlist, track: MusicTrack) {
+        if (musicSandboxed) {
+            _uiState.update { st ->
+                st.copy(playlists = st.playlists.map { pl ->
+                    if (pl.id == playlist.id && track.uri !in pl.trackUris) {
+                        pl.copy(trackUris = pl.trackUris + track.uri)
+                    } else pl
+                })
+            }
+            return
+        }
+        playlistManager.addTrackToPlaylist(playlist, track)
+    }
 
-    fun addSelectedTracksToPlaylist(playlist: Playlist) = playlistManager.addSelectedTracksToPlaylist(playlist)
+    fun addSelectedTracksToPlaylist(playlist: Playlist) {
+        if (musicSandboxed) {
+            _uiState.update { st ->
+                val additions = st.selectedTracks.filter { uri -> st.tracks.any { it.uri == uri } }
+                st.copy(playlists = st.playlists.map { pl ->
+                    if (pl.id == playlist.id) pl.copy(trackUris = (pl.trackUris + additions).distinct())
+                    else pl
+                })
+            }
+            return
+        }
+        playlistManager.addSelectedTracksToPlaylist(playlist)
+    }
 
-    fun removeTrackFromPlaylist(playlist: Playlist, trackUri: String) = playlistManager.removeTrackFromPlaylist(playlist, trackUri)
+    fun removeTrackFromPlaylist(playlist: Playlist, trackUri: String) {
+        if (musicSandboxed) {
+            _uiState.update { st ->
+                st.copy(playlists = st.playlists.map { pl ->
+                    if (pl.id == playlist.id) pl.copy(trackUris = pl.trackUris - trackUri) else pl
+                })
+            }
+            return
+        }
+        playlistManager.removeTrackFromPlaylist(playlist, trackUri)
+    }
 
-    fun updatePlaylistThumbnail(playlist: Playlist, uri: Uri) = playlistManager.updatePlaylistThumbnail(playlist, uri)
+    fun updatePlaylistThumbnail(playlist: Playlist, uri: Uri) {
+        if (musicSandboxed) {
+            _uiState.update { st ->
+                st.copy(playlists = st.playlists.map { pl ->
+                    if (pl.id == playlist.id) pl.copy(thumbnailUri = uri.toString()) else pl
+                })
+            }
+            return
+        }
+        playlistManager.updatePlaylistThumbnail(playlist, uri)
+    }
 
-    fun createPlaylistWithTracks(name: String, trackUris: List<String>) = playlistManager.createPlaylistWithTracks(name, trackUris)
+    fun createPlaylistWithTracks(name: String, trackUris: List<String>) {
+        if (musicSandboxed) {
+            _uiState.update { st ->
+                val id = (st.playlists.maxOfOrNull { it.id } ?: 0) + 1
+                val valid = trackUris.filter { uri -> st.tracks.any { it.uri == uri } }
+                st.copy(playlists = st.playlists + Playlist(id = id, name = name, trackUris = valid))
+            }
+            return
+        }
+        playlistManager.createPlaylistWithTracks(name, trackUris)
+    }
 
-    fun deletePlaylist(playlist: Playlist) = playlistManager.deletePlaylist(playlist)
+    fun deletePlaylist(playlist: Playlist) {
+        if (musicSandboxed) {
+            _uiState.update { st -> st.copy(playlists = st.playlists.filterNot { it.id == playlist.id }) }
+            return
+        }
+        playlistManager.deletePlaylist(playlist)
+    }
 
-    fun deleteTrack(track: MusicTrack) = playlistManager.deleteTrack(track)
+    fun deleteTrack(track: MusicTrack) {
+        if (musicSandboxed) {
+            _sandboxQueue.update { queue -> queue.filterNot { it.track.uri == track.uri } }
+            _uiState.update { st ->
+                val wasCurrent = st.currentTrack?.uri == track.uri
+                st.copy(
+                    tracks = st.tracks.filterNot { it.uri == track.uri },
+                    favoriteTracks = st.favoriteTracks.filterNot { it.uri == track.uri },
+                    recentlyPlayed = st.recentlyPlayed.filterNot { it.uri == track.uri },
+                    mostPlayed = st.mostPlayed.filterNot { it.uri == track.uri },
+                    folders = st.folders.mapValues { (_, list) -> list.filterNot { it.uri == track.uri } },
+                    playlists = st.playlists.map { pl -> pl.copy(trackUris = pl.trackUris - track.uri) },
+                    currentTrack = if (wasCurrent) null else st.currentTrack,
+                    isPlaying = if (wasCurrent) false else st.isPlaying,
+                    playWhenReady = if (wasCurrent) false else st.playWhenReady,
+                )
+            }
+            return
+        }
+        playlistManager.deleteTrack(track)
+    }
 
-    fun setPlaybackSpeed(speed: Float) = playbackTransport.setPlaybackSpeed(speed)
+    fun setPlaybackSpeed(speed: Float) {
+        // DEV-SPOOF: speed scales the fake ticker; the preference persists
+        // like any user setting, the real player stays untouched.
+        if (musicSandboxed) {
+            _uiState.update { it.copy(playbackSpeed = speed) }
+            viewModelScope.launch { settingsRepository.setMusicPlaybackSpeed(speed) }
+            hapticClick()
+            return
+        }
+        playbackTransport.setPlaybackSpeed(speed)
+    }
 
     fun setCatalogStreamQuality(quality: String) {
+        if (musicSandboxed) {
+            _uiState.update { it.copy(catalogStreamQuality = quality) }
+            return
+        }
         playbackTransport.setCatalogStreamQuality(quality) { q ->
             _uiState.value.currentTrack?.let { track ->
                 playbackTransport.refreshCurrentCatalogStream(track, q) { (controller ?: player).currentMediaItem }
@@ -1334,6 +1685,33 @@ class MusicPlayerViewModel @Inject constructor(
         newLyrics: String?,
         onDone: (Boolean) -> Unit = {}
     ) {
+        // DEV-SPOOF: tag edits land on the RAM fixture copy only.
+        if (musicSandboxed) {
+            val edited = track.copy(
+                title = newTitle ?: track.title,
+                artist = newArtist ?: track.artist,
+                album = newAlbum ?: track.album,
+                thumbnailUri = newThumbnailUri ?: track.thumbnailUri,
+                aiLyrics = newLyrics ?: track.aiLyrics,
+            )
+            _sandboxQueue.update { queue ->
+                queue.map { entry -> if (entry.track.uri == track.uri) entry.copy(track = edited) else entry }
+            }
+            _uiState.update { st ->
+                fun swap(t: MusicTrack) = if (t.uri == track.uri) edited else t
+                st.copy(
+                    tracks = st.tracks.map { swap(it) },
+                    favoriteTracks = st.favoriteTracks.map { swap(it) },
+                    recentlyPlayed = st.recentlyPlayed.map { swap(it) },
+                    mostPlayed = st.mostPlayed.map { swap(it) },
+                    folders = st.folders.mapValues { (_, list) -> list.map { swap(it) } },
+                    currentTrack = st.currentTrack?.let { swap(it) },
+                )
+            }
+            hapticSuccess()
+            onDone(true)
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val res = repository.updateTrackTags(track.uri, newTitle, newArtist, newAlbum, newThumbnailUri, newLyrics)
