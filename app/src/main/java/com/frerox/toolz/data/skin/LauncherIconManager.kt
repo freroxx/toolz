@@ -8,9 +8,13 @@ package com.frerox.toolz.data.skin
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.util.shizuku.ShizukuShellExecutor
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,10 +28,20 @@ import javax.inject.Singleton
  * Each preset ships two baked tiles: the octagon mark (`.Icon_<san>`) and the
  * circle mark (`.Icon_<san>_circle`). [shape] picks the variant, so Circle
  * genuinely reshapes the home-screen tile instead of being in-app only.
+ *
+ * Every swap is serialized on [swapMutex] and the effective icon is resolved
+ * from persisted settings inside the lock, so a cold-start re-assert that
+ * captured a stale preset can never overwrite a newer user pick, and two
+ * rapid picks cannot interleave enables/disables. The `toolz_icon` prefs
+ * mirror (read by notifications) is written only after the swap is verified,
+ * and a swap that cannot reach exactly-one-enabled rolls back to the
+ * previously enabled alias instead of stranding duplicates or zero icons.
  */
 @Singleton
 class LauncherIconManager @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val settingsRepository: SettingsRepository,
+    private val homeShortcutPinner: HomeShortcutPinner,
 ) {
     companion object {
         const val DEFAULT_PRESET_ID = IconCatalog.DEFAULT_ID
@@ -42,6 +56,9 @@ class LauncherIconManager @Inject constructor(
 
         fun aliasName(presetId: String, shape: String? = null): String =
             ".Icon_${aliasSuffix(presetId)}${if (isCircleShape(shape)) "_circle" else ""}"
+
+        fun isCircleAlias(alias: String?): Boolean =
+            alias?.endsWith("_circle") == true
 
         fun allAliasNames(): List<String> =
             IconCatalog.BUILT_IN.flatMap {
@@ -78,10 +95,54 @@ class LauncherIconManager @Inject constructor(
 
         /** Preset id behind an alias name (`.Icon_grape_haze_circle` -> `grape-haze`). */
         fun presetIdForAlias(alias: String?): String {
-            val san = (alias ?: "").removePrefix(".Icon_").removeSuffix("_circle")
+            // Accept both ".Icon_x" and flattened "pkg/.Icon_x" forms.
+            val bare = (alias ?: "").substringAfterLast('/')
+            val san = bare.removePrefix(".Icon_").removeSuffix("_circle")
             val id = san.replace('_', '-')
             return IconCatalog.find(id).id.takeIf { it == id } ?: DEFAULT_PRESET_ID
         }
+    }
+
+    private val swapMutex = Mutex()
+
+    /** The icon a swap must actually produce, resolved from persisted settings. */
+    private data class EffectiveIcon(
+        val mirrorPresetId: String,
+        val aliasPresetId: String,
+        val circle: Boolean,
+        val customPhoto: Boolean,
+    )
+
+    private data class SwapResult(val ok: Boolean, val keeperAlias: String?, val changed: Boolean)
+
+    /**
+     * Resolve inside [swapMutex]: persisted preset/shape/glass win over the
+     * caller's snapshot (every caller persists before calling, so they agree;
+     * the persisted values are the ones a racing cold-start re-assert may not
+     * have seen yet). Liquid Glass owns the launcher tile while enabled —
+     * the same rule the cold-start re-assert uses — and a custom photo whose
+     * file is gone (e.g. a settings-only backup restore) heals back to the
+     * default preset instead of pretending the photo is still there.
+     */
+    private suspend fun resolveEffective(requestedPresetId: String, requestedShape: String?): EffectiveIcon {
+        val glass = try { settingsRepository.liquidGlassModeEnabled.first() } catch (_: Exception) { false }
+        val storedPreset = try { settingsRepository.appIconPresetId.first() } catch (_: Exception) { null }
+        val storedShape = try { settingsRepository.appIconShape.first() } catch (_: Exception) { null }
+        val basePreset = storedPreset?.takeIf { it.isNotBlank() } ?: requestedPresetId
+        val circle = isCircleShape(storedShape ?: requestedShape)
+        if (glass) {
+            return EffectiveIcon(IconCatalog.LIQUID_GLASS_ID, IconCatalog.LIQUID_GLASS_ID, circle, customPhoto = false)
+        }
+        if (basePreset == IconCatalog.CUSTOM_ID) {
+            if (CustomIconManager.exists(context)) {
+                return EffectiveIcon(IconCatalog.CUSTOM_ID, DEFAULT_PRESET_ID, circle, customPhoto = true)
+            }
+            try { settingsRepository.setAppIconPresetId(DEFAULT_PRESET_ID) } catch (_: Exception) { }
+            try { settingsRepository.setAppIconCustomPath(null) } catch (_: Exception) { }
+            return EffectiveIcon(DEFAULT_PRESET_ID, DEFAULT_PRESET_ID, circle, customPhoto = false)
+        }
+        val canonical = IconCatalog.find(basePreset).id
+        return EffectiveIcon(canonical, canonical, circle, customPhoto = false)
     }
 
     /** Enable the alias for [presetId] + [shape], immediately disabling every other alias. Verified. */
@@ -116,20 +177,43 @@ class LauncherIconManager @Inject constructor(
         shape: String?,
         executor: ShizukuShellExecutor?,
     ): Boolean = withContext(Dispatchers.IO) {
-        val spec = IconCatalog.find(presetId)
+        swapMutex.withLock {
+            val effective = resolveEffective(presetId, shape)
+            val target = aliasName(effective.aliasPresetId, if (effective.circle) "CIRCLE" else "OCTAGON")
+            val result = applyTargetAlias(target, executor)
+            result.keeperAlias?.let { keeper ->
+                writeMirrorFor(effective, keeper)
+            }
+            if (result.changed) {
+                try { com.frerox.toolz.util.IconChangeBus.notifyChanged() } catch (_: Exception) { }
+            }
+            result.ok
+        }
+    }
+
+    /**
+     * Mirror the *verified* keeper alias into `toolz_icon` prefs (read by
+     * notifications). Custom photo keeps its CUSTOM_ID marker so in-app
+     * surfaces can still distinguish it; the keeper alias is the fallback tile.
+     */
+    private fun writeMirrorFor(effective: EffectiveIcon, keeperAlias: String) {
+        val mirrorPreset = if (effective.customPhoto) {
+            IconCatalog.CUSTOM_ID
+        } else {
+            presetIdForAlias(keeperAlias)
+        }
+        val body = if (effective.customPhoto) {
+            IconCatalog.find(DEFAULT_PRESET_ID).bodyStart
+        } else {
+            IconCatalog.find(mirrorPreset).bodyStart
+        }
         try {
             context.getSharedPreferences("toolz_icon", Context.MODE_PRIVATE).edit()
-                .putString("preset_id", spec.id)
-                .putString("shape", if (isCircleShape(shape)) "CIRCLE" else "OCTAGON")
-                .putInt("body_argb", spec.bodyStart.toInt())
-                .apply()
+                .putString("preset_id", mirrorPreset)
+                .putString("shape", if (isCircleAlias(keeperAlias)) "CIRCLE" else "OCTAGON")
+                .putInt("body_argb", body.toInt())
+                .commit()
         } catch (_: Exception) { }
-
-        val ok = applyTargetAlias(aliasName(presetId, shape), executor)
-        if (ok) {
-            try { com.frerox.toolz.util.IconChangeBus.notifyChanged() } catch (_: Exception) { }
-        }
-        ok
     }
 
     /**
@@ -140,20 +224,18 @@ class LauncherIconManager @Inject constructor(
      */
     suspend fun applyCustomPhoto(shape: String? = null): Boolean = withContext(Dispatchers.IO) {
         if (!CustomIconManager.exists(context)) return@withContext false
-        val fallback = DEFAULT_PRESET_ID
-        try {
-            context.getSharedPreferences("toolz_icon", Context.MODE_PRIVATE).edit()
-                .putString("preset_id", IconCatalog.CUSTOM_ID)
-                .putString("shape", if (isCircleShape(shape)) "CIRCLE" else "OCTAGON")
-                .putInt("body_argb", IconCatalog.find(fallback).bodyStart.toInt())
-                .apply()
-        } catch (_: Exception) { }
-
-        val ok = applyTargetAlias(aliasName(fallback, shape), executor = null)
-        if (ok) {
-            try { com.frerox.toolz.util.IconChangeBus.notifyChanged() } catch (_: Exception) { }
+        swapMutex.withLock {
+            val effective = resolveEffective(IconCatalog.CUSTOM_ID, shape)
+            val target = aliasName(effective.aliasPresetId, if (effective.circle) "CIRCLE" else "OCTAGON")
+            val result = applyTargetAlias(target, executor = null)
+            result.keeperAlias?.let { keeper -> writeMirrorFor(effective, keeper) }
+            if (result.changed) {
+                try { com.frerox.toolz.util.IconChangeBus.notifyChanged() } catch (_: Exception) { }
+            }
+            // A replaced photo must re-render an already-pinned custom tile.
+            try { homeShortcutPinner.refreshCustomPhotoPin() } catch (_: Exception) { }
+            result.ok
         }
-        ok
     }
 
     /**
@@ -164,12 +246,15 @@ class LauncherIconManager @Inject constructor(
      * enabled (or, when none is, the manifest default is rescued). This is
      * the case that used to strand the app with zero launcher icons, which
      * reads exactly like wiped data. Step 2 disables every other alias and
-     * verifies each one. Returns true only when exactly the target is on.
+     * verifies each one. If any other alias cannot be disabled, the swap
+     * rolls back (target disabled again, first other kept) so the launcher
+     * still shows exactly one icon. Returns the verified keeper alias —
+     * the target on success, the rollback/rescue alias on failure.
      */
     private suspend fun applyTargetAlias(
         target: String,
         executor: ShizukuShellExecutor?,
-    ): Boolean {
+    ): SwapResult {
         val pm = context.packageManager
         val pkg = context.packageName
         val all = allAliasNames()
@@ -194,32 +279,70 @@ class LauncherIconManager @Inject constructor(
             return exec.setComponentEnabledSetting(flat, enabled)
         }
 
-        if (!isEffectivelyEnabled(pm, pkg, target)) {
-            setViaPm(target, enabled = true)
-            if (!isEffectivelyEnabled(pm, pkg, target)) {
-                setViaPrivileged(target, enabled = true)
+        suspend fun enableAlias(alias: String) {
+            if (isEffectivelyEnabled(pm, pkg, alias)) return
+            setViaPm(alias, enabled = true)
+            if (!isEffectivelyEnabled(pm, pkg, alias)) {
+                // Verification is the read-back after this; a binder `true`
+                // alone never counts as proof.
+                setViaPrivileged(alias, enabled = true)
             }
         }
+
+        fun disableAliasVerified(alias: String): Boolean {
+            if (isEffectivelyDisabled(pm, pkg, alias)) return true
+            setViaPm(alias, enabled = false)
+            return isEffectivelyDisabled(pm, pkg, alias)
+        }
+
+        suspend fun disableAlias(alias: String) {
+            if (disableAliasVerified(alias)) return
+            setViaPrivileged(alias, enabled = false)
+        }
+
+        fun enabledNow(): List<String> = all.filter { isEffectivelyEnabled(pm, pkg, it) }
+
+        val initialKeeper = enabledNow().firstOrNull()
+
+        enableAlias(target)
         if (!isEffectivelyEnabled(pm, pkg, target)) {
-            val anyEnabled = all.any { isEffectivelyEnabled(pm, pkg, it) }
-            if (!anyEnabled) {
-                setViaPm(DEFAULT_ALIAS, enabled = true)
-                if (!isEffectivelyEnabled(pm, pkg, DEFAULT_ALIAS)) {
-                    setViaPrivileged(DEFAULT_ALIAS, enabled = true)
-                }
+            val current = enabledNow()
+            if (current.isEmpty()) {
+                enableAlias(DEFAULT_ALIAS)
+                val keeper = enabledNow().firstOrNull()
+                return SwapResult(ok = false, keeperAlias = keeper, changed = keeper != null && keeper != initialKeeper)
             }
-            return false
+            val keeper = current.first()
+            return SwapResult(ok = false, keeperAlias = keeper, changed = keeper != initialKeeper)
         }
 
         for (alias in all) {
             if (alias == target || isEffectivelyDisabled(pm, pkg, alias)) continue
-            setViaPm(alias, enabled = false)
-            if (!isEffectivelyDisabled(pm, pkg, alias)) {
-                setViaPrivileged(alias, enabled = false)
-            }
+            disableAlias(alias)
         }
 
-        return isEffectivelyEnabled(pm, pkg, target) &&
-            all.filter { it != target }.all { isEffectivelyDisabled(pm, pkg, it) }
+        val remaining = enabledNow()
+        if (remaining.size == 1 && remaining.first() == target) {
+            return SwapResult(ok = true, keeperAlias = target, changed = target != initialKeeper)
+        }
+        if (remaining.isEmpty()) {
+            enableAlias(DEFAULT_ALIAS)
+            val keeper = enabledNow().firstOrNull()
+            return SwapResult(ok = false, keeperAlias = keeper, changed = keeper != null && keeper != initialKeeper)
+        }
+
+        // Duplicates survived (or an external toggle left extras): roll back
+        // to the first non-target alias so exactly one tile remains.
+        val keeperOther = remaining.firstOrNull { it != target }
+        if (keeperOther != null) {
+            disableAlias(target)
+            for (alias in remaining) {
+                if (alias != target && alias != keeperOther) disableAlias(alias)
+            }
+            val after = enabledNow()
+            val keeper = after.singleOrNull() ?: after.firstOrNull()
+            return SwapResult(ok = false, keeperAlias = keeper, changed = keeper != null && keeper != initialKeeper)
+        }
+        return SwapResult(ok = false, keeperAlias = remaining.firstOrNull(), changed = remaining.firstOrNull() != initialKeeper)
     }
 }

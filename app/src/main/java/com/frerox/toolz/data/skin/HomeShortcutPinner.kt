@@ -12,6 +12,8 @@ import android.content.pm.ShortcutManager
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
 import com.frerox.toolz.MainActivity
+import com.frerox.toolz.data.dashboard.CustomActionEntity
+import com.frerox.toolz.shortcuts.ToolShortcutManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -69,17 +71,55 @@ class HomeShortcutPinner @Inject constructor(
     suspend fun pinPreset(presetId: String, shape: String? = null): PinResult {
         val spec = IconCatalog.find(presetId)
         val bitmap = PresetTileRenderer.render(context, spec.id, shape) ?: return PinResult.Failed
+        val icon = Icon.createWithAdaptiveBitmap(bitmap)
+        val label = "${spec.name} · Toolz"
+        // One pin per preset: a shape change re-renders the existing pin's art
+        // under its original id, so long-pressing again under the new shape
+        // must update that pin instead of stacking a second shortcut.
+        val existingId = try {
+            context.getSystemService(ShortcutManager::class.java)
+                ?.pinnedShortcuts
+                ?.firstOrNull { presetIdFromShortcut(it.id) == spec.id }
+                ?.id
+        } catch (_: Exception) { null }
+        if (existingId != null) {
+            val updated = try {
+                context.getSystemService(ShortcutManager::class.java)
+                    ?.updateShortcuts(listOf(buildInfo(existingId, label, icon))) == true
+            } catch (_: Exception) { false }
+            return if (updated) PinResult.Updated else PinResult.Failed
+        }
         return publish(
             id = shortcutId(spec.id, shape),
-            label = "${spec.name} · Toolz",
-            icon = Icon.createWithAdaptiveBitmap(bitmap),
+            label = label,
+            icon = icon,
         )
+    }
+
+    /** Re-renders the custom-photo pin after the photo is replaced. Update-only: never creates a pin. */
+    suspend fun refreshCustomPhotoPin(): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val sm = context.getSystemService(ShortcutManager::class.java) ?: return@withContext false
+            val pinned = try { sm.pinnedShortcuts.any { it.id == CUSTOM_PHOTO_ID } } catch (_: Exception) { false }
+            if (!pinned) return@withContext false
+            val file = CustomIconManager.fileFor(context)
+            if (!CustomIconManager.exists(context)) return@withContext false
+            val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+                ?: return@withContext false
+            try {
+                sm.updateShortcuts(
+                    listOf(buildInfo(CUSTOM_PHOTO_ID, "Toolz", Icon.createWithAdaptiveBitmap(bitmap)))
+                )
+            } catch (_: Exception) { false }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     suspend fun pinCustomPhoto(): PinResult = withContext(Dispatchers.IO) {
         try {
             val file = CustomIconManager.fileFor(context)
-            if (!file.exists() || file.length() == 0L) return@withContext PinResult.Failed
+            if (!CustomIconManager.exists(context)) return@withContext PinResult.Failed
             val bitmap = BitmapFactory.decodeFile(file.absolutePath)
                 ?: return@withContext PinResult.Failed
             publish(CUSTOM_PHOTO_ID, "Toolz", Icon.createWithAdaptiveBitmap(bitmap))
@@ -87,6 +127,24 @@ class HomeShortcutPinner @Inject constructor(
             PinResult.Failed
         }
     }
+
+    /**
+     * Pin a custom action to the Home screen. Unlike the preset/photo pins
+     * above (bare ACTION_MAIN, opens the app), an action pin carries the
+     * action id so MainActivity EXECUTES it on tap and falls back to opening
+     * its tool. Delegates to [ToolShortcutManager] — the canonical
+     * custom-action pin path — so shortcut ids/intents stay single-sourced.
+     */
+    fun pinCustomAction(action: CustomActionEntity): PinResult =
+        if (ToolShortcutManager.requestPinCustomAction(context, action)) {
+            PinResult.Pinned
+        } else {
+            PinResult.Failed
+        }
+
+    /** Grey out a deleted action's pin instead of leaving a dead shortcut. */
+    fun disableCustomActionPin(actionId: String): Boolean =
+        ToolShortcutManager.disableCustomActionShortcut(context, actionId)
 
     /** Re-render every already-pinned preset with [shape] (circle/octagon rescale). */
     suspend fun refreshPinnedPresets(shape: String? = null) = withContext(Dispatchers.IO) {
@@ -123,8 +181,11 @@ class HomeShortcutPinner @Inject constructor(
                     false
                 }
                 if (alreadyPinned) {
-                    sm.updateShortcuts(listOf(info))
-                    PinResult.Updated
+                    if (try { sm.updateShortcuts(listOf(info)) } catch (_: Exception) { false }) {
+                        PinResult.Updated
+                    } else {
+                        PinResult.Failed
+                    }
                 } else {
                     if (sm.requestPinShortcut(info, null)) PinResult.Pinned else PinResult.Failed
                 }

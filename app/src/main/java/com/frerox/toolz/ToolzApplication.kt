@@ -173,7 +173,14 @@ class ToolzApplication : Application(), Configuration.Provider {
                 val preset = if (liquidGlass) com.frerox.toolz.data.skin.IconCatalog.LIQUID_GLASS_ID
                     else settingsRepository.appIconPresetId.first()
                 val shape = try { settingsRepository.appIconShape.first() } catch (_: Exception) { null }
-                launcherIconManager.ensureApplied(preset, shape)
+                // A custom photo has no manifest alias: routing it through
+                // ensureApplied resolved it to the default preset and overwrote
+                // the toolz_icon mirror, so photo art vanished after one restart.
+                if (!liquidGlass && preset == com.frerox.toolz.data.skin.IconCatalog.CUSTOM_ID) {
+                    launcherIconManager.applyCustomPhoto(shape)
+                } else {
+                    launcherIconManager.ensureApplied(preset, shape)
+                }
             } catch (_: Exception) { }
         }
         // Widget generated previews (API 35+, rate-limited, non-fatal).

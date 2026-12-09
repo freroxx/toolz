@@ -170,11 +170,20 @@ data class SkinDto(
     @SerialName("updatedAt") val updatedAt: String = "",
 ) {
     fun validate(): String? {
+        if (schemaVersion != 1) return "Unsupported skin schema"
         if (name.trim().length < 3) return "Name too short"
         if (name.trim().length > 32) return "Name too long"
-        if (themeMode !in setOf("SYSTEM", "LIGHT", "DARK")) return "Bad themeMode"
+        if ((author?.length ?: 0) > 64) return "Author too long"
+        if ((description?.length ?: 0) > 256) return "Description too long"
+        if (themeMode.uppercase() !in setOf("SYSTEM", "LIGHT", "DARK")) return "Bad themeMode"
         if (IconShape.parse(iconShape) == null) return "Bad iconShape"
-        if (IconCatalog.BUILT_IN.none { it.id == iconPresetId } && iconPresetId != "custom") return "Unknown icon"
+        // Built-ins only: "custom"/"custom-photo" name a device-local photo
+        // that cannot travel with a shared skin, and accepting them silently
+        // rendered as the default preset on every other device.
+        if (IconCatalog.BUILT_IN.none { it.id == iconPresetId }) return "Unknown icon"
+        for (argb in listOfNotNull(primary, secondary, iconBg, iconFg, iconStroke)) {
+            if (argb < 0L || argb > 0xFFFFFFFFL) return "Bad color"
+        }
         return null
     }
 
@@ -186,18 +195,23 @@ data class SkinDto(
     fun fingerprint(): String = listOf(
         themeMode.uppercase(),
         dynamicColor.toString(),
-        (primary ?: -1L).toString(),
-        (secondary ?: -1L).toString(),
+        argbPart(primary),
+        argbPart(secondary),
         gradient.toString(),
         IconCatalog.find(iconPresetId).id,
         iconAdaptTheme.toString(),
         iconFollowDynamic.toString(),
         (IconShape.parse(iconShape)?.name ?: "OCTAGON"),
         iconGradient.toString(),
-        (iconBg ?: -1L).toString(),
-        (iconFg ?: -1L).toString(),
-        (iconStroke ?: -1L).toString(),
+        argbPart(iconBg),
+        argbPart(iconFg),
+        argbPart(iconStroke),
     ).joinToString("|")
+
+    // "null" must not collide with a real ARGB value (-1L == opaque white as
+    // an Int), and the unsigned masking makes snapshot/apply encodings agree.
+    private fun argbPart(argb: Long?): String =
+        argb?.let { (it and 0xFFFFFFFFL).toString() } ?: "null"
 }
 
 /** Thrown by [SkinRepository.submit] when the exact look already exists. */

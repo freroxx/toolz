@@ -98,7 +98,16 @@ class SkinRepository @Inject constructor(
                         loadCacheIntoState()
                         return@withLock false
                     }
-                    val remote = feed.skins.filter { it.status == "published" && it.validate() == null }
+                    val remote = feed.skins.filter {
+                        it.id.isNotBlank() && it.status == "published" && it.validate() == null
+                    }
+                    if (feed.skins.isNotEmpty() && remote.isEmpty()) {
+                        // Server sent skins but every one failed local
+                        // validation (e.g. a schema bump): keep the cached
+                        // feed instead of overwriting it with an empty one.
+                        loadCacheIntoState()
+                        return@withLock false
+                    }
                     val removed = feed.removedIds.toSet()
                     val merged = (LegacySkins.ALL + remote)
                         .filterNot { removed.contains(it.id) }
@@ -136,7 +145,7 @@ class SkinRepository @Inject constructor(
                 return
             }
             val cached = json.decodeFromString(ListSerializer(SkinDto.serializer()), raw)
-                .filter { it.validate() == null }
+                .filter { it.id.isNotBlank() && it.validate() == null }
                 .take(200)
             _skins.value = (LegacySkins.ALL + cached).distinctBy { it.id }
         } catch (_: Exception) {
@@ -204,6 +213,8 @@ class SkinRepository @Inject constructor(
         val sec = try { settingsRepository.customSecondaryColor.first()?.toLong()?.and(0xFFFFFFFFL) } catch (_: Exception) { null }
         val grad = try { settingsRepository.backgroundGradientEnabled.first() } catch (_: Exception) { true }
         val rawIcon = try { settingsRepository.appIconPresetId.first() } catch (_: Exception) { IconCatalog.DEFAULT_ID }
+        // A custom photo cannot travel with a shared skin; find() maps it to
+        // the default preset the launcher tile actually shows for it.
         val iconId = IconCatalog.find(rawIcon).id
         val adapt = try { settingsRepository.appIconAdaptTheme.first() } catch (_: Exception) { true }
         val follow = try { settingsRepository.appIconFollowDynamic.first() } catch (_: Exception) { true }
@@ -234,8 +245,9 @@ class SkinRepository @Inject constructor(
         )
     }
 
-    /** Apply a skin atomically to SettingsRepository. */
+    /** Apply a skin atomically to SettingsRepository. Invalid skins are refused. */
     suspend fun apply(skin: SkinDto) {
+        if (skin.validate() != null) return
         // Normalize wire values so legacy server skins (HEXAGON/PILL) land canonical.
         val shape = IconShape.parse(skin.iconShape)?.name ?: "OCTAGON"
         val theme = skin.themeMode.uppercase().take(16).let { if (it in setOf("SYSTEM", "LIGHT", "DARK")) it else "SYSTEM" }

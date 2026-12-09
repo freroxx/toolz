@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -51,6 +52,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +82,7 @@ import com.frerox.toolz.ui.liquidglass.GlassCard
 import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.toolzBackground
+import kotlinx.coroutines.launch
 
 /**
  * Full-screen Icon Catalog: search, filter, preview, apply.
@@ -134,24 +137,40 @@ fun IconCatalogScreen(
     }
     val scheme = MaterialTheme.colorScheme
     val current = IconCatalog.find(presetId)
+    val scope = rememberCoroutineScope()
     var pendingUndoPreset by remember { mutableStateOf<String?>(null) }
+    var pendingTargetPreset by remember { mutableStateOf<String?>(null) }
+    val hasCustomPhoto = remember(presetId) {
+        presetId == IconCatalog.CUSTOM_ID &&
+            com.frerox.toolz.data.skin.CustomIconManager.exists(pinContext)
+    }
 
     pendingUndoPreset?.let { previousId ->
         IconChangeRestartDialog(
             onConfirmRestart = {
+                val target = pendingTargetPreset
                 pendingUndoPreset = null
-                restartToolzApp(pinContext)
+                pendingTargetPreset = null
+                scope.launch {
+                    if (target != null) {
+                        awaitIconPresetPersisted(viewModel.appIconPresetId, target)
+                    }
+                    restartToolzApp(pinContext)
+                }
             },
             onCancelUndo = {
                 pendingUndoPreset = null
+                pendingTargetPreset = null
                 viewModel.setAppIconPresetId(previousId)
                 Toast.makeText(pinContext, "Icon change undone", Toast.LENGTH_SHORT).show()
             },
         )
     }
+    val trimmedQuery = query.trim()
     val filtered = IconCatalog.BUILT_IN.filter {
         (tag == "All" || it.tag == tag) &&
-            (query.isBlank() || it.name.contains(query, true) || it.id.contains(query, true))
+            (trimmedQuery.isBlank() || it.name.contains(trimmedQuery, true) ||
+                it.id.contains(trimmedQuery, true) || it.tag.contains(trimmedQuery, true))
     }
 
     Scaffold(
@@ -207,7 +226,9 @@ fun IconCatalogScreen(
                         )
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(current.name, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // The glass preview always draws the official
+                            // Liquid Glass mark, whatever preset is picked.
+                            Text("Liquid Glass", fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 "${iconShapeLabel(shape).lowercase()} · ${iconTagLabel(current.tag).lowercase()}",
                                 style = MaterialTheme.typography.bodySmall,
@@ -226,20 +247,37 @@ fun IconCatalogScreen(
                     modifier = Modifier.fillMaxWidth().height(116.dp),
                 ) {
                     Row(modifier = Modifier.padding(16.dp).fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                        ToolzMarkThemed(
-                            presetId = presetId,
-                            isDark = isDark,
-                            dynamicColor = dynamicColor,
-                            scheme = scheme,
-                            shape = shape,
-                            adaptToTheme = adaptTheme,
-                            followDynamic = followDynamic,
-                            iconGradient = iconGradient,
-                            modifier = Modifier.size(76.dp),
-                        )
+                        if (hasCustomPhoto) {
+                            com.frerox.toolz.ui.components.ToolzMark(
+                                presetId = presetId,
+                                shape = shape,
+                                adaptToTheme = adaptTheme,
+                                followDynamic = followDynamic,
+                                iconGradient = iconGradient,
+                                modifier = Modifier.size(76.dp),
+                            )
+                        } else {
+                            ToolzMarkThemed(
+                                presetId = presetId,
+                                isDark = isDark,
+                                dynamicColor = dynamicColor,
+                                scheme = scheme,
+                                shape = shape,
+                                adaptToTheme = adaptTheme,
+                                followDynamic = followDynamic,
+                                iconGradient = iconGradient,
+                                modifier = Modifier.size(76.dp),
+                            )
+                        }
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(current.name, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                if (hasCustomPhoto) stringResource(R.string.st_AppSkin_custom_title) else current.name,
+                                fontWeight = FontWeight.Black,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             Text(
                                 "${iconShapeLabel(shape).lowercase()} · ${iconTagLabel(current.tag).lowercase()}",
                                 style = MaterialTheme.typography.bodySmall,
@@ -329,6 +367,16 @@ fun IconCatalogScreen(
                 contentPadding = PaddingValues(top = 4.dp, bottom = 4.dp),
                 modifier = Modifier.fillMaxSize().fadingEdges(top = 12.dp, bottom = 12.dp).padding(bottom = 24.dp),
             ) {
+                if (filtered.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            stringResource(R.string.st_News_no_matches),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 24.dp),
+                        )
+                    }
+                }
                 items(filtered, key = { it.id }) { spec ->
                     val selected = spec.id == presetId
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -345,6 +393,7 @@ fun IconCatalogScreen(
                                 onClick = {
                                     if (spec.id != presetId) {
                                         pendingUndoPreset = presetId
+                                        pendingTargetPreset = spec.id
                                         viewModel.setAppIconPresetId(spec.id)
                                     }
                                 },

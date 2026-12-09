@@ -52,7 +52,7 @@ fun AppSkinThemeSection(viewModel: SettingsViewModel) {
 
     SettingsItem(
         title = stringResource(R.string.st_SettingsScreen_o1p2),
-        subtitle = "Current: ${themeMode.lowercase()}",
+        subtitle = themeModeLabel(themeMode),
         icon = Icons.Rounded.DarkMode
     ) {
         Row(

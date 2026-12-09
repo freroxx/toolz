@@ -145,7 +145,8 @@ fun AppSkinScreen(
     var shareResult by remember { mutableStateOf<Result<String>?>(null) }
     var showAdvancedThemeDialog by remember { mutableStateOf(false) }
     var showGraySuggestion by remember { mutableStateOf(false) }
-    var pendingIconUndo by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // (previous preset, previous shape, new preset awaiting its restart prompt)
+    var pendingIconUndo by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     // New Liquid Glass state awaiting the restart prompt (null = no prompt).
     var pendingLiquidGlass by remember { mutableStateOf<Boolean?>(null) }
 
@@ -187,16 +188,21 @@ fun AppSkinScreen(
 
     LaunchedEffect(Unit) { viewModel.refreshSkins(false) }
 
-    pendingIconUndo?.let { (prevPreset, prevShape) ->
+    pendingIconUndo?.let { (prevPreset, _, newPreset) ->
         IconChangeRestartDialog(
             onConfirmRestart = {
                 pendingIconUndo = null
-                restartToolzApp(pinContext)
+                scope.launch {
+                    awaitIconPresetPersisted(viewModel.appIconPresetId, newPreset)
+                    restartToolzApp(pinContext)
+                }
             },
             onCancelUndo = {
                 pendingIconUndo = null
+                // Shape was never changed by the preset tap (the dialog is
+                // modal), so restoring the preset alone is the full undo —
+                // a second shape call raced the preset call in the ViewModel.
                 viewModel.setAppIconPresetId(prevPreset)
-                viewModel.setAppIconShape(prevShape)
                 Toast.makeText(pinContext, "Icon change undone", Toast.LENGTH_SHORT).show()
             },
         )
@@ -308,6 +314,10 @@ fun AppSkinScreen(
                 // Hero preview
                 val heroGlassActive = liquidGlassModeEnabled && presetId != IconCatalog.CUSTOM_ID
                 val heroBackdrop = LocalLiquidGlassBackdrop.current
+                val heroHasCustomPhoto = remember(presetId) {
+                    presetId == IconCatalog.CUSTOM_ID &&
+                        com.frerox.toolz.data.skin.CustomIconManager.exists(pinContext)
+                }
 
                 if (heroGlassActive && heroBackdrop != null) {
                     com.frerox.toolz.ui.liquidglass.GlassCard(
@@ -326,12 +336,17 @@ fun AppSkinScreen(
                                 isDark = isDark,
                                 modifier = Modifier.size(112.dp).bouncyClick(
                                     onLongClick = {
-                                        viewModel.pinPresetToHome(presetId, showPinResult)
+                                        // The glass hero shows the Liquid Glass
+                                        // tile, so pin that art — not the preset.
+                                        viewModel.pinPresetToHome(
+                                            IconCatalog.LIQUID_GLASS_ID,
+                                            showPinResult,
+                                        )
                                     },
                                 ),
                             )
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(current.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                                Text("Liquid Glass", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
                                 Text(
                                     "${iconShapeLabel(shape).lowercase()} · Liquid Glass · 3D Gemstone",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -364,31 +379,55 @@ fun AppSkinScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(18.dp),
                         ) {
-                            ToolzMarkThemed(
-                                presetId = presetId,
-                                isDark = isDark,
-                                dynamicColor = dynamicColor,
-                                scheme = scheme,
-                                shape = shape,
-                                adaptToTheme = adaptTheme,
-                                followDynamic = followDynamic,
-                                bgOverride = bgOv,
-                                fgOverride = fgOv,
-                                strokeOverride = strokeOv,
-                                iconGradient = iconGradient,
-                                modifier = Modifier.size(112.dp).bouncyClick(
-                                    onLongClick = {
-                                        // "custom-photo" has no catalog art; pin the file instead.
-                                        if (presetId == IconCatalog.CUSTOM_ID) {
-                                            viewModel.pinCustomPhotoToHome(showPinResult)
-                                        } else {
-                                            viewModel.pinPresetToHome(presetId, showPinResult)
-                                        }
-                                    },
-                                ),
-                            )
+                            // ToolzMarkThemed has no custom-photo branch (it
+                            // would draw the default preset); use the
+                            // photo-aware ToolzMark when a photo is active.
+                            if (heroHasCustomPhoto) {
+                                ToolzMark(
+                                    presetId = presetId,
+                                    shape = shape,
+                                    adaptToTheme = adaptTheme,
+                                    followDynamic = followDynamic,
+                                    bgOverride = bgOv,
+                                    fgOverride = fgOv,
+                                    strokeOverride = strokeOv,
+                                    iconGradient = iconGradient,
+                                    modifier = Modifier.size(112.dp).bouncyClick(
+                                        onLongClick = { viewModel.pinCustomPhotoToHome(showPinResult) },
+                                    ),
+                                )
+                            } else {
+                                ToolzMarkThemed(
+                                    presetId = presetId,
+                                    isDark = isDark,
+                                    dynamicColor = dynamicColor,
+                                    scheme = scheme,
+                                    shape = shape,
+                                    adaptToTheme = adaptTheme,
+                                    followDynamic = followDynamic,
+                                    bgOverride = bgOv,
+                                    fgOverride = fgOv,
+                                    strokeOverride = strokeOv,
+                                    iconGradient = iconGradient,
+                                    modifier = Modifier.size(112.dp).bouncyClick(
+                                        onLongClick = {
+                                            // "custom-photo" has no catalog art; pin the file instead.
+                                            if (presetId == IconCatalog.CUSTOM_ID) {
+                                                viewModel.pinCustomPhotoToHome(showPinResult)
+                                            } else {
+                                                viewModel.pinPresetToHome(presetId, showPinResult)
+                                            }
+                                        },
+                                    ),
+                                )
+                            }
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(current.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                                Text(
+                                    if (heroHasCustomPhoto) stringResource(R.string.st_AppSkin_custom_title)
+                                    else current.name,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Black,
+                                )
                                 Text(
                                     "${iconShapeLabel(shape).lowercase()} · ${iconTagLabel(current.tag).lowercase()} · ${activeSkinId ?: stringResource(R.string.st_AppSkin_custom_look)}",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -442,7 +481,7 @@ fun AppSkinScreen(
                                     modifier = Modifier.size(68.dp).bouncyClick(
                                         onClick = {
                                             if (spec.id != presetId) {
-                                                pendingIconUndo = presetId to shape
+                                                pendingIconUndo = Triple(presetId, shape, spec.id)
                                                 viewModel.setAppIconPresetId(spec.id)
                                             }
                                         },
@@ -481,6 +520,12 @@ fun AppSkinScreen(
                 val developerModeEnabled by viewModel.developerModeEnabled.collectAsState(initial = false)
                 if (developerModeEnabled) {
                     val customPath by viewModel.appIconCustomPath.collectAsState(initial = null)
+                    // A settings-only backup restore can carry the path (and
+                    // the custom preset) without the photo file itself.
+                    val customFilePresent = remember(customPath) {
+                        customPath != null &&
+                            com.frerox.toolz.data.skin.CustomIconManager.exists(pinContext)
+                    }
                     var customBusy by remember { mutableStateOf(false) }
                     var customFailed by remember { mutableStateOf(false) }
                     // ToolzMark caches the decoded file by preset id; the custom
@@ -501,7 +546,7 @@ fun AppSkinScreen(
                         }
                     }
                     PhotoIconCard(
-                        hasPhoto = customPath != null,
+                        hasPhoto = customFilePresent,
                         isActive = presetId == IconCatalog.CUSTOM_ID,
                         shape = shape,
                         photoVersion = customVersion,

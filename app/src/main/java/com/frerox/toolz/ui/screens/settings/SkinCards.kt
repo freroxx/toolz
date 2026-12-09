@@ -49,6 +49,10 @@ import com.frerox.toolz.ui.components.ToolzMarkThemed
 import com.frerox.toolz.ui.liquidglass.LiquidGlassDialogContainer
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.MainActivity
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Localized theme-mode word for skin summaries ("system", "light", "dark"). */
 @Composable
@@ -147,7 +151,12 @@ fun SkinRowCard(
                     shape = skin.iconShape,
                     adaptToTheme = skin.iconAdaptTheme,
                     followDynamic = skin.iconFollowDynamic,
-                    iconGradient = iconGradient,
+                    // Preview the skin's own look, not the caller's current
+                    // settings: [iconGradient] stays for source compatibility.
+                    bgOverride = skin.iconBg?.toInt(),
+                    fgOverride = skin.iconFg?.toInt(),
+                    strokeOverride = skin.iconStroke?.toInt(),
+                    iconGradient = skin.iconGradient,
                     modifier = Modifier.size(54.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -182,10 +191,33 @@ fun SkinRowCard(
     }
 }
 
+/**
+ * Waits until [flow] reports [target] (bounded), so a restart issued from a
+ * dialog cannot exit the process before the ViewModel's persisted preset
+ * write lands — the fresh process would otherwise re-assert the old icon.
+ */
+suspend fun awaitIconPresetPersisted(flow: Flow<String>, target: String) {
+    withTimeoutOrNull(3_000) {
+        flow.first { it == target }
+    }
+}
+
 fun restartToolzApp(context: Context) {
-    val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+    // getLaunchIntentForPackage resolves through the enabled alias; if no
+    // alias is enabled it returns null. Fall back to MainActivity directly
+    // so the user is never stranded by a dead launcher entry. Never clears
+    // app data: NEW_TASK/CLEAR_TASK only resets this app's task stack.
+    val launchIntent = try {
+        context.packageManager.getLaunchIntentForPackage(context.packageName)
+    } catch (_: Exception) { null } ?: Intent().apply {
+        setClassName(context, MainActivity::class.java.name)
+    }
     launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-    context.startActivity(launchIntent)
+    try {
+        context.startActivity(launchIntent)
+    } catch (_: Exception) {
+        return
+    }
     if (context is Activity) {
         context.finishAffinity()
     }

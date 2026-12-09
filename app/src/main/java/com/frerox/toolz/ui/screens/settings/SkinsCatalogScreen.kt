@@ -119,10 +119,11 @@ fun SkinsCatalogScreen(
         "Dark" to stringResource(R.string.st_AppSkin_tag_dark),
         "Dynamic" to stringResource(R.string.st_AppSkin_mode_dynamic_cap),
     )
+    val trimmedQuery = query.trim()
     val filtered = skins.filter { skin ->
-        val matchesQuery = query.isBlank() ||
-            skin.name.contains(query, true) ||
-            (skin.author ?: "").contains(query, true)
+        val matchesQuery = trimmedQuery.isBlank() ||
+            skin.name.contains(trimmedQuery, true) ||
+            (skin.author ?: "").contains(trimmedQuery, true)
         if (!matchesQuery) return@filter false
         when (filter) {
             "Toolz" -> skin.author == "Toolz"
@@ -266,6 +267,16 @@ fun SkinsCatalogScreen(
                             fontWeight = FontWeight.Black,
                             color = MaterialTheme.colorScheme.primary,
                             letterSpacing = androidx.compose.ui.unit.TextUnit(1.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                        )
+                    }
+                }
+                if (filtered.isEmpty()) {
+                    item {
+                        Text(
+                            stringResource(R.string.st_News_no_matches),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 16.dp),
                         )
                     }
                 }
