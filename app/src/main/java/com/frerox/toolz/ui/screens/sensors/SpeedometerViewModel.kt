@@ -370,6 +370,26 @@ class SpeedometerViewModel @Inject constructor(
     private var lastStepEmissionMs: Long? = null
     /** DEV-SPOOF only: the synthetic drive-cycle ticker replacing GPS. */
     private var spoofJob: Job? = null
+    /** True while the screen wants updates (start/stopUpdates parity). */
+    private var wantUpdates = false
+
+    init {
+        // DEV-SPOOF: live switch — entering the sandbox mid-screen cancels the
+        // real GPS/indoor collectors (listeners actually unregister) and runs
+        // the fixture drive; leaving re-arms GPS if the screen asked for it.
+        viewModelScope.launch {
+            gate.active(com.frerox.toolz.data.developer.DevToolId.SENSORS).collect { spoofed ->
+                if (spoofed) {
+                    updatesJob?.cancel(); updatesJob = null
+                    stepJob?.cancel(); stepJob = null
+                    startSpoofDrive()
+                } else {
+                    stopSpoofDrive()
+                    if (wantUpdates) startUpdates()
+                }
+            }
+        }
+    }
 
     /** Indoor mode only counts when opted in, permitted and backed by hardware. */
     private fun isIndoorActive(): Boolean =
@@ -381,6 +401,7 @@ class SpeedometerViewModel @Inject constructor(
 
     /** Starts listening for GPS. Auto-records unless the user manually paused this session. */
     fun startUpdates() {
+        wantUpdates = true
         // DEV-SPOOF: sandboxed → never open GPS; run the simulated drive cycle instead.
         if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SENSORS)) {
             startSpoofDrive()
@@ -414,6 +435,7 @@ class SpeedometerViewModel @Inject constructor(
 
     /** Stops listening. A recording trip is paused implicitly: no fixes arrive and no time is counted. */
     fun stopUpdates() {
+        wantUpdates = false
         // DEV-SPOOF: sandboxed → only the fixture loop stops; readings stay on screen.
         if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SENSORS)) {
             stopSpoofDrive()
@@ -455,6 +477,13 @@ class SpeedometerViewModel @Inject constructor(
      * permission granted mid-screen or a toggled switch takes effect promptly.
      */
     private fun ensureStepCollection() {
+        // DEV-SPOOF: the step sensor never runs while sandboxed.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SENSORS)) {
+            stepJob?.cancel(); stepJob = null
+            lastStepEmissionMs = null
+            updateState { it.copy(indoorActive = false) }
+            return
+        }
         val active = updatesJob?.isActive == true && isIndoorActive()
         updateState { it.copy(indoorActive = active) }
         if (!active) {
@@ -469,6 +498,7 @@ class SpeedometerViewModel @Inject constructor(
     }
 
     private fun onStepEmission(stepsInSecond: Int) {
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SENSORS)) return
         if (!isIndoorActive()) return
         val now = SystemClock.elapsedRealtime()
         val dtMs = lastStepEmissionMs?.let { now - it }
@@ -836,7 +866,8 @@ class SpeedometerViewModel @Inject constructor(
         updateSettings { it.copy(autoRecord = autoRecord) }
         // Enabling it mid-screen starts the trip right away instead of waiting for a reopen.
         if (autoRecord && !userPaused &&
-            _state.value.tripState == TripState.IDLE && updatesJob?.isActive == true
+            _state.value.tripState == TripState.IDLE &&
+            (updatesJob?.isActive == true || spoofJob?.isActive == true)
         ) {
             startOrResumeTrip()
         }

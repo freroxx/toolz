@@ -120,6 +120,8 @@ class FlashlightViewModel @Inject constructor(
      */
     private val torchCallback = object : CameraManager.TorchCallback() {
         override fun onTorchModeChanged(id: String, enabled: Boolean) {
+            // DEV-SPOOF: physical torch callbacks must not flip the fake toggle.
+            if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SYSTEM)) return
             if (id == cameraId) {
                 _uiState.update { it.copy(isPhysicallyOn = enabled) }
                 // If something external turned us off while we think we're on,
@@ -133,6 +135,7 @@ class FlashlightViewModel @Inject constructor(
         }
 
         override fun onTorchModeUnavailable(id: String) {
+            if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SYSTEM)) return
             if (id == cameraId) {
                 _uiState.update { it.copy(isOn = false, isPhysicallyOn = false) }
                 modeJob?.cancel()
@@ -172,7 +175,13 @@ class FlashlightViewModel @Inject constructor(
                             action = FlashlightService.ACTION_STOP
                         })
                     } catch (_: Exception) { }
-                    _uiState.update { it.copy(isOn = false, mode = FlashlightMode.SOS) }
+                    // Retire any live pulse/timer loops so nothing keeps ticking
+                    // (or re-lights) behind the fake toggle.
+                    modeJob?.cancel(); modeJob = null
+                    timerJob?.cancel(); timerJob = null
+                    _uiState.update {
+                        it.copy(isOn = false, isPhysicallyOn = false, remainingSeconds = null, mode = FlashlightMode.SOS)
+                    }
                     android.util.Log.w("DevSpoof", "Flashlight sandbox active — real torch stopped")
                 }
             }

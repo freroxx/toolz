@@ -72,6 +72,7 @@ class FlashlightService : Service() {
     @Inject lateinit var dataStore:  DataStore<Preferences>
     @Inject lateinit var repository: FlashlightRepository
     @Inject lateinit var settingsRepository: com.frerox.toolz.data.settings.SettingsRepository
+    @Inject lateinit var gate: com.frerox.toolz.data.developer.SpoofGate
 
     private val scope          = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var cam:  CameraManager
@@ -193,7 +194,15 @@ class FlashlightService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
-        
+
+        // DEV-SPOOF: tiles/notification actions reach the service directly,
+        // bypassing the VM — refuse to light the torch while sandboxed.
+        if (action != ACTION_STOP && gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SYSTEM)) {
+            Log.w(TAG, "DevSpoof: SYSTEM sandbox active — flashlight intent blocked, torch untouched")
+            scope.launch { doStop(hard = true) }
+            return START_NOT_STICKY
+        }
+
         // Handle incoming data if any
         when (action) {
             ACTION_BRIGHTNESS_UP, ACTION_BRIGHTNESS_DN, ACTION_CYCLE_MODE -> {}

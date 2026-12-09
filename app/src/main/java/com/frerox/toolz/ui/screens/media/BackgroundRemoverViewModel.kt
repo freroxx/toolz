@@ -105,7 +105,9 @@ class BackgroundRemoverViewModel @Inject constructor(
                 downloadedIds = verified,
             )
         }
-        if (isDl) {
+        // DEV-SPOOF: never build a real ONNX session while sandboxed — the
+        // sandbox process path refuses inference before touching a backend.
+        if (isDl && !gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) {
             viewModelScope.launch(Dispatchers.IO) { ensureBackendReady() }
         }
     }
@@ -113,6 +115,25 @@ class BackgroundRemoverViewModel @Inject constructor(
     // ── Model hub ──
 
     fun selectModel(model: BackgroundModel) {
+        // DEV-SPOOF: RAM selection only — no selected_model_id pref write, no
+        // real on-disk verification, no backend warm-up. Downloaded state
+        // comes from the RAM mark (fixture downloads land there too).
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) {
+            _uiState.update { state ->
+                val downloaded = model.id in state.downloadedIds
+                state.copy(
+                    selectedModel = model,
+                    isModelDownloaded = downloaded,
+                    failure = null,
+                    error = null,
+                    downloadingId = null,
+                    downloadedBytes = 0L,
+                    totalBytes = -1L,
+                    downloadProgress = if (downloaded) 1f else 0f,
+                )
+            }
+            return
+        }
         prefs.edit().putString("selected_model_id", model.id).apply()
         val isDownloaded = downloadManager.isVerified(model)
         closeBackends()
@@ -183,6 +204,9 @@ class BackgroundRemoverViewModel @Inject constructor(
         prefs.getBoolean(KEY_PRO_NC_CONSENT, false)
 
     fun setProNonCommercialConsentAccepted(accepted: Boolean) {
+        // DEV-SPOOF: a demo download must never record real research-use
+        // consent — the pref stays unwritten while sandboxed.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) return
         prefs.edit().putBoolean(KEY_PRO_NC_CONSENT, accepted).apply()
     }
 
@@ -220,6 +244,9 @@ class BackgroundRemoverViewModel @Inject constructor(
                     it.copy(
                         stage = BgStage.IDLE,
                         downloadingId = null,
+                        // Mirror the real completion (selected model becomes the
+                        // downloaded one) minus the pref write/verification.
+                        selectedModel = model,
                         downloadedIds = it.downloadedIds + model.id,
                         isModelDownloaded = true,
                     )
@@ -837,6 +864,19 @@ class BackgroundRemoverViewModel @Inject constructor(
     // ── Export (honest: every preview mode composites for real) ──
 
     fun saveResult(bitmap: Bitmap) {
+        // DEV-SPOOF: gallery writes are real device writes — refuse in demo
+        // (covers a result produced before the sandbox was armed) via the
+        // existing error snackbar path instead of silently saving.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) {
+            _uiState.update {
+                it.copy(
+                    isProcessing = false,
+                    saveSuccess = false,
+                    error = "Files sandbox is on — nothing was saved to the gallery.",
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isProcessing = true) }
             val success = withContext(Dispatchers.IO) { saveImageToGallery(bitmap, withBackground = false) }
@@ -850,6 +890,17 @@ class BackgroundRemoverViewModel @Inject constructor(
 
     /** Save with the selected preview background composited — WYSIWYG, no silent fallbacks. */
     fun saveResultWithBackground(bitmap: Bitmap, background: PreviewBackground) {
+        // DEV-SPOOF: see saveResult — never write to the gallery in demo.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) {
+            _uiState.update {
+                it.copy(
+                    isProcessing = false,
+                    saveSuccess = false,
+                    error = "Files sandbox is on — nothing was saved to the gallery.",
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isProcessing = true) }
             val success = withContext(Dispatchers.IO) {
@@ -985,6 +1036,15 @@ class BackgroundRemoverViewModel @Inject constructor(
     }
 
     fun getShareIntent(bitmap: Bitmap): Intent? {
+        // DEV-SPOOF: sharing writes a real cache PNG and leaves the device —
+        // refuse in demo. The error feeds the screen's snackbar path so the
+        // tap is acknowledged instead of silently opening nothing.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) {
+            _uiState.update {
+                it.copy(error = "Files sandbox is on — sharing is disabled in the demo.")
+            }
+            return null
+        }
         return try {
             val cache = File(context.cacheDir, "share")
             cache.mkdirs()
@@ -1045,6 +1105,9 @@ class BackgroundRemoverViewModel @Inject constructor(
     fun dismissSaveSuccess() { _uiState.update { it.copy(saveSuccess = false) } }
 
     private fun reclaimLegacyFilesOnce() {
+        // DEV-SPOOF: reclaim deletes real legacy model files — defer it (and
+        // its flag write) until a non-sandboxed init instead of running in demo.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) return
         // v3: adds selfie_segmenter.tflite (LiteRT/Instant removal) to the reclaim list.
         if (prefs.getBoolean("legacy_reclaimed_v3", false)) return
         prefs.edit().putBoolean("legacy_reclaimed_v3", true).apply()

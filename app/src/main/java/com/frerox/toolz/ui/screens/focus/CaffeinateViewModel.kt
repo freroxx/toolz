@@ -136,7 +136,12 @@ class CaffeinateViewModel @Inject constructor(
     }
 
     fun checkServiceStatus() {
-        _isServiceRunning.value = CaffeinateService.isRunning
+        // DEV-SPOOF: never overwrite the fake toggle with real service state.
+        _isServiceRunning.value = if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SYSTEM)) {
+            sandboxRunning
+        } else {
+            CaffeinateService.isRunning
+        }
         checkNotificationPermission()
         refreshAccessibilityStatus()
     }
@@ -263,6 +268,8 @@ class CaffeinateViewModel @Inject constructor(
 
     /** Pushes live config to a running session so sliders apply without restart. */
     private fun notifyServiceConfigChanged() {
+        // DEV-SPOOF: config pushes must not reach a real service while sandboxed.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SYSTEM)) return
         if (!CaffeinateService.isRunning) return
         try {
             val intent = Intent(context, CaffeinateService::class.java).apply {

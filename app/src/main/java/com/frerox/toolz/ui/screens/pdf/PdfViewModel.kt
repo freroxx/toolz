@@ -222,6 +222,8 @@ class PdfViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     fun dismissFullscreenTip() {
+        // DEV-SPOOF: tip-seen flag is a real pref — stay RAM-only in demo.
+        if (gate.sandboxed(FILES)) return
         viewModelScope.launch { settingsRepository.setPdfFullscreenTipSeen() }
     }
 
@@ -277,9 +279,11 @@ class PdfViewModel @Inject constructor(
             .sortedByDescending { it.lastAccessed }
             .take(10)
             .mapNotNull { m ->
+                val renamed = overrides.renames[m.uri]
                 byUri[m.uri]?.copy(
+                    name = renamed ?: byUri[m.uri]?.name ?: m.title ?: m.uri.substringAfterLast('/'),
                     isPinned = overrides.pins[m.uri] ?: m.isPinned,
-                    docTitle = m.title,
+                    docTitle = renamed ?: m.title,
                     author = m.author,
                     pageCount = if (m.pageCount > 0) m.pageCount else 0,
                     lastPage = m.lastPage,
@@ -290,12 +294,12 @@ class PdfViewModel @Inject constructor(
                     try {
                         PdfFile(
                             uri = Uri.parse(m.uri),
-                            name = m.title ?: m.uri.substringAfterLast('/'),
+                            name = renamed ?: m.title ?: m.uri.substringAfterLast('/'),
                             size = 0L,
                             lastModified = m.lastAccessed / 1000,
                             pageCount = m.pageCount,
                             isPinned = overrides.pins[m.uri] ?: m.isPinned,
-                            docTitle = m.title,
+                            docTitle = renamed ?: m.title,
                             author = m.author,
                             lastPage = m.lastPage,
                             lastAccessed = m.lastAccessed
@@ -392,6 +396,9 @@ class PdfViewModel @Inject constructor(
 
     fun setViewMode(mode: PdfViewMode) {
         _viewMode.value = mode
+        // DEV-SPOOF: view-mode pref stays unwritten in demo (progress prefs
+        // pdf_page/pdf_zoom below are the accepted exception).
+        if (gate.sandboxed(FILES)) return
         viewModelScope.launch {
             dataStore.edit { it[stringPreferencesKey("pdf_view_mode")] = mode.name }
         }
@@ -435,9 +442,13 @@ class PdfViewModel @Inject constructor(
 
     /** Summarise the whole document (embedded text). Null result = AI unavailable. */
     fun summarizeDocument() {
-        // DEV-SPOOF: demo never calls the AI for summaries/enhancing.
-        if (gate.sandboxed(FILES)) return
         val text = fullDocumentText()
+        // DEV-SPOOF: delegate to summarizePdf's fixture text instead of a
+        // silent return — including when the doc has no embedded text.
+        if (gate.sandboxed(FILES)) {
+            summarizePdf(text)
+            return
+        }
         if (text.isBlank()) return
         summarizePdf(text)
     }
@@ -553,6 +564,10 @@ class PdfViewModel @Inject constructor(
 
             // Background: doc identity + text index (never blocks first paint).
             launch(Dispatchers.IO) {
+                // DEV-SPOOF: identity enrichment writes metadata rows (same
+                // class as prefetchInfo) — skip it while sandboxed. The
+                // touch-recents write above stays: that is progress, accepted.
+                if (gate.sandboxed(FILES)) return@launch
                 try {
                     val info = repository.getDocInfo(uri)
                     if (info != null && !info.isEncrypted) {
@@ -627,6 +642,8 @@ class PdfViewModel @Inject constructor(
 
     fun setReadingMode(mode: PdfReadingMode) {
         _readingMode.value = mode
+        // DEV-SPOOF: mode applies in RAM only; the metadata row is not rewritten.
+        if (gate.sandboxed(FILES)) return
         val uri = _activeUri.value?.toString() ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try { metadataDao.updateReadingMode(uri, mode.name) } catch (_: Exception) { }
@@ -635,6 +652,8 @@ class PdfViewModel @Inject constructor(
 
     fun setPaperMode(mode: PdfPaperMode) {
         _paperMode.value = mode
+        // DEV-SPOOF: mode applies in RAM only; the metadata row is not rewritten.
+        if (gate.sandboxed(FILES)) return
         val uri = _activeUri.value?.toString() ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try { metadataDao.updatePaperMode(uri, mode.name) } catch (_: Exception) { }
@@ -700,6 +719,13 @@ class PdfViewModel @Inject constructor(
     suspend fun attachPdfToNote(noteId: Int, file: PdfFile, page: Int = 0): PdfAttachResult =
         withContext(Dispatchers.IO) {
             try {
+                // DEV-SPOOF: attaching would grant/copy the real file and write
+                // Room rows — refuse honestly in demo, write nothing.
+                if (gate.sandboxed(FILES)) {
+                    return@withContext PdfAttachResult.Failed(
+                        "Files sandbox is on — the PDF was not attached to the note."
+                    )
+                }
                 if (attachmentDao.countByKind(noteId, NoteAttachment.KIND_PDF) >= 10) {
                     return@withContext PdfAttachResult.Capped
                 }
@@ -756,6 +782,26 @@ class PdfViewModel @Inject constructor(
         }
 
     fun importPdf(sourceUri: Uri, onDone: (Uri?) -> Unit = {}) {
+        // DEV-SPOOF: RAM import only — no persistable grant, no private copy.
+        // The picked doc joins the in-memory list so it can be opened and
+        // pinned/deleted in demo; it vanishes on the next real refresh.
+        if (gate.sandboxed(FILES)) {
+            viewModelScope.launch {
+                val name = try { repository.queryDisplayName(sourceUri) } catch (_: Exception) { null }
+                    ?: sourceUri.lastPathSegment ?: "imported.pdf"
+                val size = try { repository.querySize(sourceUri) } catch (_: Exception) { 0L }
+                if (_rawPdfFiles.value.none { it.uri == sourceUri }) {
+                    _rawPdfFiles.value = _rawPdfFiles.value + PdfFile(
+                        uri = sourceUri,
+                        name = name,
+                        size = size,
+                        lastModified = 0L,
+                    )
+                }
+                onDone(sourceUri)
+            }
+            return
+        }
         viewModelScope.launch {
             val imported = try { repository.importPdf(sourceUri) } catch (_: Exception) { null }
             if (imported != null) {
@@ -769,6 +815,27 @@ class PdfViewModel @Inject constructor(
     // ── OCR fallback (compat — per-doc full pass only on demand) ─────────────
 
     private fun checkAndRunOcr(tab: PdfWorkspaceTab) {
+        // DEV-SPOOF: fixture OCR walk in RAM only — the processor never runs
+        // and no ocrContent/structuredOcrData row is written. Real embedded
+        // text already loaded is kept; only blank pages get fixture text.
+        if (gate.sandboxed(FILES)) {
+            viewModelScope.launch {
+                updateActiveTab { it.copy(isOcrActive = true, ocrProgress = 0f) }
+                val pages = tab.pageCount.coerceAtLeast(1)
+                for (i in 0 until pages) {
+                    delay(120)
+                    updateActiveTab { it.copy(ocrProgress = (i + 1).toFloat() / pages) }
+                }
+                val current = _pageTexts.value
+                _pageTexts.value = (0 until pages).map { i ->
+                    current.getOrNull(i)?.takeIf { it.isNotBlank() }
+                        ?: "Sandbox OCR fixture text for page ${i + 1} — the real page was not processed."
+                }
+                _textReady.value = _pageTexts.value.any { it.isNotBlank() }
+                updateActiveTab { it.copy(isOcrActive = false) }
+            }
+            return
+        }
         viewModelScope.launch {
             val meta = try { metadataDao.getMetadata(tab.uri.toString()) } catch (_: Exception) { null }
             if (meta?.ocrContent == null || meta.ocrContent.isEmpty()) runFullDocumentOcr(tab)
@@ -856,6 +923,8 @@ class PdfViewModel @Inject constructor(
         }
     }
 
+    // Page/zoom progress persistence (here and persistTabSession) is accepted
+    // by design even while sandboxed — reading progress keeps working in demo.
     private fun persistNow() {
         val tab = _openTabs.value.find { it.id == _activeTabId.value } ?: return
         persistTabSession(tab)
@@ -933,6 +1002,18 @@ class PdfViewModel @Inject constructor(
     }
 
     fun sharePdf(context: android.content.Context, uri: Uri, title: String) {
+        // DEV-SPOOF: handing the real file to another app leaves the device —
+        // refuse in demo with visible feedback instead of a silent no-op.
+        if (gate.sandboxed(FILES)) {
+            try {
+                android.widget.Toast.makeText(
+                    context,
+                    "Files sandbox is on — sharing is disabled in the demo.",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            } catch (_: Exception) { }
+            return
+        }
         try {
             // file:// URIs throw FileUriExposedException on N+ — serve via FileProvider.
             val shareUri = try {
@@ -956,6 +1037,18 @@ class PdfViewModel @Inject constructor(
     }
 
     fun printPdf(context: android.content.Context, uri: Uri, title: String) {
+        // DEV-SPOOF: printing sends the real document to a print job — refuse
+        // in demo with visible feedback instead of a silent no-op.
+        if (gate.sandboxed(FILES)) {
+            try {
+                android.widget.Toast.makeText(
+                    context,
+                    "Files sandbox is on — printing is disabled in the demo.",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            } catch (_: Exception) { }
+            return
+        }
         try {
             val printManager = context.getSystemService(android.content.Context.PRINT_SERVICE) as android.print.PrintManager
             val jobName = "Toolz - $title"

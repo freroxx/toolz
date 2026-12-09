@@ -53,6 +53,9 @@ class CaffeinateService : Service() {
     @Inject
     lateinit var settingsRepository: SettingsRepository
 
+    @Inject
+    lateinit var gate: com.frerox.toolz.data.developer.SpoofGate
+
     private var screenWakeLock: PowerManager.WakeLock? = null
     private var cpuWakeLock: PowerManager.WakeLock? = null
     private var windowManager: WindowManager? = null
@@ -184,6 +187,19 @@ class CaffeinateService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
+
+        // DEV-SPOOF: tile/auto intents bypass the VM — never take a wakelock
+        // while sandboxed. Stop-family actions still pass so a running
+        // session can always be torn down.
+        val stopFamily = action == ACTION_STOP || action == ACTION_AUTO_STOP || action == ACTION_TIMED_STOP
+        if (!stopFamily && gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SYSTEM)) {
+            Log.w(TAG, "DevSpoof: SYSTEM sandbox active — caffeinate intent blocked, wakelock untouched")
+            if (!isRunning) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            return START_STICKY
+        }
 
         when (action) {
             ACTION_START, ACTION_START_INFINITE -> {

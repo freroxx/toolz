@@ -97,6 +97,8 @@ class VoiceRecorderViewModel @Inject constructor(
             
             viewModelScope.launch {
                 recorderService?.isRecording?.collect { recording ->
+                    // DEV-SPOOF: real service emissions must not clobber fake state.
+                    if (recorderSandboxed) return@collect
                     if (!recording && _uiState.value.isRecording) {
                         // Recording stopped — clear in-session marks from UI; they were
                         // already persisted to sessionMarks in stopRecording() before the
@@ -112,16 +114,19 @@ class VoiceRecorderViewModel @Inject constructor(
             }
             viewModelScope.launch {
                 recorderService?.isPaused?.collect { paused ->
+                    if (recorderSandboxed) return@collect
                     _uiState.update { it.copy(isPaused = paused) }
                 }
             }
             viewModelScope.launch {
                 recorderService?.durationMillis?.collect { duration ->
+                    if (recorderSandboxed) return@collect
                     _uiState.update { it.copy(durationMillis = duration) }
                 }
             }
             viewModelScope.launch {
                 recorderService?.maxAmplitude?.collect { amplitude ->
+                    if (recorderSandboxed) return@collect
                     _uiState.update { it.copy(maxAmplitude = (amplitude * _uiState.value.gainLevel).toInt()) }
                 }
             }
@@ -158,6 +163,14 @@ class VoiceRecorderViewModel @Inject constructor(
                     }
                     loadRecordings()
                 } else {
+                    // Leaving the sandbox: a fake capture/playback loop may
+                    // still be flagged recording — retire it before real data.
+                    fakeRecordJob?.cancel()
+                    fakePlaybackJob?.cancel()
+                    stopPlayback()
+                    _uiState.update {
+                        it.copy(isRecording = false, isPaused = false, durationMillis = 0L, maxAmplitude = 0, marks = emptyList())
+                    }
                     loadRecordings()
                 }
             }
@@ -333,8 +346,9 @@ class VoiceRecorderViewModel @Inject constructor(
 
     fun togglePlayback(file: File) {
         // DEV-SPOOF: fixture playback advances a fake position; MediaPlayer
-        // never opens the zero-byte fixture files.
-        if (recorderSandboxed && FakeRecorderSandbox.isFixture(file)) {
+        // never opens while sandboxed — not even for a stale real file that
+        // raced the fixture list swap.
+        if (recorderSandboxed) {
             val state = _uiState.value
             when {
                 state.playingFile == file && state.isPlaying -> {
@@ -375,7 +389,7 @@ class VoiceRecorderViewModel @Inject constructor(
         fakePlaybackJob = viewModelScope.launch {
             while (_uiState.value.isPlaying && _uiState.value.playingFile == file) {
                 delay(100)
-                if (!_uiState.value.isPlaying) break
+                if (!recorderSandboxed || !_uiState.value.isPlaying) break
                 val next = _uiState.value.playbackPosition + 100
                 if (next >= _uiState.value.playbackDuration) {
                     stopPlayback()
@@ -387,6 +401,10 @@ class VoiceRecorderViewModel @Inject constructor(
     }
 
     private fun startPlayback(file: File) {
+        if (recorderSandboxed) {
+            android.util.Log.w("DevSpoof", "Recorder sandbox active — real playback blocked")
+            return
+        }
         stopPlayback()
         mediaPlayer = MediaPlayer().apply {
             try {
@@ -454,6 +472,7 @@ class VoiceRecorderViewModel @Inject constructor(
         }
         // DEV-SPOOF: RAM list removal only; no file is deleted.
         if (recorderSandboxed) {
+            FakeRecorderSandbox.remove(file)
             _uiState.update { st ->
                 st.copy(recordings = st.recordings.filterNot { it.file == file })
             }

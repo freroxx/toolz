@@ -18,6 +18,8 @@ import android.provider.MediaStore
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.frerox.toolz.R
+import com.frerox.toolz.data.developer.DevToolId
+import com.frerox.toolz.data.developer.SpoofGate
 import com.frerox.toolz.data.purgeshot.PurgeShotHandler
 import com.frerox.toolz.data.purgeshot.PurgeShotPermissionHelper
 import com.frerox.toolz.data.purgeshot.PurgeShotRepository
@@ -74,6 +76,7 @@ class PurgeShotService : Service() {
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var repository: PurgeShotRepository
     @Inject lateinit var shizukuExecutor: ShizukuShellExecutor
+    @Inject lateinit var gate: SpoofGate
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var observer: ContentObserver? = null
@@ -84,6 +87,12 @@ class PurgeShotService : Service() {
         super.onCreate()
         Log.d(TAG, "Service created")
         createChannelIfNeeded()
+        // DEV-SPOOF: creating this service (even via a STOP intent) must not
+        // arm the observer or re-schedule real deletions while sandboxed.
+        if (gate.sandboxed(DevToolId.SYSTEM)) {
+            Log.w(TAG, "DevSpoof: SYSTEM sandbox active — PurgeShot observer/reschedule skipped")
+            return
+        }
         registerObserver()
         scope.launch { runCatching { repository.ensureRestoredAndRescheduled() } }
         // Privileged access can silently grant the runtime permissions the
@@ -264,6 +273,13 @@ class PurgeShotService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // DEV-SPOOF: alarm/boot/restart intents bypass the VM — never arm
+        // detection or rescheduling while sandboxed (STOP still passes).
+        if (intent?.action != ACTION_STOP && gate.sandboxed(DevToolId.SYSTEM)) {
+            Log.w(TAG, "DevSpoof: SYSTEM sandbox active — PurgeShot start blocked")
+            stopSelf()
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             ACTION_STOP -> {
                 try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}

@@ -37,6 +37,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.frerox.toolz.MainActivity
 import com.frerox.toolz.R
+import com.frerox.toolz.data.developer.DevToolId
+import com.frerox.toolz.data.developer.SpoofGate
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.data.steps.StepRepository
 import com.frerox.toolz.ui.navigation.Screen
@@ -62,6 +64,7 @@ class StepCounterService : Service(), SensorEventListener {
 
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var stepRepository: StepRepository
+    @Inject lateinit var gate: SpoofGate
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -123,6 +126,9 @@ class StepCounterService : Service(), SensorEventListener {
     private val todayStr: String get() = LocalDate.now().format(dateFormatter)
 
     private var settingsJob: Job? = null
+
+    /** DEV-SPOOF: true while the STEPS sandbox has this service paused. */
+    private var pausedBySpoof = false
 
     private val binder = LocalBinder()
 
@@ -186,6 +192,7 @@ class StepCounterService : Service(), SensorEventListener {
     }
 
     private val locationListener = LocationListener { location ->
+        if (gate.sandboxed(DevToolId.STEPS)) return@LocationListener
         if (!isCounterEnabled) return@LocationListener
 
         lastGpsFixMs = SystemClock.elapsedRealtime()
@@ -254,6 +261,29 @@ class StepCounterService : Service(), SensorEventListener {
         }
 
         initializeEngines()
+
+        // DEV-SPOOF: while the STEPS sandbox is on, real step/GPS sensing and
+        // Room writes stay paused (the VM shows fixture counts); leaving the
+        // sandbox re-registers only if this collector was the one that paused.
+        serviceScope.launch {
+            gate.active(DevToolId.STEPS).collect { spoofed ->
+                if (spoofed) {
+                    if (!pausedBySpoof) {
+                        pausedBySpoof = true
+                        sensorManager?.unregisterListener(this@StepCounterService)
+                        stopGpsTracking()
+                        android.util.Log.w("DevSpoof", "Steps sandbox active — step sensors + GPS paused, counters untouched")
+                    }
+                } else if (pausedBySpoof) {
+                    pausedBySpoof = false
+                    if (isCounterEnabled) {
+                        registerSensor()
+                        if (isGpsEnabled) startGpsTracking(highAccuracy = !isBatterySaveActive)
+                        refreshStrictGpsReady()
+                    }
+                }
+            }
+        }
     }
 
     private fun persistSession() {
@@ -439,6 +469,8 @@ class StepCounterService : Service(), SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent) {
+        // DEV-SPOOF: drop events even if a settings path re-registered sensors.
+        if (gate.sandboxed(DevToolId.STEPS)) return
         if (!isCounterEnabled) return
 
         when (event.sensor.type) {

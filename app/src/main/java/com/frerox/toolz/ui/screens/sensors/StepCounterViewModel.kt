@@ -313,21 +313,41 @@ class StepCounterViewModel @Inject constructor(
     val uiState: StateFlow<StepState> = combine(
         realUiState,
         _spoofSteps,
-    ) { s, spoofSteps -> s to spoofSteps }
-        .map { (s, spoofSteps) ->
+        _trendRange,
+    ) { s, spoofSteps, range -> Triple(s, spoofSteps, range) }
+        .map { (s, spoofSteps, range) ->
             // DEV-SPOOF: live walking counter — the count keeps stepping up from the
             // slider base while the sandbox is on (RAM-only, Room untouched).
+            // History lists are fixtures too: real Room history must not show.
             if (spoofSteps == null) return@map s
             val base = spoofSteps
             val distKm = StepTrackerUtils.calculateDistanceKm(base, s.stepLength)
             val isMetric = s.measurementSystem == "Metric"
+            val fixtureYear = fixtureYearHistory(base)
+            val fixtureWeek = StepTrackerUtils.aggregateWeekly(fixtureYear)
+            val fixtureRaw = fixtureYear.takeLast(
+                when (range) {
+                    "Month" -> 30
+                    "Year" -> 365
+                    else -> 7
+                }
+            )
             s.copy(
                 steps = base,
                 isSensorPresent = true,
                 distanceDisplay = if (isMetric) distKm else StepTrackerUtils.kmToMiles(distKm),
                 calories = StepTrackerUtils.calculateCalories(base, s.caloriesPer1k),
                 moveMinutes = StepTrackerUtils.calculateMoveMinutes(base),
-                bestDaySteps = maxOf(s.bestDaySteps, base),
+                weeklyHistory = fixtureWeek,
+                fullHistory = when (range) {
+                    "Month" -> StepTrackerUtils.aggregateMonthly(fixtureYear)
+                    "Year" -> StepTrackerUtils.aggregateYearly(fixtureYear)
+                    else -> fixtureWeek
+                },
+                rawHistoryForRange = fixtureRaw,
+                activeDaysCount = fixtureRaw.count { it.steps >= 250 },
+                allTimeTotal = fixtureYear.sumOf { it.steps }.toLong() * 10L,
+                bestDaySteps = maxOf(fixtureYear.maxOfOrNull { it.steps } ?: 0, base),
                 averageSteps = base / 7,
                 streak = 7,
                 motionStatus = "Fixture",
@@ -342,9 +362,9 @@ class StepCounterViewModel @Inject constructor(
     val selectedChartEntry: StateFlow<StepEntry?> = _selectedChartEntry
 
     init {
-        // Warm up the coach chat ID
+        // Warm up the coach chat ID (DEV-SPOOF: never insert a real chat row while sandboxed)
         viewModelScope.launch {
-            _coachChatIdState.value = getCoachChatId()
+            if (!stepsSandboxed()) _coachChatIdState.value = getCoachChatId()
         }
         // DEV-SPOOF: live switch — a walking clock accrues from the slider base
         // while sandboxed; real sensor data returns untouched when it flips off.
@@ -391,6 +411,24 @@ class StepCounterViewModel @Inject constructor(
         stepsSpoofTickerJob?.cancel()
         stepsSpoofTickerJob = null
         _spoofSteps.value = null
+    }
+
+    private fun stepsSandboxed(): Boolean =
+        gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.STEPS)
+
+    /** DEV-SPOOF: 365 days of RAM-only daily fixtures ending today (today = slider base). */
+    private fun fixtureYearHistory(todaySteps: Int): List<StepEntry> {
+        val factors = floatArrayOf(0.62f, 0.84f, 0.45f, 0.71f, 0.93f, 0.58f, 0.66f, 0.39f, 0.77f, 0.52f)
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd")
+        val today = java.time.LocalDate.now()
+        return (364 downTo 0).map { offsetAgo ->
+            val steps = if (offsetAgo == 0) {
+                todaySteps
+            } else {
+                (todaySteps * factors[offsetAgo % factors.size]).toInt().coerceAtLeast(0)
+            }
+            StepEntry(date = today.minusDays(offsetAgo.toLong()).format(fmt), steps = steps)
+        }
     }
 
     private fun getSystemPrompt(): String {
@@ -455,6 +493,7 @@ RULES:
     }
 
     suspend fun getCoachChatId(): Int {
+        if (stepsSandboxed()) return _coachChatIdState.value ?: -1
         _coachChatIdState.value?.let { return it }
         val chats = aiDao.getAllChatsSync()
         val coachChat = chats.find { it.title == "AI Fitness Coach" }
@@ -464,6 +503,12 @@ RULES:
     }
 
     fun fetchAiAdvice() {
+        // DEV-SPOOF: no network/DB coach calls while sandboxed.
+        if (stepsSandboxed()) {
+            _aiAdvice.value = "Fixture sandbox — AI coach is offline here. Demo steps only, nothing was sent."
+            android.util.Log.w("DevSpoof", "Steps sandbox active — AI advice request blocked")
+            return
+        }
         if (uiState.value.isOffline || !uiState.value.aiEnabled) return
         
         aiAdviceJob?.cancel()
@@ -497,6 +542,10 @@ RULES:
     }
 
     fun sendMessage(text: String) {
+        if (stepsSandboxed()) {
+            android.util.Log.w("DevSpoof", "Steps sandbox active — coach message blocked, nothing sent/stored")
+            return
+        }
         if (text.isBlank() || uiState.value.isOffline || !uiState.value.aiEnabled) return
 
         aiAdviceJob?.cancel()
@@ -548,6 +597,10 @@ RULES:
     }
 
     fun clearChat() {
+        if (stepsSandboxed()) {
+            android.util.Log.w("DevSpoof", "Steps sandbox active — coach chat clear blocked")
+            return
+        }
         viewModelScope.launch {
             val id = getCoachChatId()
             aiDao.deleteMessagesForChat(id)
@@ -579,7 +632,8 @@ RULES:
                 "1y"  -> 365
                 else  -> 0
             }
-            if (days > 0) {
+            // DEV-SPOOF: retention cleanup deletes real history rows — never while sandboxed.
+            if (days > 0 && !stepsSandboxed()) {
                 stepRepository.cleanupOldSteps(days)
             }
         }
@@ -666,6 +720,10 @@ RULES:
     }
 
     fun hardResetEngine() {
+        if (stepsSandboxed()) {
+            android.util.Log.w("DevSpoof", "Steps sandbox active — engine reset blocked")
+            return
+        }
         serviceBinder?.getService()?.apply {
             if (currentEngineMode == "STRICT") {
                 dspEngine?.resetEngine()

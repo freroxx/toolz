@@ -14,6 +14,7 @@ import com.frerox.toolz.data.purgeshot.PurgeShotEntity
 import com.frerox.toolz.data.purgeshot.PurgeShotPermissionHelper
 import com.frerox.toolz.data.purgeshot.PurgeShotPreset
 import com.frerox.toolz.data.purgeshot.PurgeShotRepository
+import com.frerox.toolz.data.developer.DevToolId
 import com.frerox.toolz.data.purgeshot.PurgeShotUtils
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.service.PurgeShotService
@@ -137,14 +138,29 @@ class PurgeShotViewModel @Inject constructor(
     private val _reconciledMissing = MutableStateFlow(0)
     val reconciledMissing: StateFlow<Int> = _reconciledMissing
 
+    // DEV-SPOOF: while sandboxed every mutating/deleting entry point below is
+    // blocked. PurgeShot deletes real files and arms WorkManager/Alarm jobs
+    // straight from the repository, so stopping the service alone is not enough.
+    private fun systemSandboxed(): Boolean = gate.sandboxed(DevToolId.SYSTEM)
+
+    private fun blockedBySandbox(op: String): Boolean {
+        if (!systemSandboxed()) return false
+        android.util.Log.w("DevSpoof", "PurgeShot sandbox active — $op ignored, nothing deleted/armed")
+        return true
+    }
+
     init {
         viewModelScope.launch {
-            repository.ensureRestoredAndRescheduled()
-            val missing = repository.reconcilePending()
-            if (missing > 0) _reconciledMissing.value = missing
+            // DEV-SPOOF: restore/reschedule/reconcile write real DB + re-arm
+            // deletion work — skip while sandboxed.
+            if (!systemSandboxed()) {
+                repository.ensureRestoredAndRescheduled()
+                val missing = repository.reconcilePending()
+                if (missing > 0) _reconciledMissing.value = missing
+            }
         }
         // If Shizuku is authorized on start, automatically force all permissions
-        if (com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized()) {
+        if (!systemSandboxed() && com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized()) {
             forceGrantAllPermissionsViaShizuku()
         }
         // Auto-start/stop service based on enabled
@@ -163,6 +179,11 @@ class PurgeShotViewModel @Inject constructor(
     fun refreshShizukuStatus(onComplete: (Boolean) -> Unit = {}) {
         val authorized = com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized()
         _shizukuAuthorized.value = authorized
+        if (systemSandboxed()) {
+            android.util.Log.w("DevSpoof", "PurgeShot sandbox active — Shizuku grant skipped")
+            onComplete(false)
+            return
+        }
         if (authorized) {
             forceGrantAllPermissionsViaShizuku(onComplete)
         } else {
@@ -171,6 +192,10 @@ class PurgeShotViewModel @Inject constructor(
     }
 
     fun forceGrantAllPermissionsViaShizuku(onResult: (Boolean) -> Unit = {}) {
+        if (blockedBySandbox("forceGrantAllPermissionsViaShizuku")) {
+            onResult(false)
+            return
+        }
         viewModelScope.launch {
             val ok = PurgeShotPermissionHelper.forceAllPermissionsViaShizuku(context, shizukuExecutor)
             _shizukuAuthorized.value = com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized()
@@ -215,6 +240,7 @@ class PurgeShotViewModel @Inject constructor(
     }
 
     fun cancelEntry(id: Long) {
+        if (blockedBySandbox("cancelEntry")) return
         viewModelScope.launch {
             val entity = dao.getById(id)
             lastUndone = entity
@@ -227,6 +253,7 @@ class PurgeShotViewModel @Inject constructor(
     }
 
     fun undoCancel() {
+        if (blockedBySandbox("undoCancel")) return
         val e = _undoAvailable.value ?: lastUndone ?: return
         viewModelScope.launch {
             _undoAvailable.value = null
@@ -237,14 +264,17 @@ class PurgeShotViewModel @Inject constructor(
     }
 
     fun deleteNow(id: Long) {
+        if (blockedBySandbox("deleteNow")) return
         viewModelScope.launch { repository.deleteNow(id) }
     }
 
     fun clearAllPending() {
+        if (blockedBySandbox("clearAllPending")) return
         viewModelScope.launch { repository.clearPending() }
     }
 
     fun extendEntry(id: Long, extraMillis: Long) {
+        if (blockedBySandbox("extendEntry")) return
         viewModelScope.launch {
             val e = dao.getById(id) ?: return@launch
             val newDelay = (e.scheduledDeleteAtMs - System.currentTimeMillis()) + extraMillis
@@ -272,6 +302,7 @@ class PurgeShotViewModel @Inject constructor(
      * queue instead of leaving a countdown for a missing file.
      */
     fun reconcileNow() {
+        if (blockedBySandbox("reconcileNow")) return
         viewModelScope.launch {
             val missing = repository.reconcilePending()
             if (missing > 0) _reconciledMissing.value = missing
@@ -284,6 +315,7 @@ class PurgeShotViewModel @Inject constructor(
     }
 
     fun enqueueForPopup(uriStr: String?, displayName: String, path: String?, duration: Long, label: String) {
+        if (blockedBySandbox("enqueueForPopup")) return
         if (uriStr == null) return
         viewModelScope.launch {
             val uri = Uri.parse(uriStr)
@@ -299,6 +331,10 @@ class PurgeShotViewModel @Inject constructor(
         label: String,
         onComplete: ((List<PurgeShotEntity>) -> Unit)? = null
     ) {
+        if (blockedBySandbox("enqueueMultiple")) {
+            onComplete?.invoke(emptyList())
+            return
+        }
         val items = uris.mapIndexed { idx, uriStr ->
             Triple(Uri.parse(uriStr), names.getOrElse(idx) { "Screenshot_${idx + 1}" }, paths.getOrNull(idx))
         }
@@ -306,6 +342,7 @@ class PurgeShotViewModel @Inject constructor(
     }
 
     fun deleteUriNow(uriStr: String, path: String? = null) {
+        if (blockedBySandbox("deleteUriNow")) return
         val items = listOf(Pair(Uri.parse(uriStr), path))
         repository.deleteMultipleFilesAsync(items)
     }
@@ -315,6 +352,10 @@ class PurgeShotViewModel @Inject constructor(
         paths: List<String?>,
         onComplete: ((Int) -> Unit)? = null
     ) {
+        if (blockedBySandbox("deleteMultiple")) {
+            onComplete?.invoke(0)
+            return
+        }
         val items = uris.mapIndexed { idx, uriStr ->
             Pair(Uri.parse(uriStr), paths.getOrNull(idx))
         }
@@ -324,6 +365,7 @@ class PurgeShotViewModel @Inject constructor(
     // Debug only — gated behind BuildConfig.DEBUG to avoid leaking dummy queue entries in release
     fun debugEnqueueDummy() {
         if (!com.frerox.toolz.BuildConfig.DEBUG) return
+        if (blockedBySandbox("debugEnqueueDummy")) return
         viewModelScope.launch {
             val uri = Uri.parse("content://media/external/images/media/999999")
             repository.enqueue(uri, "Screenshot_debug_${System.currentTimeMillis()}.jpg", 60_000L, "1 min", null)
@@ -331,6 +373,7 @@ class PurgeShotViewModel @Inject constructor(
     }
 
     private fun startService() {
+        if (blockedBySandbox("startService")) return
         try {
             val svc = Intent(context, PurgeShotService::class.java).apply { action = PurgeShotService.ACTION_START }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(svc) else context.startService(svc)

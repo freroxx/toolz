@@ -8,6 +8,8 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.frerox.toolz.data.developer.DevToolId
+import com.frerox.toolz.data.developer.SpoofGate
 import com.frerox.toolz.data.purgeshot.PurgeShotEntity
 import com.frerox.toolz.data.purgeshot.PurgeShotRepository
 import dagger.assisted.Assisted
@@ -28,7 +30,8 @@ class PurgeShotDeletionWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted workerParams: WorkerParameters,
     private val repository: PurgeShotRepository,
-    private val purgeDao: com.frerox.toolz.data.purgeshot.PurgeShotDao
+    private val purgeDao: com.frerox.toolz.data.purgeshot.PurgeShotDao,
+    private val gate: SpoofGate
 ) : CoroutineWorker(context, workerParams) {
 
     companion object {
@@ -36,6 +39,13 @@ class PurgeShotDeletionWorker @AssistedInject constructor(
     }
 
     override suspend fun doWork(): Result {
+        // DEV-SPOOF: queued WorkManager/Alarm jobs must not delete files while
+        // sandboxed. The entry stays PENDING and is re-scheduled when the
+        // service next starts after the sandbox turns off.
+        if (gate.sandboxed(DevToolId.SYSTEM)) {
+            Log.w(TAG, "DevSpoof: SYSTEM sandbox active — deletion paused, entry left queued")
+            return Result.success()
+        }
         val id = inputData.getLong("purge_id", -1L)
         return try {
             if (id == -1L) {

@@ -139,6 +139,9 @@ class CompassViewModel @Inject constructor(
 
     @SuppressLint("MissingPermission")
     private fun updateLocationAndQibla() {
+        // DEV-SPOOF: no real GPS lookup while sandboxed — the ticker's fake
+        // qibla offset stands in.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SENSORS)) return
         try {
             val lastKnown = try {
                 locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
@@ -294,6 +297,7 @@ class CompassViewModel @Inject constructor(
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SENSORS)) return
         if (sensor?.type == Sensor.TYPE_MAGNETIC_FIELD || sensor?.type == Sensor.TYPE_ROTATION_VECTOR) {
             _uiState.update { it.copy(accuracy = accuracy) }
         }

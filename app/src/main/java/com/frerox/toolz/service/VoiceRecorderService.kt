@@ -43,6 +43,7 @@ import javax.inject.Inject
 class VoiceRecorderService : Service() {
 
     @Inject lateinit var settingsRepository: com.frerox.toolz.data.settings.SettingsRepository
+    @Inject lateinit var gate: com.frerox.toolz.data.developer.SpoofGate
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var backgroundNotificationsEnabled = true
@@ -129,6 +130,11 @@ class VoiceRecorderService : Service() {
     }
 
     fun startRecording() {
+        // DEV-SPOOF: notification/resume paths must never open the mic while sandboxed.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.RECORDER)) {
+            android.util.Log.w("DevSpoof", "Recorder sandbox active — service startRecording blocked, mic untouched")
+            return
+        }
         if (_isRecording.value && !_isPaused.value) return
         
         if (_isPaused.value) {
@@ -185,6 +191,10 @@ class VoiceRecorderService : Service() {
     }
 
     fun resumeRecording() {
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.RECORDER)) {
+            android.util.Log.w("DevSpoof", "Recorder sandbox active — service resume blocked, mic untouched")
+            return
+        }
         if (!_isRecording.value || !_isPaused.value) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             try {

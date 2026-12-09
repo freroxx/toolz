@@ -5,6 +5,8 @@ import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.frerox.toolz.data.developer.DevToolId
+import com.frerox.toolz.data.developer.SpoofGate
 import com.frerox.toolz.data.purgeshot.PurgeShotRepository
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.service.PurgeShotDetector
@@ -17,9 +19,15 @@ class PurgeShotDetectWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
     private val repository: PurgeShotRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val gate: SpoofGate
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        // DEV-SPOOF: no screenshot detection/enqueue while sandboxed.
+        if (gate.sandboxed(DevToolId.SYSTEM)) {
+            Log.w("PurgeShotDetect", "DevSpoof: SYSTEM sandbox active — poll skipped")
+            return Result.success()
+        }
         return try {
             // Delegate to single source of truth — unified heuristic + freshness + dedup + handler routing.
             // Previously this worker duplicated query/heuristic with different sort/age and could miss

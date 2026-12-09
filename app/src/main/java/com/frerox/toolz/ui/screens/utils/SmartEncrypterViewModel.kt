@@ -195,8 +195,12 @@ class SmartEncrypterViewModel @Inject constructor(
                 isManualSelectionActive = true
             )
         }
-        viewModelScope.launch {
-            settingsRepository.setLastCryptoAlgorithm(algorithm.name)
+        // DEV-SPOOF: last-algorithm pref stays unwritten in demo; the RAM
+        // selection above still drives the transform.
+        if (!gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) {
+            viewModelScope.launch {
+                settingsRepository.setLastCryptoAlgorithm(algorithm.name)
+            }
         }
         if (_uiState.value.isLiveEnabled) triggerLiveProcess()
     }
@@ -335,7 +339,28 @@ class SmartEncrypterViewModel @Inject constructor(
         }
     }
 
+    /** Fixture .enc files shown by the sandbox scan (paths never exist on disk). */
+    private val sandboxEncFixtures: List<Pair<File, Long>> = listOf(
+        File("/storage/emulated/0/Download/Toolz/fixture-notes.enc") to 48_200L,
+        File("/storage/emulated/0/Download/Toolz/fixture-photo.enc") to 1_240_000L,
+        File("/storage/emulated/0/Documents/fixture-archive.enc") to 326_500L,
+    )
+
     fun scanForEncFiles() {
+        // DEV-SPOOF: fixture list instead of walking real external storage.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) {
+            viewModelScope.launch {
+                _uiState.update { it.copy(isSearchingEncFiles = true, foundEncFiles = emptyList()) }
+                delay(600)
+                _uiState.update {
+                    it.copy(
+                        isSearchingEncFiles = false,
+                        foundEncFiles = sandboxEncFixtures.map { it.first },
+                    )
+                }
+            }
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isSearchingEncFiles = true, foundEncFiles = emptyList()) }
             
@@ -373,6 +398,24 @@ class SmartEncrypterViewModel @Inject constructor(
     }
 
     fun onEncFileSelected(file: File, context: Context) {
+        // DEV-SPOOF: fixture selection in RAM only — no FileProvider lookup or
+        // resolver read against a real path. processFile's sandbox pass never
+        // opens the URI, so the fabricated file:// URI is safe here.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) {
+            val fixtureSize = sandboxEncFixtures.firstOrNull { it.first.path == file.path }?.second
+                ?: file.length()
+            _uiState.update {
+                it.copy(
+                    selectedFileUri = Uri.fromFile(file),
+                    selectedFileName = file.name,
+                    selectedFileSize = fixtureSize,
+                    fileProcessingStatus = "",
+                    processedFile = null,
+                    error = null,
+                )
+            }
+            return
+        }
         try {
             val uri = FileProvider.getUriForFile(context, "com.frerox.toolz.fileprovider", file)
             onFileSelected(context, uri)
@@ -664,6 +707,10 @@ class SmartEncrypterViewModel @Inject constructor(
         if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) {
             if (state.password.isBlank()) {
                 _uiState.update { it.copy(error = "Password required for file processing") }
+                return
+            }
+            if (state.isRenamerEnabled && state.customFileName.isBlank()) {
+                _uiState.update { it.copy(error = "Please enter a custom output name") }
                 return
             }
             android.util.Log.w("DevSpoof", "SmartEncrypter sandbox: simulated file pass")

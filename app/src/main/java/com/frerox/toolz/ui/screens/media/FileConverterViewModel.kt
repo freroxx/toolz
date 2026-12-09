@@ -30,6 +30,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -52,6 +53,9 @@ class FileConverterViewModel @Inject constructor(
         FileConverterUiState(recentConversions = loadHistory())
     )
     val uiState: StateFlow<FileConverterUiState> = _uiState.asStateFlow()
+
+    /** Handle for the sandbox progress walk so cancel/reset really stop it. */
+    private var sandboxConversionJob: Job? = null
 
     // ── Mode switching ────────────────────────────────────────────────────────
 
@@ -153,7 +157,8 @@ class FileConverterViewModel @Inject constructor(
         if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) {
             android.util.Log.w("DevSpoof", "FileConverter sandbox: fixture conversion, no service")
             val outPath = "/storage/emulated/0/Toolz/fixtures/fixture-converted-1.${type.extension}"
-            viewModelScope.launch {
+            sandboxConversionJob?.cancel()
+            sandboxConversionJob = viewModelScope.launch {
                 for (p in 10..100 step 10) {
                     kotlinx.coroutines.delay(140)
                     _uiState.update { it.copy(progress = p, queuePos = 1) }
@@ -196,6 +201,8 @@ class FileConverterViewModel @Inject constructor(
     fun cancelConversion() {
         // The sandbox never started a service — drop the RAM walk only.
         if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) {
+            sandboxConversionJob?.cancel()
+            sandboxConversionJob = null
             _uiState.update { it.copy(isConverting = false, progress = 0, error = null) }
             return
         }
@@ -243,7 +250,11 @@ class FileConverterViewModel @Inject constructor(
             )
         }
 
-        if (isComplete) saveHistory(recent)
+        // DEV-SPOOF: a stray broadcast (service started before the sandbox was
+        // armed) updates RAM state only — real history prefs stay untouched.
+        if (isComplete && !gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.FILES)) {
+            saveHistory(recent)
+        }
     }
 
     fun onConversionError(error: String, queuePos: Int, queueTotal: Int) {
@@ -267,6 +278,8 @@ class FileConverterViewModel @Inject constructor(
     // ── Reset ─────────────────────────────────────────────────────────────────
 
     fun reset() {
+        sandboxConversionJob?.cancel()
+        sandboxConversionJob = null
         _uiState.update { current ->
             FileConverterUiState(
                 conversionMode    = current.conversionMode,

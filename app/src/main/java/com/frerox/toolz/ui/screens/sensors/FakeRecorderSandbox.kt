@@ -46,6 +46,9 @@ object FakeRecorderSandbox {
 
     private val durations = mutableMapOf<String, Long>()
 
+    /** Absolute paths deleted (RAM-only) while sandboxed; entries() filters them out. */
+    private val removedPaths = mutableSetOf<String>()
+
     fun fixtureDir(context: Context): File =
         File(context.cacheDir, "dev-fixtures/recordings").apply { mkdirs() }
 
@@ -53,8 +56,9 @@ object FakeRecorderSandbox {
     fun entries(context: Context): List<RecordingItem> {
         val dir = fixtureDir(context)
         val now = System.currentTimeMillis()
-        return specs.map { spec ->
+        return specs.mapNotNull { spec ->
             val file = File(dir, spec.fileName)
+            if (file.absolutePath in removedPaths) return@mapNotNull null
             if (!file.exists()) {
                 file.createNewFile()
             }
@@ -71,5 +75,11 @@ object FakeRecorderSandbox {
 
     fun register(file: File, durationMs: Long) {
         durations[file.absolutePath] = durationMs
+    }
+
+    /** RAM-only delete: the fixture disappears from entries() until process death. */
+    fun remove(file: File) {
+        removedPaths.add(file.absolutePath)
+        durations.remove(file.absolutePath)
     }
 }
