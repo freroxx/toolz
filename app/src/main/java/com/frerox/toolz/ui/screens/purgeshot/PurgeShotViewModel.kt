@@ -39,13 +39,31 @@ class PurgeShotViewModel @Inject constructor(
     private val repository: PurgeShotRepository,
     private val settingsRepository: SettingsRepository,
     private val dao: com.frerox.toolz.data.purgeshot.PurgeShotDao,
-    private val shizukuExecutor: com.frerox.toolz.util.shizuku.ShizukuShellExecutor
+    private val shizukuExecutor: com.frerox.toolz.util.shizuku.ShizukuShellExecutor,
+    private val gate: com.frerox.toolz.data.developer.SpoofGate,
 ) : ViewModel() {
 
     private val _shizukuAuthorized = MutableStateFlow(com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized())
     val shizukuAuthorized: StateFlow<Boolean> = _shizukuAuthorized
 
-    val enabled = settingsRepository.purgeShotEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    // DEV-SPOOF: the SYSTEM sandbox reads as off and stops the real service.
+    // PurgeShot deletes files, so the sandbox must never arm it for real.
+    val enabled = combine(
+        settingsRepository.purgeShotEnabled,
+        gate.active(com.frerox.toolz.data.developer.DevToolId.SYSTEM),
+    ) { real, spoofed -> real && !spoofed }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    init {
+        viewModelScope.launch {
+            gate.active(com.frerox.toolz.data.developer.DevToolId.SYSTEM).collect { spoofed ->
+                if (spoofed) {
+                    stopService()
+                    android.util.Log.w("DevSpoof", "PurgeShot sandbox active — real service stopped, deletion disarmed")
+                }
+            }
+        }
+    }
     val smartAuto = settingsRepository.purgeShotSmartAuto.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
     val autoDurationMs = settingsRepository.purgeShotAutoDuration.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 15 * 60_000L)
     val notificationsEnabled = settingsRepository.purgeShotNotificationsEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
@@ -165,6 +183,10 @@ class PurgeShotViewModel @Inject constructor(
     } else true
 
     fun setEnabled(value: Boolean) {
+        if (value && gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SYSTEM)) {
+            android.util.Log.w("DevSpoof", "PurgeShot sandbox active — enable ignored, nothing armed")
+            return
+        }
         viewModelScope.launch {
             settingsRepository.setPurgeShotEnabled(value)
             if (value) {

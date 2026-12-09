@@ -42,8 +42,13 @@ import javax.inject.Inject
 class CaffeinateViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: CaffeinateRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val gate: com.frerox.toolz.data.developer.SpoofGate,
 ) : ViewModel() {
+
+    // DEV-SPOOF: fake running flag while the SYSTEM sandbox is on. The real
+    // service (and its wakelock) must stay off; entering the sandbox stops it.
+    private var sandboxRunning = false
 
     private val _isServiceRunning = MutableStateFlow(CaffeinateService.isRunning)
     val isServiceRunning: StateFlow<Boolean> = _isServiceRunning.asStateFlow()
@@ -98,7 +103,24 @@ class CaffeinateViewModel @Inject constructor(
         // behind the UI's back. Collect the service flow so the screen never drifts.
         viewModelScope.launch {
             CaffeinateService.isRunningFlow.collect { running ->
-                _isServiceRunning.value = running
+                // DEV-SPOOF: real service state must not override the fake toggle.
+                if (!gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SYSTEM)) {
+                    _isServiceRunning.value = running
+                }
+            }
+        }
+        viewModelScope.launch {
+            gate.active(com.frerox.toolz.data.developer.DevToolId.SYSTEM).collect { spoofed ->
+                if (spoofed) {
+                    sandboxRunning = false
+                    _isServiceRunning.value = false
+                    try {
+                        context.startService(Intent(context, CaffeinateService::class.java).apply {
+                            action = CaffeinateService.ACTION_STOP
+                        })
+                    } catch (_: Exception) { }
+                    android.util.Log.w("DevSpoof", "Caffeinate sandbox active — real wakelock service stopped")
+                }
             }
         }
         // Sync Room apps to DataStore on first launch if DataStore autoPkgs is empty but Room has items
@@ -162,6 +184,12 @@ class CaffeinateViewModel @Inject constructor(
     }
 
     fun toggleService() {
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SYSTEM)) {
+            sandboxRunning = !sandboxRunning
+            _isServiceRunning.value = sandboxRunning
+            android.util.Log.w("DevSpoof", "Caffeinate sandbox active — fake ${if (sandboxRunning) "ON" else "OFF"}, service untouched")
+            return
+        }
         if (CaffeinateService.isRunning) {
             stopCaffeinate()
         } else {
@@ -170,6 +198,11 @@ class CaffeinateViewModel @Inject constructor(
     }
 
     fun startInfinite() {
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SYSTEM)) {
+            sandboxRunning = true
+            _isServiceRunning.value = true
+            return
+        }
         val intent = Intent(context, CaffeinateService::class.java).apply {
             action = CaffeinateService.ACTION_START_INFINITE
         }
@@ -185,6 +218,11 @@ class CaffeinateViewModel @Inject constructor(
     }
 
     fun stopCaffeinate() {
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SYSTEM)) {
+            sandboxRunning = false
+            _isServiceRunning.value = false
+            return
+        }
         val intent = Intent(context, CaffeinateService::class.java).apply {
             action = CaffeinateService.ACTION_STOP
         }

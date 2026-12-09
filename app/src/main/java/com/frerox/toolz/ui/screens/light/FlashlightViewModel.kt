@@ -406,8 +406,10 @@ class FlashlightViewModel @Inject constructor(
         _uiState.update { it.copy(strobeIntervalMs = clamped) }
         saveSetting("flashlight_strobe_interval", clamped)
         
-        // Sync with service if it's running
-        FlashlightService.getInstance()?.setStrobeMs(clamped)
+        // Sync with service if it's running (never while sandboxed).
+        if (!gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SYSTEM)) {
+            FlashlightService.getInstance()?.setStrobeMs(clamped)
+        }
 
         // If already strobing or in disco, restart with new timing (disco uses it as base)
         if (_uiState.value.isOn && (_uiState.value.mode == FlashlightMode.STROBE || _uiState.value.mode == FlashlightMode.DISCO)) {
@@ -420,8 +422,10 @@ class FlashlightViewModel @Inject constructor(
         _uiState.update { it.copy(timerMinutes = minutes) }
         saveSetting("flashlight_timer", minutes)
         
-        // Sync with service if it's running
-        FlashlightService.getInstance()?.setTimer(minutes)
+        // Sync with service if it's running (never while sandboxed).
+        if (!gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SYSTEM)) {
+            FlashlightService.getInstance()?.setTimer(minutes)
+        }
 
         if (minutes > 0) {
             // A timer only counts down while the beam is running. While idle it
@@ -443,8 +447,10 @@ class FlashlightViewModel @Inject constructor(
         saveSetting("flashlight_disco_min", min)
         saveSetting("flashlight_disco_max", max)
         
-        // Sync with service if it's running
-        FlashlightService.getInstance()?.setDiscoRange(min, max)
+        // Sync with service if it's running (never while sandboxed).
+        if (!gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SYSTEM)) {
+            FlashlightService.getInstance()?.setDiscoRange(min, max)
+        }
 
         // If in disco, no need to restart job as it picks up values dynamically
     }
@@ -500,6 +506,8 @@ class FlashlightViewModel @Inject constructor(
             max.coerceIn(30L, 1000L).coerceAtLeast(min.coerceIn(30L, 1000L))
 
     private fun startTimer(minutes: Int) {
+        // DEV-SPOOF: the fake toggle never arms a real countdown or service stop.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SYSTEM)) return
         timerJob?.cancel()
         timerJob = viewModelScope.launch {
             var seconds = minutes * 60
