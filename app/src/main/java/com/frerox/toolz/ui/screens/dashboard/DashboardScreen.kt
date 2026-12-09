@@ -116,6 +116,7 @@ import com.frerox.toolz.ui.screens.time.StopwatchState
 import com.frerox.toolz.ui.screens.time.StopwatchViewModel
 import com.frerox.toolz.ui.screens.time.TimerState
 import com.frerox.toolz.ui.screens.time.TimerViewModel
+import com.frerox.toolz.ui.screens.time.isPillVisible
 import com.frerox.toolz.ui.screens.todo.TodoViewModel
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.LocalVibrationManager
@@ -3415,7 +3416,7 @@ fun UniversalPill(
                     catalogState.downloadingTracks.values.average().toFloat(),
                     catalogState.downloadingTracks.size))
             if (pillMusicEnabled && (musicState.isPlaying || musicState.currentTrack != null)) add(PillPage.Music)
-            if (pillTimerEnabled && (timerState.isRunning || timerState.remainingTime > 0 || timerState.isRinging)) add(PillPage.Timer)
+            if (pillTimerEnabled && timerState.isPillVisible) add(PillPage.Timer)
             if (pillStopwatchEnabled && (stopwatchState.isRunning || stopwatchState.elapsedTime > 0)) add(PillPage.Stopwatch)
             if (pillPomodoroEnabled && pomodoroState.isRunning) add(PillPage.Pomodoro)
             if (pillRecorderEnabled && (recordingState.isRecording || recordingState.isPaused)) add(PillPage.Recorder)

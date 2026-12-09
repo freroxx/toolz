@@ -41,6 +41,7 @@ import com.frerox.toolz.data.dashboard.DashboardIconCatalog
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.screens.time.isPillVisible
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
@@ -421,6 +422,7 @@ fun ToolzFloatingToolbar(
     val activeServicesCount = remember(
         musicState?.isPlaying, musicState?.currentTrack,
         timerState?.isRunning, timerState?.isRinging, timerState?.remainingTime,
+        timerState?.initialTime, timerState?.hasRun,
         stopwatchState?.isRunning, stopwatchState?.elapsedTime,
         pomodoroPausedOrActive,
         recordingState?.isRecording, recordingState?.isPaused,
@@ -430,7 +432,7 @@ fun ToolzFloatingToolbar(
     ) {
         listOf(
             pillMusicEnabled && (musicState?.isPlaying == true || musicState?.currentTrack != null),
-            pillTimerEnabled && (timerState?.isRunning == true || timerState?.isRinging == true || (timerState?.remainingTime ?: 0L) > 0L),
+            pillTimerEnabled && timerState?.isPillVisible == true,
             pillStopwatchEnabled && (stopwatchState?.isRunning == true || (stopwatchState?.elapsedTime ?: 0L) > 0L),
             pillPomodoroEnabled && pomodoroPausedOrActive,
             pillRecorderEnabled && (recordingState?.isRecording == true || recordingState?.isPaused == true),
@@ -442,7 +444,7 @@ fun ToolzFloatingToolbar(
 
     val hasAnyPillPage = (pillCatalogDownloadEnabled && catalogState?.downloadingTracks?.isNotEmpty() == true) ||
             (pillMusicEnabled && (musicState?.isPlaying == true || musicState?.currentTrack != null)) ||
-            (pillTimerEnabled && (timerState?.isRunning == true || timerState?.isRinging == true || (timerState?.remainingTime ?: 0L) > 0L)) ||
+            (pillTimerEnabled && timerState?.isPillVisible == true) ||
             (pillStopwatchEnabled && (stopwatchState?.isRunning == true || (stopwatchState?.elapsedTime ?: 0L) > 0L)) ||
             (pillPomodoroEnabled && pomodoroPausedOrActive) ||
             (pillRecorderEnabled && (recordingState?.isRecording == true || recordingState?.isPaused == true)) ||
@@ -504,7 +506,7 @@ fun ToolzFloatingToolbar(
     val activeHomeAccent = homes.firstOrNull { it.id == selectedHomeId }?.accentColorHex?.let { Color(it) }
     val hasPausedService = !hasActiveService && (
         (pillMusicEnabled && musicState?.isPlaying == false && musicState.currentTrack != null) ||
-            (pillTimerEnabled && timerState?.isRunning == false && (timerState.remainingTime > 0L)) ||
+            (pillTimerEnabled && timerState?.isPillVisible == true && timerState.isRunning == false) ||
             (pillStopwatchEnabled && stopwatchState?.isRunning == false && (stopwatchState.elapsedTime > 0L)) ||
             (pillPomodoroEnabled && pomodoroState?.isRunning == false && pomodoroPausedOrActive) ||
             (pillRecorderEnabled && recordingState?.isPaused == true)

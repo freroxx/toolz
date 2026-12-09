@@ -68,6 +68,17 @@ data class TimerState(
     val ringtoneUri: String? = null,
 )
 
+/**
+ * Pill visibility for a timer state. A merely staged duration (wheels set,
+ * never started) has `remainingTime > 0` but must not show a pill, and a
+ * timer set to 0:00:00 never shows one. A paused-after-run timer shows via
+ * [TimerState.hasRun]; a session restored mid-countdown shows via
+ * `remainingTime < initialTime`.
+ */
+val TimerState.isPillVisible: Boolean
+    get() = isRunning || isRinging ||
+        (remainingTime > 0L && (hasRun || remainingTime < initialTime))
+
 @HiltViewModel
 class TimerViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
