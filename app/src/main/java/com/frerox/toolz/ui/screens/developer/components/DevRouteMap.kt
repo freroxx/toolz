@@ -21,7 +21,7 @@ fun routeToDevTool(route: String?): DevToolId? {
         "compass", "bubble_level", "speedometer", "altimeter",
         "light_meter", "sound_meter" -> DevToolId.SENSORS
         "music_player" -> DevToolId.MUSIC
-        "media_downloader" -> DevToolId.DOWNLOADER
+        "media_downloader", "media_downloader_settings" -> DevToolId.DOWNLOADER
         "file_cleaner" -> DevToolId.CLEANER
         "notification_vault" -> DevToolId.NOTIFICATIONS
         "clipboard" -> DevToolId.CLIPBOARD
@@ -31,7 +31,7 @@ fun routeToDevTool(route: String?): DevToolId? {
         "update", "toolz_news" -> DevToolId.UPDATE_NEWS
         "whisper", "whisper_chat", "whisper_group_chat",
         "whisper_group_info", "whisper_group_permissions",
-        "whisper_profile" -> DevToolId.WHISPER
+        "whisper_profile", "whisper_daily_ups", "whisper_auth" -> DevToolId.WHISPER
         "search", "browser", "tab_management",
         "site_permissions", "ad_block_settings", "next_dns_setup" -> DevToolId.SEARCH
         "file_converter", "pdf_reader", "smart_encrypter",

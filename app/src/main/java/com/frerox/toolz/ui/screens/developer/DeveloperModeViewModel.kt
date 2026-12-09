@@ -59,6 +59,7 @@ import com.frerox.toolz.data.developer.mergeLogcatLines
 import com.frerox.toolz.data.developer.parseCrashHistory
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.util.NotificationHelper
+import com.frerox.toolz.util.SdkCompatibility
 import com.frerox.toolz.util.shizuku.ShizukuHelper
 import com.frerox.toolz.util.shizuku.ShizukuShellExecutor
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -158,8 +159,10 @@ class DeveloperModeViewModel @Inject constructor(
         _message.value = DevMessage(nextMessageId, text)
     }
 
-    fun consumeMessage() {
-        _message.value = null
+    fun consumeMessage(id: Long) {
+        // Only clear the message the caller actually showed: a newer message
+        // may already have replaced it while the snackbar was on screen.
+        if (_message.value?.id == id) _message.value = null
     }
 
     private val _heapHistory = MutableStateFlow<List<Float>>(emptyList())
@@ -385,6 +388,14 @@ class DeveloperModeViewModel @Inject constructor(
             return
         }
         copyText("Warnings and errors", lines.joinToString("\n"))
+    }
+
+    fun copyFilteredLogs(lines: List<String>) {
+        if (lines.isEmpty()) {
+            postMessage("No log lines match the current filter")
+            return
+        }
+        copyText("Filtered log lines", lines.joinToString("\n"))
     }
 
     private suspend fun fetchLogcat() = withContext(Dispatchers.IO) {
@@ -880,8 +891,10 @@ class DeveloperModeViewModel @Inject constructor(
             } catch (e: Exception) {
                 DevLogHub.w(DevLogHub.TAG, "Database inspection failed", e)
                 withContext(Dispatchers.Main) {
-                    _tableState.value = DevTableState(
-                        tables = emptyList(),
+                    // Keep the last good counts on screen next to the error
+                    // instead of replacing real numbers with an empty state.
+                    _tableState.value = _tableState.value.copy(
+                        loading = false,
                         error = e.message ?: "Could not read the database",
                     )
                 }
@@ -958,7 +971,8 @@ class DeveloperModeViewModel @Inject constructor(
             } catch (e: Exception) {
                 DevLogHub.w(DevLogHub.TAG, "Storage inspection failed", e)
                 withContext(Dispatchers.Main) {
-                    _storageState.value = DevStorageState(
+                    _storageState.value = _storageState.value.copy(
+                        loading = false,
                         error = e.message ?: "Could not read storage",
                     )
                 }
@@ -1028,7 +1042,8 @@ class DeveloperModeViewModel @Inject constructor(
             } catch (e: Exception) {
                 DevLogHub.w(DevLogHub.TAG, "Preference inspection failed", e)
                 withContext(Dispatchers.Main) {
-                    _prefsState.value = DevPrefsState(
+                    _prefsState.value = _prefsState.value.copy(
+                        loading = false,
                         error = e.message ?: "Could not read preferences",
                     )
                 }
@@ -1046,6 +1061,23 @@ class DeveloperModeViewModel @Inject constructor(
     }
 
     // ---- System actions ----------------------------------------------------
+
+    fun setSdkOverride(api: Int?) {
+        try {
+            SdkCompatibility.setSpoofedSdk(context, api)
+            val written = SdkCompatibility.getSpoofedSdk(context)
+            postMessage(
+                if (written == null) {
+                    "Using the real Android API ${Build.VERSION.SDK_INT} from the next screen"
+                } else {
+                    "Android API override set to $written from the next screen"
+                },
+            )
+        } catch (e: Exception) {
+            DevLogHub.w(DevLogHub.TAG, "SDK override write failed", e)
+            postMessage("Could not save the Android API override")
+        }
+    }
 
     fun openNotificationSettings() {
         val opened = DevUiOverrider.openAppNotificationSettings(context)

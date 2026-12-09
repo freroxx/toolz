@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -46,10 +47,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -285,9 +288,9 @@ private fun FixtureTextField(
     onCommit: (String) -> Unit,
 ) {
     val current = spec.get(params)
-    var text by remember(spec.label) { mutableStateOf(current) }
-    var committed by remember(spec.label) { mutableStateOf(current) }
-    var dirty by remember(spec.label) { mutableStateOf(false) }
+    var text by rememberSaveable(spec.label) { mutableStateOf(current) }
+    var committed by rememberSaveable(spec.label) { mutableStateOf(current) }
+    var dirty by rememberSaveable(spec.label) { mutableStateOf(false) }
 
     // Accept DataStore echoes only while the field is clean. While the user is
     // typing, an older echo must not reset or reorder the current edit.
@@ -356,7 +359,13 @@ private fun FixtureSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = spec.get(params),
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

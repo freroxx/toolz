@@ -30,8 +30,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -42,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +59,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -79,8 +84,8 @@ fun CommandPalette(
 ) {
     if (!visible) return
 
-    var query by remember { mutableStateOf("") }
-    var selectedIndex by remember { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
     var executed by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -160,6 +165,20 @@ fun CommandPalette(
                         leadingIcon = {
                             Icon(Icons.Rounded.Search, contentDescription = null)
                         },
+                        trailingIcon = if (query.isNotEmpty()) {
+                            {
+                                IconButton(
+                                    onClick = {
+                                        query = ""
+                                        selectedIndex = 0
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        } else {
+                            null
+                        },
                         singleLine = true,
                         shape = RoundedCornerShape(18.dp),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -206,7 +225,7 @@ fun CommandPalette(
                             .padding(top = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        itemsIndexed(filtered, key = { _, command -> command.title }) { index, command ->
+                        itemsIndexed(filtered, key = { index, _ -> index }) { index, command ->
                             val selected = index == selectedIndex
                             Row(
                                 modifier = Modifier
@@ -216,7 +235,8 @@ fun CommandPalette(
                                         if (selected) MaterialTheme.colorScheme.primaryContainer
                                         else Color.Transparent,
                                     )
-                                    .clickable { execute(command) }
+                                    .clickable(onClickLabel = command.title) { execute(command) }
+                                    .semantics { this.selected = selected }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -8,6 +8,7 @@
 package com.frerox.toolz.ui.screens.developer
 
 import android.os.Build
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -24,7 +27,6 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Android
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Restore
@@ -51,7 +53,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +63,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.developer.DevAppInfo
 import com.frerox.toolz.data.developer.DevPrefsState
+import com.frerox.toolz.data.developer.DevStorageInfo
 import com.frerox.toolz.data.developer.DevStorageState
 import com.frerox.toolz.data.developer.DevTableState
 import com.frerox.toolz.data.developer.formatBytes
@@ -102,6 +107,9 @@ fun DeveloperSystemTab(
     onOpenNotificationSettings: () -> Unit,
     onOpenSystemDeveloperOptions: () -> Unit,
     onOpenDiscord: () -> Unit,
+    onCopyText: (String, String) -> Unit = { _, _ -> },
+    onSdkOverrideChanged: (Int?) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
 ) {
     var showAllTables by rememberSaveable { mutableStateOf(false) }
     var showAllPrefs by rememberSaveable { mutableStateOf(false) }
@@ -110,8 +118,15 @@ fun DeveloperSystemTab(
     val layoutDirection = LocalLayoutDirection.current
     val localeTag = configuration.locales[0]?.toLanguageTag().orEmpty()
     val tableRows = tableState.tables.sumOf { it.rows.coerceAtLeast(0) }
+    val unreadableTables = tableState.tables.count { it.rows < 0 }
+    // Hoisted out of the lazy item so scrolling the card off screen cannot
+    // reset the selection back to the persisted value mid-session.
+    val sdkContext = LocalContext.current
+    var spoofedSdk by remember { mutableStateOf(SdkCompatibility.getSpoofedSdk(sdkContext)) }
+    val storageUnknown = storageState.loading && storageState.info == DevStorageInfo()
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -123,14 +138,56 @@ fun DeveloperSystemTab(
                     supporting = "Read-only runtime snapshot",
                     action = { DevPill(if (appInfo.debuggable) "Debug" else "Release") },
                 )
-                DevKeyValue("Version", "${appInfo.versionName} (${appInfo.versionCode})")
-                DevKeyValue("Package", appInfo.packageName, monospace = true)
-                DevKeyValue("Device", appInfo.deviceLabel)
-                DevKeyValue("Android", appInfo.androidLabel)
-                DevKeyValue("ABI", appInfo.abi, monospace = true)
-                DevKeyValue("PID", appInfo.pid.toString(), monospace = true)
-                DevKeyValue("Uptime", formatDuration(appInfo.processUptimeMs), monospace = true)
-                DevKeyValue("Density", "${appInfo.densityDpi} dpi", monospace = true)
+                DevKeyValue(
+                    "Version",
+                    "${appInfo.versionName} (${appInfo.versionCode})",
+                    onCopy = { onCopyText("Version", "${appInfo.versionName} (${appInfo.versionCode})") },
+                )
+                DevKeyValue(
+                    "Package",
+                    appInfo.packageName,
+                    monospace = true,
+                    onCopy = { onCopyText("Package", appInfo.packageName) },
+                )
+                DevKeyValue(
+                    "Device",
+                    appInfo.deviceLabel,
+                    onCopy = { onCopyText("Device", appInfo.deviceLabel) },
+                )
+                DevKeyValue(
+                    "Android",
+                    appInfo.androidLabel,
+                    onCopy = { onCopyText("Android", appInfo.androidLabel) },
+                )
+                DevKeyValue(
+                    "ABI",
+                    appInfo.abi,
+                    monospace = true,
+                    onCopy = { onCopyText("ABI", appInfo.abi) },
+                )
+                DevKeyValue(
+                    "PID",
+                    appInfo.pid.toString(),
+                    monospace = true,
+                    onCopy = { onCopyText("PID", appInfo.pid.toString()) },
+                )
+                DevKeyValue(
+                    "Uptime",
+                    formatDuration(appInfo.processUptimeMs),
+                    monospace = true,
+                    onCopy = { onCopyText("Uptime", formatDuration(appInfo.processUptimeMs)) },
+                )
+                DevKeyValue(
+                    "Density",
+                    "${appInfo.densityDpi} dpi",
+                    monospace = true,
+                    onCopy = { onCopyText("Density", "${appInfo.densityDpi} dpi") },
+                )
+                Text(
+                    text = "Tap a row to copy its value.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
@@ -189,13 +246,10 @@ fun DeveloperSystemTab(
                     onClick = onRestart,
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                DevActionRow(
-                    icon = Icons.Rounded.PlayArrow,
-                    title = "Preview onboarding (keep data)",
-                    supporting = "Open the onboarding flow right now without resetting any settings.",
-                    onClick = { onOpenRoute("onboarding") },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                // No "preview onboarding" row: the nav host immediately
+                // bounces a completed onboarding route back to Dashboard,
+                // so that action could never show the flow. Reset + Restart
+                // above/below is the working path.
                 DevActionRow(
                     icon = Icons.Rounded.Refresh,
                     title = "Reset onboarding",
@@ -206,8 +260,6 @@ fun DeveloperSystemTab(
         }
 
         item(key = "sdk_spoof") {
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            var spoofedSdk by remember { mutableStateOf(SdkCompatibility.getSpoofedSdk(ctx)) }
             val candidates = remember {
                 listOf(26, 27, 28, 29, 30, 31, 33, 34, 35, 36)
                     .filter { it <= Build.VERSION.SDK_INT }
@@ -232,7 +284,7 @@ fun DeveloperSystemTab(
                         selected = spoofedSdk == null,
                         onClick = {
                             spoofedSdk = null
-                            SdkCompatibility.setSpoofedSdk(ctx, null)
+                            onSdkOverrideChanged(null)
                         },
                         label = { Text("Real (${Build.VERSION.SDK_INT})") },
                         leadingIcon = { Icon(Icons.Rounded.Android, null, modifier = Modifier.size(16.dp)) },
@@ -242,7 +294,7 @@ fun DeveloperSystemTab(
                             selected = spoofedSdk == api,
                             onClick = {
                                 spoofedSdk = api
-                                SdkCompatibility.setSpoofedSdk(ctx, api)
+                                onSdkOverrideChanged(api)
                             },
                             label = { Text("API $api") },
                         )
@@ -273,17 +325,20 @@ fun DeveloperSystemTab(
                 ) {
                     DevStatTile(
                         label = "Cache",
-                        value = formatBytes(storageState.info.cacheBytes),
+                        value = if (storageUnknown) "—" else formatBytes(storageState.info.cacheBytes),
+                        supporting = if (storageUnknown) "Reading…" else null,
                         modifier = Modifier.weight(1f),
                     )
                     DevStatTile(
                         label = "Files",
-                        value = formatBytes(storageState.info.filesBytes),
+                        value = if (storageUnknown) "—" else formatBytes(storageState.info.filesBytes),
+                        supporting = if (storageUnknown) "Reading…" else null,
                         modifier = Modifier.weight(1f),
                     )
                     DevStatTile(
                         label = "DB",
-                        value = formatBytes(storageState.info.databaseBytes),
+                        value = if (storageUnknown) "—" else formatBytes(storageState.info.databaseBytes),
+                        supporting = if (storageUnknown) "Reading…" else null,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -335,6 +390,8 @@ fun DeveloperSystemTab(
                     title = "Room database",
                     supporting = if (tableState.tables.isEmpty()) {
                         "No tables inspected yet"
+                    } else if (unreadableTables > 0) {
+                        "${tableState.tables.size} tables · $tableRows rows · $unreadableTables unreadable"
                     } else {
                         "${tableState.tables.size} tables · $tableRows rows"
                     },
@@ -366,10 +423,12 @@ fun DeveloperSystemTab(
                     tableState.tables.take(8)
                 }
                 visibleTables.forEach { table ->
+                    val displayed = if (table.rows < 0) "unreadable" else table.rows.toString()
                     DevKeyValue(
                         label = table.name,
-                        value = if (table.rows < 0) "unreadable" else table.rows.toString(),
+                        value = displayed,
                         monospace = true,
+                        onCopy = { onCopyText(table.name, "$table.name: $displayed") },
                     )
                 }
                 if (tableState.tables.size > 8) {
@@ -441,7 +500,11 @@ fun DeveloperSystemTab(
                     val entries = prefsState.values.entries.toList()
                     val visible = if (showAllPrefs) entries else entries.take(12)
                     visible.forEach { (key, value) ->
-                        PrefRow(key = key, value = value)
+                        PrefRow(
+                            key = key,
+                            value = value,
+                            onCopy = { onCopyText(key, "$key=$value") },
+                        )
                     }
                     if (entries.size > 12) {
                         TextButton(onClick = { showAllPrefs = !showAllPrefs }) {
@@ -575,9 +638,12 @@ fun DeveloperSystemTab(
 }
 
 @Composable
-private fun PrefRow(key: String, value: String) {
+private fun PrefRow(key: String, value: String, onCopy: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = "Copy $key", role = Role.Button, onClick = onCopy)
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

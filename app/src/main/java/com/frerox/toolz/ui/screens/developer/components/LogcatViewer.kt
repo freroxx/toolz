@@ -21,10 +21,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -53,7 +55,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -86,18 +90,33 @@ fun LogcatViewer(
     onClear: () -> Unit,
     onCopyAll: () -> Unit,
     onCopyWarnings: () -> Unit,
+    onCopyFiltered: (List<String>) -> Unit,
     onSendTestLog: () -> Unit,
     modifier: Modifier = Modifier,
+    listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
 ) {
-    var query by remember { mutableStateOf("") }
-    var severity by remember { mutableStateOf(LogcatSeverity.ALL) }
+    // Saveable so the filter survives rotation and tab switches (the viewer
+    // is disposed whenever Diagnostics leaves the composition).
+    var query by rememberSaveable { mutableStateOf("") }
+    var severityName by rememberSaveable { mutableStateOf(LogcatSeverity.ALL.name) }
+    val severity = LogcatSeverity.entries.firstOrNull { it.name == severityName }
+        ?: LogcatSeverity.ALL
     val filtered = remember(lines, query, severity) {
         filterLogcatLines(lines, query = query, severity = severity)
     }
-    val listState = rememberLazyListState()
+    var stickToBottom by remember { mutableStateOf(true) }
 
-    LaunchedEffect(filtered, tail) {
-        if (tail && filtered.isNotEmpty()) {
+    LaunchedEffect(listState, filtered.size) {
+        snapshotFlow {
+            listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+        }.collect { lastVisible ->
+            if (lastVisible != null && filtered.isNotEmpty()) {
+                stickToBottom = lastVisible >= filtered.lastIndex
+            }
+        }
+    }
+    LaunchedEffect(filtered.size, tail, stickToBottom) {
+        if (tail && stickToBottom && filtered.isNotEmpty()) {
             listState.scrollToItem(filtered.lastIndex)
         }
     }
@@ -131,6 +150,17 @@ fun LogcatViewer(
             }
             TextButton(onClick = onSendTestLog) {
                 Text("Test entry", style = MaterialTheme.typography.labelMedium)
+            }
+            if (filtered.size != lines.size) {
+                TextButton(
+                    onClick = { onCopyFiltered(filtered) },
+                    enabled = filtered.isNotEmpty(),
+                ) {
+                    Text(
+                        "Copy filtered (${filtered.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
             }
         }
 
@@ -178,7 +208,7 @@ fun LogcatViewer(
             LogcatSeverity.entries.forEach { option ->
                 FilterChip(
                     selected = severity == option,
-                    onClick = { severity = option },
+                    onClick = { severityName = option.name },
                     label = { Text(option.label, style = MaterialTheme.typography.labelMedium) },
                 )
             }
@@ -188,8 +218,17 @@ fun LogcatViewer(
             LogcatScope.entries.forEachIndexed { index, option ->
                 SegmentedButton(
                     selected = scope == option,
-                    onClick = { onScopeChange(option) },
-                    enabled = option == LogcatScope.APP || shizuku.authorized,
+                    // Tapping the locked segment explains how to unlock it
+                    // (the ViewModel message names the missing prerequisite)
+                    // instead of being a silent disabled dead end.
+                    onClick = {
+                        if (option == LogcatScope.SYSTEM && !shizuku.authorized) {
+                            onRequestShizukuPermission()
+                        } else {
+                            onScopeChange(option)
+                        }
+                    },
+                    enabled = true,
                     shape = SegmentedButtonDefaults.itemShape(index, LogcatScope.entries.size),
                     colors = SegmentedButtonDefaults.colors(
                         activeContainerColor = MaterialTheme.colorScheme.primary,
@@ -263,11 +302,36 @@ fun LogcatViewer(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                if (lines.isEmpty()) {
+                                    Row(
+                                        modifier = Modifier.padding(top = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        if (!tail) {
+                                            TextButton(onClick = onToggleTail) {
+                                                Text("Resume tail")
+                                            }
+                                        }
+                                        TextButton(onClick = onSendTestLog) {
+                                            Text("Send test entry")
+                                        }
+                                    }
+                                } else {
+                                    TextButton(
+                                        onClick = {
+                                            query = ""
+                                            severityName = LogcatSeverity.ALL.name
+                                        },
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    ) {
+                                        Text("Clear filter")
+                                    }
+                                }
                             }
                         }
                     }
                 } else {
-                    items(filtered) { line ->
+                    itemsIndexed(filtered, key = { index, _ -> index }) { _, line ->
                         Text(
                             text = prettyLogcatLine(line),
                             style = MaterialTheme.typography.labelSmall.copy(
@@ -281,6 +345,25 @@ fun LogcatViewer(
                                 .padding(vertical = 1.dp),
                         )
                     }
+                }
+            }
+            if (!stickToBottom && filtered.isNotEmpty()) {
+                FilledTonalButton(
+                    onClick = { stickToBottom = true },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowDownward,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "Latest",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
                 }
             }
         }

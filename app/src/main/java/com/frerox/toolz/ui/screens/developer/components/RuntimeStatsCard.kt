@@ -172,7 +172,11 @@ fun RuntimeStatsCard(
 
         Row(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "Heap pressure · last ${samples.size}s",
+                text = if (samples.size < 2) {
+                    "Heap pressure · collecting samples…"
+                } else {
+                    "Heap pressure · last ${samples.size}s"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),

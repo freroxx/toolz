@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -34,7 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -86,10 +88,15 @@ fun DeveloperDiagnosticsTab(
     onCopyReport: () -> Unit,
     onShareReport: () -> Unit,
     onShareFastReport: () -> Unit,
+    onCopyText: (String, String) -> Unit = { _, _ -> },
+    onCopyFilteredLogs: (List<String>) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
+    logcatListState: LazyListState = rememberLazyListState(),
 ) {
-    var fastReportInfoOpen by remember { mutableStateOf(false) }
+    var fastReportInfoOpen by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -101,11 +108,33 @@ fun DeveloperDiagnosticsTab(
                     supporting = "Local snapshot · no logs · no account data",
                     action = { DevPill("On device") },
                 )
-                DevKeyValue("App", "${appInfo.versionName} (${appInfo.versionCode})")
-                DevKeyValue("Build", appInfo.buildType, monospace = true)
-                DevKeyValue("Device", appInfo.deviceLabel)
-                DevKeyValue("Android", appInfo.androidLabel)
-                DevKeyValue("PID", appInfo.pid.toString(), monospace = true)
+                DevKeyValue(
+                    "App",
+                    "${appInfo.versionName} (${appInfo.versionCode})",
+                    onCopy = { onCopyText("App", "${appInfo.versionName} (${appInfo.versionCode})") },
+                )
+                DevKeyValue(
+                    "Build",
+                    appInfo.buildType,
+                    monospace = true,
+                    onCopy = { onCopyText("Build", appInfo.buildType) },
+                )
+                DevKeyValue(
+                    "Device",
+                    appInfo.deviceLabel,
+                    onCopy = { onCopyText("Device", appInfo.deviceLabel) },
+                )
+                DevKeyValue(
+                    "Android",
+                    appInfo.androidLabel,
+                    onCopy = { onCopyText("Android", appInfo.androidLabel) },
+                )
+                DevKeyValue(
+                    "PID",
+                    appInfo.pid.toString(),
+                    monospace = true,
+                    onCopy = { onCopyText("PID", appInfo.pid.toString()) },
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -193,7 +222,9 @@ fun DeveloperDiagnosticsTab(
                     onClear = onClearLogcat,
                     onCopyAll = onCopyAllLogs,
                     onCopyWarnings = onCopyWarnLogs,
+                    onCopyFiltered = onCopyFilteredLogs,
                     onSendTestLog = onSendTestLog,
+                    listState = logcatListState,
                 )
             }
         }
@@ -267,11 +298,12 @@ fun DeveloperDiagnosticsTab(
                     )
                 }
                 DevNotificationTest.entries.forEachIndexed { index, test ->
+                    // Rows stay tappable while notifications are blocked so the
+                    // tap explains why (snackbar) instead of doing nothing.
                     DevActionRow(
                         icon = Icons.Rounded.Notifications,
                         title = test.label,
                         supporting = test.channelId,
-                        enabled = notificationsEnabled,
                         onClick = { onSendNotification(test) },
                         trailing = if (test.id in postedNotificationIds) {
                             { DevPill("Active") }

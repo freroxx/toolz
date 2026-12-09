@@ -43,12 +43,16 @@ import java.util.Locale
 
 internal fun buildDeveloperCommands(
     viewModel: DeveloperModeViewModel,
+    spoofs: Map<DevToolId, Boolean>,
     logcatTail: Boolean,
     onToggleLogcatTail: () -> Unit,
     onSelectTab: (DeveloperTab) -> Unit,
     onOpenRoute: (String) -> Unit,
     onOpenRouteLauncher: () -> Unit,
+    onConfigureTool: (DevToolId) -> Unit,
+    onApplyPreset: (DevPreset) -> Unit,
     onCrash: (DevCrashTest) -> Unit,
+    onClearCrashHistory: () -> Unit,
     onResetFixtures: () -> Unit,
     onResetDeveloperMode: () -> Unit,
     onClearDatabase: () -> Unit,
@@ -114,7 +118,32 @@ internal fun buildDeveloperCommands(
                     DevPreset.SENSORS_LAB -> Icons.Rounded.Sensors
                     DevPreset.CHAOS -> Icons.Rounded.Casino
                 },
-                run = { viewModel.applyPreset(preset) },
+                run = { onApplyPreset(preset) },
+            ),
+        )
+    }
+    // Per-tool controls: the palette promises searchable commands, so every
+    // sandbox toggle and configurator must be reachable from here too.
+    DevToolId.entries.forEach { tool ->
+        val active = spoofs[tool] == true
+        add(
+            DevCommand(
+                title = if (active) {
+                    "Turn off ${tool.title} sandbox"
+                } else {
+                    "Turn on ${tool.title} sandbox"
+                },
+                subtitle = tool.subtitle.ifBlank { "Local fixture for ${tool.title}" },
+                icon = tool.icon,
+                run = { viewModel.setSpoof(tool, !active) },
+            ),
+        )
+        add(
+            DevCommand(
+                title = "Configure ${tool.title} sandbox",
+                subtitle = "Edit fixture values for ${tool.title}",
+                icon = tool.icon,
+                run = { onConfigureTool(tool) },
             ),
         )
     }
@@ -150,6 +179,14 @@ internal fun buildDeveloperCommands(
             subtitle = "Only warning, error and fatal log lines",
             icon = Icons.Rounded.ContentCopy,
             run = viewModel::copyWarningsAndErrors,
+        ),
+    )
+    add(
+        DevCommand(
+            title = "Copy all log lines",
+            subtitle = "The full current logcat stream",
+            icon = Icons.Rounded.ContentCopy,
+            run = viewModel::copyAllLogs,
         ),
     )
     add(
@@ -221,12 +258,31 @@ internal fun buildDeveloperCommands(
     }
     add(
         DevCommand(
-            title = "Send active-tool notification",
-            subtitle = "Posts developer ID 60001 on the active-tool channel",
-            icon = Icons.Rounded.Notifications,
-            run = { viewModel.sendTestNotification(DevNotificationTest.ACTIVE) },
+            title = "Log a handled exception",
+            subtitle = "Write one non-fatal error to the local log",
+            icon = Icons.Rounded.BugReport,
+            run = viewModel::logNonFatal,
         ),
     )
+    add(
+        DevCommand(
+            title = "Clear crash-lab history",
+            subtitle = "Remove every recorded test event",
+            icon = Icons.Rounded.DeleteSweep,
+            danger = true,
+            run = onClearCrashHistory,
+        ),
+    )
+    DevNotificationTest.entries.forEach { test ->
+        add(
+            DevCommand(
+                title = "Send ${test.label.lowercase(Locale.ROOT)} test notification",
+                subtitle = "Posts developer ID ${test.id} on the ${test.channelId} channel",
+                icon = Icons.Rounded.Notifications,
+                run = { viewModel.sendTestNotification(test) },
+            ),
+        )
+    }
 
     // System and maintenance
     add(

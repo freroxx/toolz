@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -194,9 +195,16 @@ fun DevKeyValue(
     value: String,
     modifier: Modifier = Modifier,
     monospace: Boolean = false,
+    onCopy: (() -> Unit)? = null,
 ) {
+    var rowModifier = modifier.fillMaxWidth()
+    if (onCopy != null) {
+        rowModifier = rowModifier
+            .clickable(onClickLabel = "Copy $label", role = Role.Button, onClick = onCopy)
+            .padding(vertical = 6.dp)
+    }
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = rowModifier,
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -214,6 +222,14 @@ fun DevKeyValue(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1.35f),
         )
+        if (onCopy != null) {
+            Icon(
+                imageVector = Icons.Rounded.ContentCopy,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(15.dp),
+            )
+        }
     }
 }
 
@@ -230,7 +246,7 @@ fun DevActionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, onClickLabel = title, role = Role.Button, onClick = onClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

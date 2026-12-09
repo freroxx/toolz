@@ -24,7 +24,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -41,6 +46,7 @@ fun CrashHistoryCard(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
     DevCard(modifier = modifier) {
         DevSectionTitle(
             title = "Crash-lab history",
@@ -72,8 +78,20 @@ fun CrashHistoryCard(
                 body = "Crash-lab events are written here before a deliberate crash, so you can verify the next launch.",
             )
         } else {
-            events.takeLast(6).reversed().forEach { event ->
+            val visible = if (expanded) events.reversed() else events.takeLast(6).reversed()
+            visible.forEach { event ->
                 CrashEventRow(event)
+            }
+            if (events.size > 6) {
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(
+                        if (expanded) {
+                            "Show latest 6 of ${events.size} events"
+                        } else {
+                            "Show all ${events.size} events"
+                        },
+                    )
+                }
             }
         }
     }

@@ -16,13 +16,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -64,10 +68,14 @@ fun DeveloperOverviewTab(
     onCopyReport: () -> Unit,
     onShareReport: () -> Unit,
     onOpenRoute: (String) -> Unit = {},
+    onOpenRouteLauncher: () -> Unit = {},
+    onRestart: () -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val activeTools = DevToolId.entries.filter { spoofs[it] == true }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -86,6 +94,39 @@ fun DeveloperOverviewTab(
                 icon = Icons.Rounded.Science,
                 text = "Fixture data lives in RAM. No database rows, files, network or sensor readings are changed.",
             )
+        }
+
+        item(key = "quick_actions") {
+            DevCard {
+                DevSectionTitle(
+                    title = "Quick actions",
+                    supporting = "Jump straight to the screens developers open most",
+                )
+                DevActionRow(
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    title = "Open any screen",
+                    supporting = "Search every argument-free route in the app",
+                    onClick = onOpenRouteLauncher,
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                )
+                DevActionRow(
+                    icon = Icons.Rounded.RestartAlt,
+                    title = "Restart app",
+                    supporting = "Apply the current sandbox selection to every screen now",
+                    onClick = onRestart,
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                )
+                DevActionRow(
+                    icon = Icons.Rounded.Description,
+                    title = "Open Diagnostics",
+                    supporting = "Live logcat, crash lab and notifications",
+                    onClick = onOpenDiagnostics,
+                )
+            }
         }
 
         item(key = "active") {

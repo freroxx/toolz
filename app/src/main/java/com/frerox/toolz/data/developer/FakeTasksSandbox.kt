@@ -42,9 +42,20 @@ object FakeTasksSandbox {
 
     private var nextId = 1000
 
+    /** DEV-SPOOF: RAM category list (mirrors the real settings categories). */
+    private val cats = MutableStateFlow<List<String>>(emptyList())
+    val categories: StateFlow<List<String>> = cats.asStateFlow()
+
+    fun addCategory(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty() || clean in cats.value) return
+        cats.value = (cats.value + clean).sorted()
+    }
+
     /** DEV-SPOOF: seeds a believable mixed-backlog board whenever the sandbox activates. */
     fun arm() {
         nextId = 1000
+        cats.value = listOf("Personal", "Dev", "Science", "Shopping", "Fitness", "Work")
         seedEvents()
         val now = System.currentTimeMillis()
         val day = 24 * 60 * 60 * 1000L
@@ -232,6 +243,17 @@ object FakeTasksSandbox {
         events.value = events.value.filterNot { it.id == event.id }
     }
 
+    /** DEV-SPOOF: RAM multi-delete by id (bulk select path). */
+    fun deleteEventsById(ids: Collection<Int>) {
+        val drop = ids.toSet()
+        events.value = events.value.filterNot { it.id in drop }
+    }
+
+    /** DEV-SPOOF: RAM wipe of every fixture event. */
+    fun clearEvents() {
+        events.value = emptyList()
+    }
+
     fun restoreEvent(event: EventEntry) {
         if (events.value.any { it.id >= event.id }) updateSeed(event.id)
         if (events.value.none { it.id == event.id }) events.value = events.value + event
@@ -244,6 +266,7 @@ object FakeTasksSandbox {
     fun reset() {
         active.value = emptyList()
         completedToday.value = emptyList()
+        cats.value = emptyList()
         nextId = 1000
         events.value = emptyList()
         nextEventId = 2000

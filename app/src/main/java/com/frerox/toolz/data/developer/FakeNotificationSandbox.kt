@@ -123,6 +123,40 @@ object FakeNotificationSandbox {
         entries.value = entries.value.filterNot { it.id == id }
     }
 
+    /** DEV-SPOOF: RAM soft delete — restorable from the sandbox trash. */
+    fun softDelete(id: Long) {
+        entries.value = entries.value.map {
+            if (it.id == id) it.copy(deletedAt = System.currentTimeMillis()) else it
+        }
+    }
+
+    /** DEV-SPOOF: RAM restore from the sandbox trash. */
+    fun restore(id: Long) {
+        entries.value = entries.value.map {
+            if (it.id == id) it.copy(deletedAt = null) else it
+        }
+    }
+
+    /** DEV-SPOOF: RAM permanent trash purge. */
+    fun emptyTrash() {
+        entries.value = entries.value.filter { it.deletedAt == null }
+    }
+
+    /** DEV-SPOOF: RAM pin flip (fresh-row readback lives in the VM). */
+    fun togglePin(id: Long) {
+        entries.value = entries.value.map {
+            if (it.id == id) it.copy(isPinned = !it.isPinned) else it
+        }
+    }
+
+    /** DEV-SPOOF: RAM batch pin set. */
+    fun setPinned(ids: Collection<Long>, pinned: Boolean) {
+        val set = ids.toSet()
+        entries.value = entries.value.map {
+            if (it.id in set) it.copy(isPinned = pinned) else it
+        }
+    }
+
     fun clearAll() {
         entries.value = emptyList()
     }

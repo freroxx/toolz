@@ -85,6 +85,15 @@ object FakeSearchSandbox {
         history.value = emptyList()
     }
 
+    /** DEV-SPOOF: RAM browser-visit removal — real BrowserHistoryStore stays untouched. */
+    fun removeBrowserVisit(url: String) {
+        browserVisits.value = browserVisits.value.filterNot { it.url == url }
+    }
+
+    fun clearBrowserVisits() {
+        browserVisits.value = emptyList()
+    }
+
     /**
      * DEV-SPOOF: believable result tiles for any query. Titles weave the query
      * in, snippets read like real SEO write-ups, ranks/engines mimic the merged-

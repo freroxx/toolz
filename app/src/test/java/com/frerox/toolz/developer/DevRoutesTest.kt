@@ -52,6 +52,13 @@ class DevRoutesTest {
     }
 
     @Test
+    fun `sub-screens of a sandboxed tool inherit its sandbox`() {
+        assertEquals(DevToolId.DOWNLOADER, routeToDevTool("media_downloader_settings"))
+        assertEquals(DevToolId.WHISPER, routeToDevTool("whisper_daily_ups?ownerId=42"))
+        assertEquals(DevToolId.WHISPER, routeToDevTool("whisper_auth"))
+    }
+
+    @Test
     fun `unknown and blank routes do not claim a sandbox`() {
         assertNull(routeToDevTool(null))
         assertNull(routeToDevTool(""))

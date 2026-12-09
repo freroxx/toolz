@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -30,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -76,15 +78,29 @@ internal fun DeveloperConsole(
     val storageState by viewModel.storageState.collectAsStateWithLifecycle()
     val prefsState by viewModel.prefsState.collectAsStateWithLifecycle()
 
-    var configuratorFor by remember { mutableStateOf<DevToolId?>(null) }
-    var routeLauncherOpen by remember { mutableStateOf(false) }
-    var crashToConfirm by remember { mutableStateOf<DevCrashTest?>(null) }
-    var showClearCrashHistory by remember { mutableStateOf(false) }
-    var showResetDeveloperMode by remember { mutableStateOf(false) }
-    var showResetFixtures by remember { mutableStateOf(false) }
-    var showClearDatabase by remember { mutableStateOf(false) }
-    var showResetOnboarding by remember { mutableStateOf(false) }
-    var showRestart by remember { mutableStateOf(false) }
+    // Dialog/sheet state is saveable (stored by enum name) so rotation and
+    // process recreation restore the open sheet instead of dropping it.
+    var configuratorName by rememberSaveable { mutableStateOf<String?>(null) }
+    val configuratorFor = DevToolId.entries.firstOrNull { it.name == configuratorName }
+    var routeLauncherOpen by rememberSaveable { mutableStateOf(false) }
+    var crashName by rememberSaveable { mutableStateOf<String?>(null) }
+    val crashToConfirm = DevCrashTest.entries.firstOrNull { it.name == crashName }
+    var presetName by rememberSaveable { mutableStateOf<String?>(null) }
+    val presetToConfirm = DevPreset.entries.firstOrNull { it.name == presetName }
+    var showClearCrashHistory by rememberSaveable { mutableStateOf(false) }
+    var showResetDeveloperMode by rememberSaveable { mutableStateOf(false) }
+    var showResetFixtures by rememberSaveable { mutableStateOf(false) }
+    var showClearDatabase by rememberSaveable { mutableStateOf(false) }
+    var showResetOnboarding by rememberSaveable { mutableStateOf(false) }
+    var showRestart by rememberSaveable { mutableStateOf(false) }
+
+    // Hoisted here (the console outlives every tab) so each tab's scroll
+    // position survives tab switches instead of resetting to the top.
+    val overviewListState = rememberLazyListState()
+    val sandboxesListState = rememberLazyListState()
+    val diagnosticsListState = rememberLazyListState()
+    val logcatListState = rememberLazyListState()
+    val systemListState = rememberLazyListState()
 
     val tab = DeveloperTab.entries.getOrElse(selectedTab) { DeveloperTab.OVERVIEW }
 
@@ -171,12 +187,15 @@ internal fun DeveloperConsole(
                     onEnableAll = viewModel::spoofAll,
                     onClearAll = viewModel::clearAllSpoofs,
                     onDisableTool = { tool -> viewModel.setSpoof(tool, false) },
-                    onApplyPreset = viewModel::applyPreset,
+                    onApplyPreset = { presetName = it.name },
                     onOpenSandboxes = { onSelectTab(DeveloperTab.SANDBOXES) },
                     onOpenDiagnostics = { onSelectTab(DeveloperTab.DIAGNOSTICS) },
                     onCopyReport = viewModel::copyBugReport,
                     onShareReport = viewModel::shareBugReport,
                     onOpenRoute = onOpenRoute,
+                    onOpenRouteLauncher = { routeLauncherOpen = true },
+                    onRestart = { showRestart = true },
+                    listState = overviewListState,
                 )
 
                 DeveloperTab.SANDBOXES -> DeveloperSandboxesTab(
@@ -186,7 +205,8 @@ internal fun DeveloperConsole(
                     onEnableAll = viewModel::spoofAll,
                     onClearAll = viewModel::clearAllSpoofs,
                     onToggleTool = viewModel::setSpoof,
-                    onConfigure = { configuratorFor = it },
+                    onConfigure = { configuratorName = it.name },
+                    listState = sandboxesListState,
                 )
 
                 DeveloperTab.DIAGNOSTICS -> DeveloperDiagnosticsTab(
@@ -210,7 +230,7 @@ internal fun DeveloperConsole(
                     onCopyWarnLogs = viewModel::copyWarningsAndErrors,
                     onSendTestLog = { viewModel.sendTestLog() },
                     onSetCrashNext = viewModel::setCrashOnNextLaunch,
-                    onCrash = { crashToConfirm = it },
+                    onCrash = { crashName = it.name },
                     onLogNonFatal = viewModel::logNonFatal,
                     onClearCrashHistory = { showClearCrashHistory = true },
                     onSendNotification = viewModel::sendTestNotification,
@@ -219,6 +239,10 @@ internal fun DeveloperConsole(
                     onCopyReport = viewModel::copyBugReport,
                     onShareReport = viewModel::shareBugReport,
                     onShareFastReport = viewModel::shareFastReport,
+                    onCopyText = viewModel::copyText,
+                    onCopyFilteredLogs = viewModel::copyFilteredLogs,
+                    listState = diagnosticsListState,
+                    logcatListState = logcatListState,
                 )
 
                 DeveloperTab.SYSTEM -> DeveloperSystemTab(
@@ -250,6 +274,9 @@ internal fun DeveloperConsole(
                     onOpenNotificationSettings = viewModel::openNotificationSettings,
                     onOpenSystemDeveloperOptions = viewModel::openSystemDeveloperOptions,
                     onOpenDiscord = viewModel::openDiscord,
+                    onCopyText = viewModel::copyText,
+                    onSdkOverrideChanged = viewModel::setSdkOverride,
+                    listState = systemListState,
                 )
             }
         }
@@ -263,7 +290,7 @@ internal fun DeveloperConsole(
             onUpdate = viewModel::updateSpoofParams,
             onToggle = { enabled -> viewModel.setSpoof(tool, enabled) },
             onOpenRoute = onOpenRoute,
-            onDismiss = { configuratorFor = null },
+            onDismiss = { configuratorName = null },
         )
     }
 
@@ -277,12 +304,16 @@ internal fun DeveloperConsole(
     if (paletteOpen) {
         val commands = buildDeveloperCommands(
             viewModel = viewModel,
+            spoofs = spoofs,
             logcatTail = logcatTail,
             onToggleLogcatTail = onToggleLogcatTail,
             onSelectTab = onSelectTab,
             onOpenRoute = onOpenRoute,
             onOpenRouteLauncher = { routeLauncherOpen = true },
-            onCrash = { crashToConfirm = it },
+            onConfigureTool = { configuratorName = it.name },
+            onApplyPreset = { presetName = it.name },
+            onCrash = { crashName = it.name },
+            onClearCrashHistory = { showClearCrashHistory = true },
             onResetFixtures = { showResetFixtures = true },
             onResetDeveloperMode = { showResetDeveloperMode = true },
             onClearDatabase = { showClearDatabase = true },
@@ -304,10 +335,26 @@ internal fun DeveloperConsole(
             icon = Icons.Rounded.BugReport,
             destructive = true,
             onConfirm = {
-                crashToConfirm = null
+                crashName = null
                 viewModel.triggerCrash(test)
             },
-            onDismiss = { crashToConfirm = null },
+            onDismiss = { crashName = null },
+        )
+    }
+
+    presetToConfirm?.let { preset ->
+        DevConfirmDialog(
+            title = "Apply ${preset.title} preset?",
+            body = "This replaces the current sandbox selection (${preset.toolCount} tools) " +
+                "and every fixture value with the preset's values. Your current fixture " +
+                "values will be lost.",
+            confirmLabel = "Apply preset",
+            icon = Icons.Rounded.Science,
+            onConfirm = {
+                presetName = null
+                viewModel.applyPreset(preset)
+            },
+            onDismiss = { presetName = null },
         )
     }
 

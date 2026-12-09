@@ -123,14 +123,17 @@ fun DeveloperModeScreen(
         if (devOn != true) paletteOpen = false
     }
 
+    // Consume only after the snackbar finishes: clearing state first changes
+    // this effect's key and cancels showSnackbar before it can be seen,
+    // silently swallowing every console confirmation.
     LaunchedEffect(message?.id) {
         val current = message ?: return@LaunchedEffect
-        viewModel.consumeMessage()
         snackbar.showSnackbar(
             message = current.text,
             withDismissAction = true,
             duration = SnackbarDuration.Short,
         )
+        viewModel.consumeMessage(current.id)
     }
 
     Scaffold(
@@ -235,7 +238,9 @@ fun DeveloperModeScreen(
 @Composable
 private fun DeveloperLoadingPanel() {
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .semantics { contentDescription = "Loading Developer Mode" },
         contentAlignment = Alignment.Center,
     ) {
         CircularProgressIndicator()
