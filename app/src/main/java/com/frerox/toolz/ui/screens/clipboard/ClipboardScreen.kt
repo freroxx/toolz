@@ -905,7 +905,6 @@ fun ClipboardScreen(
                 viewModel.completeOnboarding()
             },
             onAuthorizeShizuku = viewModel::requestShizukuAuthorization,
-            onGrantAppOp = viewModel::grantClipboardAppOp,
             onInstallShizuku = {
                 runCatching { context.startActivity(viewModel.shizukuInstallIntent()) }
             },
@@ -1102,7 +1101,7 @@ private fun NoticeHost(
                 content = scheme.onTertiaryContainer,
                 modifier = noticeModifier,
             )
-            !state.gate.capabilities.privilegedMasterEnabled && !state.gate.capabilities.appOpAllowed -> Notice(
+            !state.gate.capabilities.privilegedMasterEnabled && !state.gate.capabilities.shizukuAuthorized -> Notice(
             icon = Icons.Rounded.Security,
             container = scheme.errorContainer,
             content = scheme.onErrorContainer,
@@ -3032,7 +3031,6 @@ private fun OnboardingSheet(
     feedbackHostState: SnackbarHostState,
     onDismiss: () -> Unit,
     onAuthorizeShizuku: () -> Unit,
-    onGrantAppOp: () -> Unit,
     onInstallShizuku: () -> Unit,
     onOpenStatus: () -> Unit,
 ) {
@@ -3130,17 +3128,6 @@ private fun OnboardingSheet(
                     shape = SmallExpressiveShape,
                 ) {
                     Text(stringResource(R.string.st_ClipboardScreen_action_authorize))
-                }
-            }
-            if (state.gate.capabilities.shizukuAuthorized && !state.gate.capabilities.appOpAllowed) {
-                ToolzTonalExpressiveButton(
-                    onClick = onGrantAppOp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = ControlHeight),
-                    shape = SmallExpressiveShape,
-                ) {
-                    Text(stringResource(R.string.st_ClipboardScreen_action_grant_appop))
                 }
             }
             Row(
@@ -3655,7 +3642,6 @@ private fun StatusSheet(
                         ClipboardGate.CaptureMode.BACKGROUND_SHIZUKU ->
                             if (caps.isSui) stringResource(R.string.st_ClipboardScreen_path_sui_binder)
                             else stringResource(R.string.st_ClipboardScreen_path_shizuku_binder)
-                        ClipboardGate.CaptureMode.BACKGROUND_APP_OP -> stringResource(R.string.st_ClipboardScreen_path_appop)
                         ClipboardGate.CaptureMode.FOREGROUND -> stringResource(R.string.st_ClipboardScreen_path_foreground)
                     }
                     StatusRow(stringResource(R.string.st_ClipboardScreen_status_priv_enabled), caps.privilegedMasterEnabled)
@@ -3669,7 +3655,6 @@ private fun StatusSheet(
                     StatusRow(stringResource(R.string.st_ClipboardScreen_status_shizuku_running), caps.shizukuRunning)
                     StatusRow(stringResource(R.string.st_ClipboardScreen_status_shizuku_authorized), caps.shizukuAuthorized)
                     StatusRow(stringResource(R.string.st_ClipboardScreen_status_root_detected), caps.rootSuAvailable)
-                    StatusRow(stringResource(R.string.st_ClipboardScreen_status_appop), caps.appOpAllowed)
                     StatusRow(stringResource(R.string.st_ClipboardScreen_status_monitoring), state.settings.monitoring)
                     StatusRow(stringResource(R.string.st_ClipboardScreen_status_screenshots), state.settings.captureScreenshots)
                     if (state.settings.captureScreenshots) {
@@ -3784,26 +3769,6 @@ private fun StatusSheet(
                 ) {
                     Text(stringResource(R.string.st_ClipboardScreen_action_authorize))
                 }
-            } else if (!caps.appOpAllowed) {
-                ToolzTonalExpressiveButton(
-                    onClick = viewModel::grantClipboardAppOp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = ControlHeight),
-                    shape = SmallExpressiveShape,
-                ) {
-                    Text(stringResource(R.string.st_ClipboardScreen_action_grant_appop))
-                }
-            } else {
-                ToolzOutlinedExpressiveButton(
-                    onClick = viewModel::revokeClipboardAppOp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = ControlHeight),
-                    shape = SmallExpressiveShape,
-                ) {
-                    Text(stringResource(R.string.st_ClipboardScreen_action_revoke_appop))
-                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ToolzOutlinedExpressiveButton(
@@ -3846,11 +3811,6 @@ private fun StatusBanner(status: ClipboardGate.Status) {
     val (label, icon, color) = when (status) {
         ClipboardGate.Status.ACTIVE_SHIZUKU -> Triple(
             stringResource(R.string.st_ClipboardScreen_status_active_shizuku),
-            Icons.Rounded.CheckCircle,
-            MaterialTheme.colorScheme.primary,
-        )
-        ClipboardGate.Status.ACTIVE_APP_OP -> Triple(
-            stringResource(R.string.st_ClipboardScreen_status_active_appop),
             Icons.Rounded.CheckCircle,
             MaterialTheme.colorScheme.primary,
         )
@@ -4280,9 +4240,6 @@ private fun messageText(context: Context, event: ClipboardEvent.Message): String
         ClipboardMessage.AI_NOT_CONFIGURED -> context.getString(R.string.st_ClipboardScreen_message_ai_not_configured)
         ClipboardMessage.AI_FAILED -> context.getString(R.string.st_ClipboardScreen_message_ai_failed)
         ClipboardMessage.ONBOARDING_DONE -> context.getString(R.string.st_ClipboardScreen_message_onboarding_done)
-        ClipboardMessage.APP_OP_GRANTED -> context.getString(R.string.st_ClipboardScreen_message_appop_granted)
-        ClipboardMessage.APP_OP_FAILED -> context.getString(R.string.st_ClipboardScreen_message_appop_failed)
-        ClipboardMessage.APP_OP_REVOKED -> context.getString(R.string.st_ClipboardScreen_message_appop_revoked)
         ClipboardMessage.SHIZUKU_GRANTED -> context.getString(R.string.st_ClipboardScreen_message_shizuku_granted)
         ClipboardMessage.SHIZUKU_DENIED -> context.getString(R.string.st_ClipboardScreen_message_shizuku_denied)
         ClipboardMessage.SHIZUKU_NOT_RUNNING -> context.getString(R.string.st_ClipboardScreen_message_shizuku_not_running)

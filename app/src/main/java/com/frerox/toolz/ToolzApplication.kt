@@ -139,20 +139,15 @@ class ToolzApplication : Application(), Configuration.Provider {
             }
         }
         // Start ClipboardService on app launch whenever monitoring is enabled
-        // and a background capture path (Sui, Shizuku, Root su, or App-Op) is ready.
+        // and Shizuku is authorized. Shizuku is required for background
+        // capture: it is the only path that reads as the shell user.
         appScope.launch {
             try {
                 val monitoring = settingsRepository.clipboardMonitoringEnabled.first()
-                if (monitoring) {
-                    if (!com.frerox.toolz.data.clipboard.ClipboardGate.isClipboardAppOpAllowed(this@ToolzApplication) &&
-                        (com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized() ||
-                            com.frerox.toolz.util.shizuku.ShizukuHelper.isRootBinaryAvailable())
-                    ) {
-                        runCatching { shizukuShellExecutor.grantClipboardAppOp() }
-                    }
-                    if (com.frerox.toolz.data.clipboard.ClipboardGate.canCaptureInBackground(this@ToolzApplication)) {
-                        com.frerox.toolz.service.ClipboardService.startIfNeeded(this@ToolzApplication)
-                    }
+                if (monitoring &&
+                    com.frerox.toolz.data.clipboard.ClipboardGate.canCaptureInBackground(this@ToolzApplication)
+                ) {
+                    com.frerox.toolz.service.ClipboardService.startIfNeeded(this@ToolzApplication)
                 }
             } catch (_: Exception) {}
         }
@@ -162,9 +157,6 @@ class ToolzApplication : Application(), Configuration.Provider {
                     try {
                         val monitoring = settingsRepository.clipboardMonitoringEnabled.first()
                         if (monitoring) {
-                            if (!com.frerox.toolz.data.clipboard.ClipboardGate.isClipboardAppOpAllowed(this@ToolzApplication)) {
-                                runCatching { shizukuShellExecutor.grantClipboardAppOp() }
-                            }
                             com.frerox.toolz.service.ClipboardService.startIfNeeded(this@ToolzApplication)
                         }
                     } catch (_: Exception) {}

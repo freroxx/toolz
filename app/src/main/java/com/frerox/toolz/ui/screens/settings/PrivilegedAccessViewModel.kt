@@ -44,7 +44,6 @@ data class PrivilegedAccessUiState(
     val isSui: Boolean = false,
     val isRootMode: Boolean = false,
     val rootSuAvailable: Boolean = false,
-    val clipboardAppOpAllowed: Boolean = false,
     val clipboardMonitoring: Boolean = true,
     val purgeShotEnabled: Boolean = false,
     val privClipboard: Boolean = true,
@@ -122,7 +121,6 @@ class PrivilegedAccessViewModel @Inject constructor(
             isSui = running && ShizukuHelper.isSuiRaw(),
             isRootMode = running && ShizukuHelper.isRootModeRaw(),
             rootSuAvailable = ShizukuHelper.isRootBinaryAvailableRaw(),
-            clipboardAppOpAllowed = ClipboardGate.isClipboardAppOpAllowed(application),
         )
     }
 
@@ -196,32 +194,6 @@ class PrivilegedAccessViewModel @Inject constructor(
                 ClipboardService.startIfNeeded(application)
             }
             refresh()
-        }
-    }
-
-    fun toggleClipboardAppOp() {
-        viewModelScope.launch {
-            _runtime.update { it.copy(busyAction = "clipboard_appop") }
-            val currentlyAllowed = ClipboardGate.isClipboardAppOpAllowed(application)
-            val result = withContext(Dispatchers.IO) {
-                if (currentlyAllowed) shizukuExecutor.revokeClipboardAppOp()
-                else shizukuExecutor.grantClipboardAppOp()
-            }
-            val nowAllowed = ClipboardGate.isClipboardAppOpAllowed(application)
-            if (nowAllowed) {
-                ClipboardService.startIfNeeded(application)
-            }
-            refresh()
-            _runtime.update {
-                it.copy(
-                    busyAction = null,
-                    actionFeedback = when {
-                        !currentlyAllowed && nowAllowed -> application.getString(R.string.st_Privileged_Msg_AppOpGranted)
-                        currentlyAllowed && !nowAllowed -> application.getString(R.string.st_Privileged_Msg_AppOpRevoked)
-                        else -> result.combinedOutput.ifBlank { application.getString(R.string.st_Privileged_Msg_OpFailed) }
-                    },
-                )
-            }
         }
     }
 

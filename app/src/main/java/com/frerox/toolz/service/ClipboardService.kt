@@ -67,10 +67,10 @@ private const val TAG = "ClipboardService"
  * Foreground clipboard watcher.
  *
  * Android 10+ blocks background clipboard reads for ordinary apps. Toolz only
- * runs this service when a privileged read path is actually available:
- *
- *  - Shizuku authorized → `cmd clipboard get` through the shell user service.
- *  - `READ_CLIPBOARD` app-op granted → standard [ClipboardManager] reads.
+ * runs this service when Shizuku is authorized, and background reads go
+ * through the Shizuku user service, which calls `IClipboard` as the shell
+ * user (UID 2000). The Toolz UID app-op path is gone: the clipboard service
+ * checks the calling UID, so it never unlocked background reads.
  *
  * Otherwise the service stops and the UI falls back to manual capture, the QS
  * tile, the popup, share targets and `ACTION_PROCESS_TEXT`. No fake promises.
@@ -106,7 +106,6 @@ class ClipboardService : Service() {
     private var screenshotScanJob: Job? = null
     private val screenInteractive = MutableStateFlow(true)
     private var screenReceiverRegistered = false
-    private var autoAppOpAttempted = false
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -293,8 +292,7 @@ class ClipboardService : Service() {
     }
 
     private fun backgroundCapable(): Boolean =
-        gateStatus == ClipboardGate.Status.ACTIVE_SHIZUKU ||
-            gateStatus == ClipboardGate.Status.ACTIVE_APP_OP
+        gateStatus == ClipboardGate.Status.ACTIVE_SHIZUKU
 
     /**
      * Primary path: system listener. Safety net: adaptive interactive poll.
@@ -309,18 +307,6 @@ class ClipboardService : Service() {
             }
             try {
                 if (monitoringEnabled && backgroundCapable()) {
-                    // Grant READ_CLIPBOARD app-op once so OnPrimaryClipChangedListener
-                    // can fire on ROMs that honor it, while keeping ACTIVE_SHIZUKU
-                    // intact for IClipboard binder fallback on Android 13+.
-                    val privAllowed = privilegedClipboardAllowed
-                    if (privAllowed &&
-                        !autoAppOpAttempted &&
-                        gateStatus == ClipboardGate.Status.ACTIVE_SHIZUKU &&
-                        !ClipboardGate.isClipboardAppOpAllowed(this)
-                    ) {
-                        autoAppOpAttempted = true
-                        runCatching { shizukuExecutor.grantClipboardAppOp() }
-                    }
                     captureCurrentClipboard(source = ClipboardSource.POLL)
                     scanScreenshots(
                         minIntervalMs = SCREENSHOT_POLL_INTERVAL_MS,
@@ -331,10 +317,7 @@ class ClipboardService : Service() {
             } catch (e: Exception) {
                 Log.w(TAG, "Clipboard poll failed: ${e.message}")
             }
-            val interval = when (gateStatus) {
-                ClipboardGate.Status.ACTIVE_APP_OP -> APP_OP_POLL_INTERVAL_MS
-                else -> SHIZUKU_POLL_INTERVAL_MS
-            }
+            val interval = SHIZUKU_POLL_INTERVAL_MS
             delay(interval)
         }
     }
@@ -367,10 +350,16 @@ class ClipboardService : Service() {
             return
         }
         try {
-            // Rich reads preserve HTML, URIs, images and multi-item clips.
-            // Shizuku only returns plain text, so the standard read is tried
-            // first and Shizuku is the fallback when that read is denied.
-            val payload = readSystemClipboard(source) ?: readShizukuPayload(source) ?: return
+            // Background polls must read as the shell user through Shizuku:
+            // a Toolz-UID read returns empty while another app is focused.
+            // Foreground-capable captures (listener, manual) try the rich
+            // standard read first (HTML, URIs, multi-item clips), then fall
+            // back to the Shizuku plain-text read.
+            val payload = if (source == ClipboardSource.POLL) {
+                readShizukuPayload(source) ?: readSystemClipboard(source)
+            } else {
+                readSystemClipboard(source) ?: readShizukuPayload(source)
+            } ?: return
             val fingerprint = fingerprint(payload)
             // Writes initiated from the clipboard history already bumped the
             // entry through markCopied; capturing them again would double-bump
@@ -405,9 +394,7 @@ class ClipboardService : Service() {
 
     private suspend fun readShizukuPayload(source: String): ClipboardPayload? {
         if (!privilegedClipboardAllowed) return null
-        val shizukuReady = ShizukuHelper.isAuthorized()
-        val allowRootSu = source != ClipboardSource.POLL && ShizukuHelper.isRootBinaryAvailable()
-        if (!shizukuReady && !allowRootSu) return null
+        if (!ShizukuHelper.isAuthorized()) return null
         val text = try {
             shizukuExecutor.getClipboardText()
         } catch (e: Exception) {
@@ -688,16 +675,12 @@ class ClipboardService : Service() {
             !monitoringEnabled -> getString(R.string.st_ClipboardService_paused_title)
             gateStatus == ClipboardGate.Status.ACTIVE_SHIZUKU ->
                 getString(R.string.st_ClipboardService_watching_title)
-            gateStatus == ClipboardGate.Status.ACTIVE_APP_OP ->
-                getString(R.string.st_ClipboardService_watching_title)
             else -> getString(R.string.st_ClipboardService_setup_title)
         }
         val text = when {
             !monitoringEnabled -> getString(R.string.st_ClipboardService_paused_body)
             gateStatus == ClipboardGate.Status.ACTIVE_SHIZUKU ->
                 getString(R.string.st_ClipboardService_watching_shizuku)
-            gateStatus == ClipboardGate.Status.ACTIVE_APP_OP ->
-                getString(R.string.st_ClipboardService_watching_appop)
             else -> getString(R.string.st_ClipboardService_setup_body)
         }
         val toggleLabel = if (monitoringEnabled) {
@@ -754,7 +737,6 @@ class ClipboardService : Service() {
         const val EXTRA_DEDUPE = "extra_dedupe"
 
         private const val SHIZUKU_POLL_INTERVAL_MS = 4_000L
-        private const val APP_OP_POLL_INTERVAL_MS = 15_000L
         /** Polling interval for screenshot scans; the observer covers the live case. */
         private const val SCREENSHOT_POLL_INTERVAL_MS = 60_000L
         /** Give MediaStore a moment to finish writing a screenshot row/bytes. */

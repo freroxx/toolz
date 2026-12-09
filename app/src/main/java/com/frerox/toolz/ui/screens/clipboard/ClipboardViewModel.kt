@@ -161,9 +161,6 @@ enum class ClipboardMessage {
     AI_NOT_CONFIGURED,
     AI_FAILED,
     ONBOARDING_DONE,
-    APP_OP_GRANTED,
-    APP_OP_FAILED,
-    APP_OP_REVOKED,
     SHIZUKU_GRANTED,
     SHIZUKU_DENIED,
     SHIZUKU_NOT_RUNNING,
@@ -346,7 +343,6 @@ class ClipboardViewModel @Inject constructor(
 
     private var lastDeletedIds: List<Int> = emptyList()
     private var wasSandboxed = false
-    private var appOpAutoGrantAttempted = false
     private val manualCaptureMutex = Mutex()
     /**
      * Number of captures queued or running. The `busy` flag is derived from
@@ -496,7 +492,6 @@ class ClipboardViewModel @Inject constructor(
             settingsState.collect { settings ->
                 monitoringEnabled = settings.monitoring
                 syncGate(settings)
-                autoGrantAppOpIfNeeded(settings)
             }
         }
         viewModelScope.launch {
@@ -683,24 +678,6 @@ class ClipboardViewModel @Inject constructor(
         viewModelScope.launch {
             val settings = settingsState.first()
             syncGate(settings)
-            autoGrantAppOpIfNeeded(settings)
-        }
-    }
-
-    /**
-     * Finishes setup for users who authorized Shizuku in an older build (or
-     * from the Shizuku app): the READ_CLIPBOARD app-op is granted once per
-     * process so background reads keep working after an update. Failures stay
-     * silent here; the setup banner and the explicit grant button remain.
-     */
-    private suspend fun autoGrantAppOpIfNeeded(settings: ClipboardSettings) {
-        if (appOpAutoGrantAttempted || clipboardSandboxActive) return
-        if (!settings.onboardingSeen) return
-        val caps = ClipboardGate.capabilities(application, settings.onboardingSeen)
-        if (!caps.shizukuAuthorized || caps.appOpAllowed) return
-        appOpAutoGrantAttempted = true
-        if (ensureClipboardAppOp(notify = false)) {
-            syncGate(settings)
         }
     }
 
@@ -710,8 +687,7 @@ class ClipboardViewModel @Inject constructor(
             return
         }
         val shouldRun = monitoring &&
-            (status == ClipboardGate.Status.ACTIVE_SHIZUKU ||
-                status == ClipboardGate.Status.ACTIVE_APP_OP)
+            status == ClipboardGate.Status.ACTIVE_SHIZUKU
         if (shouldRun) {
             ClipboardService.startIfNeeded(application)
         } else {
@@ -796,17 +772,8 @@ class ClipboardViewModel @Inject constructor(
 
     fun completeOnboarding() {
         viewModelScope.launch {
-            // Close onboarding first. Granting the app-op goes through Shizuku
-            // and can take seconds; keeping the sheet open until it finishes
-            // made setup look frozen.
             settingsRepository.setClipboardOnboardingSeen(true)
             _events.send(ClipboardEvent.Message(ClipboardMessage.ONBOARDING_DONE))
-            refreshGate()
-            // If Shizuku was authorized during onboarding, also grant the
-            // READ_CLIPBOARD app-op. That makes standard ClipboardManager
-            // reads work in the background; the shell binder read is only a
-            // secondary path. A failure is reported but never blocks setup.
-            ensureClipboardAppOp()
             refreshGate()
         }
     }
@@ -822,9 +789,6 @@ class ClipboardViewModel @Inject constructor(
         if (ShizukuHelper.isAuthorized()) {
             viewModelScope.launch {
                 _events.send(ClipboardEvent.Message(ClipboardMessage.ALREADY_AUTHORIZED))
-                // Authorization may have been granted from the Shizuku app
-                // while Toolz was closed; finish the setup automatically.
-                ensureClipboardAppOp()
                 refreshGate()
             }
             return
@@ -843,58 +807,8 @@ class ClipboardViewModel @Inject constructor(
                         else ClipboardMessage.SHIZUKU_DENIED,
                     ),
                 )
-                if (granted) ensureClipboardAppOp()
                 refreshGate()
             }
-        }
-    }
-
-    fun grantClipboardAppOp() {
-        viewModelScope.launch {
-            if (!ShizukuHelper.isAuthorized()) {
-                _events.send(ClipboardEvent.Message(ClipboardMessage.APP_OP_FAILED))
-                refreshGate()
-                return@launch
-            }
-            ensureClipboardAppOp()
-            refreshGate()
-        }
-    }
-
-    /**
-     * Grants the `android:read_clipboard` app-op through Shizuku when needed.
-     *
-     * `appops set` can exit successfully even on ROMs that ignore the op, so
-     * the result is verified through AppOpsManager instead of trusting the
-     * exit code alone. Returns true only when the app-op is actually allowed.
-     */
-    private suspend fun ensureClipboardAppOp(notify: Boolean = true): Boolean {
-        if (ClipboardGate.isClipboardAppOpAllowed(application)) return true
-        if (!ShizukuHelper.isAuthorized()) return false
-        val result = shizukuExecutor.grantClipboardAppOp()
-        val allowed = ClipboardGate.isClipboardAppOpAllowed(application)
-        if (notify) {
-            _events.send(
-                ClipboardEvent.Message(
-                    if (allowed) ClipboardMessage.APP_OP_GRANTED else ClipboardMessage.APP_OP_FAILED,
-                    detail = result.combinedOutput.takeIf { it.isNotBlank() && !allowed },
-                ),
-            )
-        }
-        return allowed
-    }
-
-    fun revokeClipboardAppOp() {
-        viewModelScope.launch {
-            val result = shizukuExecutor.revokeClipboardAppOp()
-            _events.send(
-                ClipboardEvent.Message(
-                    if (result.isSuccess) ClipboardMessage.APP_OP_REVOKED
-                    else ClipboardMessage.APP_OP_FAILED,
-                    detail = result.combinedOutput.takeIf { it.isNotBlank() },
-                ),
-            )
-            refreshGate()
         }
     }
 

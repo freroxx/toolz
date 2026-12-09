@@ -17,41 +17,40 @@
 
 package com.frerox.toolz.data.clipboard
 
-import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Process
 import android.provider.Settings
 import com.frerox.toolz.util.shizuku.ShizukuHelper
 
 /**
  * Single source of truth for clipboard capture readiness.
  *
- * Android 10+ blocks background clipboard reads. Toolz uses Shizuku's shell
- * user service (`cmd clipboard get`) or, on ROMs where that command is not
- * available, the `android:read_clipboard` app-op granted through Shizuku.
- * Accessibility services do NOT grant clipboard access and are not offered as
- * a capture path. Without either capability the tool still works while Toolz
- * is in the foreground, plus manual paste, share target, ACTION_PROCESS_TEXT
- * and the QS popup.
+ * Android 10+ blocks background clipboard reads: `getPrimaryClip()` returns
+ * real data only to the foreground app or the default IME. The clipboard
+ * service checks the calling UID, so the `android:read_clipboard` app-op
+ * granted to Toolz's own UID does not unlock background reads. The only
+ * background path is Shizuku's user service, which calls `IClipboard`
+ * directly as the shell user (UID 2000). Shizuku authorization is therefore
+ * required for background capture. Accessibility services do NOT grant
+ * clipboard access and are not offered as a capture path. Without Shizuku
+ * the tool still works while Toolz is in the foreground, plus manual paste,
+ * share target, ACTION_PROCESS_TEXT and the QS popup.
  */
 object ClipboardGate {
 
     enum class Status {
         /** User paused monitoring in Toolz settings. */
         PAUSED,
-        /** Background capture through Shizuku's user service. */
+        /** Background capture through Shizuku's user service (shell UID). */
         ACTIVE_SHIZUKU,
-        /** Background capture through the Shizuku-granted read_clipboard app-op. */
-        ACTIVE_APP_OP,
         /** No background capability; foreground/manual/share capture still works. */
         FOREGROUND_ONLY,
         /** First run: onboarding has not been completed yet. */
         SETUP_REQUIRED,
     }
 
-    enum class CaptureMode { BACKGROUND_SHIZUKU, BACKGROUND_APP_OP, FOREGROUND }
+    enum class CaptureMode { BACKGROUND_SHIZUKU, FOREGROUND }
 
     data class Capabilities(
         val privilegedMasterEnabled: Boolean = true,
@@ -62,21 +61,11 @@ object ClipboardGate {
         val isRootMode: Boolean = false,
         val rootSuAvailable: Boolean = false,
         val backendMode: ShizukuHelper.BackendMode = ShizukuHelper.BackendMode.NONE,
-        val appOpAllowed: Boolean = false,
         val onboardingSeen: Boolean = false,
     ) {
-        val effectiveAppOp: Boolean
-            get() = appOpAllowed && (
-                shizukuAuthorized ||
-                    android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU
-                )
-        val backgroundCapable: Boolean get() = shizukuAuthorized || effectiveAppOp
+        val backgroundCapable: Boolean get() = shizukuAuthorized
         val preferredMode: CaptureMode
-            get() = when {
-                shizukuAuthorized -> CaptureMode.BACKGROUND_SHIZUKU
-                effectiveAppOp -> CaptureMode.BACKGROUND_APP_OP
-                else -> CaptureMode.FOREGROUND
-            }
+            get() = if (shizukuAuthorized) CaptureMode.BACKGROUND_SHIZUKU else CaptureMode.FOREGROUND
     }
 
     fun capabilities(context: Context, onboardingSeen: Boolean): Capabilities {
@@ -93,7 +82,6 @@ object ClipboardGate {
             isRootMode = running && ShizukuHelper.isRootMode(),
             rootSuAvailable = ShizukuHelper.isRootBinaryAvailable(),
             backendMode = ShizukuHelper.backendMode(),
-            appOpAllowed = isClipboardAppOpAllowed(context),
             onboardingSeen = onboardingSeen,
         )
     }
@@ -107,47 +95,18 @@ object ClipboardGate {
         val caps = capabilities(context, onboardingSeen)
         return when {
             caps.shizukuAuthorized -> Status.ACTIVE_SHIZUKU
-            caps.effectiveAppOp -> Status.ACTIVE_APP_OP
             !caps.onboardingSeen -> Status.SETUP_REQUIRED
             else -> Status.FOREGROUND_ONLY
         }
     }
 
-    /** True when Toolz can read the clipboard without being the focused app. */
-    fun canCaptureInBackground(context: Context): Boolean {
-        if (ShizukuHelper.isAuthorized()) return true
-        return android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU &&
-            isClipboardAppOpAllowed(context)
-    }
-
     /**
-     * Reads the local app-op state. Uses `unsafeCheckOpNoThrow` on API 29+
-     * and falls back to `checkOpNoThrow` on API 26–28.
+     * True when Toolz can read the clipboard without being the focused app.
+     * Only Shizuku authorization qualifies: it is the sole path that calls
+     * the clipboard service as the shell user instead of Toolz's own UID.
      */
-    fun isClipboardAppOpAllowed(context: Context): Boolean = try {
-        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
-        if (appOps == null) {
-            false
-        } else {
-            val mode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                appOps.unsafeCheckOpNoThrow(
-                    OP_READ_CLIPBOARD,
-                    Process.myUid(),
-                    context.packageName,
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                appOps.checkOpNoThrow(
-                    OP_READ_CLIPBOARD,
-                    Process.myUid(),
-                    context.packageName,
-                )
-            }
-            mode == AppOpsManager.MODE_ALLOWED
-        }
-    } catch (_: Exception) {
-        false
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun canCaptureInBackground(context: Context): Boolean = ShizukuHelper.isAuthorized()
 
     fun shizukuInstallIntent(): Intent = Intent(
         Intent.ACTION_VIEW,
@@ -158,10 +117,4 @@ object ClipboardGate {
         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
         Uri.fromParts("package", context.packageName, null),
     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
-    /** App-op name accepted by `appops set`. */
-    const val OP_READ_CLIPBOARD = "android:read_clipboard"
-
-    /** Shell op name accepted by `appops set` (no namespace prefix). */
-    const val OP_READ_CLIPBOARD_SHELL = "READ_CLIPBOARD"
 }

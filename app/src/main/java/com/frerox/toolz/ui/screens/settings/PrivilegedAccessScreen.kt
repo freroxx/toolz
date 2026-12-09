@@ -269,14 +269,6 @@ fun PrivilegedAccessScreen(
                     masterEnabled = state.masterEnabled,
                     onCheckedChange = { haptic.tick(); viewModel.setPrivilegedClipboard(it) },
                     onOpen = { haptic.click(); onOpenRoute(Screen.Clipboard.route) },
-                    inlineActionLabel = if (state.masterEnabled && state.privClipboard && (state.shizukuAuthorized || state.rootSuAvailable)) {
-                        stringResource(
-                            if (state.clipboardAppOpAllowed) R.string.st_Privileged_Tool_Clipboard_Revoke
-                            else R.string.st_Privileged_Tool_Clipboard_Grant,
-                        )
-                    } else null,
-                    inlineActionBusy = state.busyAction == "clipboard_appop",
-                    onInlineAction = { haptic.click(); viewModel.toggleClipboardAppOp() },
                 )
             }
 
@@ -521,7 +513,6 @@ private fun BackendHero(
                     CapabilityChip(stringResource(R.string.st_Privileged_Chip_Authorized), state.shizukuAuthorized)
                     if (state.isSui) CapabilityChip(stringResource(R.string.st_Privileged_Chip_Sui), true)
                     if (state.rootSuAvailable) CapabilityChip(stringResource(R.string.st_Privileged_Chip_Root), true)
-                    CapabilityChip(stringResource(R.string.st_Privileged_Chip_AppOp), state.clipboardAppOpAllowed)
                 }
 
                 AnimatedVisibility(visible = state.shellTestResult != null) {
