@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PushPin
@@ -53,6 +54,7 @@ fun QuickToolzBottomSheet(
     val categories by viewModel.categories.collectAsState(initial = emptyList())
     val pinnedTools by viewModel.pinnedTools.collectAsState(initial = emptySet())
     val recentTools by viewModel.recentTools.collectAsState(initial = emptyList())
+    val customActions by viewModel.customActions.collectAsState(initial = emptyList())
 
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val containerColor = if (liquidGlassEnabled) {
@@ -137,6 +139,28 @@ fun QuickToolzBottomSheet(
                 Spacer(modifier = Modifier.height(32.dp))
             }
 
+            if (customActions.isNotEmpty()) {
+                ExpressiveStatePill(
+                    text = "Actions",
+                    icon = Icons.Rounded.Bolt,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    itemsIndexed(items = customActions.distinctBy { it.id }.take(10)) { index, action ->
+                        StaggeredEntrance(index = index + 6) {
+                            QuickActionItem(action, onRun = {
+                                viewModel.executeCustomAction(action, onNavigate = onNavigate)
+                            })
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(32.dp))
+            }
+
             ExpressiveCard(
                 onClick = {},
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -161,6 +185,67 @@ fun QuickToolzBottomSheet(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun QuickActionItem(
+    action: com.frerox.toolz.data.dashboard.CustomActionEntity,
+    onRun: () -> Unit,
+) {
+    val haptic = rememberToolzHapticFeedback()
+    val accent = Color(action.colorHex)
+
+    ExpressiveCard(
+        onClick = {
+            haptic.click()
+            onRun()
+        },
+        modifier = Modifier.size(width = 110.dp, height = 120.dp),
+        containerColor = accent.copy(alpha = 0.08f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.15f)),
+        shape = RoundedCornerShape(28.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp).fillMaxSize(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Surface(
+                modifier = Modifier.size(48.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = accent.copy(alpha = 0.12f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = com.frerox.toolz.data.dashboard.DashboardIconCatalog.resolve(
+                            action.iconName, Icons.Rounded.Bolt,
+                        ),
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = action.title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = action.subtitle?.takeIf { it.isNotBlank() } ?: "Run action",
+                style = MaterialTheme.typography.labelSmall,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

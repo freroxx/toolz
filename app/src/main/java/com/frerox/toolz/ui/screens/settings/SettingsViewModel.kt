@@ -129,6 +129,27 @@ class SettingsViewModel @Inject constructor(
     val pillLiquidGlassEnabled = repository.pillLiquidGlassEnabled
     val pillBatteryEnabled = repository.pillBatteryEnabled
     val pillActionsEnabled = repository.pillActionsEnabled
+    val customActions = dashboardLayoutRepository.customActions
+
+    /** Pin/unpin an existing saved action for the pill (cap enforced). */
+    fun setCustomActionPinnedToPill(actionId: String, pinned: Boolean) {
+        viewModelScope.launch {
+            val dao = database.dashboardDao()
+            val current = dao.getCustomActionById(actionId) ?: return@launch
+            if (pinned && !current.pinToPill) {
+                val pinnedCount = dao.getCustomActionsOnce().count { it.pinToPill }
+                if (pinnedCount >= com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS) {
+                    Toast.makeText(
+                        context,
+                        "Pill is full — unpin an action first (max ${com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS})",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    return@launch
+                }
+            }
+            dao.upsertCustomAction(current.copy(pinToPill = pinned))
+        }
+    }
     val dashboardGridColumns = repository.dashboardGridColumns
     val dashboardDensity = repository.dashboardDensity
     val dashboardShowToolLabels = repository.dashboardShowToolLabels

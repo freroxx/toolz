@@ -17,9 +17,11 @@
 
 package com.frerox.toolz.data.dashboard
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import com.frerox.toolz.data.music.MusicDao
@@ -32,7 +34,9 @@ import com.frerox.toolz.ui.screens.sensors.VoiceRecorderViewModel
 import com.frerox.toolz.ui.screens.time.PomodoroViewModel
 import com.frerox.toolz.ui.screens.time.StopwatchViewModel
 import com.frerox.toolz.ui.screens.time.TimerViewModel
+import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.security.SecureRandom
 import javax.inject.Inject
@@ -65,100 +69,170 @@ class ToolActionExecutor @Inject constructor(
         recorderViewModel: VoiceRecorderViewModel? = null,
         caffeinateViewModel: CaffeinateViewModel? = null,
     ): ActionExecutionResult {
-        dashboardDao.recordActionRun(action.id)
         val params = ActionParamsPayload.fromJson(action.paramsJson)
+        // Known templates own their route (ToolActionRegistry.resolveRoute):
+        // the persisted copy can predate a route rename (or come from a
+        // backup), and a blank/unfilled-template route can never navigate.
+        val route: String? = ToolActionRegistry.resolveRoute(action.actionTypeId, action.toolRoute)
+            .takeIf { ToolActionRegistry.isValidRoute(it) }
 
         val result: ActionExecutionResult = when (action.actionTypeId) {
             "timer_start_preset" -> {
-                val mins = (params.intValues["minutes"] ?: 5).coerceIn(1, 180)
+                val mins = durationMinutes(params)
                 val durationMs = mins * 60_000L
                 timerViewModel?.startPresetDuration(durationMs)
                 ActionExecutionResult(
                     success = timerViewModel != null,
-                    feedbackMessage = "Started ${mins}m timer",
-                    navigateRoute = if (action.openToolAfterRun) action.toolRoute else null,
+                    feedbackMessage = if (timerViewModel != null) "Started ${mins}m timer" else "Open Timer to start ${mins}m timer",
+                    navigateRoute = if (timerViewModel == null || action.openToolAfterRun) route else null,
                 )
             }
             "timer_toggle" -> {
-                timerViewModel?.toggleStartStop()
+                // TimerViewModel.toggleStartStop() with no duration staged is
+                // a silent no-op (it only posts a message the dashboard never
+                // shows); don't claim a toggle that did not happen.
+                val state = timerViewModel?.uiState?.value
+                val nothingToToggle = state != null && !state.isRunning && !state.isRinging &&
+                    state.remainingTime <= 0L &&
+                    state.selectedHours == 0 && state.selectedMinutes == 0 && state.selectedSeconds == 0
+                if (timerViewModel != null && !nothingToToggle) timerViewModel.toggleStartStop()
                 ActionExecutionResult(
-                    success = timerViewModel != null,
-                    feedbackMessage = "Toggled timer",
-                    navigateRoute = if (action.openToolAfterRun) action.toolRoute else null,
+                    success = timerViewModel != null && !nothingToToggle,
+                    feedbackMessage = when {
+                        timerViewModel == null -> "Open Timer to run this action"
+                        nothingToToggle -> "Set a timer duration first"
+                        else -> "Toggled timer"
+                    },
+                    navigateRoute = if (timerViewModel == null || action.openToolAfterRun) route else null,
                 )
             }
             "pomodoro_start" -> {
-                pomodoroViewModel?.toggleStartStop()
+                // This action promises "Start focus session": never let its
+                // toggle call PAUSE an already-running session.
+                val alreadyRunning = pomodoroViewModel?.uiState?.value?.isRunning == true
+                if (pomodoroViewModel != null && !alreadyRunning) pomodoroViewModel.toggleStartStop()
                 ActionExecutionResult(
                     success = pomodoroViewModel != null,
-                    feedbackMessage = "Pomodoro updated",
-                    navigateRoute = if (action.openToolAfterRun) action.toolRoute else null,
+                    feedbackMessage = when {
+                        pomodoroViewModel == null -> "Open Pomodoro to run this action"
+                        alreadyRunning -> "Pomodoro already running"
+                        else -> "Pomodoro started"
+                    },
+                    navigateRoute = if (pomodoroViewModel == null || action.openToolAfterRun) route else null,
                 )
             }
             "stopwatch_toggle" -> {
                 stopwatchViewModel?.toggleStartStop()
                 ActionExecutionResult(
                     success = stopwatchViewModel != null,
-                    feedbackMessage = "Toggled stopwatch",
-                    navigateRoute = if (action.openToolAfterRun) action.toolRoute else null,
+                    feedbackMessage = if (stopwatchViewModel != null) "Toggled stopwatch" else "Open Stopwatch to run this action",
+                    navigateRoute = if (stopwatchViewModel == null || action.openToolAfterRun) route else null,
                 )
             }
             "stopwatch_lap" -> {
-                stopwatchViewModel?.lap()
+                // lap() silently rejects laps while paused/stopped (or at
+                // zero elapsed); mirror that gate so feedback stays honest.
+                val swState = stopwatchViewModel?.uiState?.value
+                val lapReady = swState != null && swState.isRunning && swState.elapsedTime > 0L
+                if (lapReady) stopwatchViewModel?.lap()
                 ActionExecutionResult(
-                    success = stopwatchViewModel != null,
-                    feedbackMessage = "Recorded lap",
-                    navigateRoute = if (action.openToolAfterRun) action.toolRoute else null,
+                    success = lapReady,
+                    feedbackMessage = when {
+                        stopwatchViewModel == null -> "Open Stopwatch to run this action"
+                        !lapReady -> "Stopwatch isn't running"
+                        else -> "Recorded lap"
+                    },
+                    navigateRoute = if (stopwatchViewModel == null || action.openToolAfterRun) route else null,
                 )
             }
             "caffeinate_toggle" -> {
                 caffeinateViewModel?.toggleService()
                 ActionExecutionResult(
                     success = caffeinateViewModel != null,
-                    feedbackMessage = "Toggled Caffeinate",
-                    navigateRoute = if (action.openToolAfterRun) action.toolRoute else null,
+                    feedbackMessage = if (caffeinateViewModel != null) "Toggled Caffeinate" else "Open Caffeinate to run this action",
+                    navigateRoute = if (caffeinateViewModel == null || action.openToolAfterRun) route else null,
                 )
             }
             "music_most_played" -> {
                 val tracks = musicDao.getAllTracks().first()
                 val top = tracks.maxByOrNull { it.totalListenMs } ?: tracks.firstOrNull()
-                if (top != null && musicViewModel != null) {
-                    musicViewModel.playTrack(top, tracks)
-                    ActionExecutionResult(
-                        success = true,
-                        feedbackMessage = "Playing ${top.title}",
-                        navigateRoute = if (action.openToolAfterRun) action.toolRoute else null,
-                    )
-                } else {
-                    ActionExecutionResult(
+                when {
+                    top == null -> ActionExecutionResult(
                         success = false,
                         feedbackMessage = "No tracks in library",
-                        navigateRoute = action.toolRoute,
+                        navigateRoute = route,
                     )
+                    musicViewModel == null -> ActionExecutionResult(
+                        success = false,
+                        feedbackMessage = "Open Music Player to run this action",
+                        navigateRoute = route,
+                    )
+                    else -> {
+                        musicViewModel.playTrack(top, tracks)
+                        ActionExecutionResult(
+                            success = true,
+                            feedbackMessage = "Playing ${top.title}",
+                            navigateRoute = if (action.openToolAfterRun) route else null,
+                        )
+                    }
                 }
             }
             "music_toggle" -> {
-                musicViewModel?.togglePlayPause()
+                // With no library, queue, or current track the transport has
+                // nothing to rebuild or toggle — it would no-op silently.
+                val musicState = musicViewModel?.uiState?.value
+                val libraryEmpty = musicState != null && musicState.currentTrack == null &&
+                    musicState.queue.isEmpty() && musicState.tracks.isEmpty()
+                if (musicViewModel != null && !libraryEmpty) musicViewModel.togglePlayPause()
                 ActionExecutionResult(
-                    success = musicViewModel != null,
-                    feedbackMessage = "Toggled music playback",
-                    navigateRoute = if (action.openToolAfterRun) action.toolRoute else null,
+                    success = musicViewModel != null && !libraryEmpty,
+                    feedbackMessage = when {
+                        musicViewModel == null -> "Open Music Player to run this action"
+                        libraryEmpty -> "No tracks in library"
+                        else -> "Toggled music playback"
+                    },
+                    navigateRoute = if (musicViewModel == null || action.openToolAfterRun) route else null,
                 )
             }
             "music_shuffle" -> {
-                musicViewModel?.shuffleRemaining()
+                // QueueManager.shuffleRemaining() no-ops unless more than two
+                // items remain from the current position; mirror that gate.
+                val musicState = musicViewModel?.uiState?.value
+                val nothingToShuffle = musicState != null &&
+                    musicState.queue.size <= musicState.currentQueueIndex + 2
+                if (musicViewModel != null && !nothingToShuffle) musicViewModel.shuffleRemaining()
                 ActionExecutionResult(
-                    success = musicViewModel != null,
-                    feedbackMessage = "Shuffled queue",
-                    navigateRoute = if (action.openToolAfterRun) action.toolRoute else null,
+                    success = musicViewModel != null && !nothingToShuffle,
+                    feedbackMessage = when {
+                        musicViewModel == null -> "Open Music Player to run this action"
+                        nothingToShuffle -> "Nothing to shuffle yet"
+                        else -> "Shuffled queue"
+                    },
+                    navigateRoute = if (musicViewModel == null || action.openToolAfterRun) route else null,
                 )
             }
             "recorder_start" -> {
-                recorderViewModel?.startRecording()
+                // Without RECORD_AUDIO the service's start fails silently
+                // (exception swallowed there); never claim a recording that
+                // did not start. The recorder screen is where permission
+                // can be granted, so still navigate there.
+                val micGranted = ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.RECORD_AUDIO,
+                ) == PackageManager.PERMISSION_GRANTED
+                val recState = recorderViewModel?.uiState?.value
+                val alreadyRecording = recState != null && recState.isRecording && !recState.isPaused
+                if (recorderViewModel != null && micGranted && !alreadyRecording) {
+                    recorderViewModel.startRecording()
+                }
                 ActionExecutionResult(
-                    success = true,
-                    feedbackMessage = "Recording started",
-                    navigateRoute = action.toolRoute,
+                    success = recorderViewModel != null && micGranted,
+                    feedbackMessage = when {
+                        recorderViewModel == null -> "Open Voice Recorder to start recording"
+                        !micGranted -> "Microphone permission needed — recording not started"
+                        alreadyRecording -> "Already recording"
+                        else -> "Recording started"
+                    },
+                    navigateRoute = route,
                 )
             }
             "flashlight_toggle" -> {
@@ -167,8 +241,12 @@ class ToolActionExecutor @Inject constructor(
                 if (toggled) flashlightRepository.setOn(next)
                 ActionExecutionResult(
                     success = toggled,
-                    feedbackMessage = if (next) "Flashlight on" else "Flashlight off",
-                    navigateRoute = if (action.openToolAfterRun) action.toolRoute else null,
+                    feedbackMessage = when {
+                        !toggled -> "Couldn't toggle flashlight"
+                        next -> "Flashlight on"
+                        else -> "Flashlight off"
+                    },
+                    navigateRoute = if (action.openToolAfterRun) route else null,
                 )
             }
             "notepad_new" -> {
@@ -184,29 +262,73 @@ class ToolActionExecutor @Inject constructor(
                 ActionExecutionResult(
                     success = true,
                     feedbackMessage = "Created \"$title\"",
-                    navigateRoute = action.toolRoute,
+                    navigateRoute = route,
                 )
             }
             "passgen_copy" -> {
-                val len = (params.intValues["length"] ?: 16).coerceIn(8, 32)
+                val len = passwordLength(params)
                 val pw = generateStrongPassword(len)
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                cm?.setPrimaryClip(ClipData.newPlainText("Toolz Password", pw))
+                val copied = cm != null && runCatching {
+                    val manager = cm ?: return@runCatching false
+                    manager.setPrimaryClip(ClipData.newPlainText("Toolz Password", pw))
+                    true
+                }.getOrDefault(false)
                 ActionExecutionResult(
-                    success = true,
-                    feedbackMessage = "Copied ${len}-char password",
-                    navigateRoute = if (action.openToolAfterRun) action.toolRoute else null,
+                    success = copied,
+                    feedbackMessage = if (copied) "Copied ${len}-char password" else "Couldn't copy password",
+                    navigateRoute = if (action.openToolAfterRun) route else null,
                 )
             }
             else -> {
-                ActionExecutionResult(
-                    success = true,
-                    feedbackMessage = "Opened ${action.title}",
-                    navigateRoute = action.toolRoute,
-                )
+                // Navigation-only templates (todo_open, scanner_open, …) and
+                // unknown ids restored from newer backups land here. Never
+                // claim success for a route that cannot navigate anywhere;
+                // the fallback itself (open the tool) stays the degradation.
+                if (route != null) {
+                    ActionExecutionResult(
+                        success = true,
+                        feedbackMessage = "Opened ${action.title}",
+                        navigateRoute = route,
+                    )
+                } else {
+                    ActionExecutionResult(
+                        success = false,
+                        feedbackMessage = "Couldn't open ${action.title}",
+                        navigateRoute = null,
+                    )
+                }
+            }
+        }
+        // Count only runs that actually did something, and never let the
+        // bookkeeping write fail an action that already succeeded.
+        if (result.success) {
+            try {
+                dashboardDao.recordActionRun(action.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort telemetry; the action itself already ran.
             }
         }
         return result
+    }
+
+    // Defaults/ranges come from the registry spec (single source of truth)
+    // so a template change cannot leave the executor coercing to stale values.
+    private fun durationMinutes(params: ActionParamsPayload): Int {
+        val spec = ToolActionRegistry.findById("timer_start_preset")?.params
+            ?.filterIsInstance<ActionParamSpec.DurationMinutes>()?.firstOrNull()
+        return params.coercedInt(spec?.key ?: "minutes", spec?.defaultMinutes ?: 5, min = 1, max = 180)
+    }
+
+    private fun passwordLength(params: ActionParamsPayload): Int {
+        val spec = ToolActionRegistry.findById("passgen_copy")?.params
+            ?.filterIsInstance<ActionParamSpec.IntRangeValue>()?.firstOrNull()
+        return params.coercedInt(
+            spec?.key ?: "length", spec?.defaultValue ?: 16,
+            min = spec?.min ?: 8, max = spec?.max ?: 32,
+        )
     }
 
     private fun toggleHardwareTorch(enable: Boolean): Boolean {

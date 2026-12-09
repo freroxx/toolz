@@ -41,6 +41,9 @@ import com.frerox.toolz.data.clipboard.ClipboardHashAttachment
 import com.frerox.toolz.data.clipboard.ClipboardHashing
 import com.frerox.toolz.data.clipboard.ClipboardType
 import com.frerox.toolz.data.crypto.CryptoHistoryEntry
+import com.frerox.toolz.data.dashboard.CustomActionEntity
+import com.frerox.toolz.data.dashboard.DashboardBackupPayload
+import com.frerox.toolz.data.dashboard.GridItemType
 import com.frerox.toolz.data.focus.AppLimit
 import com.frerox.toolz.data.focus.CaffeinateApp
 import com.frerox.toolz.data.math.MathHistory
@@ -964,7 +967,17 @@ class LocalBackupManager @Inject constructor(
                     com.frerox.toolz.data.dashboard.DashboardBackupPayload.serializer(),
                     json,
                 )
-                database.dashboardDao().restoreBackupPayload(payload)
+                val sanitized = sanitizeDashboardBackupPayloadForRestore(payload)
+                if (sanitized.customActions.size != payload.customActions.size ||
+                    sanitized.gridItems.size != payload.gridItems.size
+                ) {
+                    android.util.Log.w(
+                        "LocalBackupManager",
+                        "Dashboard restore dropped ${payload.customActions.size - sanitized.customActions.size} invalid custom actions " +
+                            "and ${payload.gridItems.size - sanitized.gridItems.size} dangling action tiles",
+                    )
+                }
+                database.dashboardDao().restoreBackupPayload(sanitized)
                 if (payload.recentToolEntries.isNotEmpty() || payload.recentToolsRows != null) {
                     settingsRepository.restoreRecentToolsRaw(
                         entries = payload.recentToolEntries,
@@ -1412,3 +1425,86 @@ class LocalBackupManager @Inject constructor(
         )
     }
 }
+
+/**
+ * Validate a restored dashboard payload's custom actions before
+ * `DashboardDao.restoreBackupPayload` wipe-and-replaces them.
+ *
+ * A backup file is untrusted input: without this pass a crafted/old payload
+ * restores actions with blank ids, duplicate ids, whitespace-bearing routes
+ * (fed straight into the navigator by the executor), unbounded titles/params,
+ * and ACTION_BUTTON/ACTION_WIDGET grid tiles referencing actions that do not
+ * exist (rendered as dead blank tiles). Old (pre-custom-actions) payloads
+ * carry no actions at all, so their action tiles are dropped instead of
+ * resurrecting as blanks. Non-action grid items pass through untouched.
+ * Pure — unit-tested without Android.
+ */
+internal fun sanitizeDashboardBackupPayloadForRestore(
+    payload: DashboardBackupPayload,
+): DashboardBackupPayload {
+    val keptActions = payload.customActions
+        .mapNotNull { action ->
+            val id = action.id.trim()
+            if (id.isEmpty() || id.length > MAX_RESTORED_ACTION_ID_LENGTH ||
+                !id.all { it.isLetterOrDigit() || it == '_' || it == '-' }
+            ) {
+                return@mapNotNull null
+            }
+            val title = action.title.trim().take(MAX_RESTORED_ACTION_TEXT_LENGTH)
+            if (title.isEmpty()) return@mapNotNull null
+            val route = action.toolRoute.trim()
+            if (route.isEmpty() || route.length > MAX_RESTORED_ACTION_ROUTE_LENGTH ||
+                route.any { it.isWhitespace() }
+            ) {
+                return@mapNotNull null
+            }
+            val typeId = action.actionTypeId.trim()
+            if (typeId.isEmpty() || typeId.length > MAX_RESTORED_ACTION_ID_LENGTH) {
+                return@mapNotNull null
+            }
+            action.copy(
+                id = id,
+                title = title,
+                toolRoute = route,
+                actionTypeId = typeId,
+                subtitle = action.subtitle?.trim()
+                    ?.take(MAX_RESTORED_ACTION_TEXT_LENGTH)
+                    ?.ifEmpty { null },
+                iconName = action.iconName.trim()
+                    .take(MAX_RESTORED_ACTION_ID_LENGTH)
+                    .ifEmpty { "bolt" },
+                paramsJson = if (action.paramsJson.length > MAX_RESTORED_PARAMS_LENGTH) {
+                    "{}"
+                } else {
+                    action.paramsJson.ifBlank { "{}" }
+                },
+            )
+        }
+        .distinctBy { it.id }
+        .take(MAX_RESTORED_CUSTOM_ACTIONS)
+
+    val keptActionIds = keptActions.mapTo(HashSet()) { it.id }
+    val keptItems = payload.gridItems.filter { item ->
+        item.itemType !in ACTION_GRID_ITEM_TYPES || item.refId in keptActionIds
+    }
+
+    return if (keptActions.size == payload.customActions.size &&
+        keptItems.size == payload.gridItems.size &&
+        keptActions == payload.customActions
+    ) {
+        payload
+    } else {
+        payload.copy(customActions = keptActions, gridItems = keptItems)
+    }
+}
+
+private const val MAX_RESTORED_CUSTOM_ACTIONS = 500
+private const val MAX_RESTORED_ACTION_ID_LENGTH = 64
+private const val MAX_RESTORED_ACTION_ROUTE_LENGTH = 128
+private const val MAX_RESTORED_ACTION_TEXT_LENGTH = 120
+private const val MAX_RESTORED_PARAMS_LENGTH = 16_384
+
+private val ACTION_GRID_ITEM_TYPES = setOf(
+    GridItemType.ACTION_BUTTON,
+    GridItemType.ACTION_WIDGET,
+)

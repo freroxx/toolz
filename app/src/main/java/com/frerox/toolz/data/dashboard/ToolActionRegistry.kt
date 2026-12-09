@@ -21,6 +21,9 @@ import com.frerox.toolz.ui.navigation.Screen
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 sealed class ActionParamSpec {
     abstract val key: String
@@ -68,11 +71,34 @@ data class ActionParamsPayload(
 ) {
     fun toJson(): String = Json.encodeToString(this)
 
+    /** Stored int coerced into [min]..[max]; missing values use [default] (also coerced). */
+    fun coercedInt(key: String, default: Int, min: Int, max: Int): Int =
+        (intValues[key] ?: default).coerceIn(min, maxOf(min, max))
+
     companion object {
-        private val parser = Json { ignoreUnknownKeys = true }
+        private val parser = Json {
+            ignoreUnknownKeys = true
+            coerceInputValues = true
+        }
+
         fun fromJson(raw: String): ActionParamsPayload = runCatching {
             if (raw.isBlank()) ActionParamsPayload() else parser.decodeFromString<ActionParamsPayload>(raw)
-        }.getOrDefault(ActionParamsPayload())
+        }.recoverCatching { salvage(raw) }.getOrDefault(ActionParamsPayload())
+
+        // One corrupt entry (e.g. a string where an int belongs, from a
+        // hand-edited or future-version backup) must not discard every
+        // other param: salvage entry-by-entry instead of all-or-nothing.
+        private fun salvage(raw: String): ActionParamsPayload {
+            val root = parser.parseToJsonElement(raw) as? JsonObject ?: return ActionParamsPayload()
+            val ints = (root["intValues"] as? JsonObject).orEmpty().mapNotNull { (key, value) ->
+                val prim = value as? JsonPrimitive ?: return@mapNotNull null
+                (prim.intOrNull ?: prim.content.toIntOrNull())?.let { key to it }
+            }.toMap()
+            val strings = (root["stringValues"] as? JsonObject).orEmpty().mapNotNull { (key, value) ->
+                (value as? JsonPrimitive)?.let { key to it.content }
+            }.toMap()
+            return ActionParamsPayload(intValues = ints, stringValues = strings)
+        }
     }
 }
 
@@ -314,13 +340,9 @@ object ToolActionRegistry {
             description = "Start a fresh AI conversation.",
             iconName = "ai",
             defaultColorHex = 0xFF8E24AA,
-            params = listOf(
-                ActionParamSpec.TextValue(
-                    key = "prompt",
-                    label = "Starter prompt (optional)",
-                    placeholder = "Summarize my day",
-                )
-            ),
+            // No "prompt" param: the AI destination has no starter-prompt
+            // argument, so a collected prompt was silently discarded.
+            // Stored prompts on existing actions are ignored (open-only).
             supportsSilentExecution = false,
         ),
     )
@@ -330,4 +352,17 @@ object ToolActionRegistry {
 
     fun findById(id: String): ToolActionTemplate? =
         templates.find { it.id == id }
+
+    /**
+     * Route to navigate to for an action. Known templates are authoritative
+     * (a route renamed since the action was saved/restored must not strand
+     * it on a dead route); unknown ids keep their persisted route so a
+     * future-version action degrades to plain navigation.
+     */
+    fun resolveRoute(actionTypeId: String, persistedRoute: String): String =
+        findById(actionTypeId)?.toolRoute ?: persistedRoute
+
+    /** Blank or still-templated (`…{arg}…`) routes can never navigate. */
+    fun isValidRoute(route: String): Boolean =
+        route.isNotBlank() && '{' !in route && '}' !in route
 }

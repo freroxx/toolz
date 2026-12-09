@@ -36,6 +36,9 @@ object PillPageId {
     const val ACTIONS = "actions"
     const val FOCUS = "focus"
 
+    /** Max custom actions pinned to the pill; each pin is one pager page. */
+    const val MAX_PINNED_ACTIONS = 6
+
     /** Sensible default priority: live + next task first, ambient last. */
     val DEFAULT_ORDER = listOf(
         MUSIC,

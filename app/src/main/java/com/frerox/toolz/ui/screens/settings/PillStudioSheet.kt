@@ -213,6 +213,7 @@ fun PillStudioSheet(
     val battery by viewModel.pillBatteryEnabled.collectAsState(initial = true)
     val focus by viewModel.pillFocusEnabled.collectAsState(initial = false)
     val pageOrder by viewModel.pillPageOrder.collectAsState(initial = PillPageId.DEFAULT_ORDER)
+    val customActions by viewModel.customActions.collectAsState(initial = emptyList())
 
     fun enabled(id: String): Boolean = when (id) {
         PillPageId.MUSIC -> music
@@ -321,7 +322,60 @@ fun PillStudioSheet(
                     hidden = hidden,
                     fullOrder = fullOrder,
                     onToggle = ::setPage,
+                    actionsSubtitle = when { /* dynamic count/empty state for the ACTIONS page */
+                        !actions -> "Pill actions are off"
+                        customActions.none { it.pinToPill } -> "No pinned actions yet"
+                        else -> "${customActions.count { it.pinToPill }} pinned · run from the pill"
+                    },
                 )
+            }
+
+            item(key = "pill-actions") {
+                val pinnedCount = customActions.count { it.pinToPill }
+                Column {
+                    Spacer(Modifier.height(24.dp))
+                    SectionTitle("Pill actions")
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "$pinnedCount of ${PillPageId.MAX_PINNED_ACTIONS} pinned · shown in creation order",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        shape = DashShape.Card,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(4.dp)) {
+                            if (customActions.isEmpty()) {
+                                Text(
+                                    text = "No saved actions yet. Create one from the Actions studio on the dashboard, then pin it here.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                )
+                            } else {
+                                customActions.sortedBy { it.createdAt }.forEach { action ->
+                                    ToggleRow(
+                                        title = action.title,
+                                        subtitle = action.subtitle?.takeIf { it.isNotBlank() }
+                                            ?: "Saved action",
+                                        icon = com.frerox.toolz.data.dashboard.DashboardIconCatalog.resolve(
+                                            action.iconName, Icons.Rounded.Bolt,
+                                        ),
+                                        tint = Color(action.colorHex),
+                                        checked = action.pinToPill,
+                                        onCheckedChange = { pinned ->
+                                            vibration?.vibrateTick()
+                                            viewModel.setCustomActionPinnedToPill(action.id, pinned)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             item(key = "appearance") {
@@ -536,6 +590,7 @@ private fun PageList(
     hidden: List<String>,
     fullOrder: List<String>,
     onToggle: (String, Boolean) -> Unit,
+    actionsSubtitle: String? = null,
 ) {
     val density = LocalDensity.current
     val rowPx = with(density) { RowHeight.toPx() }
@@ -588,7 +643,10 @@ private fun PageList(
             alpha = { headerBAlpha.value },
         )
         fullOrder.forEach { id ->
-            val meta = pageMetaById[id]
+            val baseMeta = pageMetaById[id]
+            val meta = if (id == PillPageId.ACTIONS && actionsSubtitle != null) {
+                baseMeta?.copy(subtitle = actionsSubtitle)
+            } else baseMeta
             if (meta != null) {
                 key(id) {
                     val slotA = shown.indexOf(id)

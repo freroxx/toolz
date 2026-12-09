@@ -24,6 +24,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -80,7 +81,12 @@ import com.frerox.toolz.data.ai.AiSettingsManager
 import com.frerox.toolz.data.developer.CapturedCrash
 import com.frerox.toolz.data.developer.FastReportExporter
 import com.frerox.toolz.data.developer.FastReportStore
+import com.frerox.toolz.data.dashboard.ActionExecutionResult
+import com.frerox.toolz.data.dashboard.CustomActionEntity
+import com.frerox.toolz.data.dashboard.DashboardDao
+import com.frerox.toolz.data.dashboard.ToolActionExecutor
 import com.frerox.toolz.data.settings.SettingsRepository
+import com.frerox.toolz.shortcuts.ToolShortcutManager
 import com.frerox.toolz.data.update.pendingUpdate
 import com.frerox.toolz.data.repository.FlashlightRepository
 import com.frerox.toolz.service.FlashlightService
@@ -162,6 +168,13 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
         const val EXTRA_SHOW_UPDATE_DIALOG = "show_update_dialog"
         const val EXTRA_FROM_SHORTCUT = "from_shortcut"
         const val EXTRA_SHORTCUT_ID = "shortcut_id"
+
+        /**
+         * Custom-action id to EXECUTE on launch (home-screen action pins).
+         * Only honored together with [EXTRA_FROM_SHORTCUT] and only when the
+         * id still exists in the DB — deleted/restored-away actions no-op.
+         */
+        const val EXTRA_EXECUTE_ACTION_ID = "execute_action_id"
         const val SHIZUKU_PERMISSION_REQUEST_CODE = 1001
 
         val LocalFlashlightRepository = staticCompositionLocalOf<FlashlightRepository?> { null }
@@ -240,6 +253,27 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
 
     @Inject
     lateinit var clipboardCaptureProcessor: com.frerox.toolz.data.clipboard.ClipboardCaptureProcessor
+
+    @Inject
+    lateinit var dashboardDao: DashboardDao
+
+    @Inject
+    lateinit var toolActionExecutor: ToolActionExecutor
+
+    /**
+     * Execute a custom action referenced by a home-screen pin, resolved
+     * against the DB at tap time (never a snapshot baked into the shortcut).
+     * Returns null for a deleted/unknown id so stale pins execute nothing.
+     * Runs headless (no tool ViewModels): actions that need one report
+     * failure and the caller falls back to opening the action's tool.
+     */
+    private suspend fun executeCustomActionById(actionId: String): ExternalActionOutcome? {
+        if (!::dashboardDao.isInitialized || !::toolActionExecutor.isInitialized) return null
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val action = dashboardDao.getCustomActionById(actionId) ?: return@withContext null
+            ExternalActionOutcome(action, toolActionExecutor.execute(action))
+        }
+    }
 
     private val currentIntentState = mutableStateOf<Intent?>(null)
     private val currentIntentVersion = mutableStateOf(0L)
@@ -382,7 +416,7 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
             val performanceMode by settingsRepository.performanceMode.collectAsState(initial = false)
             val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
             val hapticIntensity by settingsRepository.hapticIntensity.collectAsState(initial = 0.5f)
-            val showTopAppBarDescriptions by settingsRepository.showTopAppBarDescriptions.collectAsState(initial = true)
+            val showTopAppBarDescriptions by settingsRepository.showTopAppBarDescriptions.collectAsState(initial = false)
             val liquidGlassModeEnabled by settingsRepository.liquidGlassModeEnabled.collectAsState(initial = false)
             val liquidGlassBlurRadius by settingsRepository.liquidGlassBlurRadius.collectAsState(initial = 8f)
             val liquidGlassTintAlpha by settingsRepository.liquidGlassTintAlpha.collectAsState(initial = 0.25f)
@@ -553,8 +587,17 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
                         )
 
                         // Foreground Content Layer (Sibling to background, renders on top and can safely sample rootBackdrop)
+                        // The offline-transition blur must cover the content too:
+                        // blurring only the background Box left screens sharp
+                        // under the overlay scrim.
                         Surface(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().then(
+                                if (safeBlurEffect != null) {
+                                    Modifier.graphicsLayer {
+                                        renderEffect = safeBlurEffect
+                                    }
+                                } else Modifier
+                            ),
                             color = if (liquidGlassModeEnabled || backgroundGradientEnabled) Color.Transparent else MaterialTheme.colorScheme.background,
                             contentColor = MaterialTheme.colorScheme.onBackground
                         ) {
@@ -600,11 +643,11 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
                                     aiSettingsManager = aiSettingsManager,
                                     pdfViewModel = pdfViewModel,
                                     performanceMode = performanceMode,
-                                    backgroundGradientEnabled = backgroundGradientEnabled,
                                     incomingIntent = incomingIntent,
                                     incomingIntentVersion = incomingIntentVersion,
                                     onboardingCompleted = onboarded,
                                     onSwitchWhisperAccount = ::switchWhisperAccountFromIntent,
+                                    onExecuteCustomAction = ::executeCustomActionById,
                                 )
                             }
 
@@ -903,8 +946,9 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
         }
 
         // Specific tool navigation
-        if (intent.hasExtra(EXTRA_NAVIGATE_TO) || 
-            intent.hasExtra(EXTRA_SHOW_UPDATE) || 
+        if (intent.hasExtra(EXTRA_NAVIGATE_TO) ||
+            intent.hasExtra(EXTRA_EXECUTE_ACTION_ID) ||
+            intent.hasExtra(EXTRA_SHOW_UPDATE) ||
             intent.hasExtra(EXTRA_SHOW_UPDATE_DIALOG)) {
             return true
         }
@@ -1241,6 +1285,12 @@ fun UpdateOverlayPreview() {
     }
 }
 
+/** Result of executing a custom action from an external (shortcut) intent. */
+data class ExternalActionOutcome(
+    val action: CustomActionEntity,
+    val result: ActionExecutionResult,
+)
+
 @Composable
 fun ToolzNavHost(
     navController: androidx.navigation.NavHostController,
@@ -1248,11 +1298,11 @@ fun ToolzNavHost(
     aiSettingsManager: AiSettingsManager,
     pdfViewModel: PdfViewModel,
     performanceMode: Boolean,
-    backgroundGradientEnabled: Boolean,
     incomingIntent: Intent?,
     incomingIntentVersion: Long,
     onboardingCompleted: Boolean,
     onSwitchWhisperAccount: suspend (String) -> Unit = {},
+    onExecuteCustomAction: suspend (String) -> ExternalActionOutcome? = { null },
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -1374,6 +1424,34 @@ fun ToolzNavHost(
                 }
             }
             return@LaunchedEffect
+        }
+
+        // 2e. Custom-action pin: execute by id (DB-resolved, shortcut-only).
+        // MainActivity is exported, so ANY app can set these extras; the
+        // from_shortcut requirement only raises the bar — it is not
+        // authentication. What bounds the blast radius: the id must still
+        // exist in the DB (deleted actions no-op), and execution is the
+        // same headless executor the dashboard uses. A deleted/invalid id
+        // falls through to the navigate_to route below (opens the tool).
+        val executeActionId = latestIntent.getStringExtra(MainActivity.EXTRA_EXECUTE_ACTION_ID)?.trim()
+        if (isShortcut && ToolShortcutManager.isValidCustomActionId(executeActionId)) {
+            val outcome = runCatching { onExecuteCustomAction(executeActionId!!) }.getOrNull()
+            if (outcome != null) {
+                val route = outcome.result.navigateRoute
+                    ?: if (!outcome.result.success) outcome.action.toolRoute else null
+                if (route.isNullOrBlank()) {
+                    // Silent success with no navigation: tell the user it ran.
+                    Toast.makeText(context, outcome.result.feedbackMessage, Toast.LENGTH_SHORT).show()
+                } else {
+                    pendingExternalRoute = route
+                    pendingIsShortcut = true
+                }
+                return@LaunchedEffect
+            }
+            android.util.Log.w(
+                "MainActivity",
+                "Custom-action pin ignored (unknown/deleted id): $executeActionId",
+            )
         }
 
         // 3. Handle PDF if NOT handled by a specific alias already
@@ -1510,26 +1588,28 @@ fun ToolzNavHost(
     NavHost(
         navController = navController,
         startDestination = if (startOnboarded) Screen.Dashboard.route else "onboarding",
+        // Performance Mode promised "disable blur and high-frequency
+        // animations": nav slides collapse to a short fade there.
         enterTransition = {
-            slideInHorizontally(
+            if (performanceMode) fadeIn(tween(150)) else slideInHorizontally(
                 animationSpec = tween(350),
                 initialOffsetX = { it }
             )
         },
         exitTransition = {
-            slideOutHorizontally(
+            if (performanceMode) fadeOut(tween(150)) else slideOutHorizontally(
                 animationSpec = tween(350),
                 targetOffsetX = { -it }
             )
         },
         popEnterTransition = {
-            slideInHorizontally(
+            if (performanceMode) fadeIn(tween(150)) else slideInHorizontally(
                 animationSpec = tween(350),
                 initialOffsetX = { -it }
             ) + scaleIn(initialScale = 1f)
         },
         popExitTransition = {
-            slideOutHorizontally(
+            if (performanceMode) fadeOut(tween(150)) else slideOutHorizontally(
                 animationSpec = tween(350),
                 targetOffsetX = { it }
             ) + scaleOut(targetScale = 1f)

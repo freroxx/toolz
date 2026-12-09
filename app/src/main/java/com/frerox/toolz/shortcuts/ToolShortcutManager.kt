@@ -8,6 +8,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.frerox.toolz.MainActivity
 import com.frerox.toolz.R
+import com.frerox.toolz.data.dashboard.CustomActionEntity
 
 /**
  * Manages Tool Shortcuts – 49 tools pinnable to home screen.
@@ -18,6 +19,37 @@ import com.frerox.toolz.R
  * to the tool via MainActivity.EXTRA_NAVIGATE_TO + EXTRA_FROM_SHORTCUT (triggers exit confirmation).
  */
 object ToolShortcutManager {
+
+    /** Prefix for pinned/dynamic shortcuts that EXECUTE a [CustomActionEntity] by id. */
+    const val CUSTOM_ACTION_PREFIX = "toolz_action_"
+
+    /** Max accepted custom-action id length (mirrors restore sanitization). */
+    const val MAX_CUSTOM_ACTION_ID_LENGTH = 64
+
+    /**
+     * A custom-action id is only ever honored from a shortcut intent when it
+     * has this shape. Ids are issued as `act_<uuid-prefix>` by the studio, but
+     * restored backups may carry other safe ids, so validate by charset/length
+     * rather than by prefix.
+     */
+    fun isValidCustomActionId(actionId: String?): Boolean {
+        val id = actionId?.trim().orEmpty()
+        return id.isNotEmpty() && id.length <= MAX_CUSTOM_ACTION_ID_LENGTH &&
+            id.all { it.isLetterOrDigit() || it == '_' || it == '-' }
+    }
+
+    /** Stable shortcut id for [actionId]; null when the id can never be honored. */
+    fun customActionShortcutId(actionId: String?): String? {
+        if (!isValidCustomActionId(actionId)) return null
+        return CUSTOM_ACTION_PREFIX + actionId!!.trim()
+    }
+
+    /** Inverse of [customActionShortcutId]; null for tool/preset/unrelated ids. */
+    fun actionIdFromCustomActionShortcutId(shortcutId: String?): String? {
+        if (shortcutId == null || !shortcutId.startsWith(CUSTOM_ACTION_PREFIX)) return null
+        val actionId = shortcutId.removePrefix(CUSTOM_ACTION_PREFIX)
+        return actionId.takeIf { isValidCustomActionId(it) }
+    }
 
     /**
      * Build a ShortcutInfoCompat for a tool definition.
@@ -63,6 +95,83 @@ object ToolShortcutManager {
         context: Context,
         def: ToolShortcutDef,
         onResult: ((Boolean) -> Unit)? = null
+    ): Boolean = requestPinInfo(context, buildShortcutInfo(context, def), context.getString(def.labelRes), onResult)
+
+    /**
+     * Build a pinned-shortcut info that EXECUTES [action] on tap.
+     *
+     * The intent carries both the tool route (fallback landing spot, and the
+     * target when the action was deleted or needs a ViewModel) and
+     * [MainActivity.EXTRA_EXECUTE_ACTION_ID]. MainActivity resolves the id
+     * against the DB at tap time, so a pin left behind after the action is
+     * deleted or the dashboard is restored can never execute a stale snapshot.
+     */
+    fun buildCustomActionShortcutInfo(context: Context, action: CustomActionEntity): ShortcutInfoCompat? {
+        val shortcutId = customActionShortcutId(action.id) ?: return null
+        val title = action.title.trim()
+        if (title.isEmpty() || action.toolRoute.isBlank()) return null
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            this.action = Intent.ACTION_VIEW
+            putExtra(MainActivity.EXTRA_NAVIGATE_TO, action.toolRoute)
+            putExtra(MainActivity.EXTRA_EXECUTE_ACTION_ID, action.id.trim())
+            putExtra(ToolShortcutDefinitions.EXTRA_FROM_SHORTCUT, true)
+            putExtra(ToolShortcutDefinitions.EXTRA_SHORTCUT_ID, shortcutId)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }
+
+        val iconRes = ToolShortcutDefinitions.findByRoute(action.toolRoute)?.iconRes
+            ?: android.R.drawable.sym_def_app_icon
+
+        return ShortcutInfoCompat.Builder(context, shortcutId)
+            .setShortLabel(title)
+            .setLongLabel(action.subtitle?.trim()?.takeIf { it.isNotEmpty() } ?: title)
+            .setIcon(IconCompat.createWithResource(context, iconRes))
+            .setIntent(intent)
+            .build()
+    }
+
+    /**
+     * Request to pin [action] to the home screen. Re-pinning the same action
+     * updates the existing pin (stable id) instead of stacking a duplicate.
+     * Returns false for an unhonorable action (blank title/route or invalid id).
+     */
+    fun requestPinCustomAction(
+        context: Context,
+        action: CustomActionEntity,
+        onResult: ((Boolean) -> Unit)? = null
+    ): Boolean {
+        val info = buildCustomActionShortcutInfo(context, action)
+        if (info == null) {
+            onResult?.invoke(false)
+            return false
+        }
+        return requestPinInfo(context, info, action.title.trim(), onResult)
+    }
+
+    /**
+     * Disable the home-screen pin for a deleted action so it renders greyed
+     * out instead of silently opening dead. Pinned shortcuts cannot be
+     * removed programmatically; disabling is the supported lifecycle exit.
+     * Callers must invoke this when a custom action is deleted.
+     */
+    fun disableCustomActionShortcut(context: Context, actionId: String): Boolean {
+        val shortcutId = customActionShortcutId(actionId) ?: return false
+        return try {
+            val manager = context.getSystemService(android.content.pm.ShortcutManager::class.java)
+                ?: return false
+            manager.disableShortcuts(listOf(shortcutId), "Action no longer exists")
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun requestPinInfo(
+        context: Context,
+        info: ShortcutInfoCompat,
+        label: String,
+        onResult: ((Boolean) -> Unit)? = null
     ): Boolean {
         if (!isPinnedSupported(context)) {
             Toast.makeText(
@@ -73,8 +182,6 @@ object ToolShortcutManager {
             onResult?.invoke(false)
             return false
         }
-
-        val info = buildShortcutInfo(context, def)
 
         // Use ShortcutManagerCompat – system shows confirmation dialog
         val success = ShortcutManagerCompat.requestPinShortcut(context, info, null)
@@ -89,7 +196,7 @@ object ToolShortcutManager {
             // Optimistic feedback; actual pin may be pending user confirmation in launcher
             Toast.makeText(
                 context,
-                context.getString(R.string.st_Shortcut_Pinning, context.getString(def.labelRes)),
+                context.getString(R.string.st_Shortcut_Pinning, label),
                 Toast.LENGTH_SHORT
             ).show()
         }

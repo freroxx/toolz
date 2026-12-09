@@ -155,7 +155,10 @@ interface DashboardDao {
     @Query("SELECT * FROM custom_actions ORDER BY runCount DESC, createdAt DESC")
     fun observeCustomActions(): Flow<List<CustomActionEntity>>
 
-    @Query("SELECT * FROM custom_actions WHERE pinToPill = 1 ORDER BY runCount DESC, createdAt DESC")
+    // Stable creation order, NOT runCount: executor bumps runCount on every run,
+    // so runCount ordering reshuffled pill pager pages under the user after each tap.
+    // LIMIT mirrors PillPageId.MAX_PINNED_ACTIONS (SQL cannot reference the const).
+    @Query("SELECT * FROM custom_actions WHERE pinToPill = 1 ORDER BY createdAt ASC, id ASC LIMIT 6")
     fun observePillCustomActions(): Flow<List<CustomActionEntity>>
 
     @Query("SELECT * FROM custom_actions ORDER BY runCount DESC, createdAt DESC")
@@ -257,7 +260,12 @@ interface DashboardDao {
                 item.copy(sectionId = resolvedSection)
             }
         if (itemsToRestore.isNotEmpty()) upsertGridItems(itemsToRestore)
-        if (payload.customActions.isNotEmpty()) upsertCustomActions(payload.customActions)
+        // A hand-edited/merged backup can carry duplicate or blank action
+        // ids; upserting those collides on the PK and can abort the restore.
+        val actionsToRestore = payload.customActions
+            .filter { it.id.isNotBlank() }
+            .distinctBy { it.id }
+        if (actionsToRestore.isNotEmpty()) upsertCustomActions(actionsToRestore)
         if (payload.usageEvents.isNotEmpty()) insertUsageEvents(payload.usageEvents)
         if (payload.recommendationFeedback.isNotEmpty()) upsertFeedbackList(payload.recommendationFeedback)
     }
