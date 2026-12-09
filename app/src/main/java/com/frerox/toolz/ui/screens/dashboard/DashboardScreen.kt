@@ -1214,6 +1214,7 @@ fun DashboardContent(
                     showRecentTools = showRecentTools,
                     showQuickNotes = showQuickNotes,
                     showDashboardStats = showDashboardStats,
+                    showToolLabels = showToolLabels,
                     statusEvidence = statusEvidence,
                     onOpenPrivilegedAccess = onOpenPrivilegedAccess,
                     stats = stats,
@@ -1270,6 +1271,7 @@ fun HomeTabContent(
     showRecentTools: Boolean,
     showQuickNotes: Boolean,
     showDashboardStats: Boolean,
+    showToolLabels: Boolean = false,
     statusEvidence: com.frerox.toolz.data.dashboard.StatusEvidenceContext =
         com.frerox.toolz.data.dashboard.StatusEvidenceContext(),
     onOpenPrivilegedAccess: () -> Unit = {},
@@ -1335,7 +1337,7 @@ fun HomeTabContent(
         if (recentTools.isNotEmpty() && showRecentTools) {
             item(key = "recent_section") {
                 Box(Modifier.dashEntrance(2)) {
-                    RecentSection(recentTools, categories, onNavigate, recentToolsRows)
+                    RecentSection(recentTools, categories, onNavigate, recentToolsRows, showToolLabels = showToolLabels)
                 }
             }
         }
@@ -2402,6 +2404,7 @@ fun RecentSection(
     onNavigate: (String) -> Unit,
     rows: Int = 1,
     showHeader: Boolean = true,
+    showToolLabels: Boolean = false,
 ) {
     val all = remember(categories) { categories.flatMap { it.items } }
     val maxItems = (rows * 4).coerceIn(4, 16)
@@ -2439,7 +2442,7 @@ fun RecentSection(
                         rowTools.forEach { tool ->
                             key(tool.route) {
                                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                    RecentCard(tool = tool, onNavigate = onNavigate)
+                                    RecentCard(tool = tool, onNavigate = onNavigate, showToolLabels = showToolLabels)
                                 }
                             }
                         }
@@ -2452,34 +2455,44 @@ fun RecentSection(
 }
 
 @Composable
-private fun RecentCard(tool: ToolItem, onNavigate: (String) -> Unit) {
+private fun RecentCard(tool: ToolItem, onNavigate: (String) -> Unit, showToolLabels: Boolean = false) {
     val vibrationManager = LocalVibrationManager.current
-    Column(
+    val title = stringResource(tool.titleRes)
+    // Same tile as All Tools compact tiles: one neutral surface, colour in
+    // the glyph only. Label shows only when tool labels are enabled.
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .bouncyClick { vibrationManager?.vibrateClick(); onNavigate(tool.route) },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(DashSpace.S),
+        shape = DashShape.Tile,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Surface(
-            modifier = Modifier.size(56.dp),
-            shape = DashShape.Tile,
-            color = tool.color.copy(alpha = 0.12f),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(DashSpace.S),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(tool.icon, contentDescription = null, tint = tool.color, modifier = Modifier.size(24.dp))
+            Icon(
+                tool.icon,
+                contentDescription = if (showToolLabels) null else title,
+                tint = tool.color,
+                modifier = Modifier.size(28.dp),
+            )
+            if (showToolLabels) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    title,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
-        Text(
-            stringResource(tool.titleRes),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Black,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 

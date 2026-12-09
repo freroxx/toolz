@@ -1203,7 +1203,7 @@ class SettingsRepository @Inject constructor(
     val dashboardDensity: Flow<String> = dataStore.data.map {
         DashboardDensity.sanitize(it[DASHBOARD_DENSITY])
     }
-    val dashboardShowToolLabels: Flow<Boolean> = dataStore.data.map { it[DASHBOARD_SHOW_TOOL_LABELS] ?: true }
+    val dashboardShowToolLabels: Flow<Boolean> = dataStore.data.map { it[DASHBOARD_SHOW_TOOL_LABELS] ?: false }
     val dashboardStatusVisible: Flow<Boolean> = dataStore.data.map { it[DASHBOARD_STATUS_VISIBLE] ?: true }
     val dashboardControlBarItems: Flow<List<String>> = dataStore.data.map {
         sanitizeControlBarItems(it[DASHBOARD_CONTROL_BAR_ITEMS])

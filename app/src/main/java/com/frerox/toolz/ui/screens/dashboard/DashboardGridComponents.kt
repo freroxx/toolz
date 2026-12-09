@@ -176,7 +176,11 @@ data class GridPlacementResult(
  * Places each item in the first available (col, row) rectangle of size [spanX x spanY]
  * without overlaps, packing 1x1, 2x1, 2x2, 4x1, and 4x2 items seamlessly.
  */
-fun placeItemsOn2DGrid(items: List<DashboardGridItemEntity>, maxCols: Int): GridPlacementResult {
+fun placeItemsOn2DGrid(
+    items: List<DashboardGridItemEntity>,
+    maxCols: Int,
+    recentToolsRows: Int = 1,
+): GridPlacementResult {
     if (items.isEmpty() || maxCols <= 0) return GridPlacementResult(emptyList(), 0)
     val occupied = mutableListOf<BooleanArray>()
     val placed = ArrayList<PlacedGridItem>(items.size)
@@ -205,7 +209,17 @@ fun placeItemsOn2DGrid(items: List<DashboardGridItemEntity>, maxCols: Int): Grid
 
     for (item in items) {
         val sx = item.spanX.coerceIn(1, maxCols)
-        val sy = item.spanY.coerceIn(1, 3)
+        // The Recent tools widget renders one tile row per configured
+        // recent-tools row. Its stored spanY can lag the settings value, so
+        // the placement span must grow with the setting or the extra rows
+        // are measured into a one-row cell and clipped.
+        val sy = if (item.itemType == GridItemType.WIDGET &&
+            item.refId == DashboardWidgetRef.RECENT_TOOLS
+        ) {
+            maxOf(item.spanY, recentToolsRows).coerceIn(1, 4)
+        } else {
+            item.spanY.coerceIn(1, 3)
+        }
         var row = 0
         var found = false
         while (!found) {
@@ -308,6 +322,7 @@ private data class DashboardWidgetData(
     val musicState: MusicUiState,
     val musicViewModel: MusicPlayerViewModel,
     val pdfViewModel: PdfViewModel,
+    val showToolLabels: Boolean = false,
 )
 
 @Immutable
@@ -787,6 +802,7 @@ private fun DashboardWidgetContent(
                     onNavigate = onNavigate,
                     rows = data.recentToolsRows,
                     showHeader = false,
+                    showToolLabels = data.showToolLabels,
                 )
             }
         }
@@ -1263,6 +1279,7 @@ fun HomeGridPage(
         musicState = musicState,
         musicViewModel = musicViewModel,
         pdfViewModel = pdfViewModel,
+        showToolLabels = showToolLabels,
     )
 
     var viewportBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
@@ -2040,8 +2057,8 @@ private fun ControlCenter2DGrid(
             with(density) { GridGeometry(effectiveCols, cellSizeDp.toPx(), gapDp.toPx()) }
         }
 
-        val placement = remember(localItems.toList(), effectiveCols) {
-            placeItemsOn2DGrid(localItems.toList(), effectiveCols)
+        val placement = remember(localItems.toList(), effectiveCols, data.recentToolsRows) {
+            placeItemsOn2DGrid(localItems.toList(), effectiveCols, data.recentToolsRows)
         }
 
         val targetHeightPx = run {
@@ -2943,7 +2960,7 @@ private fun ResizableToolTile(
     spanX: Int,
     spanY: Int,
     liveStatus: String? = null,
-    showToolLabels: Boolean = true,
+    showToolLabels: Boolean = false,
     cornerDp: Dp,
     interactionSource: MutableInteractionSource,
     onClick: () -> Unit,

@@ -29,6 +29,7 @@ import com.frerox.toolz.data.dashboard.DashboardDao
 import com.frerox.toolz.data.dashboard.DashboardGridItemEntity
 import com.frerox.toolz.data.dashboard.GridItemType
 import com.frerox.toolz.data.dashboard.GridSpanLimits
+import com.frerox.toolz.data.dashboard.DashboardWidgetRef
 import com.frerox.toolz.data.dashboard.LocalRecommendationEngine
 import com.frerox.toolz.data.dashboard.RecommendationContext
 import com.frerox.toolz.data.dashboard.ToolActionRegistry
@@ -142,6 +143,20 @@ class DashboardOverhaulTest {
         assertEquals(2 to 0, result.placed[1].gridX to result.placed[1].gridY)
         assertEquals(3 to 0, result.placed[2].gridX to result.placed[2].gridY)
         assertEquals(2 to 1, result.placed[3].gridX to result.placed[3].gridY)
+    }
+
+    @Test
+    fun `recent tools widget placement grows with configured rows`() {
+        val recent = DashboardGridItemEntity(
+            "r", "h", GridItemType.WIDGET, DashboardWidgetRef.RECENT_TOOLS, 0,
+            spanX = 4, spanY = 1,
+        )
+        val oneRow = placeItemsOn2DGrid(listOf(recent), maxCols = 4, recentToolsRows = 1)
+        assertEquals(1, oneRow.placed[0].spanY)
+
+        val twoRows = placeItemsOn2DGrid(listOf(recent), maxCols = 4, recentToolsRows = 2)
+        assertEquals(2, twoRows.placed[0].spanY)
+        assertEquals(2, twoRows.totalRows)
     }
 
     @Test
