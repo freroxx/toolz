@@ -2405,84 +2405,45 @@ fun HapticTuner(
 ) {
     val cs = MaterialTheme.colorScheme
     val vibrationManager = LocalVibrationManager.current
-    val haptic = rememberToolzHapticFeedback()
-    var sliderValue by remember(intensity) { mutableStateOf(intensity.coerceIn(0.1f, 1f)) }
-    var lastDetent by remember { mutableIntStateOf((intensity * 10f).toInt()) }
-    var pulseTrigger by remember { mutableIntStateOf(0) }
+    var sliderValue by remember(intensity) { mutableFloatStateOf(intensity.coerceIn(0.1f, 1f)) }
+    var lastDetent by remember { mutableIntStateOf((intensity * 20f).toInt()) }
+    val noAmplitudeControl = remember(vibrationManager) {
+        vibrationManager?.hasAmplitudeControl() == false
+    }
 
-    val pulseScale by animateFloatAsState(
-        targetValue = if (pulseTrigger % 2 == 1) 1.06f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 480f),
-        label = "hapticPulse",
-    )
-
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Live intensity header + waveform meter
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
-                @Suppress("DEPRECATION")
-                Text(
-                    stringResource(R.string.st_Haptic_Intensity),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Black,
-                    color = cs.onSurfaceVariant,
-                    letterSpacing = 1.sp,
-                )
-                Text(
-                    "${(sliderValue * 100).toInt()}%",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Black,
-                    color = cs.primary,
-                )
-            }
-
-            // 10-bar tactile strength meter
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.Bottom,
-                modifier = Modifier
-                    .height(28.dp)
-                    .graphicsLayer {
-                        scaleX = pulseScale
-                        scaleY = pulseScale
-                    },
-            ) {
-                val activeBars = ((sliderValue - 0.05f) / 0.95f * 10f).toInt().coerceIn(1, 10)
-                for (bar in 1..10) {
-                    val active = bar <= activeBars
-                    val barHeight = (8 + bar * 2).dp
-                    Box(
-                        modifier = Modifier
-                            .width(5.dp)
-                            .height(barHeight)
-                            .clip(CircleShape)
-                            .background(
-                                if (active) cs.primary
-                                else cs.outlineVariant.copy(alpha = 0.28f),
-                            ),
-                    )
-                }
-            }
+            Text(
+                stringResource(R.string.st_Haptic_Intensity),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+            )
+            Text(
+                "${(sliderValue * 100).toInt()}%",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = cs.primary,
+            )
         }
 
         ExpressiveSlider(
             value = sliderValue,
             onValueChange = { next ->
                 sliderValue = next
-                val detent = (next * 10f).toInt()
+                val detent = (next * 20f).toInt()
                 if (detent != lastDetent) {
                     lastDetent = detent
-                    vibrationManager?.vibrateTick()
+                    // Preview the candidate value, not the persisted one.
+                    vibrationManager?.vibrateTickAt(next)
                 }
             },
             onValueChangeFinished = {
                 onIntensityChange(sliderValue)
-                pulseTrigger++
-                haptic.click()
+                vibrationManager?.vibrateClickAt(sliderValue)
             },
             valueRange = 0.1f..1f,
             colors = SliderDefaults.colors(
@@ -2502,16 +2463,15 @@ fun HapticTuner(
                 R.string.st_Haptic_Crisp to 0.5f,
                 R.string.st_Haptic_Strong to 1.0f,
             ).forEach { (labelRes, target) ->
-                val isSelected = kotlin.math.abs(sliderValue - target) < 0.14f
+                val isSelected = kotlin.math.abs(sliderValue - target) < 0.06f
                 Surface(
                     onClick = {
                         sliderValue = target
-                        lastDetent = (target * 10f).toInt()
+                        lastDetent = (target * 20f).toInt()
                         onIntensityChange(target)
-                        pulseTrigger++
-                        vibrationManager?.vibrateClick()
+                        vibrationManager?.vibrateClickAt(target)
                     },
-                    modifier = Modifier.weight(1f).height(40.dp),
+                    modifier = Modifier.weight(1f).height(44.dp),
                     shape = RoundedCornerShape(14.dp),
                     color = if (isSelected) cs.primaryContainer else cs.surfaceContainerHigh,
                     border = BorderStroke(
@@ -2521,7 +2481,6 @@ fun HapticTuner(
                     ),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        @Suppress("DEPRECATION")
                         Text(
                             stringResource(labelRes),
                             style = MaterialTheme.typography.labelMedium,
@@ -2531,20 +2490,14 @@ fun HapticTuner(
                     }
                 }
             }
+        }
 
-            FilledTonalButton(
-                onClick = {
-                    pulseTrigger++
-                    vibrationManager?.vibrateClick() ?: haptic.click()
-                },
-                shape = RoundedCornerShape(14.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp),
-                modifier = Modifier.height(40.dp),
-            ) {
-                Icon(Icons.Rounded.Vibration, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Test", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            }
+        if (noAmplitudeControl) {
+            Text(
+                "This device only supports on and off vibration, so the preview uses duration instead of strength.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
         }
     }
 }

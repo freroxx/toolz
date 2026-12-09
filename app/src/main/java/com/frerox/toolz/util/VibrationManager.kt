@@ -59,10 +59,37 @@ class VibrationManager @Inject constructor(
         .stateIn(scope, SharingStarted.Eagerly, 0.5f)
 
     private val amplitude: Int
-        get() {
-            val intensity = hapticIntensity.value.coerceIn(0.1f, 1f)
-            return (intensity * 255).toInt().coerceIn(1, 255)
-        }
+        get() = amplitudeFor(hapticIntensity.value)
+
+    private fun amplitudeFor(intensity: Float): Int =
+        (intensity.coerceIn(0.1f, 1f) * 255).toInt().coerceIn(1, 255)
+
+    /** False on devices that only do on/off vibration: the tuner then
+     *  previews by duration instead of amplitude. */
+    fun hasAmplitudeControl(): Boolean = try {
+        vibrator.hasAmplitudeControl()
+    } catch (_: Exception) {
+        false
+    }
+
+    /**
+     * Preview click at an explicit intensity, ignoring the persisted value
+     * and predefined effects. The haptic tuner slider previews candidate
+     * values before they are saved; reading [hapticIntensity] there would
+     * always buzz at the old setting.
+     */
+    fun vibrateClickAt(intensity: Float) {
+        if (!canVibrate) return
+        val duration = if (hasAmplitudeControl()) 25L else (12L + intensity.coerceIn(0.1f, 1f) * 30L).toLong()
+        vibrateOneShot(durationMs = duration, amp = amplitudeFor(intensity))
+    }
+
+    /** Preview tick at an explicit intensity (slider detents). */
+    fun vibrateTickAt(intensity: Float) {
+        if (!canVibrate) return
+        val amp = (amplitudeFor(intensity) * 0.70f).toInt().coerceIn(1, 255)
+        vibrateOneShot(durationMs = 12L, amp = amp)
+    }
 
     private val isFullStrength: Boolean
         get() = hapticIntensity.value >= 0.90f
