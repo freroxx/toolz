@@ -44,6 +44,7 @@ import com.frerox.toolz.data.dashboard.GridItemType
 import com.frerox.toolz.data.dashboard.LocalRecommendationEngine
 import com.frerox.toolz.data.dashboard.RecommendationContext
 import com.frerox.toolz.data.dashboard.ToolActionExecutor
+import com.frerox.toolz.data.dashboard.ToolActionRegistry
 import com.frerox.toolz.data.notepad.NoteDao
 import com.frerox.toolz.data.todo.TaskDao
 import com.frerox.toolz.data.settings.SettingsRepository
@@ -210,13 +211,10 @@ class DashboardViewModel @Inject constructor(
         val base = getDashboardCategories()
         if (state == OfflineState.OFFLINE) {
             base.map { cat ->
-                cat.copy(
-                    items = cat.items.filter { item ->
-                        item.route != Screen.AiAssistant.route &&
-                        item.route != Screen.Search.homeRoute &&
-                        item.route != Screen.Whisper.route
-                    },
-                )
+                // Honor each tool's declared network need. The old hardcoded
+                // route list let Media Downloader / WebToApp (both flagged
+                // requiresNetwork) stay visible — and fail — while offline.
+                cat.copy(items = cat.items.filter { !it.requiresNetwork })
             }.filter { it.items.isNotEmpty() }
         } else {
             base
@@ -312,7 +310,10 @@ class DashboardViewModel @Inject constructor(
     private fun updateSpotlightTool() {
         viewModelScope.launch {
             val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-            val allTools = getDashboardCategories().flatMap { it.items }
+            // Offline-filtered catalog, so the spotlight never points at a
+            // tool that is hidden in the current connectivity state.
+            val allTools = categories.value.flatMap { it.items }
+                .ifEmpty { getDashboardCategories().flatMap { it.items } }
             
             _spotlightTool.value = when {
                 hour in 6..9 -> allTools.find { it.route == Screen.Todo.route }
@@ -341,34 +342,34 @@ class DashboardViewModel @Inject constructor(
                 .debounce(280)
                 .collect { query ->
                     if (query.isBlank()) {
-                        _aiSuggestedRoutes.value = emptyList()
-                        _aiResponse.value = null
-                        _isAiSearching.value = false
-                        _isAiThinking.value = false
+                        clearAiSearch()
                         return@collect
                     }
-                    
-                    performLocalSearch(query)
+
+                    // Local hits are derived in the UI (SmartSearchBar) and in
+                    // tabCategories; nothing to compute here.
                     val aiChatEnabled = settingsRepository.aiSearchChatEnabled.first()
-                    if (aiChatEnabled && query.length > 2 && offlineState.value != OfflineState.OFFLINE) {
+                    if (aiChatEnabled && query.trim().length > 2 && offlineState.value != OfflineState.OFFLINE) {
                         performPowerfulSmartSearch(query)
                     } else {
-                        _aiSuggestedRoutes.value = emptyList()
-                        _aiResponse.value = null
-                        _isAiSearching.value = false
-                        _isAiThinking.value = false
+                        clearAiSearch()
                     }
                 }
         }
     }
 
-    private fun performLocalSearch(query: String) {
-        val q = query.trim().lowercase()
-        // Here we search across all categories to give broad local hits
-        categories.value.flatMap { it.items }.filter { tool ->
-            context.getString(tool.titleRes).lowercase().contains(q) || 
-            context.getString(tool.descriptionRes).lowercase().contains(q)
-        }
+    /**
+     * Clears every AI-search surface AND cancels any in-flight AI job.
+     * Without the cancel, a slow AI answer for a previous query landed
+     * after the user had already cleared/shortened the query.
+     */
+    private fun clearAiSearch() {
+        searchJob?.cancel()
+        searchJob = null
+        _aiSuggestedRoutes.value = emptyList()
+        _aiResponse.value = null
+        _isAiSearching.value = false
+        _isAiThinking.value = false
     }
 
     private fun performPowerfulSmartSearch(query: String) {
@@ -378,11 +379,16 @@ class DashboardViewModel @Inject constructor(
             return
         }
         searchJob?.cancel()
-        searchJob = viewModelScope.launch {
+        var myJob: Job? = null
+        myJob = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             _isAiSearching.value = true
             _isAiThinking.value = true
             _aiResponse.value = null
-            
+            // Drop the previous query's suggestions up front; the dropdown is
+            // keyed on aiRoutes, so stale routes stayed visible all through
+            // the new search otherwise.
+            _aiSuggestedRoutes.value = emptyList()
+
             try {
                 val currentCategories = categories.value
                 if (currentCategories.isEmpty()) {
@@ -430,10 +436,18 @@ class DashboardViewModel @Inject constructor(
 
                 val response = fullResponse.trim().removeSurrounding("\"").removeSurrounding("'")
                 if (response != "NONE" && response.isNotBlank()) {
+                    // Validate against real catalog routes (base, before any
+                    // "?args") and emit the tool's own route string. The old
+                    // contains("_")/contains("/") filter silently dropped
+                    // single-word routes (todo, notepad, calculator, …) and
+                    // bare bases ("music_player") never matched a tool row.
+                    val knownByBase = currentCategories.flatMap { it.items }
+                        .associateBy { it.route.substringBefore("?") }
                     val routes = response.split(",")
-                        .map { it.trim() }
-                        .filter { it.isNotBlank() && (it.contains("_") || it.contains("/")) }
-                    
+                        .map { it.trim().trim('"', '\'', '`', '[', ']') }
+                        .mapNotNull { token -> knownByBase[token.substringBefore("?")]?.route }
+                        .distinct()
+
                     if (routes.isNotEmpty()) {
                         _aiSuggestedRoutes.value = routes
                     } else {
@@ -442,13 +456,23 @@ class DashboardViewModel @Inject constructor(
                 } else {
                     triggerConversationalFallback(query)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (_: Exception) {
-                _aiSuggestedRoutes.value = emptyList()
+                if (searchJob === myJob) _aiSuggestedRoutes.value = emptyList()
             } finally {
-                _isAiThinking.value = false
-                _isAiSearching.value = false
+                // Only the current job may clear the busy flags — a cancelled
+                // predecessor must not stomp its successor's state.
+                if (searchJob === myJob) {
+                    _isAiThinking.value = false
+                    _isAiSearching.value = false
+                }
             }
         }
+        // Publish before starting so the finally-guard above always sees
+        // this job as current, even on a synchronous completion path.
+        searchJob = myJob
+        myJob.start()
     }
 
     private suspend fun triggerConversationalFallback(query: String) {
@@ -467,6 +491,8 @@ class DashboardViewModel @Inject constructor(
                     _aiResponse.value = (_aiResponse.value ?: "") + chunk.text
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Exception) {
             // Error handled by finally in caller or just ignored
         }
@@ -687,26 +713,126 @@ class DashboardViewModel @Inject constructor(
         asWidget: Boolean = false,
     ) {
         viewModelScope.launch {
-            dashboardDao.upsertCustomAction(action)
-            if (placeOnHomeId != null) {
+            // Identical re-create (same tool/action/params/title) updates the
+            // existing row instead of stacking a duplicate entry + grid tile.
+            val allActions = dashboardDao.getCustomActionsOnce()
+            val existing = allActions.firstOrNull { dup ->
+                dup.toolRoute == action.toolRoute &&
+                    dup.actionTypeId == action.actionTypeId &&
+                    dup.paramsJson == action.paramsJson &&
+                    dup.title == action.title
+            }
+            // An edit keeps its id: stats/placement must survive even when the
+            // changed title/params miss the identical-duplicate match above.
+            val byId = allActions.firstOrNull { it.id == action.id }
+            val pinnedCount = allActions.count { it.pinToPill }
+            val pinCapped = action.pinToPill && existing?.pinToPill != true && byId?.pinToPill != true &&
+                pinnedCount >= com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS
+            val toSave = when {
+                existing != null -> action.copy(
+                    id = existing.id,
+                    createdAt = existing.createdAt,
+                    runCount = existing.runCount,
+                    lastRunAt = existing.lastRunAt,
+                    openToolAfterRun = action.openToolAfterRun,
+                    pinToPill = when {
+                        pinCapped -> existing.pinToPill
+                        // Editing the row itself: honor an explicit unpin.
+                        existing.id == action.id -> action.pinToPill
+                        else -> action.pinToPill || existing.pinToPill
+                    },
+                )
+                byId != null -> action.copy(
+                    createdAt = byId.createdAt,
+                    runCount = byId.runCount,
+                    lastRunAt = byId.lastRunAt,
+                    pinToPill = if (pinCapped) byId.pinToPill else action.pinToPill,
+                )
+                pinCapped -> action.copy(pinToPill = false)
+                else -> action
+            }
+            dashboardDao.upsertCustomAction(toSave)
+            if (placeOnHomeId != null && existing == null && byId == null) {
                 layoutRepository.addItemToHome(
                     homeId = placeOnHomeId,
                     itemType = if (asWidget) GridItemType.ACTION_WIDGET else GridItemType.ACTION_BUTTON,
-                    refId = action.id,
+                    refId = toSave.id,
                     spanX = if (asWidget) 2 else 1,
                     spanY = if (asWidget) 2 else 1,
                 )
             }
-            _actionFeedback.tryEmit("Saved \"${action.title}\"")
+            _actionFeedback.tryEmit(
+                when {
+                    existing != null || byId != null -> "Updated \"${toSave.title}\""
+                    pinCapped -> "Saved \"${toSave.title}\" (pill full — max ${com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS} pinned)"
+                    else -> "Saved \"${toSave.title}\""
+                }
+            )
         }
     }
 
     fun deleteCustomAction(actionId: String) {
+        if (lastDeletedCustomAction?.first?.id == actionId) {
+            lastDeletedCustomAction = null
+        }
         viewModelScope.launch {
+            val title = dashboardDao.getCustomActionById(actionId)?.title
             dashboardDao.deleteGridItemsForAction(actionId)
             dashboardDao.deleteCustomAction(actionId)
+            _actionFeedback.tryEmit(title?.let { "Deleted \"$it\"" } ?: "Action deleted")
         }
     }
+
+    private var lastDeletedCustomAction:
+        Pair<CustomActionEntity, List<DashboardGridItemEntity>>? = null
+
+    fun deleteCustomActionWithUndo(actionId: String, onDeleted: () -> Unit = {}) {
+        viewModelScope.launch {
+            val action = dashboardDao.getCustomActionById(actionId) ?: return@launch
+            val gridItems = dashboardDao.getAllGridItemsOnce().filter { item ->
+                item.refId == actionId &&
+                    (item.itemType == GridItemType.ACTION_BUTTON ||
+                        item.itemType == GridItemType.ACTION_WIDGET)
+            }
+            lastDeletedCustomAction = action to gridItems
+            dashboardDao.deleteGridItemsForAction(actionId)
+            dashboardDao.deleteCustomAction(actionId)
+            onDeleted()
+        }
+    }
+
+    fun undoDeleteCustomAction() {
+        val snapshot = lastDeletedCustomAction ?: return
+        lastDeletedCustomAction = null
+        viewModelScope.launch {
+            dashboardDao.upsertCustomAction(snapshot.first)
+            if (snapshot.second.isNotEmpty()) {
+                dashboardDao.upsertGridItems(snapshot.second)
+            }
+        }
+    }
+
+    /** Pin/unpin an existing action for the pill; enforces the pill pin cap. */
+    fun setCustomActionPinned(actionId: String, pinned: Boolean) {
+        viewModelScope.launch {
+            val current = dashboardDao.getCustomActionById(actionId) ?: return@launch
+            if (pinned && !current.pinToPill) {
+                val pinnedCount = dashboardDao.getCustomActionsOnce().count { it.pinToPill }
+                if (pinnedCount >= com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS) {
+                    _actionFeedback.tryEmit(
+                        "Pill is full — unpin an action first (max ${com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS})"
+                    )
+                    return@launch
+                }
+            }
+            dashboardDao.upsertCustomAction(current.copy(pinToPill = pinned))
+            _actionFeedback.tryEmit(
+                if (pinned) "Pinned \"${current.title}\" to pill" else "Unpinned \"${current.title}\""
+            )
+        }
+    }
+
+    private val executingActions = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     fun executeCustomAction(
         action: CustomActionEntity,
@@ -718,26 +844,62 @@ class DashboardViewModel @Inject constructor(
         caffeinateViewModel: com.frerox.toolz.ui.screens.focus.CaffeinateViewModel? = null,
         onNavigate: (String) -> Unit = {},
     ) {
+        // Double-tap on a toggle action (flashlight/timer/…) fired twice and
+        // cancelled itself out; drop re-entry while a run is in flight.
+        if (!executingActions.add(action.id)) return
         viewModelScope.launch {
-            val result = actionExecutor.execute(
-                action = action,
-                timerViewModel = timerViewModel,
-                stopwatchViewModel = stopwatchViewModel,
-                pomodoroViewModel = pomodoroViewModel,
-                musicViewModel = musicViewModel,
-                recorderViewModel = recorderViewModel,
-                caffeinateViewModel = caffeinateViewModel,
-            )
-            recommendationEngine.recordUsage(
-                route = action.toolRoute,
-                actionId = action.id,
-                previousRoute = lastRecordedRoute,
-                wasOffline = offlineState.value == OfflineState.OFFLINE,
-                batteryLevel = _dashboardStats.value.batteryLevel,
-            )
-            lastRecordedRoute = action.toolRoute
-            _actionFeedback.tryEmit(result.feedbackMessage)
-            result.navigateRoute?.let(onNavigate)
+            try {
+                // Re-read: the tapped entity may be stale (deleted/renamed/re-pinned
+                // on a surface that hasn't recomposed yet). Never run a ghost.
+                val fresh = dashboardDao.getCustomActionById(action.id)
+                if (fresh == null) {
+                    _actionFeedback.tryEmit("That action no longer exists")
+                    return@launch
+                }
+                // The executor can throw (DB read/write, clipboard, service
+                // start): convert that to honest feedback instead of letting
+                // it escape viewModelScope and crash the dashboard.
+                val result = try {
+                    actionExecutor.execute(
+                        action = fresh,
+                        timerViewModel = timerViewModel,
+                        stopwatchViewModel = stopwatchViewModel,
+                        pomodoroViewModel = pomodoroViewModel,
+                        musicViewModel = musicViewModel,
+                        recorderViewModel = recorderViewModel,
+                        caffeinateViewModel = caffeinateViewModel,
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    _actionFeedback.tryEmit("Couldn't run \"${fresh.title}\"")
+                    return@launch
+                }
+                // Only count usage that actually happened (ran or navigated);
+                // a failed toggle must not pollute the recommendation engine.
+                // Telemetry failures never fail the action itself.
+                if (result.success || result.navigateRoute != null) {
+                    val usageRoute = ToolActionRegistry.resolveRoute(fresh.actionTypeId, fresh.toolRoute)
+                    try {
+                        recommendationEngine.recordUsage(
+                            route = usageRoute,
+                            actionId = fresh.id,
+                            previousRoute = lastRecordedRoute,
+                            wasOffline = offlineState.value == OfflineState.OFFLINE,
+                            batteryLevel = _dashboardStats.value.batteryLevel,
+                        )
+                        lastRecordedRoute = usageRoute
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Best-effort telemetry; the action itself already ran.
+                    }
+                }
+                _actionFeedback.tryEmit(result.feedbackMessage)
+                result.navigateRoute?.let(onNavigate)
+            } finally {
+                executingActions.remove(action.id)
+            }
         }
     }
 
@@ -766,7 +928,10 @@ class DashboardViewModel @Inject constructor(
 
     private fun updateStats() {
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-        val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val rawLevel = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        // BATTERY_PROPERTY_CAPACITY returns Int.MIN_VALUE when unsupported;
+        // never surface that (or any out-of-range value) as a percentage.
+        val level = if (rawLevel in 0..100) rawLevel else 0
         val status = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS)
         val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
                 status == BatteryManager.BATTERY_STATUS_FULL

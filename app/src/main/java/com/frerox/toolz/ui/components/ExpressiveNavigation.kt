@@ -42,6 +42,7 @@ import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.screens.time.isPillVisible
+import com.frerox.toolz.ui.screens.time.isPillVisible as isPomodoroPillVisible
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
@@ -387,6 +388,12 @@ fun ToolzFloatingToolbar(
         coroutineScope.launch { settingsRepository?.setPillCollapsed(collapsed) }
     }
 
+    // User explicitly expanded the pill (chip tap / swipe up) while only
+    // inert pages exist (todo, steps, battery, focus, custom actions).
+    // Without this, expanding from the collapsed chip landed on the idle
+    // homes strip with no way to reach those pages.
+    var pillManuallyExpanded by remember { mutableStateOf(false) }
+
     val isCaffeinated by caffeinateViewModel?.isServiceRunning?.collectAsState(false) ?: remember { mutableStateOf(false) }
     val flashlightRepository = com.frerox.toolz.MainActivity.LocalFlashlightRepository.current
     val isFlashlightOn by flashlightRepository?.isOn?.collectAsState(false) ?: remember { mutableStateOf(false) }
@@ -414,17 +421,14 @@ fun ToolzFloatingToolbar(
     val pillBatteryEnabled by settingsRepository?.pillBatteryEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
     val pillActionsEnabled by settingsRepository?.pillActionsEnabled?.collectAsState(true) ?: remember { mutableStateOf(true) }
 
-    val pomodoroPausedOrActive = pomodoroState != null && (
-        pomodoroState.isRunning ||
-            (!pomodoroState.isFinished && pomodoroState.remainingTime in 1L until pomodoroState.totalTime)
-        )
+    val pomodoroPillVisible = pomodoroState?.isPomodoroPillVisible == true
 
     val activeServicesCount = remember(
         musicState?.isPlaying, musicState?.currentTrack,
         timerState?.isRunning, timerState?.isRinging, timerState?.remainingTime,
         timerState?.initialTime, timerState?.hasRun,
         stopwatchState?.isRunning, stopwatchState?.elapsedTime,
-        pomodoroPausedOrActive,
+        pomodoroPillVisible,
         recordingState?.isRecording, recordingState?.isPaused,
         isCaffeinated, isFlashlightOn, catalogState?.downloadingTracks?.size,
         pillMusicEnabled, pillTimerEnabled, pillStopwatchEnabled, pillPomodoroEnabled,
@@ -434,7 +438,7 @@ fun ToolzFloatingToolbar(
             pillMusicEnabled && (musicState?.isPlaying == true || musicState?.currentTrack != null),
             pillTimerEnabled && timerState?.isPillVisible == true,
             pillStopwatchEnabled && (stopwatchState?.isRunning == true || (stopwatchState?.elapsedTime ?: 0L) > 0L),
-            pillPomodoroEnabled && pomodoroPausedOrActive,
+            pillPomodoroEnabled && pomodoroPillVisible,
             pillRecorderEnabled && (recordingState?.isRecording == true || recordingState?.isPaused == true),
             pillCaffeinateEnabled && isCaffeinated,
             pillFlashlightEnabled && isFlashlightOn,
@@ -446,7 +450,7 @@ fun ToolzFloatingToolbar(
             (pillMusicEnabled && (musicState?.isPlaying == true || musicState?.currentTrack != null)) ||
             (pillTimerEnabled && timerState?.isPillVisible == true) ||
             (pillStopwatchEnabled && (stopwatchState?.isRunning == true || (stopwatchState?.elapsedTime ?: 0L) > 0L)) ||
-            (pillPomodoroEnabled && pomodoroPausedOrActive) ||
+            (pillPomodoroEnabled && pomodoroPillVisible) ||
             (pillRecorderEnabled && (recordingState?.isRecording == true || recordingState?.isPaused == true)) ||
             (pillTodoEnabled && todoState?.tasks?.isNotEmpty() == true) ||
             (pillCaffeinateEnabled && isCaffeinated) ||
@@ -458,15 +462,23 @@ fun ToolzFloatingToolbar(
 
     val hasActiveService = showToolzPill && activeServicesCount > 0
     // Idle = calm home switcher. Only a genuinely running service (or the
-    // opt-in fill suggestion) expands the capsule into a live row.
-    val showExpandedPill = showToolzPill && !isPillCollapsed && (hasActiveService || fillThePill)
+    // opt-in fill suggestion) expands the capsule into a live row — plus a
+    // manual user expand, which is how inert pages (todo/steps/battery/…)
+    // stay reachable from the collapsed chip.
+    val showExpandedPill = showToolzPill && !isPillCollapsed &&
+        (hasActiveService || fillThePill || pillManuallyExpanded)
     val showCollapsedChip = showToolzPill && isPillCollapsed && (hasActiveService || hasAnyPillPage || fillThePill)
+
+    // Fixed widths overflow narrow screens (348dp expanded on a 320dp-wide
+    // device); cap every state at the screen width minus side margins.
+    val maxPillWidth = ((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 24)
+        .coerceAtLeast(240)).dp
 
     val toolbarWidth by animateDpAsState(
         targetValue = when {
-            showExpandedPill -> 348.dp
-            showCollapsedChip -> 304.dp
-            else -> 280.dp
+            showExpandedPill -> minOf(348.dp, maxPillWidth)
+            showCollapsedChip -> minOf(304.dp, maxPillWidth)
+            else -> minOf(280.dp, maxPillWidth)
         },
         animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "toolbarWidth"
@@ -475,7 +487,7 @@ fun ToolzFloatingToolbar(
     val toolbarHeight by animateDpAsState(
         targetValue = when {
             showExpandedPill -> 152.dp
-            showCollapsedChip -> 98.dp
+            showCollapsedChip -> 104.dp
             else -> 72.dp
         },
         animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
@@ -508,7 +520,7 @@ fun ToolzFloatingToolbar(
         (pillMusicEnabled && musicState?.isPlaying == false && musicState.currentTrack != null) ||
             (pillTimerEnabled && timerState?.isPillVisible == true && timerState.isRunning == false) ||
             (pillStopwatchEnabled && stopwatchState?.isRunning == false && (stopwatchState.elapsedTime > 0L)) ||
-            (pillPomodoroEnabled && pomodoroState?.isRunning == false && pomodoroPausedOrActive) ||
+            (pillPomodoroEnabled && pomodoroState?.isRunning == false && pomodoroPillVisible) ||
             (pillRecorderEnabled && recordingState?.isPaused == true)
         )
     val fallbackPillColors = remember(
@@ -560,7 +572,7 @@ fun ToolzFloatingToolbar(
         .navigationBarsPadding()
         .width(toolbarWidth)
         .height(toolbarHeight)
-        .pointerInput(isPillCollapsed, showToolzPill) {
+        .pointerInput(isPillCollapsed, showToolzPill, showExpandedPill) {
             if (!showToolzPill) return@pointerInput
             var dragAccum = 0f
             detectVerticalDragGestures(
@@ -569,11 +581,19 @@ fun ToolzFloatingToolbar(
                     dragAccum += dragAmount
                     if (dragAccum > 36f && !isPillCollapsed) {
                         haptic.tick()
+                        pillManuallyExpanded = false
                         setPillCollapsed(true)
                         dragAccum = 0f
                     } else if (dragAccum < -36f && isPillCollapsed) {
                         haptic.tick()
+                        pillManuallyExpanded = true
                         setPillCollapsed(false)
+                        dragAccum = 0f
+                    } else if (dragAccum < -36f && !isPillCollapsed && !showExpandedPill) {
+                        // Idle strip swipe-up: manually expand so inert
+                        // pages become reachable (mirrors the chip tap).
+                        haptic.tick()
+                        pillManuallyExpanded = true
                         dragAccum = 0f
                     }
                 }
@@ -682,9 +702,10 @@ fun ToolzFloatingToolbar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(30.dp)
+                        .height(48.dp)
                         .bouncyClick {
                             haptic.tick()
+                            pillManuallyExpanded = true
                             setPillCollapsed(false)
                         }
                         .padding(horizontal = 16.dp),
@@ -776,11 +797,7 @@ fun ToolzFloatingToolbar(
                 )
             }
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onGloballyPositioned { coords ->
-                        // Track viewport width for centered auto-scrolling when > 6 Homes
-                    },
+                modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
                 val homesScrollState = rememberScrollState()
@@ -829,7 +846,7 @@ fun ToolzFloatingToolbar(
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     val primaryDefault = MaterialTheme.colorScheme.primary
-                    val capsuleHeight = 34.dp
+                    val capsuleHeight = 40.dp
                     val tabBoundsReady = homes.isNotEmpty() && tabBounds.containsKey(0)
 
                     if (tabBoundsReady) {

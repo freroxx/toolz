@@ -143,7 +143,8 @@ fun DashboardControlBar(
     val vibrationManager = LocalVibrationManager.current
     val liquidGlass = LocalLiquidGlassEnabled.current
     val actions = remember(itemIds) {
-        itemIds.mapNotNull { ControlBarAction.fromId(it) }.take(SettingsRepository.CONTROL_BAR_MAX_ITEMS)
+        itemIds.mapNotNull { ControlBarAction.fromId(it) }.distinct()
+            .take(SettingsRepository.CONTROL_BAR_MAX_ITEMS)
     }
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val needsScroll = screenWidthDp < 340
@@ -194,6 +195,12 @@ fun DashboardControlBar(
                     label = label,
                     isActive = isActive,
                     hasBadge = hasBadge && !isEditMode,
+                    badgeDescription = when (action) {
+                        ControlBarAction.NEWS -> if (newsUnread > 0) "unread news" else null
+                        ControlBarAction.UPDATER -> if (updateAvailable) "update available" else null
+                        ControlBarAction.DEVELOPER -> if (developerModeActive) "developer mode active" else null
+                        else -> null
+                    },
                     showRemoveBadge = isEditMode && action != ControlBarAction.EDIT && actions.size > 1,
                     onClick = {
                         vibrationManager?.vibrateTick()
@@ -224,7 +231,7 @@ fun DashboardControlBar(
                         vibrationManager?.vibrateTick()
                         onOpenEditor()
                     },
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
@@ -269,6 +276,7 @@ private fun ControlBarButton(
     label: String,
     isActive: Boolean,
     hasBadge: Boolean,
+    badgeDescription: String? = null,
     showRemoveBadge: Boolean,
     onClick: () -> Unit,
     onRemove: () -> Unit,
@@ -300,12 +308,12 @@ private fun ControlBarButton(
     )
 
     Box(
-        modifier = modifier.size(44.dp),
+        modifier = modifier.size(48.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
@@ -316,10 +324,14 @@ private fun ControlBarButton(
                     interactionSource = interactionSource,
                     indication = null,
                     role = Role.Button,
+                    onLongClickLabel = "Edit control bar",
                     onClick = onClick,
                     onLongClick = onLongClick,
                 )
-                .semantics { contentDescription = label },
+                .semantics {
+                    contentDescription =
+                        if (hasBadge && badgeDescription != null) "$label, $badgeDescription" else label
+                },
             contentAlignment = Alignment.Center,
         ) {
             Box {
@@ -342,21 +354,30 @@ private fun ControlBarButton(
         }
 
         if (showRemoveBadge) {
+            // Visual badge stays small, but the touch target is the full
+            // 32dp box with its own button semantics.
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .background(cs.error)
-                    .clickable(onClick = onRemove),
+                    .size(32.dp)
+                    .clickable(role = Role.Button, onClick = onRemove)
+                    .semantics { contentDescription = "Remove $label" },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Remove $label",
-                    tint = cs.onError,
-                    modifier = Modifier.size(10.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(cs.error),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = null,
+                        tint = cs.onError,
+                        modifier = Modifier.size(11.dp),
+                    )
+                }
             }
         }
     }
@@ -377,8 +398,11 @@ fun ControlBarEditorSheet(
     val perf = LocalPerformanceMode.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scrollState = rememberScrollState()
-    val activeActions = remember(currentIds) { currentIds.mapNotNull { ControlBarAction.fromId(it) } }
-    val availableExtras = remember(currentIds) { ControlBarAction.entries.filter { it.id !in currentIds } }
+    // Sanitize once so index-based moves always address the same list the
+    // preview/counts are derived from (invalid or duplicate ids would drift).
+    val sanitizedIds = remember(currentIds) { SettingsRepository.sanitizeControlBarItemsList(currentIds) }
+    val activeActions = remember(sanitizedIds) { sanitizedIds.mapNotNull { ControlBarAction.fromId(it) } }
+    val availableExtras = remember(sanitizedIds) { ControlBarAction.entries.filter { it.id !in sanitizedIds } }
     val isFull = activeActions.size >= SettingsRepository.CONTROL_BAR_MAX_ITEMS
 
     ModalBottomSheet(
@@ -481,7 +505,7 @@ fun ControlBarEditorSheet(
                                     IconButton(
                                         onClick = {
                                             if (index > 0) {
-                                                val next = currentIds.toMutableList()
+                                                val next = sanitizedIds.toMutableList()
                                                 val moved = next.removeAt(index)
                                                 next.add(index - 1, moved)
                                                 onUpdateIds(next)
@@ -489,12 +513,12 @@ fun ControlBarEditorSheet(
                                         },
                                         enabled = index > 0,
                                     ) {
-                                        Icon(Icons.Rounded.ArrowUpward, "Move up", modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.ArrowUpward, "Move ${action.label} up", modifier = Modifier.size(18.dp))
                                     }
                                     IconButton(
                                         onClick = {
                                             if (index < activeActions.lastIndex) {
-                                                val next = currentIds.toMutableList()
+                                                val next = sanitizedIds.toMutableList()
                                                 val moved = next.removeAt(index)
                                                 next.add(index + 1, moved)
                                                 onUpdateIds(next)
@@ -502,17 +526,17 @@ fun ControlBarEditorSheet(
                                         },
                                         enabled = index < activeActions.lastIndex,
                                     ) {
-                                        Icon(Icons.Rounded.ArrowDownward, "Move down", modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.ArrowDownward, "Move ${action.label} down", modifier = Modifier.size(18.dp))
                                     }
                                     IconButton(
                                         onClick = {
                                             if (activeActions.size > 1) {
-                                                onUpdateIds(currentIds.filterNot { it == action.id })
+                                                onUpdateIds(sanitizedIds.filterNot { it == action.id })
                                             }
                                         },
                                         enabled = activeActions.size > 1 && action != ControlBarAction.EDIT,
                                     ) {
-                                        Icon(Icons.Rounded.Close, "Remove", modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.Close, "Remove ${action.label}", modifier = Modifier.size(18.dp))
                                     }
                                 }
                             },
@@ -527,7 +551,7 @@ fun ControlBarEditorSheet(
 
             if (availableExtras.isNotEmpty()) {
                 Text(
-                    text = if (isFull) "Remove a button to add another (6 max)" else "Available to add",
+                    text = if (isFull) "Remove a button to add another (${SettingsRepository.CONTROL_BAR_MAX_ITEMS} max)" else "Available to add",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = if (isFull) cs.error else cs.onSurfaceVariant,
@@ -545,7 +569,7 @@ fun ControlBarEditorSheet(
                                     IconButton(
                                         onClick = {
                                             if (!isFull) {
-                                                onUpdateIds(currentIds + action.id)
+                                                onUpdateIds(sanitizedIds + action.id)
                                             }
                                         },
                                         enabled = !isFull,
@@ -555,7 +579,7 @@ fun ControlBarEditorSheet(
                                 },
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                                 modifier = Modifier.clickable(enabled = !isFull) {
-                                    onUpdateIds(currentIds + action.id)
+                                    onUpdateIds(sanitizedIds + action.id)
                                 },
                             )
                             if (idx < availableExtras.lastIndex) {

@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -153,6 +154,7 @@ fun DashboardStatusHero(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .padding(horizontal = DashSpace.L, vertical = DashSpace.M),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -184,9 +186,22 @@ fun DashboardStatusHero(
         return
     }
 
-    val candidate = remember(evidenceContext, rotationStep) {
-        DashboardStatusEngine.pick(evidenceContext, rotationStep)
+    // Refresh wall-clock fields at pick time: the caller may cache its
+    // Calendar across recompositions, which would freeze the greeting (and
+    // the 10-minute rotation bucket) at whatever hour the screen opened.
+    val freshEvidence = remember(evidenceContext, rotationStep) {
+        val now = java.util.Calendar.getInstance()
+        evidenceContext.copy(
+            hourOfDay = now.get(java.util.Calendar.HOUR_OF_DAY),
+            dayOfWeek = now.get(java.util.Calendar.DAY_OF_WEEK),
+            nowMs = System.currentTimeMillis(),
+        )
     }
+    val candidate = remember(freshEvidence, rotationStep) {
+        DashboardStatusEngine.pick(freshEvidence, rotationStep)
+    }
+    val isLiveClock = candidate.id == "timer_running" || candidate.id == "pomodoro" ||
+        candidate.id == "stopwatch"
 
     val (badgeContainer, badgeOnContainer) = when (candidate.accent) {
         StatusAccent.PRIMARY -> cs.primaryContainer to cs.onPrimaryContainer
@@ -234,6 +249,7 @@ fun DashboardStatusHero(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .combinedClickable(
+                    onLongClickLabel = "Status bar options",
                     onClick = {
                         if (!isEditMode) {
                             vibrationManager?.vibrateTick()
@@ -247,13 +263,19 @@ fun DashboardStatusHero(
                         }
                     },
                     onLongClick = {
-                        vibrationManager?.vibrateLongClick()
-                        menuExpanded = true
+                        if (!isEditMode) {
+                            vibrationManager?.vibrateLongClick()
+                            menuExpanded = true
+                        }
                     },
                 )
+                .heightIn(min = 48.dp)
                 .padding(vertical = 6.dp)
                 .semantics {
-                    liveRegion = LiveRegionMode.Polite
+                    // Live clocks tick every second; announcing each tick
+                    // would spam screen-reader users, so they get no live
+                    // region at all (this Compose version has no Off value).
+                    if (!isLiveClock) liveRegion = LiveRegionMode.Polite
                 },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -282,7 +304,7 @@ fun DashboardStatusHero(
                             vibrationManager?.vibrateTick()
                             onHideStatus()
                         },
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.VisibilityOff,

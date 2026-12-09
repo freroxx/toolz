@@ -50,6 +50,14 @@ class DashboardV3UnitTest {
                 base.copy(shizukuRunning = true, isSui = true),
             )?.headline,
         )
+        // Sui detected but not running must not fall through to the
+        // "No Shizuku, Sui or root detected" claim.
+        assertEquals(
+            "Sui is installed, not running",
+            DashboardStatusEngine.privilegedSetupCandidate(
+                base.copy(isSui = true),
+            )?.headline,
+        )
         // Root alone does not clear the warning.
         assertEquals(
             "Root found, Shizuku still missing",
@@ -105,6 +113,33 @@ class DashboardV3UnitTest {
         val first = DashboardStatusEngine.pick(ctx, rotationStep = 1)
         val second = DashboardStatusEngine.pick(ctx, rotationStep = 1)
         assertEquals(first, second)
+    }
+
+    @Test
+    fun `status engine pick advances to a different candidate every step`() {
+        // Greeting + privileged setup pool (idle context, nothing authorized).
+        val ctx = StatusEvidenceContext(userName = "Sam", hourOfDay = 9)
+        val ids = DashboardStatusEngine.candidates(ctx).map { it.id }
+        assertEquals(2, ids.size)
+        val steps = (0..3).map { DashboardStatusEngine.pick(ctx, rotationStep = it).id }
+        for (i in 1 until steps.size) {
+            assertFalse("step $i repeated ${steps[i]}", steps[i] == steps[i - 1])
+        }
+    }
+
+    @Test
+    fun `status engine pick keeps urgent on even steps only`() {
+        val ctx = StatusEvidenceContext(
+            userName = "Sam",
+            hourOfDay = 9,
+            isTimerRinging = true,
+            batteryLevel = 100,
+        )
+        assertEquals("timer_ringing", DashboardStatusEngine.pick(ctx, rotationStep = 0).id)
+        assertEquals("timer_ringing", DashboardStatusEngine.pick(ctx, rotationStep = 2).id)
+        assertFalse(
+            DashboardStatusEngine.pick(ctx, rotationStep = 1).id == "timer_ringing",
+        )
     }
 
     @Test

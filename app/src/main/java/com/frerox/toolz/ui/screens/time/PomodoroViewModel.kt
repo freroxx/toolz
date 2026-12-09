@@ -84,6 +84,15 @@ data class PomodoroState(
     val showStatusPill: Boolean = true,
 )
 
+/**
+ * Pill visibility for a pomodoro state, mirroring [TimerState.isPillVisible]:
+ * a merely staged session (duration configured, never started — remaining
+ * equals total) shows no pill, while a running or paused-after-run session
+ * does. A finished session has nothing live to show.
+ */
+val PomodoroState.isPillVisible: Boolean
+    get() = isRunning || (!isFinished && remainingTime in 1L until totalTime)
+
 /** P-P0-01: UI shares the ONE phase-truth function with Service (never a second %4). */
 fun nextPhaseIsLongBreak(persistedCompleted: Int): Boolean =
     nextModeAfterWork(persistedCompleted) == "LONG_BREAK"

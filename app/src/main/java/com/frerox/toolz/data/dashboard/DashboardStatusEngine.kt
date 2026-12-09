@@ -17,8 +17,6 @@
 
 package com.frerox.toolz.data.dashboard
 
-import kotlin.math.abs
-
 enum class StatusAccent {
     PRIMARY,
     SECONDARY,
@@ -199,7 +197,9 @@ object DashboardStatusEngine {
             )
         }
         if (ctx.isPomodoroRunning && ctx.pomodoroRemainingMs > 0L) {
-            val phase = ctx.pomodoroPhase?.takeIf { it.isNotBlank() } ?: "Focus"
+            // Unknown phase stays neutral: claiming "Focus" while on a break
+            // would be fabricated evidence.
+            val phase = ctx.pomodoroPhase?.takeIf { it.isNotBlank() } ?: "Pomodoro"
             activities += StatusCandidate(
                 id = "pomodoro",
                 eyebrow = phase,
@@ -255,7 +255,7 @@ object DashboardStatusEngine {
             id = "greeting_primary",
             eyebrow = greeting,
             headline = displayName,
-            icon = if (ctx.hourOfDay in 6..18) StatusIconKey.SUN else StatusIconKey.MOON,
+            icon = if (ctx.hourOfDay in 6..16) StatusIconKey.SUN else StatusIconKey.MOON,
             accent = StatusAccent.PRIMARY,
             tier = StatusTier.AMBIENT,
             weight = 6,
@@ -280,7 +280,7 @@ object DashboardStatusEngine {
             result += StatusCandidate(
                 id = "battery_charging",
                 eyebrow = "Charging",
-                headline = "Battery at ${ctx.batteryLevel}%",
+                headline = "Battery at ${ctx.batteryLevel.coerceIn(0, 100)}%",
                 icon = StatusIconKey.BATTERY,
                 accent = StatusAccent.SUCCESS,
                 tier = StatusTier.AMBIENT,
@@ -375,6 +375,10 @@ object DashboardStatusEngine {
                 "Setup needed" to "Sui runs, but Toolz is not allowed"
             ctx.shizukuInstalled && !ctx.shizukuRunning ->
                 "Setup needed" to "Shizuku is installed, not running"
+            ctx.isSui ->
+                // Sui detected but the branch above missed it: it is not
+                // running, so the else-branch "no Sui detected" would lie.
+                "Setup needed" to "Sui is installed, not running"
             ctx.shizukuRunning ->
                 "Setup needed" to "Allow Toolz in the Shizuku app"
             ctx.rootSuAvailable ->
@@ -397,29 +401,39 @@ object DashboardStatusEngine {
     }
 
     /**
-     * Weighted deterministic pick within a 10-minute bucket + [rotationStep]
-     * so recomposition never flickers, while scheduled rotation steps cycle
-     * smoothly through truthful candidates.
+     * Deterministic pick: a weighted start index is seeded by the 10-minute
+     * bucket + evidence signature (so recomposition never flickers within a
+     * bucket), then each [rotationStep] advances one candidate, cycling the
+     * whole pool. An urgent candidate owns every even step and the ambient
+     * pool cycles on odd steps, so a tap or scheduled rotation always moves
+     * to a different candidate instead of landing back on the same one.
      */
     fun pick(ctx: StatusEvidenceContext, rotationStep: Int = 0): StatusCandidate {
         val pool = candidates(ctx)
         if (pool.size == 1) return pool.first()
 
-        // Urgent item always wins on step 0 when present
+        val step = rotationStep.coerceAtLeast(0)
         val urgent = pool.firstOrNull { it.tier == StatusTier.URGENT }
-        if (urgent != null && rotationStep % 2 == 0) {
-            return urgent
-        }
+        if (urgent != null && step % 2 == 0) return urgent
+
+        val subPool = if (urgent != null) pool.filter { it.tier != StatusTier.URGENT } else pool
+        if (subPool.isEmpty()) return urgent ?: pool.first()
 
         val bucket = ctx.nowMs / (10 * 60 * 1000L)
-        val seed = abs(bucket.toInt() * 31 + ctx.stateSignature() + rotationStep * 131)
-        val totalWeight = pool.sumOf { it.weight.coerceAtLeast(1) }
-        var cursor = seed % totalWeight
-        for (candidate in pool) {
+        val seed = bucket * 31L + ctx.stateSignature().toLong()
+        val totalWeight = subPool.sumOf { it.weight.coerceAtLeast(1) }.toLong()
+        var cursor = Math.floorMod(seed, totalWeight)
+        var startIndex = 0
+        for ((index, candidate) in subPool.withIndex()) {
             cursor -= candidate.weight.coerceAtLeast(1)
-            if (cursor < 0) return candidate
+            if (cursor < 0) {
+                startIndex = index
+                break
+            }
         }
-        return pool.first()
+
+        val advance = if (urgent != null) step / 2 else step
+        return subPool[(startIndex + advance) % subPool.size]
     }
 
     private fun formatMmSs(ms: Long): String {

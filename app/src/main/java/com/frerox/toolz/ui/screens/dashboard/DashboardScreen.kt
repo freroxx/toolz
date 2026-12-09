@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -63,7 +65,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -117,6 +124,7 @@ import com.frerox.toolz.ui.screens.time.StopwatchViewModel
 import com.frerox.toolz.ui.screens.time.TimerState
 import com.frerox.toolz.ui.screens.time.TimerViewModel
 import com.frerox.toolz.ui.screens.time.isPillVisible
+import com.frerox.toolz.ui.screens.time.isPillVisible as isPomodoroPillVisible
 import com.frerox.toolz.ui.screens.todo.TodoViewModel
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.LocalVibrationManager
@@ -147,9 +155,12 @@ private fun Modifier.dashEntrance(index: Int): Modifier {
     val progress = remember { Animatable(if (played) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (!played) {
+            // Mark played BEFORE animating: if this item leaves composition
+            // mid-flight (fast scroll) and returns, it must not replay the
+            // whole staggered entrance again.
+            played = true
             delay((index * 40L).coerceAtMost(280L))
             progress.animateTo(1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessLow))
-            played = true
         }
     }
     return this.graphicsLayer {
@@ -293,6 +304,25 @@ private fun PillPage.orderKey(): String = when (this) {
     is PillPage.FeaturedTip, is PillPage.Tip -> "fill"
 }
 
+/** Route each pill page opens — feeds the sandbox star via [isRouteSandboxed]. */
+private fun PillPage.toolRoute(): String = when (this) {
+    PillPage.Music -> Screen.MusicPlayer.route
+    is PillPage.CatalogDownload -> Screen.MusicPlayer.route
+    PillPage.Timer -> Screen.Timer.route
+    PillPage.Stopwatch -> Screen.Stopwatch.route
+    PillPage.Pomodoro -> Screen.Pomodoro.route
+    PillPage.Steps -> Screen.StepCounter.route
+    PillPage.Recorder -> Screen.VoiceRecorder.route
+    PillPage.Todo -> Screen.Todo.route
+    PillPage.Caffeinate -> Screen.Caffeinate.route
+    PillPage.Flashlight -> Screen.Flashlight.route
+    PillPage.Focus -> Screen.FocusFlow.route
+    is PillPage.BatteryAlert -> Screen.BatteryInfo.route
+    is PillPage.CustomAction -> action.toolRoute
+    is PillPage.FeaturedTip -> suggestion.tool.route
+    is PillPage.Tip -> tip.route
+}
+
 data class AppTip(
     @StringRes val titleRes: Int,
     @StringRes val descriptionRes: Int,
@@ -408,6 +438,7 @@ fun DashboardScreen(
     val todoState by todoViewModel.uiState.collectAsStateWithLifecycle()
     val customActions by viewModel.customActions.collectAsStateWithLifecycle()
     val pillCustomActions by viewModel.pillCustomActions.collectAsStateWithLifecycle()
+    val pillActionsEnabledRoot by settingsRepository.pillActionsEnabled.collectAsState(true)
     val featuredSuggestions by viewModel.featuredSuggestions.collectAsStateWithLifecycle()
     val isEditMode by viewModel.isEditMode.collectAsStateWithLifecycle()
     val gridColumns by settingsRepository.dashboardGridColumns.collectAsState(4)
@@ -430,6 +461,9 @@ fun DashboardScreen(
 
     var showHomeManager by remember { mutableStateOf(false) }
     var showActionsStudio by remember { mutableStateOf(false) }
+    var editingAction by remember {
+        mutableStateOf<com.frerox.toolz.data.dashboard.CustomActionEntity?>(null)
+    }
     var showAddToHome by remember { mutableStateOf(false) }
     var addToHomeSectionId by remember { mutableStateOf<String?>(null) }
     var showControlBarEditor by remember { mutableStateOf(false) }
@@ -440,20 +474,18 @@ fun DashboardScreen(
     val activeHomeTitle = remember(homes, selectedHomeId) {
         homes.firstOrNull { it.id == selectedHomeId }?.title ?: ""
     }
-    val recentToolTitle = remember(recentTools, categories) {
-        val route = recentTools.firstOrNull() ?: return@remember null
-        val tool = categories.flatMap { it.items }.firstOrNull { it.route == route } ?: return@remember null
-        null // resolved in composable if needed, or via stringResource below
-    }
     val dueTasksCount = remember(todoState.tasks) {
-        todoState.tasks.count { !it.isCompleted }
-    }
-    val calNow = remember(stats.batteryLevel, musicState.isPlaying, timerState.isRunning) {
-        java.util.Calendar.getInstance()
+        // The status headline promises tasks "ready today": count only
+        // overdue or due-today tasks, not every open task (future/undated
+        // tasks are not due today).
+        val now = System.currentTimeMillis()
+        todoState.tasks.count { task ->
+            !task.isCompleted && task.dueDate != null &&
+                (task.dueDate <= now || com.frerox.toolz.util.CalendarUtils.isSameDay(task.dueDate, now))
+        }
     }
     val statusEvidenceContext = remember(
         userName,
-        calNow,
         activeHomeTitle,
         musicState.isPlaying,
         musicState.currentTrack?.title,
@@ -481,10 +513,13 @@ fun DashboardScreen(
         privIsSui,
         rootSuAvailable,
     ) {
+        // Fresh clock per recomputation (stats refresh every minute keys
+        // this remember); a remembered Calendar went stale across midnight.
+        val nowCal = java.util.Calendar.getInstance()
         com.frerox.toolz.data.dashboard.StatusEvidenceContext(
             userName = userName,
-            hourOfDay = calNow.get(java.util.Calendar.HOUR_OF_DAY),
-            dayOfWeek = calNow.get(java.util.Calendar.DAY_OF_WEEK),
+            hourOfDay = nowCal.get(java.util.Calendar.HOUR_OF_DAY),
+            dayOfWeek = nowCal.get(java.util.Calendar.DAY_OF_WEEK),
             activeHomeTitle = activeHomeTitle,
             isMusicPlaying = musicState.isPlaying,
             musicTitle = musicState.currentTrack?.title,
@@ -493,7 +528,7 @@ fun DashboardScreen(
             isTimerRinging = timerState.isRinging,
             timerRemainingMs = timerState.remainingTime,
             isPomodoroRunning = pomodoroState.isRunning,
-            pomodoroPhase = pomodoroState.mode.name.lowercase().replaceFirstChar { it.uppercase() },
+            pomodoroPhase = pomodoroState.mode.label,
             pomodoroRemainingMs = pomodoroState.remainingTime,
             isStopwatchRunning = stopwatchState.isRunning,
             stopwatchElapsedMs = stopwatchState.elapsedTime,
@@ -544,18 +579,12 @@ fun DashboardScreen(
     val pagerPositionState = remember { mutableFloatStateOf(0f) }
 
     // Sandbox badges: red star on every dashboard tile whose tool runs on
-    // Developer Mode fixtures. One flow read at the root, consumed as a
-    // set by grid, recent, and spotlight tiles.
-    val devModeForBadges by settingsRepository.developerModeEnabled.collectAsState(false)
-    val spoofFlagsForBadges by settingsRepository.allSpoofFlags.collectAsState(emptyMap())
-    val sandboxedTools = remember(devModeForBadges, spoofFlagsForBadges) {
-        if (!devModeForBadges) {
-            emptySet()
-        } else {
-            com.frerox.toolz.data.developer.DevToolId.entries
-                .filterTo(mutableSetOf()) { spoofFlagsForBadges[it.prefKey] == true }
-        }
-    }
+    // Developer Mode fixtures. One shared flow at the root, consumed as a
+    // set by grid, recent, spotlight, search, sheet, and pill surfaces —
+    // the same SpoofQuickFixViewModel state the default/list cards read,
+    // so every surface agrees on which tools are sandboxed.
+    val spoofQuickFixViewModel: SpoofQuickFixViewModel = hiltViewModel()
+    val sandboxedTools by spoofQuickFixViewModel.activeSandboxes.collectAsStateWithLifecycle()
 
     CompositionLocalProvider(LocalSandboxedTools provides sandboxedTools) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -630,9 +659,8 @@ fun DashboardScreen(
                 onInspectItem       = { inspectedGridItem = it },
                 onOpenAddToHome     = { secId -> addToHomeSectionId = secId; showAddToHome = true },
                 onOpenHomeManager   = { showHomeManager = true },
-                onOpenActionsStudio = { showActionsStudio = true },
+                onOpenActionsStudio = { editingAction = null; showActionsStudio = true },
                 offlineState        = offlineState,
-                manualOffline       = manualOffline,
                 onToggleOffline     = viewModel::toggleOfflineMode,
                 onTogglePerformance = viewModel::togglePerformanceMode,
                 stats               = stats,
@@ -792,10 +820,15 @@ fun DashboardScreen(
             homes = homes,
             activeHomeId = selectedHomeId,
             existingActions = customActions,
-            onDismiss = { showActionsStudio = false },
+            pillActionsEnabled = pillActionsEnabledRoot,
+            onDismiss = { showActionsStudio = false; editingAction = null },
             onSaveAction = viewModel::saveCustomAction,
             onExecuteAction = executeAction,
             onDeleteAction = viewModel::deleteCustomAction,
+            onTogglePin = { action, pinned -> viewModel.setCustomActionPinned(action.id, pinned) },
+            onDeleteActionWithUndo = viewModel::deleteCustomActionWithUndo,
+            onUndoDeleteAction = viewModel::undoDeleteCustomAction,
+            initialAction = editingAction,
         )
     }
 
@@ -806,20 +839,24 @@ fun DashboardScreen(
         val activeItems = remember(allGridItems, activeHome.id) {
             allGridItems.filter { it.homeId == activeHome.id }
         }
-        AddToHomeSheet(
-            home = activeHome,
-            sections = activeSections,
-            existingItems = activeItems,
-            initialSectionId = addToHomeSectionId,
-            allTools = allToolsList,
-            customActions = customActions,
-            onDismiss = { showAddToHome = false },
-            onAddItem = { itemType, refId, sx, sy, label, sectionId ->
-                viewModel.addItemToHome(activeHome.id, itemType, refId, sx, sy, label, sectionId)
-            },
-            onOpenActionsStudio = { showActionsStudio = true },
-            density = dashboardDensity,
-        )
+        // This sheet hosts outside the root CompositionLocalProvider above;
+        // re-provide the sandbox set so picker tiles can badge sandboxed tools.
+        CompositionLocalProvider(LocalSandboxedTools provides sandboxedTools) {
+            AddToHomeSheet(
+                home = activeHome,
+                sections = activeSections,
+                existingItems = activeItems,
+                initialSectionId = addToHomeSectionId,
+                allTools = allToolsList,
+                customActions = customActions,
+                onDismiss = { showAddToHome = false },
+                onAddItem = { itemType, refId, sx, sy, label, sectionId ->
+                    viewModel.addItemToHome(activeHome.id, itemType, refId, sx, sy, label, sectionId)
+                },
+                onOpenActionsStudio = { editingAction = null; showActionsStudio = true },
+                density = dashboardDensity,
+            )
+        }
     }
 
     ControlBarEditorSheet(
@@ -883,7 +920,9 @@ fun DashboardScreen(
             onOpenBattery = { navigate(Screen.BatteryInfo.route) },
             onOpenDeviceInfo = { navigate(Screen.DeviceInfo.route) },
             onExecuteAction = { matchedAction?.let(executeAction) },
-            onEditAction = { showActionsStudio = true },
+            onEditAction = {
+                matchedAction?.let { editingAction = it; showActionsStudio = true }
+            },
         )
     }
 }
@@ -963,7 +1002,6 @@ fun DashboardContent(
     onOpenHomeManager: () -> Unit = {},
     onOpenActionsStudio: () -> Unit = {},
     offlineState: OfflineState,
-    manualOffline: Boolean,
     onToggleOffline: (Boolean) -> Unit,
     onTogglePerformance: (Boolean) -> Unit,
     stats: DashboardStats,
@@ -993,11 +1031,16 @@ fun DashboardContent(
     onReorderSections: (String, List<String>) -> Unit = { _, _ -> },
     onPagerPositionChanged: (Float) -> Unit = {},
 ) {
-    val vibrationManager = LocalVibrationManager.current
     val performanceMode = LocalPerformanceMode.current
 
-    var showOfflineSheet by remember { mutableStateOf(false) }
     var toolForDetail    by remember { mutableStateOf<ToolItem?>(null) }
+
+    // Homes stream in async (stateIn starts empty); until the first
+    // non-empty emission the empty-homes fallback must not flash in.
+    var homesResolved by remember { mutableStateOf(homes.isNotEmpty()) }
+    LaunchedEffect(homes) {
+        if (homes.isNotEmpty()) homesResolved = true
+    }
 
     val pagerPositionState = remember { mutableFloatStateOf(0f) }
 
@@ -1015,13 +1058,8 @@ fun DashboardContent(
                 onTransferToAi = onTransferToAi,
                 categories     = categories,
                 offlineState   = offlineState,
-                manualOffline  = manualOffline,
-                onOfflineClick = {
-                    vibrationManager?.vibrateTick()
-                    if (offlineState == OfflineState.OFFLINE) onToggleOffline(false)
-                    else showOfflineSheet = true
-                },
                 onSettingsClick = { onNavigate(Screen.Settings.route) },
+                onToolLongClick = { toolForDetail = it },
             )
 
             AnimatedVisibility(
@@ -1219,6 +1257,16 @@ fun DashboardContent(
                     }
                     HomeDragOverlay(dragCoordinator)
                 }
+            } else if (!homesResolved) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ExpressiveCircularProgressIndicator(
+                        modifier = Modifier.size(32.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             } else {
                 HomeTabContent(
                     onNavigate = onNavigate,
@@ -1251,13 +1299,6 @@ fun DashboardContent(
                 )
             }
         }
-    }
-
-    if (showOfflineSheet) {
-        OfflineSheet(
-            onDismiss = { showOfflineSheet = false },
-            onGoOnline = { onToggleOffline(false); showOfflineSheet = false }
-        )
     }
 
     toolForDetail?.let { tool ->
@@ -1308,9 +1349,7 @@ fun HomeTabContent(
     onNewsClick: (() -> Unit)? = null
 ) {
     val performanceMode = LocalPerformanceMode.current
-    val allTools = remember(categories) { categories.flatMap { it.items } }
     var toolForDetail by remember { mutableStateOf<ToolItem?>(null) }
-    var pinnedExpanded by remember { mutableStateOf(true) }
 
     LazyColumn(
         modifier = Modifier
@@ -1353,7 +1392,11 @@ fun HomeTabContent(
         if (recentTools.isNotEmpty() && showRecentTools) {
             item(key = "recent_section") {
                 Box(Modifier.dashEntrance(2)) {
-                    RecentSection(recentTools, categories, onNavigate, recentToolsRows, showToolLabels = showToolLabels)
+                    RecentSection(
+                        recentTools, categories, onNavigate, recentToolsRows,
+                        showToolLabels = showToolLabels,
+                        onLongClick = { toolForDetail = it },
+                    )
                 }
             }
         }
@@ -1367,8 +1410,22 @@ fun HomeTabContent(
         }
 
         // Smart Flow tools — long-press opens ToolDetailSheet
+        if (tabCategories.isEmpty()) {
+            item(key = "tools_empty_state") {
+                Text(
+                    text = if (searchQuery.isNotBlank()) {
+                        "No tools match \u201C${searchQuery.trim()}\u201D"
+                    } else {
+                        "No tools available"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = DashSpace.Section, bottom = DashSpace.M),
+                )
+            }
+        }
         tabCategories.forEach { cat ->
-            item(key = "cat_header_${cat.titleRes}_home") { SectionHeader("ESSENTIALS") }
+            item(key = "cat_header_${cat.titleRes}_home") { SectionHeader(stringResource(cat.titleRes)) }
             item(key = "cat_body_${cat.titleRes}_home") {
                 ToolGridSection(cat.items, onNavigate, { toolForDetail = it })
             }
@@ -1441,18 +1498,23 @@ fun PinnedCarouselItem(
         border = null,
         elevation = 0.dp
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(DashSpace.L),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            ToolIconTile(tool, size = 48.dp, iconSize = 24.dp)
-            Text(
-                stringResource(tool.titleRes),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Black,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(DashSpace.L),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                ToolIconTile(tool, size = 48.dp, iconSize = 24.dp)
+                Text(
+                    stringResource(tool.titleRes),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (isRouteSandboxed(tool.route)) {
+                SpoofSandboxStar(Modifier.align(Alignment.TopEnd).padding(DashSpace.M))
+            }
         }
     }
 }
@@ -1483,7 +1545,11 @@ private fun ToolIconTile(tool: ToolItem, size: Dp, iconSize: Dp) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-fun SpotlightSection(tool: ToolItem, onNavigate: (String) -> Unit) {
+fun SpotlightSection(
+    tool: ToolItem,
+    onNavigate: (String) -> Unit,
+    onLongClick: (() -> Unit)? = null,
+) {
     val vibrationManager = LocalVibrationManager.current
     Column(modifier = Modifier.fillMaxWidth().padding(bottom = DashSpace.Xxl)) {
         SectionHeader(stringResource(R.string.st_Dashboard_ForYou))
@@ -1491,6 +1557,12 @@ fun SpotlightSection(tool: ToolItem, onNavigate: (String) -> Unit) {
             onClick = {
                 vibrationManager?.vibrateClick()
                 onNavigate(tool.route)
+            },
+            onLongClick = onLongClick?.let { longClick ->
+                {
+                    vibrationManager?.vibrateLongClick()
+                    longClick()
+                }
             },
             modifier = Modifier.fillMaxWidth().height(112.dp),
             shape = DashShape.Card,
@@ -1509,12 +1581,16 @@ fun SpotlightSection(tool: ToolItem, onNavigate: (String) -> Unit) {
                     Text(
                         stringResource(R.string.st_Dashboard_Spotlight, stringResource(tool.titleRes)),
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Black
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         stringResource(tool.descriptionRes),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Icon(Icons.Rounded.AutoAwesome, null, tint = tool.color, modifier = Modifier.size(20.dp))
@@ -1544,10 +1620,8 @@ fun DashboardTopBar(
     onTransferToAi: () -> Unit,
     categories: List<ToolCategory>,
     offlineState: OfflineState,
-    manualOffline: Boolean,
-    onOfflineClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    onActionsClick: () -> Unit = {},
+    onToolLongClick: (ToolItem) -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -1568,6 +1642,7 @@ fun DashboardTopBar(
                 onTransferToAi = onTransferToAi,
                 categories = categories,
                 offlineState = offlineState,
+                onToolLongClick = onToolLongClick,
             )
             Spacer(Modifier.width(DashSpace.S))
             TopBarButton(Icons.Rounded.Settings, "Settings", onSettingsClick)
@@ -1612,6 +1687,7 @@ fun SmartSearchBar(
     onTransferToAi: () -> Unit,
     categories: List<ToolCategory>,
     offlineState: OfflineState,
+    onToolLongClick: (ToolItem) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val performanceMode = LocalPerformanceMode.current
@@ -1636,22 +1712,21 @@ fun SmartSearchBar(
     val isAiActive = isAiSearching || isAiThinking || aiResponse != null || aiRoutes.isNotEmpty()
     val showGlow = isAiActive && !performanceMode
 
-    val glowIntensity = if (showGlow) {
-        val infiniteTransition = rememberInfiniteTransition(label = "aiGlow")
-        val v by infiniteTransition.animateFloat(
-            initialValue = 0.4f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1500, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "glowIntensity"
-        )
-        v
-    } else {
-        0f
-    }
-    val glowColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f * glowIntensity)
+    // The glow phase is kept as a State and read ONLY inside drawBehind
+    // below (draw phase). Reading it during composition recomposed this
+    // entire bar — field, dropdowns, hits — on every animation frame.
+    val glowTransition = if (showGlow) rememberInfiniteTransition(label = "aiGlow") else null
+    val glowValue = glowTransition?.animateFloat(
+        initialValue = 0.4f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "glowIntensity"
+    )
+    val glowPrimary = MaterialTheme.colorScheme.primary
+    val glowTertiary = MaterialTheme.colorScheme.tertiary
 
     Column(modifier = modifier) {
         Box(
@@ -1659,7 +1734,7 @@ fun SmartSearchBar(
                 .fillMaxWidth()
                 .then(
                     if (showGlow) Modifier.shadow(
-                        elevation = 12.dp * glowIntensity,
+                        elevation = 12.dp,
                         shape = DashShape.Card,
                         spotColor = MaterialTheme.colorScheme.primary,
                         ambientColor = MaterialTheme.colorScheme.primary
@@ -1673,29 +1748,39 @@ fun SmartSearchBar(
                     .fillMaxWidth()
                     .then(
                         if (showGlow) Modifier
-                            .background(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(glowColor, Color.Transparent),
-                                    radius = 500f
-                                ),
-                                shape = DashShape.Card
-                            )
-                            .border(
-                                width = 1.5.dp,
-                                brush = Brush.sweepGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f),
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                                    )
-                                ),
-                                shape = DashShape.Card
-                            )
+                            .clip(DashShape.Card)
+                            .drawBehind {
+                                val g = glowValue?.value ?: 1f
+                                drawRect(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            glowPrimary.copy(alpha = 0.15f * g),
+                                            Color.Transparent,
+                                        ),
+                                        radius = 500f,
+                                    ),
+                                )
+                                drawRect(
+                                    brush = Brush.sweepGradient(
+                                        listOf(
+                                            glowPrimary.copy(alpha = 0.6f),
+                                            glowTertiary.copy(alpha = 0.4f),
+                                            glowPrimary.copy(alpha = 0.6f),
+                                        ),
+                                    ),
+                                    style = Stroke(width = 1.5.dp.toPx()),
+                                )
+                            }
                         else Modifier
                     ),
                 onSearch = {
                     if (isUrl) {
-                        val url = if (query.startsWith("http")) query else "https://$query"
+                        val trimmedQuery = query.trim()
+                        val url = if (trimmedQuery.startsWith("http", ignoreCase = true)) {
+                            trimmedQuery
+                        } else {
+                            "https://$trimmedQuery"
+                        }
                         onNavigate(Screen.Browser.createRoute(url))
                     }
                 },
@@ -1729,7 +1814,7 @@ fun SmartSearchBar(
                 trailingIcon = {
                     PopVisibility(visible = query.isNotEmpty()) {
                         IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.Close, null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Close, "Clear search", modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -1742,7 +1827,7 @@ fun SmartSearchBar(
             enter = DashMotion.expandIn,
             exit = DashMotion.shrinkOut,
         ) {
-            SearchDropdown(tools = localHits, onNavigate = onNavigate)
+            SearchDropdown(tools = localHits, onNavigate = onNavigate, onLongClick = onToolLongClick)
         }
 
         // AI dropdown (routes)
@@ -1754,7 +1839,7 @@ fun SmartSearchBar(
             val aiTools = remember(aiRoutes, allTools) {
                 aiRoutes.mapNotNull { r -> allTools.find { it.route == r } }
             }
-            SearchDropdown(tools = aiTools, onNavigate = onNavigate, isAi = true)
+            SearchDropdown(tools = aiTools, onNavigate = onNavigate, isAi = true, onLongClick = onToolLongClick)
         }
 
         // AI conversational response
@@ -1818,7 +1903,8 @@ private fun DropdownSurface(
 @Composable
 private fun UrlSuggestionRow(query: String, onNavigate: (String) -> Unit) {
     val vibrationManager = LocalVibrationManager.current
-    val url = if (query.startsWith("http")) query else "https://$query"
+    val trimmedQuery = query.trim()
+    val url = if (trimmedQuery.startsWith("http", ignoreCase = true)) trimmedQuery else "https://$trimmedQuery"
     val glass = LocalLiquidGlassEnabled.current
 
     DropdownSurface(
@@ -1868,10 +1954,16 @@ fun AiSearchResponseDropdown(
     val vibrationManager = LocalVibrationManager.current
 
     // Typewriter: only types the newly-streamed suffix; resets on a new answer.
+    // Step size grows with the gap so a long answer arriving at once does not
+    // replay hundreds of 8 ms frames (and take()-copying the prefix each time).
     var displayedText by remember { mutableStateOf("") }
     LaunchedEffect(response) {
-        if (response.length > displayedText.length && response.startsWith(displayedText)) {
-            for (i in (displayedText.length + 1)..response.length) {
+        val start = displayedText.length
+        if (response.length > start && response.startsWith(displayedText)) {
+            val step = maxOf(1, (response.length - start) / 24)
+            var i = start
+            while (i < response.length) {
+                i = minOf(response.length, i + step)
                 displayedText = response.take(i)
                 delay(8)
             }
@@ -1907,7 +1999,7 @@ fun AiSearchResponseDropdown(
                 PopVisibility(visible = !isThinking) {
                     IconButton(onClick = onTransfer, modifier = Modifier.size(24.dp)) {
                         Icon(
-                            Icons.AutoMirrored.Rounded.OpenInNew, null,
+                            Icons.AutoMirrored.Rounded.OpenInNew, "Continue in AI Assistant",
                             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
                             modifier = Modifier.size(16.dp)
                         )
@@ -1935,6 +2027,8 @@ fun AiSearchResponseDropdown(
                     vibrationManager?.vibrateClick()
                     onTransfer()
                 },
+                // Transferring mid-stream saved a partial answer as final.
+                enabled = !isThinking,
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 shape = DashShape.Tile,
                 colors = ButtonDefaults.buttonColors(
@@ -1959,6 +2053,7 @@ private fun SearchDropdown(
     tools: List<ToolItem>,
     onNavigate: (String) -> Unit,
     isAi: Boolean = false,
+    onLongClick: (ToolItem) -> Unit = {},
 ) {
     DropdownSurface(borderAlpha = if (isAi) 0.2f else 0.18f) {
         Column(modifier = Modifier.padding(vertical = DashSpace.S)) {
@@ -1983,7 +2078,11 @@ private fun SearchDropdown(
                 }
             }
             tools.forEachIndexed { i, tool ->
-                SearchRow(tool = tool, onClick = { onNavigate(tool.route) })
+                SearchRow(
+                    tool = tool,
+                    onClick = { onNavigate(tool.route) },
+                    onLongClick = { onLongClick(tool) },
+                )
                 if (i < tools.lastIndex) HorizontalDivider(
                     modifier = Modifier.padding(horizontal = DashSpace.L),
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f),
@@ -1994,12 +2093,22 @@ private fun SearchDropdown(
 }
 
 @Composable
-private fun SearchRow(tool: ToolItem, onClick: () -> Unit) {
+private fun SearchRow(
+    tool: ToolItem,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+) {
     val vibrationManager = LocalVibrationManager.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .bouncyClick { vibrationManager?.vibrateTick(); onClick() }
+            // One merged TalkBack node: title + description + click action.
+            .semantics(mergeDescendants = true) {}
+            .bouncyClick(
+                onLongClick = onLongClick?.let { longClick ->
+                    { vibrationManager?.vibrateLongClick(); longClick() }
+                },
+            ) { vibrationManager?.vibrateTick(); onClick() }
             .padding(horizontal = DashSpace.L, vertical = DashSpace.M),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2013,7 +2122,8 @@ private fun SearchRow(tool: ToolItem, onClick: () -> Unit) {
             Text(
                 stringResource(tool.titleRes),
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Black
+                fontWeight = FontWeight.Black,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
                 stringResource(tool.descriptionRes),
@@ -2021,6 +2131,10 @@ private fun SearchRow(tool: ToolItem, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
+        }
+        if (isRouteSandboxed(tool.route)) {
+            SpoofSandboxStar()
+            Spacer(Modifier.width(DashSpace.S))
         }
         Icon(
             Icons.Rounded.ArrowOutward, null,
@@ -2110,7 +2224,9 @@ fun DashboardHeader(
     val cs = MaterialTheme.colorScheme
     val isOffline = offlineState == OfflineState.OFFLINE
 
-    val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+    // Not remembered: recomputed on recomposition so the greeting rolls
+    // over at midnight instead of keeping the first-seen hour all session.
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
     val greeting = when (hour) {
         in 0..5   -> stringResource(R.string.st_DashboardScreen_m3n4)
         in 6..11  -> stringResource(R.string.st_DashboardScreen_o5p6)
@@ -2426,11 +2542,14 @@ fun RecentSection(
     rows: Int = 1,
     showHeader: Boolean = true,
     showToolLabels: Boolean = false,
+    onLongClick: ((ToolItem) -> Unit)? = null,
 ) {
     val all = remember(categories) { categories.flatMap { it.items } }
     val maxItems = (rows * 4).coerceIn(4, 16)
     val tools = remember(recentTools, all, maxItems) {
-        recentTools.take(maxItems).mapNotNull { route -> all.find { it.route == route } }
+        // Resolve first, then take: stale routes (removed/filtered tools)
+        // must not eat slots that live recent tools could fill.
+        recentTools.mapNotNull { route -> all.find { it.route == route } }.take(maxItems)
     }
     if (tools.isEmpty()) return
 
@@ -2463,7 +2582,12 @@ fun RecentSection(
                         rowTools.forEach { tool ->
                             key(tool.route) {
                                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                    RecentCard(tool = tool, onNavigate = onNavigate, showToolLabels = showToolLabels)
+                                    RecentCard(
+                                        tool = tool,
+                                        onNavigate = onNavigate,
+                                        showToolLabels = showToolLabels,
+                                        onLongClick = onLongClick?.let { longClick -> { longClick(tool) } },
+                                    )
                                 }
                             }
                         }
@@ -2476,7 +2600,12 @@ fun RecentSection(
 }
 
 @Composable
-private fun RecentCard(tool: ToolItem, onNavigate: (String) -> Unit, showToolLabels: Boolean = false) {
+private fun RecentCard(
+    tool: ToolItem,
+    onNavigate: (String) -> Unit,
+    showToolLabels: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+) {
     val vibrationManager = LocalVibrationManager.current
     val title = stringResource(tool.titleRes)
     // Same tile as All Tools compact tiles: one neutral surface, colour in
@@ -2484,7 +2613,16 @@ private fun RecentCard(tool: ToolItem, onNavigate: (String) -> Unit, showToolLab
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .bouncyClick { vibrationManager?.vibrateClick(); onNavigate(tool.route) },
+            // Icon-only tiles (labels off) need one merged, labelled node:
+            // the icon description alone leaves the click target anonymous.
+            .semantics(mergeDescendants = true) {
+                if (!showToolLabels) contentDescription = title
+            }
+            .bouncyClick(
+                onLongClick = onLongClick?.let { longClick ->
+                    { vibrationManager?.vibrateLongClick(); longClick() }
+                },
+            ) { vibrationManager?.vibrateClick(); onNavigate(tool.route) },
         shape = DashShape.Tile,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -2504,13 +2642,16 @@ private fun RecentCard(tool: ToolItem, onNavigate: (String) -> Unit, showToolLab
             )
             if (showToolLabels) {
                 Spacer(Modifier.height(6.dp))
-                Text(
-                    title,
+                // Same compact-label policy as grid tiles: marquee with
+                // fading edges when long (AutoMarqueeText falls back to
+                // ellipsis in performance mode).
+                AutoMarqueeText(
+                    text = title,
                     style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    marqueeThreshold = 10,
+                    fadingEdge = 8.dp,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -2534,14 +2675,18 @@ fun PinnedSection(
     onNavigate: (String) -> Unit,
 ) {
     val all = remember(categories) { categories.flatMap { it.items } }
+    val tools = remember(pinnedTools, all) {
+        pinnedTools.mapNotNull { route -> all.find { it.route == route } }
+    }
+    // No header over an empty row when every pinned route is stale/filtered.
+    if (tools.isEmpty()) return
     Column(modifier = Modifier.fillMaxWidth()) {
         SectionHeader(stringResource(R.string.st_DashboardScreen_g3h4))
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(DashSpace.M),
             contentPadding = PaddingValues(horizontal = DashSpace.Xs),
         ) {
-            items(pinnedTools.toList()) { route ->
-                val tool = all.find { it.route == route } ?: return@items
+            items(tools, key = { it.route }) { tool ->
                 PinnedItem(tool, onTogglePin, onNavigate)
             }
         }
@@ -2577,6 +2722,9 @@ private fun PinnedItem(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(20.dp))
                     }
+                }
+                if (isRouteSandboxed(tool.route)) {
+                    SpoofSandboxStar()
                 }
                 Icon(
                     Icons.Rounded.PushPin, null,
@@ -2660,6 +2808,8 @@ fun NotesSection(
     pdfViewModel: PdfViewModel
 ) {
     val vibrationManager = LocalVibrationManager.current
+    // Header badge must describe what the carousel actually shows.
+    val displayedNotes = notes.take(12)
     Column(modifier = Modifier.fillMaxWidth().padding(bottom = DashSpace.S)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = DashSpace.Section, bottom = DashSpace.M),
@@ -2668,7 +2818,7 @@ fun NotesSection(
         ) {
             DashboardSectionHeader(
                 title = stringResource(R.string.st_DashboardScreen_k7l8),
-                count = notes.size,
+                count = displayedNotes.size,
                 modifier = Modifier.weight(1f),
             )
             TextButton(
@@ -2684,7 +2834,7 @@ fun NotesSection(
                 )
             }
         }
-        NotesCarouselRow(notes.take(12), onNavigate, musicViewModel, pdfViewModel)
+        NotesCarouselRow(displayedNotes, onNavigate, musicViewModel, pdfViewModel)
     }
 }
 
@@ -2890,8 +3040,6 @@ private fun AudioAttachmentPill(
         border = BorderStroke(1.5.dp, color.copy(alpha = 0.25f)),
         modifier = modifier.height(40.dp).fillMaxWidth()
     ) {
-        val pagerPositionState = remember { mutableFloatStateOf(0f) }
-
     Box(modifier = Modifier.fillMaxSize()) {
             if (animatedProgress > 0.005f) {
                 Box(
@@ -3012,7 +3160,7 @@ fun AllToolsHeader(
             ) { isList ->
                 Icon(
                     if (isList) Icons.Rounded.GridView else Icons.Rounded.ViewList,
-                    contentDescription = null,
+                    contentDescription = if (isList) "Switch to grid view" else "Switch to list view",
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -3061,7 +3209,10 @@ private fun rememberSpoofGate(route: String, onNavigate: (String) -> Unit): Spoo
     var showSpoofFix by remember { mutableStateOf(false) }
 
     LaunchedEffect(spoofed) {
-        if (!spoofed) {
+        // Only clear when THIS card's dialog was open. The quick-fix state
+        // lives in the shared ViewModel, so every unspoofed card entering
+        // composition used to wipe another card's in-flight dialog state.
+        if (!spoofed && showSpoofFix) {
             showSpoofFix = false
             spoofVm.clearQuickFixState()
         }
@@ -3105,11 +3256,16 @@ fun ToolGridSection(
                     horizontalArrangement = Arrangement.spacedBy(DashSpace.M),
                 ) {
                     row.forEachIndexed { ci, item ->
-                        ToolGridCard(
-                            item,
-                            Modifier.weight(1f).dashEntrance(ri * cols + ci),
-                            onNavigate
-                        ) { onLongClick(item) }
+                        // Keyed by route: entrance/deferred state must follow
+                        // the tool when the list filters or reorders, not
+                        // stick to the slot (replay storms / skipped tiles).
+                        key(item.route) {
+                            ToolGridCard(
+                                item,
+                                Modifier.weight(1f).dashEntrance(ri * cols + ci),
+                                onNavigate
+                            ) { onLongClick(item) }
+                        }
                     }
                     repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -3140,8 +3296,6 @@ fun ToolGridCard(
         elevation = 0.dp,
         border = null,
     ) {
-        val pagerPositionState = remember { mutableFloatStateOf(0f) }
-
     Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(DashSpace.L),
@@ -3180,7 +3334,9 @@ fun ToolListSection(
 ) {
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DashSpace.M)) {
         items.forEachIndexed { i, item ->
-            Box(Modifier.dashEntrance(i)) { ToolListCard(item, onNavigate) { onLongClick(item) } }
+            key(item.route) {
+                Box(Modifier.dashEntrance(i)) { ToolListCard(item, onNavigate) { onLongClick(item) } }
+            }
         }
     }
 }
@@ -3220,7 +3376,9 @@ fun ToolListCard(
                 Text(
                     stringResource(item.titleRes),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Black
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     stringResource(item.descriptionRes),
@@ -3446,16 +3604,18 @@ fun UniversalPill(
             if (pillMusicEnabled && (musicState.isPlaying || musicState.currentTrack != null)) add(PillPage.Music)
             if (pillTimerEnabled && timerState.isPillVisible) add(PillPage.Timer)
             if (pillStopwatchEnabled && (stopwatchState.isRunning || stopwatchState.elapsedTime > 0)) add(PillPage.Stopwatch)
-            if (pillPomodoroEnabled && pomodoroState.isRunning) add(PillPage.Pomodoro)
+            if (pillPomodoroEnabled && pomodoroState.isPomodoroPillVisible) add(PillPage.Pomodoro)
             if (pillRecorderEnabled && (recordingState.isRecording || recordingState.isPaused)) add(PillPage.Recorder)
             if (pillTodoEnabled && todoState.tasks.isNotEmpty()) add(PillPage.Todo)
             if (pillCaffeinateEnabled && isCaffeinated) add(PillPage.Caffeinate)
             if (pillFlashlightEnabled && isFlashlightOn) add(PillPage.Flashlight)
             if (pillFocusEnabled && isFocusAuthorized) add(PillPage.Focus)
             if (pillStepsEnabled && stepsState.isSensorPresent && stepsState.isEnabledInSettings) add(PillPage.Steps)
-            if (pillBatteryEnabled && (isBatteryCharging || batteryLevel in 1..15)) add(PillPage.BatteryAlert(batteryLevel, isBatteryCharging))
+            if (pillBatteryEnabled && (isBatteryCharging || batteryLevel in 1..15)) add(PillPage.BatteryAlert(batteryLevel.coerceIn(0, 100), isBatteryCharging))
             if (pillActionsEnabled && pillCustomActions.isNotEmpty()) {
-                pillCustomActions.forEach { add(PillPage.CustomAction(it)) }
+                // distinctBy guards duplicate pager pages if a backup restore
+                // ever yields two rows for one id.
+                pillCustomActions.distinctBy { it.id }.forEach { add(PillPage.CustomAction(it)) }
             }
             if (isEmpty() && fillThePill) {
                 // Opt-in "fill the pill": at most one calm suggestion, never a
@@ -3474,6 +3634,14 @@ fun UniversalPill(
     if (pages.isEmpty()) return
 
     val pagerState = rememberPagerState(pageCount = { pages.size })
+
+    // Pages can shrink beneath the current index (e.g. the visible tool
+    // finishes); clamp so the pager never rests on a blank out-of-range page.
+    LaunchedEffect(pages.size, pagerState) {
+        if (pages.isNotEmpty() && pagerState.currentPage >= pages.size) {
+            pagerState.scrollToPage(pages.lastIndex)
+        }
+    }
 
     // Soft tick whenever the pill settles on a new page.
     LaunchedEffect(pagerState) {
@@ -3774,7 +3942,13 @@ fun UniversalPill(
                         translationX = offset * 12.dp.toPx() * (if (pagerState.currentPage > pi) -1f else 1f)
                     }
             ) {
-                pages.getOrNull(pi)?.let { renderPage(it) }
+                val page = pages.getOrNull(pi)
+                page?.let { renderPage(it) }
+                if (page != null && isRouteSandboxed(page.toolRoute())) {
+                    SpoofSandboxStar(
+                        Modifier.align(Alignment.TopEnd).padding(end = DashSpace.M, top = 2.dp),
+                    )
+                }
             }
         }
     }
@@ -3909,7 +4083,7 @@ private fun PillAction(
 ) {
     FilledTonalIconButton(
         onClick = onClick,
-        modifier = Modifier.size(40.dp),
+        modifier = Modifier.size(48.dp),
         shape = CircleShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = container),
     ) {
@@ -3923,7 +4097,7 @@ private fun PillPlayPause(
     isRunning: Boolean,
     container: Color,
     tint: Color,
-    size: Dp = 40.dp,
+    size: Dp = 48.dp,
     onClick: () -> Unit,
 ) {
     FilledTonalIconButton(
@@ -3935,7 +4109,7 @@ private fun PillPlayPause(
         Crossfade(targetState = isRunning, animationSpec = tween(150), label = "playPause") { running ->
             Icon(
                 if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                null, tint = tint, modifier = Modifier.size(22.dp)
+                if (running) "Pause" else "Play", tint = tint, modifier = Modifier.size(22.dp)
             )
         }
     }
@@ -3969,14 +4143,14 @@ fun FlashlightPillContent(
                         action = "com.frerox.toolz.FLASHLIGHT_CYCLE_MODE"
                     }
                     context.startService(intent)
-                })
+                }, contentDescription = "Cycle flashlight mode")
                 PillAction(Icons.Rounded.PowerSettingsNew, cs.errorContainer, cs.onErrorContainer, {
                     vibrationManager?.vibrateClick()
                     val intent = Intent(context, com.frerox.toolz.service.FlashlightService::class.java).apply {
                         action = com.frerox.toolz.service.FlashlightService.ACTION_STOP
                     }
                     context.startService(intent)
-                })
+                }, contentDescription = "Turn off flashlight")
             }
         }
     ) {
@@ -4046,8 +4220,10 @@ fun CustomActionPillContent(
 ) {
     val vibrationManager = LocalVibrationManager.current
     val accent = Color(action.colorHex)
+    // Row tap: PillRow's bouncyClick already fires the click haptic — an
+    // explicit vibrateClick here double-buzzed. Trailing button keeps its own.
     PillRow(
-        onClick = { vibrationManager?.vibrateClick(); onExecute(action) },
+        onClick = { onExecute(action) },
         leading = {
             Surface(Modifier.size(44.dp), DashShape.Tile, color = accent.copy(alpha = 0.16f)) {
                 Box(contentAlignment = Alignment.Center) {
@@ -4062,7 +4238,7 @@ fun CustomActionPillContent(
             PillAction(Icons.Rounded.PlayArrow, accent.copy(alpha = 0.16f), accent, {
                 vibrationManager?.vibrateClick()
                 onExecute(action)
-            })
+            }, contentDescription = "Run ${action.title}")
         }
     ) {
         Text(
@@ -4072,15 +4248,13 @@ fun CustomActionPillContent(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (!action.subtitle.isNullOrBlank()) {
-            Text(
-                action.subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Text(
+            action.subtitle?.takeIf { it.isNotBlank() } ?: "Tap to run",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -4249,7 +4423,9 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
     val longPressProgress = remember { Animatable(0f) }
     var isLongPressing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    var isDismissed by remember { mutableStateOf(false) }
+    // Keyed on isRinging so a *new* ringing timer can never inherit the
+    // previous timer's local dismissal and render blank.
+    var isDismissed by remember(state.isRinging) { mutableStateOf(false) }
 
     val animatedAlpha by animateFloatAsState(
         targetValue = if (isDismissed) 0f else 1f,
@@ -4271,6 +4447,18 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
                 scaleY = scale
             }
             .alpha(animatedAlpha)
+            .then(
+                if (isRinging) {
+                    Modifier.semantics(mergeDescendants = true) {
+                        contentDescription = "Timer finished. Long press to dismiss."
+                        onLongClick {
+                            vm.stopRingtone()
+                            isDismissed = true
+                            true
+                        }
+                    }
+                } else Modifier,
+            )
             .pointerInput(isRinging) {
                 if (isRinging) {
                     awaitPointerEventScope {
@@ -4379,7 +4567,7 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
 
             if (!isRinging) {
                 Spacer(Modifier.width(DashSpace.S))
-                PillPlayPause(state.isRunning, pillContainer, pillAccent, size = 40.dp) { vm.toggleStartStop() }
+                PillPlayPause(state.isRunning, pillContainer, pillAccent) { vm.toggleStartStop() }
             }
         }
     }
@@ -4485,7 +4673,7 @@ fun RecorderPillContent(state: RecordingState, vm: VoiceRecorderViewModel, onNav
                 )
             }
         },
-        trailing = { PillAction(Icons.Rounded.Stop, c.errorContainer, c.onErrorContainer, { vm.stopRecording() }) }
+        trailing = { PillAction(Icons.Rounded.Stop, c.errorContainer, c.onErrorContainer, { vm.stopRecording() }, contentDescription = "Stop recording") }
     ) {
         Text(
             if (state.isRecording) "Recording" else "Paused",
@@ -4645,6 +4833,7 @@ fun ToolDetailSheet(
     val shortcutDef = remember(tool.route) {
         com.frerox.toolz.shortcuts.ToolShortcutDefinitions.findByRoute(tool.route)
     }
+    val spoofGate = rememberSpoofGate(tool.route, onNavigate)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -4663,27 +4852,114 @@ fun ToolDetailSheet(
                 horizontalArrangement = Arrangement.spacedBy(DashSpace.L),
                 modifier = Modifier.padding(bottom = DashSpace.Xxl),
             ) {
-                Surface(Modifier.size(64.dp), DashShape.Card, color = tool.color.copy(alpha = 0.13f)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(32.dp))
+                Box {
+                    Surface(Modifier.size(64.dp), DashShape.Card, color = tool.color.copy(alpha = 0.13f)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(32.dp))
+                        }
+                    }
+                    if (isRouteSandboxed(tool.route)) {
+                        SpoofSandboxStar(Modifier.align(Alignment.TopEnd).padding(2.dp))
                     }
                 }
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         stringResource(tool.titleRes),
                         style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Black
+                        fontWeight = FontWeight.Black,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         stringResource(tool.descriptionRes),
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant.copy(alpha = 0.72f),
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
 
-            // Add to Home Screen (pinned shortcut)
+            // Sandbox quick-fix: the header star alone was decorative; this
+            // row reaches the same dialog long-press opens on grid/list cards.
+            if (spoofGate.spoofed) {
+                SheetActionRow(
+                    onClick = {
+                        vibrationManager?.vibrateTick()
+                        spoofGate.openQuickFix()
+                    },
+                    color = cs.errorContainer.copy(alpha = 0.45f),
+                    borderColor = cs.error.copy(alpha = 0.18f),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DashSpace.L)) {
+                        Surface(Modifier.size(40.dp), CircleShape, color = cs.error.copy(alpha = 0.15f)) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Science, null, tint = cs.error, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = "Sandbox data active",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Black,
+                                color = cs.onErrorContainer,
+                            )
+                            Text(
+                                text = "Local fixture data — tap to turn it off",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onErrorContainer.copy(alpha = 0.62f),
+                            )
+                        }
+                    }
+                    Icon(Icons.Rounded.OpenInNew, null, tint = cs.error, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.height(DashSpace.M))
+            }
+
+            // Pin / unpin (previously plumbed into this sheet but never shown).
+            SheetActionRow(
+                onClick = {
+                    vibrationManager?.vibrateTick()
+                    onTogglePin()
+                },
+                color = cs.surfaceContainerHigh.copy(alpha = 0.6f),
+                borderColor = cs.outlineVariant.copy(alpha = 0.18f),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DashSpace.L)) {
+                    Surface(Modifier.size(40.dp), CircleShape, color = cs.primary.copy(alpha = 0.15f)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.PushPin, null,
+                                tint = if (isPinned) cs.primary else cs.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    Column {
+                        Text(
+                            text = if (isPinned) "Remove from pinned" else "Pin tool",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Black,
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            text = if (isPinned) "Pinned to Quick Access" else "Add to Quick Access",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant.copy(alpha = 0.62f),
+                        )
+                    }
+                }
+                if (isPinned) {
+                    Icon(Icons.Rounded.Check, null, tint = cs.primary, modifier = Modifier.size(20.dp))
+                }
+            }
+
+            Spacer(Modifier.height(DashSpace.M))
+
+            // Add to Home Screen (pinned shortcut). Hidden when the tool has
+            // no shortcut definition — the row was previously a dead tap.
+            if (shortcutDef != null) {
             SheetActionRow(
                 onClick = {
                     vibrationManager?.vibrateTick()
@@ -4715,6 +4991,7 @@ fun ToolDetailSheet(
                     }
                 }
                 Icon(Icons.Rounded.OpenInNew, null, tint = cs.tertiary, modifier = Modifier.size(20.dp))
+            }
             }
 
             Spacer(Modifier.height(DashSpace.M))
@@ -4837,8 +5114,6 @@ private fun PreviewScaffold() {
                 onTransferToAi = {},
                 categories = cats,
                 offlineState = OfflineState.ONLINE,
-                manualOffline = false,
-                onOfflineClick = {},
                 onSettingsClick = {},
             )
             LazyColumn(
