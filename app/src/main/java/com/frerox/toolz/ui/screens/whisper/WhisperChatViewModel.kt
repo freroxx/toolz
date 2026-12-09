@@ -232,6 +232,8 @@ class WhisperChatViewModel @Inject constructor(
     // REST write per event. A trailing 250 ms debounce collapses them into one write.
     private var markReadJob: Job? = null
     private fun requestMarkPartnerRead() {
+        // DEV-SPOOF: read receipts are real server writes — never in sandbox.
+        if (chatSandboxActive) return
         // V2-FIX (reviewwhisper.md) V-1: backgrounded chats must not burn read receipts —
         // the partner would see "read" for messages the user never looked at. This single
         // gate covers both the Room collector path and the realtime auto-mark path.
@@ -258,7 +260,10 @@ class WhisperChatViewModel @Inject constructor(
         notificationManager.currentChatId = otherUserId
         notificationManager.cancelMessageNotification(otherUserId)
         // V2-FIX (reviewwhisper.md): unhideChat is suspend + IO commit now.
-        viewModelScope.launch { hiddenChatsStore.unhideChat(otherUserId) }
+        // DEV-SPOOF: sandboxed → no real store writes, no realtime, no presence.
+        if (!chatSandboxActive) {
+            viewModelScope.launch { hiddenChatsStore.unhideChat(otherUserId) }
+        }
         _uiState.update { it.copy(isMuted = mutePrefs.isMuted(otherUserId)) }
         // Keep the mute flag in sync when a timed mute expires while the chat is open.
         viewModelScope.launch {
@@ -287,7 +292,7 @@ class WhisperChatViewModel @Inject constructor(
                 wasOnline = online
             }
         }
-        restorePersistedUndoBuffer()
+        if (!chatSandboxActive) restorePersistedUndoBuffer()
         loadInitialData()
         subscribeToChat()
         subscribeToTyping()
@@ -403,6 +408,8 @@ class WhisperChatViewModel @Inject constructor(
     }
 
     fun loadKeyTrust() {
+        // DEV-SPOOF: fixture trust state is local — no RPC in sandbox.
+        if (chatSandboxActive) return
         viewModelScope.launch {
             val info = repository.getKeyTrustInfo(otherUserId)
             _uiState.update { it.copy(keyTrust = info) }
@@ -410,6 +417,8 @@ class WhisperChatViewModel @Inject constructor(
     }
 
     fun verifyKey() {
+        // DEV-SPOOF: fixture keys always verify locally — no RPC in sandbox.
+        if (chatSandboxActive) return
         viewModelScope.launch {
             // V2-FIX (reviewwhisper.md) H-4/V-4: failures used to vanish silently, leaving
             // the user thinking the key was verified when it wasn't.
@@ -427,6 +436,7 @@ class WhisperChatViewModel @Inject constructor(
     }
 
     fun acceptNewKey() {
+        if (chatSandboxActive) return
         viewModelScope.launch {
             // V2-FIX (reviewwhisper.md) H-4/V-4: same silent-failure hole as verifyKey.
             runCatching { repository.acceptNewKey(otherUserId) }
@@ -562,6 +572,8 @@ class WhisperChatViewModel @Inject constructor(
      * list surgery here. Page exhaustion flips [reachedOldest].
      */
     fun loadOlderMessages() {
+        // DEV-SPOOF: the fixture thread is complete — paging is a local no-op.
+        if (chatSandboxActive) { _reachedOldest.value = true; return }
         if (_isLoadingOlder.value || _reachedOldest.value) return
         val oldestLoaded = uiState.value.messages
             .firstOrNull { !it.isPending && it.createdAt.isNotBlank() } ?: return
@@ -641,6 +653,28 @@ class WhisperChatViewModel @Inject constructor(
                 } else msg
             }
             state.copy(messages = updatedMsgs)
+        }
+
+        // DEV-SPOOF: reactions mutate the RAM thread only — no transport, no sync fetch.
+        if (chatSandboxActive) {
+            _spoofThread.update { thread ->
+                thread?.map { msg ->
+                    if (msg.id != message.id) msg else {
+                        val cur = msg.reactions.toMutableList()
+                        val idx = cur.indexOfFirst { it.emoji == emoji }
+                        if (idx >= 0) {
+                            val ex = cur[idx]
+                            if (ex.reactedByMe) {
+                                if (ex.count <= 1) cur.removeAt(idx)
+                                else cur[idx] = ex.copy(count = ex.count - 1, reactedByMe = false, userIds = ex.userIds.filter { it != myUserId })
+                            } else cur[idx] = ex.copy(count = ex.count + 1, reactedByMe = true, userIds = ex.userIds + myUserId)
+                        } else cur.add(WhisperReactionSummary(emoji = emoji, count = 1, userIds = listOf(myUserId), reactedByMe = true))
+                        msg.copy(reactions = cur)
+                    }
+                }
+            }
+            pendingReactions[message.id]?.remove(emoji)
+            return
         }
 
         viewModelScope.launch {
@@ -891,6 +925,8 @@ class WhisperChatViewModel @Inject constructor(
     /** Reads + compresses a picked image and sends it, all in viewModelScope so leaving the
      *  screen mid-upload no longer silently cancels the send (unlike a composition scope). */
     fun sendImageFromUri(context: Context, uri: android.net.Uri, expiresAfterSeconds: Long?) {
+        // DEV-SPOOF: images are suppressed entirely in the sandbox.
+        if (chatSandboxActive) return
         viewModelScope.launch {
             // Bounded read off the main thread; the spinner stays up until sendImage resolves.
             // V2-FIX (reviewwhisper.md) M-9/V-10: readBoundedImageBytes' size cap throws
@@ -921,6 +957,8 @@ class WhisperChatViewModel @Inject constructor(
     }
 
     fun loadEncryptedImage(message: WhisperMessage) {
+        // DEV-SPOOF: fixture messages carry no encrypted images — never download.
+        if (chatSandboxActive) return
         val attachment = WhisperImageAttachment.fromMessageContent(message.content) ?: return
         // Never cache bytes for a disappearing image that has already expired.
         if (attachment.expiresAtEpochSeconds != null &&
@@ -1006,6 +1044,13 @@ class WhisperChatViewModel @Inject constructor(
 
     // ── MESSAGE DELETION ──
     fun deleteMessageForEveryone(message: WhisperMessage) {
+        // DEV-SPOOF: tombstone the RAM fixture row only — no server delete.
+        if (chatSandboxActive) {
+            _spoofThread.update { thread ->
+                thread?.map { if (it.id == message.id) it.copy(content = WhisperTombstone.DISPLAY_TEXT, contentIv = null) else it }
+            }
+            return
+        }
         // Optimistic local update. WhisperMessage.isDeletedForEveryone is a computed getter
         // derived from content, so mirroring the server's exact tombstone text both marks the
         // message deleted and keeps local and remote state identical until the next reload.
@@ -1029,6 +1074,11 @@ class WhisperChatViewModel @Inject constructor(
     }
 
     fun deleteMessageForMe(message: WhisperMessage) {
+        // DEV-SPOOF: remove the RAM fixture row only.
+        if (chatSandboxActive) {
+            _spoofThread.update { thread -> thread?.filter { it.id != message.id } }
+            return
+        }
         _uiState.update { state ->
             state.copy(messages = state.messages.filter { it.id != message.id })
         }
@@ -1040,6 +1090,7 @@ class WhisperChatViewModel @Inject constructor(
     }
 
     fun sendFriendRequest() {
+        if (chatSandboxActive) return
         viewModelScope.launch {
             repository.sendFriendRequest(otherUserId)
                 .onSuccess {
@@ -1058,6 +1109,7 @@ class WhisperChatViewModel @Inject constructor(
     }
 
     fun acceptFriendRequest() {
+        if (chatSandboxActive) return
         viewModelScope.launch {
             repository.getFriendshipStatus(otherUserId)
                 .onSuccess { (_, friendship) ->
@@ -1077,6 +1129,15 @@ class WhisperChatViewModel @Inject constructor(
 
     // ── CLEAR CHAT WITH 30s LIVE COUNTDOWN UNDO ──
     fun clearChat(range: ClearChatTimeRange, customStartIso: String? = null, customEndIso: String? = null) {
+        // DEV-SPOOF: clear the RAM fixture thread into the in-memory undo
+        // buffer — no server delete, no persisted undo store.
+        if (chatSandboxActive) {
+            val cleared = _spoofThread.value.orEmpty()
+            deletedMessagesUndoBuffer.addAll(cleared)
+            _spoofThread.value = emptyList()
+            startUndoCountdown()
+            return
+        }
         viewModelScope.launch {
             val now = Instant.now()
             val (fromIso, toIso) = when (range) {
@@ -1114,6 +1175,8 @@ class WhisperChatViewModel @Inject constructor(
      * AFTER the terminal wipe and resurrect restore data for already-discarded messages.
      */
     private fun persistUndoBuffer(entries: List<WhisperMessage>) {
+        // DEV-SPOOF: the undo store is real storage — RAM-only in sandbox.
+        if (chatSandboxActive) return
         undoSaveJob?.cancel()
         undoSaveJob = appScope.launch {
             runCatching { undoBufferStore.save(entries) }
@@ -1160,6 +1223,16 @@ class WhisperChatViewModel @Inject constructor(
 
     fun undoClearChat() {
         if (deletedMessagesUndoBuffer.isEmpty()) return
+        // DEV-SPOOF: restore into the RAM thread only.
+        if (chatSandboxActive) {
+            val toRestore = deletedMessagesUndoBuffer.toList()
+            undoTimerJob?.cancel()
+            _undoState.value = WhisperUndoUiState()
+            deletedMessagesUndoBuffer.clear()
+            undoCountdownExtensions = 0
+            _spoofThread.update { thread -> sortedMessages((thread.orEmpty() + toRestore).distinctBy { it.id }) }
+            return
+        }
         val toRestore = deletedMessagesUndoBuffer.toList()
         undoTimerJob?.cancel()
         _undoState.value = WhisperUndoUiState()
@@ -1183,6 +1256,8 @@ class WhisperChatViewModel @Inject constructor(
 
     // ── MUTE / UNMUTE ──
     fun toggleMute(durationMs: Long = Long.MAX_VALUE) {
+        // DEV-SPOOF: mute prefs are real storage — refused in sandbox.
+        if (chatSandboxActive) return
         val currentlyMuted = uiState.value.isMuted
         if (currentlyMuted) {
             mutePrefs.unmuteUser(otherUserId)
@@ -1196,6 +1271,8 @@ class WhisperChatViewModel @Inject constructor(
 
     // ── BLOCK / UNBLOCK ──
     fun toggleBlock() {
+        // DEV-SPOOF: blocking is a real server write — refused in sandbox.
+        if (chatSandboxActive) return
         val isBlocked = uiState.value.isBlockedByMe
         viewModelScope.launch {
             if (isBlocked) {
@@ -1260,6 +1337,8 @@ class WhisperChatViewModel @Inject constructor(
     }
 
     private fun sendPresenceSignal(isOnline: Boolean) {
+        // DEV-SPOOF: presence stamps are real server writes — never in sandbox.
+        if (chatSandboxActive) return
         viewModelScope.launch {
             // V6-R6 (#presence): repository.sendPresence is an intentional no-op
             // (broadcast lane removed). Entering a chat must STAMP last_seen so the
@@ -1269,6 +1348,7 @@ class WhisperChatViewModel @Inject constructor(
     }
 
     private fun subscribeToPresence() {
+        if (chatSandboxActive) return
         presenceJob = viewModelScope.launch {
             // Transient subscription failures (offline blips, channel teardown) must not
             // kill presence permanently: re-subscribe every 3s, capped at 10 consecutive
@@ -1294,6 +1374,8 @@ class WhisperChatViewModel @Inject constructor(
     }
 
     private fun subscribeToChat() {
+        // DEV-SPOOF: no realtime session against the fake account.
+        if (chatSandboxActive) return
         val myId = myUserId
         if (myId.isEmpty()) return
 
@@ -1486,6 +1568,11 @@ class WhisperChatViewModel @Inject constructor(
 
     /** Reconnects all realtime listeners after a network failure or retry cap. */
     fun reconnectRealtime() {
+        // DEV-SPOOF: nothing to reconnect — the fixture thread is local.
+        if (chatSandboxActive) {
+            _uiState.update { it.copy(isRealtimeDisconnected = false) }
+            return
+        }
         _uiState.update { it.copy(isRealtimeDisconnected = false) }
         // V2-FIX (reviewwhisper.md) M-2/V-6: the old subscriptions were never cancelled, so
         // every reconnect stacked ANOTHER collector per channel — duplicated UI events and
@@ -1499,6 +1586,7 @@ class WhisperChatViewModel @Inject constructor(
     }
 
     private fun subscribeToTyping() {
+        if (chatSandboxActive) return
         typingSubscriptionJob = viewModelScope.launch {
             // Transient subscription failures must not kill typing status permanently:
             // re-subscribe every 3s, capped at 10 consecutive failures. Cancellation is
@@ -1533,7 +1621,7 @@ class WhisperChatViewModel @Inject constructor(
         // starts, so presence-off fires on the injected application scope instead of the
         // old ad-hoc CoroutineScope(NonCancellable) anti-pattern (uncancellable,
         // unsupervised, uninjectable in tests).
-        appScope.launch {
+        if (!chatSandboxActive) appScope.launch {
             runCatching { repository.sendPresence(otherUserId, false) }
                 .onFailure { android.util.Log.w("WhisperChatVM", "presence-off signal failed", it) }
         }

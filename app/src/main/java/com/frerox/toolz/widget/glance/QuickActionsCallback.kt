@@ -24,6 +24,7 @@ import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.ActionCallback
 import com.frerox.toolz.util.VibrationManager
+import com.frerox.toolz.widget.AppWidgetGate
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -80,7 +81,7 @@ class QuickActionsCallback : ActionCallback {
                 }
                 context.startActivity(intent)
             } catch (_: Exception) {}
-        } else {
+        } else if (AppWidgetGate.isEnabled(context, SearchBarWidgetReceiver::class.java)) {
             // Refresh toolbar so any state-driven tint updates.
             try { QuickActionsGlanceWidget().update(context, glanceId) } catch (_: Exception) {}
         }

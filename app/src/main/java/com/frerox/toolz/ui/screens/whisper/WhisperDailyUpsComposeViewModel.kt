@@ -87,7 +87,13 @@ class WhisperDailyUpsComposeViewModel @Inject constructor(
     private val repository: WhisperRepository,
     private val preferences: WhisperDailyUpsPreferences,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
+    // DEV-SPOOF: gates friends/quota/publish while the Whisper sandbox is on.
+    private val gate: com.frerox.toolz.data.developer.SpoofGate,
 ) : ViewModel() {
+
+    /** Cheap synchronous sandbox check for the guards below. */
+    val composeSandboxActive: Boolean
+        get() = gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.WHISPER)
 
     /** In-memory photo draft (bytes + chosen mime + display preview). */
     data class PhotoDraft(
@@ -200,6 +206,17 @@ class WhisperDailyUpsComposeViewModel @Inject constructor(
     }
 
     private suspend fun loadFriends(silent: Boolean = false) {
+        // DEV-SPOOF: fixture friends only — the real roster and quota stay unread.
+        if (composeSandboxActive) {
+            _state.update {
+                it.copy(
+                    friends = com.frerox.toolz.data.developer.FakeWhisperSandbox.friends(),
+                    friendsLoading = false,
+                    friendsFailed = false,
+                )
+            }
+            return
+        }
         if (!silent) _state.update { it.copy(friendsLoading = it.friends.isEmpty()) }
         repository.getFriends()
             .onSuccess { loaded ->
@@ -258,6 +275,7 @@ class WhisperDailyUpsComposeViewModel @Inject constructor(
     }
 
     fun refreshQuota() {
+        if (composeSandboxActive) return
         viewModelScope.launch {
             // Failed read must not look like "nothing posted today".
             val used = repository.dailyUpsPostedTodayOrNull()
@@ -314,20 +332,24 @@ class WhisperDailyUpsComposeViewModel @Inject constructor(
     }
 
     fun setReceipts(on: Boolean) {
+        if (composeSandboxActive) return
         preferences.setShowViewers(on)
         _state.update { it.copy(receiptsOn = on) }
     }
 
     fun setSaveToDevice(on: Boolean) {
+        if (composeSandboxActive) return
         preferences.setSaveToDevice(on)
         _state.update { it.copy(saveToDevice = on) }
     }
 
     fun setCloseFriend(friendId: String, close: Boolean) {
+        if (composeSandboxActive) return
         preferences.setCloseFriend(friendId, close)
     }
 
     fun toggleCloseFriend(friendId: String) {
+        if (composeSandboxActive) return
         preferences.toggleCloseFriend(friendId)
     }
 
@@ -399,6 +421,14 @@ class WhisperDailyUpsComposeViewModel @Inject constructor(
      * stays (photo + audience + settings all survive so nothing is retyped).
      */
     fun publish() {
+        // DEV-SPOOF: publishing uploads real bytes — refused with an honest
+        // inline error (the draft stays put).
+        if (composeSandboxActive) {
+            _state.update {
+                it.copy(error = "Sandbox active — Daily Ups cannot be published.")
+            }
+            return
+        }
         val current = _state.value
         val photo = current.photo ?: return
         if (current.publishing || current.published) return

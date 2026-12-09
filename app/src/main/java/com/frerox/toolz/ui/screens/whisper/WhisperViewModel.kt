@@ -74,6 +74,14 @@ class WhisperViewModel @Inject constructor(
     val whisperSandboxActive: Boolean
         get() = gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.WHISPER)
 
+    /** DEV-SPOOF: honest sandbox refusal (the hub renders fixtures, so this
+     *  note rides the real state and simply never reaches the network). */
+    private fun sandboxNotice() {
+        _uiState.update {
+            it.copy(infoMessage = UiText.DynamicString("Sandbox active — nothing real is touched."))
+        }
+    }
+
     // Whether the real Supabase-bound session machinery is running right now.
     private var realSessionLive = false
 
@@ -354,9 +362,13 @@ class WhisperViewModel @Inject constructor(
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
                 androidx.lifecycle.Lifecycle.Event.ON_START ->
-                    viewModelScope.launch { runCatching { repository.updateLastSeen() } }
+                    viewModelScope.launch {
+                        if (!whisperSandboxActive) runCatching { repository.updateLastSeen() }
+                    }
                 androidx.lifecycle.Lifecycle.Event.ON_STOP ->
-                    viewModelScope.launch { runCatching { repository.goOfflineInstantly() } }
+                    viewModelScope.launch {
+                        if (!whisperSandboxActive) runCatching { repository.goOfflineInstantly() }
+                    }
                 else -> {}
             }
         }
@@ -484,6 +496,7 @@ class WhisperViewModel @Inject constructor(
         get() = authManager.isAnonymousTokenUser
 
     private suspend fun loadConversationsInternal(forceRefresh: Boolean = false) {
+        if (whisperSandboxActive) return
         repository.getConversations(forceRefresh = forceRefresh)
             .onSuccess { convos ->
                 val muted = mutePrefs.mutedUsers.value
@@ -543,11 +556,13 @@ class WhisperViewModel @Inject constructor(
     }
 
     fun hideChat(userId: String) {
+        if (whisperSandboxActive) { sandboxNotice(); return }
         // V2-FIX (reviewwhisper.md): store mutators are suspend + IO commit now.
         viewModelScope.launch { hiddenChatsStore.hideChat(userId) }
     }
 
     fun clearChatHistory(userId: String) {
+        if (whisperSandboxActive) { sandboxNotice(); return }
         viewModelScope.launch {
             repository.clearMessagesForRange(userId, null, null)
                 .onSuccess { loadConversationsInternal(forceRefresh = true) }
@@ -564,6 +579,8 @@ class WhisperViewModel @Inject constructor(
      * instead of guessing from a possibly-stale local snapshot.
      */
     fun toggleBlockUser(userId: String, onResult: (Boolean) -> Unit = {}) {
+        // DEV-SPOOF: blocking is a real server write — refused in sandbox.
+        if (whisperSandboxActive) { sandboxNotice(); onResult(false); return }
         // Double-tap guard: only one block toggle per user at a time.
         if (userId in blockInFlight) return
         blockInFlight.add(userId)
@@ -591,9 +608,11 @@ class WhisperViewModel @Inject constructor(
         }
     }
 
-    suspend fun isBlockedByMe(userId: String): Boolean = repository.isBlockedByMe(userId)
+    suspend fun isBlockedByMe(userId: String): Boolean =
+        if (whisperSandboxActive) false else repository.isBlockedByMe(userId)
 
     private suspend fun loadFriendsInternal() {
+        if (whisperSandboxActive) return
         repository.getFriends()
             .onSuccess { friends -> _uiState.update { it.copy(friends = friends) } }
         repository.getPendingIncomingWithProfiles()
@@ -607,6 +626,7 @@ class WhisperViewModel @Inject constructor(
     }
 
     private suspend fun loadRecommendationsInternal() {
+        if (whisperSandboxActive) return
         repository.getFriendsOfFriends()
             .onSuccess { recommended -> 
                 _uiState.update { it.copy(recommendedProfiles = recommended) }
@@ -688,6 +708,7 @@ class WhisperViewModel @Inject constructor(
     }
 
     fun sendFriendRequest(targetUserId: String) {
+        if (whisperSandboxActive) { sandboxNotice(); return }
         viewModelScope.launch {
             repository.sendFriendRequest(targetUserId)
                 .onSuccess { loadFriendsInternal(); loadRecommendationsInternal() }
@@ -696,6 +717,7 @@ class WhisperViewModel @Inject constructor(
     }
 
     fun acceptFriendRequest(friendshipId: String) {
+        if (whisperSandboxActive) { sandboxNotice(); return }
         viewModelScope.launch {
             repository.acceptFriendRequest(friendshipId)
                 .onSuccess { loadFriendsInternal(); loadRecommendationsInternal() }
@@ -704,6 +726,7 @@ class WhisperViewModel @Inject constructor(
     }
 
     fun declineFriendRequest(friendshipId: String) {
+        if (whisperSandboxActive) { sandboxNotice(); return }
         viewModelScope.launch {
             repository.deleteFriendship(friendshipId)
                 .onSuccess { loadFriendsInternal() }
@@ -712,6 +735,7 @@ class WhisperViewModel @Inject constructor(
     }
 
     fun unfriend(targetUserId: String) {
+        if (whisperSandboxActive) { sandboxNotice(); return }
         viewModelScope.launch {
             repository.getFriendshipStatus(targetUserId)
                 .onSuccess { (_, friendship) ->
@@ -731,6 +755,8 @@ class WhisperViewModel @Inject constructor(
      * possibly-stale conversation snapshot.
      */
     fun toggleMuteUser(userId: String, onResult: (Boolean) -> Unit = {}) {
+        // DEV-SPOOF: mute prefs are real storage — refused in sandbox.
+        if (whisperSandboxActive) { sandboxNotice(); onResult(mutePrefs.isMuted(userId)); return }
         val nowMuted = if (mutePrefs.isMuted(userId)) {
             mutePrefs.unmuteUser(userId)
             false
@@ -759,6 +785,9 @@ class WhisperViewModel @Inject constructor(
             _uiState.update { it.copy(error = UiText.StringResource(R.string.st_Whisper_Error_EmptyName)) }
             return
         }
+        // DEV-SPOOF: profile writes are real server writes — refused in sandbox
+        // (the editor closes via onSuccess; the fixture profile is unchanged).
+        if (whisperSandboxActive) { sandboxNotice(); onSuccess?.invoke(); return }
         if (profileUpdateInFlight) return
         profileUpdateInFlight = true
         viewModelScope.launch {
@@ -822,6 +851,7 @@ class WhisperViewModel @Inject constructor(
     }
 
     fun uploadAvatar(imageBytes: ByteArray, mimeType: String) {
+        if (whisperSandboxActive) { sandboxNotice(); return }
         viewModelScope.launch {
             _uiState.update { it.copy(isUploadingAvatar = true) }
             try {
@@ -869,6 +899,12 @@ class WhisperViewModel @Inject constructor(
         secretMode: com.frerox.toolz.util.secure.SecureContainer.SecretMode =
             com.frerox.toolz.util.secure.SecureContainer.SecretMode.PIN,
     ) {
+        // DEV-SPOOF: access files export the REAL account — refused in sandbox.
+        if (whisperSandboxActive) {
+            sandboxNotice()
+            onError("Sandbox active — nothing real is touched.")
+            return
+        }
         val current = _uiState.value.currentProfile ?: run {
             // V6-R2 (review): was hardcoded English "Profile not loaded".
             onError(appContext.getString(R.string.st_Whisper_Error_ProfileNotLoaded))
@@ -951,6 +987,8 @@ class WhisperViewModel @Inject constructor(
     }
 
     fun rotateEncryptionKey(onComplete: (Boolean) -> Unit) {
+        // DEV-SPOOF: key rotation rewrites the real identity — refused in sandbox.
+        if (whisperSandboxActive) { sandboxNotice(); onComplete(false); return }
         viewModelScope.launch {
             // Staged rotation: publish first, switch active key only on success.
             val staged = crypto.stageNewKeyPair()
@@ -978,6 +1016,7 @@ class WhisperViewModel @Inject constructor(
     }
 
     fun deleteAvatar() {
+        if (whisperSandboxActive) { sandboxNotice(); return }
         viewModelScope.launch {
             repository.deleteAvatar()
                 .onSuccess {
@@ -1104,7 +1143,7 @@ class WhisperViewModel @Inject constructor(
         onError: (String) -> Unit = {},
         onNeedsReauth: (com.frerox.toolz.data.whisper.WhisperAccountStore.SavedAccount) -> Unit = {},
     ) {
-        if (whisperSandboxActive) return
+        if (whisperSandboxActive) { sandboxNotice(); return }
         val currentId = authManager.currentUserId
         if (targetUserId.isBlank() || targetUserId == currentId || _switchingAccountId.value != null) return
         val targetRecord = accountStore.accounts.value.firstOrNull { it.userId == targetUserId } ?: return
@@ -1168,7 +1207,7 @@ class WhisperViewModel @Inject constructor(
         onSuccess: (String) -> Unit,
         onError: (String) -> Unit,
     ) {
-        if (whisperSandboxActive) return
+        if (whisperSandboxActive) { sandboxNotice(); return }
         if (_switchingAccountId.value != null) return
         val currentId = authManager.currentUserId
         val prevProfile = _uiState.value.currentProfile
@@ -1243,7 +1282,7 @@ class WhisperViewModel @Inject constructor(
         onSuccess: (String) -> Unit,
         onError: (String) -> Unit,
     ) {
-        if (whisperSandboxActive) return
+        if (whisperSandboxActive) { sandboxNotice(); return }
         if (_switchingAccountId.value != null) return
         viewModelScope.launch {
             val decrypted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1265,6 +1304,7 @@ class WhisperViewModel @Inject constructor(
     }
 
     fun removeSavedAccount(userId: String) {
+        if (whisperSandboxActive) return
         if (userId == authManager.currentUserId) return
         accountStore.removeAccount(userId)
     }

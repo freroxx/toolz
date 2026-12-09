@@ -41,6 +41,8 @@ import com.frerox.toolz.data.clipboard.ClipboardPayloadItem
 import com.frerox.toolz.data.clipboard.ClipboardScreenshotIngestor
 import com.frerox.toolz.data.clipboard.ClipboardSelfCopyGuard
 import com.frerox.toolz.data.clipboard.ClipboardSource
+import com.frerox.toolz.data.developer.DevToolId
+import com.frerox.toolz.data.developer.SpoofGate
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.util.NotificationHelper
 import com.frerox.toolz.util.shizuku.ShizukuHelper
@@ -53,6 +55,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -83,6 +86,7 @@ class ClipboardService : Service() {
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var shizukuExecutor: ShizukuShellExecutor
     @Inject lateinit var screenshotIngestor: ClipboardScreenshotIngestor
+    @Inject lateinit var gate: SpoofGate
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -144,6 +148,15 @@ class ClipboardService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        // DEV-SPOOF: sandboxed clipboard must stop real capture entirely —
+        // never claim ownership, never register listeners, never poll.
+        if (gate.sandboxed(DevToolId.CLIPBOARD)) {
+            stopping = true
+            isRunning = false
+            captureReady = false
+            stopSelf()
+            return
+        }
         // Claim capture ownership before anything else so the foreground
         // listener in ClipboardViewModel does not race a capture while the
         // service is still starting up.
@@ -172,6 +185,10 @@ class ClipboardService : Service() {
         registerScreenshotObserver()
 
         serviceScope.launch { watchLoop() }
+        // DEV-SPOOF: turning the clipboard sandbox on must stop a live service.
+        serviceScope.launch {
+            gate.active(DevToolId.CLIPBOARD).collect { spoofed -> if (spoofed) stopSelf() }
+        }
     }
 
     private fun registerScreenReceiver() {
@@ -232,6 +249,7 @@ class ClipboardService : Service() {
      * service restarts. A minimum interval keeps the 5s poll loop cheap.
      */
     private suspend fun scanScreenshots(minIntervalMs: Long, isPoll: Boolean) {
+        if (gate.sandboxed(DevToolId.CLIPBOARD)) return
         if (!monitoringEnabled || !captureScreenshots) return
         if (!PurgeShotDetector.hasMediaPermission(this)) return
         val now = System.currentTimeMillis()
@@ -344,6 +362,8 @@ class ClipboardService : Service() {
         waitForLock: Boolean = false,
         dedupe: Boolean = true,
     ) {
+        // DEV-SPOOF: no real clipboard reads while the sandbox is on.
+        if (gate.sandboxed(DevToolId.CLIPBOARD)) return
         if (waitForLock) {
             captureMutex.lock()
         } else if (!captureMutex.tryLock()) {
@@ -502,6 +522,15 @@ class ClipboardService : Service() {
         ClipboardHashing.payloadFingerprint(payload)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // DEV-SPOOF: a sandboxed start must never capture (covers requestCapture
+        // and tile/widget entry points that bypass the ViewModel gate).
+        if (gate.sandboxed(DevToolId.CLIPBOARD)) {
+            stopping = true
+            isRunning = false
+            captureReady = false
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         // `onCreate` returns early when it could not enter the foreground, and
         // `onStartCommand` is still delivered afterwards. Processing an action
         // against a half-initialized service would capture with a null

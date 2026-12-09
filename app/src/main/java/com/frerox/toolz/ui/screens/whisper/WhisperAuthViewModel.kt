@@ -65,7 +65,18 @@ class WhisperAuthViewModel @Inject constructor(
     private val passwordDao: PasswordDao,
     private val settingsRepository: SettingsRepository,
     private val aubupManager: WhisperAubupManager,
+    // DEV-SPOOF: real logins/registrations/restores are refused in sandbox.
+    private val gate: com.frerox.toolz.data.developer.SpoofGate,
 ) : AndroidViewModel(application) {
+
+    val authSandboxActive: Boolean
+        get() = gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.WHISPER)
+
+    private fun sandboxAuthError() {
+        _authState.value = WhisperAuthState.Error(
+            UiText.DynamicString("Sandbox active — nothing real is touched.")
+        )
+    }
 
     companion object {
         /** V2-FIX AU-M5: hard cap for picked access-file imports (encrypted payload is tiny). */
@@ -145,6 +156,8 @@ class WhisperAuthViewModel @Inject constructor(
      * the token must never land in WorkData.
      */
     fun scheduleTokenClipboardExpiry(token: String, restoreTo: String?, clipboard: ClipboardManager): Boolean {
+        // DEV-SPOOF: no WorkManager scheduling from the sandbox.
+        if (authSandboxActive) return false
         val encryptedToken = try {
             com.frerox.toolz.worker.WhisperClipboardClearWorker.encryptForStorage(token, getApplication())
         } catch (_: Exception) { null }
@@ -185,6 +198,12 @@ class WhisperAuthViewModel @Inject constructor(
     private var lastScanResult: AubupRecoveryState.ScanResult? = null
 
     fun startAubupScan() {
+        if (authSandboxActive) {
+            _aubupState.value = AubupRecoveryState.Error(
+                UiText.DynamicString("Sandbox active — nothing real is touched.")
+            )
+            return
+        }
         viewModelScope.launch {
             _aubupState.value = AubupRecoveryState.Scanning
             delay(400) // Visual feedback for smooth scanning transition
@@ -215,6 +234,8 @@ class WhisperAuthViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            // DEV-SPOOF: never scan the real vault/files from the sandbox.
+            if (authSandboxActive) return@launch
             runCatching {
                 val result = performAubupScan()
                 if (result.accessFiles.isNotEmpty()) {
@@ -279,6 +300,10 @@ class WhisperAuthViewModel @Inject constructor(
      * Fails the returned Result on IO errors or when the file exceeds 1 MB.
      */
     fun importAccessBytes(uri: android.net.Uri, onResult: (Result<ByteArray>) -> Unit) {
+        if (authSandboxActive) {
+            onResult(Result.failure(Exception("Sandbox active — nothing real is touched.")))
+            return
+        }
         viewModelScope.launch {
             val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching {
@@ -312,6 +337,12 @@ class WhisperAuthViewModel @Inject constructor(
     // V3-FIX: the persisted PasswordEntity.isToken flag now sits between the hint
     // and the legacy name-substring fallback.
     fun restoreFromVault(account: PasswordEntity, isTokenHint: Boolean? = null) {
+        if (authSandboxActive) {
+            _aubupState.value = AubupRecoveryState.Error(
+                UiText.DynamicString("Sandbox active — nothing real is touched.")
+            )
+            return
+        }
         viewModelScope.launch {
             _submitting.value = true
             val isToken = isTokenHint ?: account.isToken ?: account.name.contains("Anon", ignoreCase = true)
@@ -350,6 +381,12 @@ class WhisperAuthViewModel @Inject constructor(
     }
 
     fun restoreFromAccessFile(file: java.io.File, whisperCode: String) {
+        if (authSandboxActive) {
+            _aubupState.value = AubupRecoveryState.Error(
+                UiText.DynamicString("Sandbox active — nothing real is touched.")
+            )
+            return
+        }
         viewModelScope.launch {
             _submitting.value = true
             aubupManager.decryptAccessFile(file, whisperCode)
@@ -373,6 +410,12 @@ class WhisperAuthViewModel @Inject constructor(
     }
 
     fun restoreFromAccessBytes(bytes: ByteArray, whisperCode: String) {
+        if (authSandboxActive) {
+            _aubupState.value = AubupRecoveryState.Error(
+                UiText.DynamicString("Sandbox active — nothing real is touched.")
+            )
+            return
+        }
         viewModelScope.launch {
             _submitting.value = true
             aubupManager.decryptAccessBytes(bytes, whisperCode)
@@ -391,6 +434,12 @@ class WhisperAuthViewModel @Inject constructor(
     }
 
     private suspend fun loginWithPayload(payload: WhisperAccessPayload) {
+        if (authSandboxActive) {
+            _aubupState.value = AubupRecoveryState.Error(
+                UiText.DynamicString("Sandbox active — nothing real is touched.")
+            )
+            return
+        }
         val isToken = payload.authType.equals("TOKEN", ignoreCase = true)
         val result = if (isToken) {
             authManager.loginWithToken(payload.credential)
@@ -425,6 +474,11 @@ class WhisperAuthViewModel @Inject constructor(
 
     private var usernameCheckJob: Job? = null
     fun checkUsernameAvailable(username: String) {
+        // DEV-SPOOF: availability probes are real server reads — refused here.
+        if (authSandboxActive) {
+            _usernameAvailability.value = UsernameAvailability.Unavailable
+            return
+        }
         usernameCheckJob?.cancel()
         val clean = username.trim().lowercase()
         if (clean.isEmpty()) { _usernameAvailability.value = UsernameAvailability.Idle; return }
@@ -456,6 +510,7 @@ class WhisperAuthViewModel @Inject constructor(
         viewModelScope.launch {
             // Double-submit guard: only one sign-in may be in flight at a time.
             if (_submitting.value) return@launch
+            if (authSandboxActive) { sandboxAuthError(); return@launch }
             _submitting.value = true
             val cleanUser = username.trim().lowercase()
             authManager.loginWithUsername(cleanUser, password)
@@ -472,6 +527,7 @@ class WhisperAuthViewModel @Inject constructor(
         viewModelScope.launch {
             // Double-submit guard: only one registration may be in flight at a time.
             if (_submitting.value) return@launch
+            if (authSandboxActive) { sandboxAuthError(); return@launch }
             val cleanUser = username.trim().lowercase()
             // Fail fast with a clean error instead of sending an invalid username to the
             // server (the format check used to only gate the availability pre-check).
@@ -539,6 +595,7 @@ class WhisperAuthViewModel @Inject constructor(
         viewModelScope.launch {
             // Double-submit guard: only one registration may be in flight at a time.
             if (_submitting.value) return@launch
+            if (authSandboxActive) { sandboxAuthError(); rollGeneratedToken(); return@launch }
             _submitting.value = true
             authManager.registerWithToken(token, username = cleanUsername, displayName = cleanName)
                 .onSuccess {
@@ -564,6 +621,7 @@ class WhisperAuthViewModel @Inject constructor(
         viewModelScope.launch {
             // Double-submit guard: only one login may be in flight at a time.
             if (_submitting.value) return@launch
+            if (authSandboxActive) { sandboxAuthError(); return@launch }
             _submitting.value = true
             authManager.loginWithToken(cleanToken)
                 .onSuccess {

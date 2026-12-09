@@ -106,6 +106,8 @@ class BatteryInfoViewModel @Inject constructor(
         } catch (_: Exception) {
             SpoofParams()
         }
+        // Sandbox may have turned off while params were being read.
+        if (!settingsRepository.isSandboxNow(BATTERY_SPOOF_KEY)) return
         _uiState.update {
             it.copy(
                 level = p.batteryLevel,
@@ -227,32 +229,33 @@ class BatteryInfoViewModel @Inject constructor(
 
     fun startListening() {
         if (listeningJob?.isActive == true) return
-        // DEV-SPOOF: configurator edits (level, temp, charging) re-emit the
-        // fixture live while the Battery screen stays open.
-        viewModelScope.launch {
-            combine(batterySandboxed, settingsRepository.spoofParamsJson) { sandboxed, _ -> sandboxed }
-                .collect { sandboxed -> if (sandboxed) emitSpoofBattery() }
-        }
+        // Single collector: sandbox toggles AND configurator param edits
+        // re-emit the fixture live; the real branch runs only on entry /
+        // transition off (param edits while real must not re-trigger loads).
         listeningJob = viewModelScope.launch {
             try {
-                // DataStore emits the persisted value on collection, so this
-                // decides the initial mode without a second blocking read.
-                batterySandboxed.collect { sandboxed ->
-                    if (sandboxed) {
-                        sandboxActive = true
-                        unregisterBatteryReceiver()
-                        emitSpoofBattery()
-                        android.util.Log.w("DevSpoof", "Battery sandbox active — real receiver + spec fetch skipped")
-                    } else {
-                        sandboxActive = false
-                        if (!registerBatteryReceiver()) {
-                            // Do not leave fixture-only numbers on screen when
-                            // the real receiver cannot be registered.
-                            _uiState.value = BatteryState()
+                var prevSandboxed: Boolean? = null
+                combine(batterySandboxed, settingsRepository.spoofParamsJson) { sandboxed, _ -> sandboxed }
+                    .collect { sandboxed ->
+                        if (sandboxed) {
+                            sandboxActive = true
+                            unregisterBatteryReceiver()
+                            emitSpoofBattery()
+                            if (prevSandboxed != true) {
+                                android.util.Log.w("DevSpoof", "Battery sandbox active — real receiver + spec fetch skipped")
+                            }
+                            prevSandboxed = true
+                        } else if (prevSandboxed != false) {
+                            prevSandboxed = false
+                            sandboxActive = false
+                            if (!registerBatteryReceiver()) {
+                                // Do not leave fixture-only numbers on screen when
+                                // the real receiver cannot be registered.
+                                _uiState.value = BatteryState()
+                            }
+                            loadRemoteSpecs()
                         }
-                        loadRemoteSpecs()
                     }
-                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

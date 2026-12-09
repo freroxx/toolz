@@ -150,8 +150,12 @@ fun WebViewScreen(
     // navigation loads: tab switches, popup targets, and the initial URL
     // all route through loadDestination, which refuses to touch the network.
     val searchSandboxActive = rememberSandboxActive(DevToolId.SEARCH)
+    // Factory-captured callbacks (WebChromeClient, download listener, popup
+    // client) freeze the value from first composition; rememberUpdatedState
+    // always reads the latest sandbox state even for late toggles.
+    val currentSearchSandboxActive by rememberUpdatedState(searchSandboxActive)
     fun loadDestination(destination: String) {
-        if (!searchSandboxActive) webView?.loadUrl(destination)
+        if (!currentSearchSandboxActive) webView?.loadUrl(destination)
     }
 
     // UI state
@@ -282,7 +286,7 @@ fun WebViewScreen(
             fullscreenCallback?.onCustomViewHidden()
             fullscreenContent = null
             fullscreenCallback = null
-        } else if (webView?.canGoBack() == true) {
+        } else if (!currentSearchSandboxActive && webView?.canGoBack() == true) {
             webView?.goBack()
         } else {
             onBack()
@@ -292,9 +296,13 @@ fun WebViewScreen(
     // Handle Tab change
     LaunchedEffect(activeTabId, webView) {
         activeTab?.let { tab ->
+            // Bail before marking the tab rendered so the load below still
+            // fires once the WebView attaches (factory-load removed as it
+            // raced the sandbox state read on first composition).
+            val attachedWebView = webView ?: return@let
             val oldTabId = renderedTabId
-            if (oldTabId != null && oldTabId != tab.id) {
-                webView?.let { viewModel.captureTabState(oldTabId, it) }
+            if (!currentSearchSandboxActive && oldTabId != null && oldTabId != tab.id) {
+                viewModel.captureTabState(oldTabId, attachedWebView)
             }
             renderedTabId = tab.id
             // Apply the tab's desktop-mode UA BEFORE any load/restore so the new tab's
@@ -302,7 +310,9 @@ fun WebViewScreen(
             val defaultUa = defaultUserAgent ?: android.webkit.WebSettings.getDefaultUserAgent(webView?.context ?: return@let)
             val targetUa = if (tab.isDesktopMode) DESKTOP_USER_AGENT else defaultUa
             webView?.settings?.userAgentString = targetUa
-            val restored = webView?.let { viewModel.restoreTabState(tab.id, it) } == true
+            // restoreState reloads the saved page — never while sandboxed.
+            val restored = if (currentSearchSandboxActive) false
+                else viewModel.restoreTabState(tab.id, attachedWebView)
             if (restored) {
                 currentUrl = webView?.url ?: tab.url
                 pageTitle = webView?.title.orEmpty()
@@ -312,6 +322,16 @@ fun WebViewScreen(
                 // new-tab page), leaving the previous tab's content on screen.
                 loadDestination(tab.url)
             }
+        }
+    }
+
+    // Late toggle: stop any in-flight load and blank the real page so its
+    // content/JS cannot keep running behind the sandbox banner.
+    LaunchedEffect(searchSandboxActive) {
+        if (searchSandboxActive) {
+            webView?.stopLoading()
+            webView?.loadUrl("about:blank")
+            isLoading = false
         }
     }
 
@@ -378,8 +398,8 @@ fun WebViewScreen(
                     showFindInPage = !showFindInPage
                     if (!showFindInPage) { webView?.clearMatches(); findQuery = "" }
                 },
-                onForward        = { webView?.goForward() },
-                onReload         = { webView?.reload() },
+                onForward        = { if (!searchSandboxActive) webView?.goForward() },
+                onReload         = { if (!searchSandboxActive) webView?.reload() },
                 onStop           = { webView?.stopLoading() },
                 onBookmarkToggle = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -406,7 +426,7 @@ fun WebViewScreen(
                     cm.setPrimaryClip(ClipData.newPlainText("URL", currentUrl))
                 },
                 onOpenExternal = {
-                    runCatching {
+                    if (!searchSandboxActive) runCatching {
                         context.startActivity(
                             Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl))
                         )
@@ -459,7 +479,7 @@ fun WebViewScreen(
                         isRefreshing = isRefreshing,
                         onRefresh = {
                             isRefreshing = true
-                            webView?.reload()
+                            if (!searchSandboxActive) webView?.reload()
                             scope.launch {
                                 delay(1000)
                                 isRefreshing = false
@@ -558,12 +578,17 @@ fun WebViewScreen(
                             }, "AndroidAutofill")
 
                             setDownloadListener { d_url, userAgent, contentDisposition, mimetype, _ ->
-                                viewModel.startDownload(d_url, userAgent, contentDisposition, mimetype)
-                                showDownloadsSheet = true
+                                if (currentSearchSandboxActive) {
+                                    android.util.Log.w("DevSpoof", "Blocked WebView download (search sandbox)")
+                                } else {
+                                    viewModel.startDownload(d_url, userAgent, contentDisposition, mimetype)
+                                    showDownloadsSheet = true
+                                }
                             }
 
                             webViewClient = object : AdBlockWebViewClient(
                                 adBlockEnabled = { currentAdBlockEnabled },
+                                sandboxed = { currentSearchSandboxActive },
                                 onPageStarted = { u ->
                                     isLoading = true
                                     blockedRequests = 0
@@ -726,6 +751,7 @@ fun WebViewScreen(
                                 }
 
                                 override fun onPermissionRequest(request: PermissionRequest?) {
+                                    if (currentSearchSandboxActive) { request?.deny(); return }
                                     val supported = request?.resources?.filter {
                                         it == PermissionRequest.RESOURCE_VIDEO_CAPTURE ||
                                             it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
@@ -765,6 +791,7 @@ fun WebViewScreen(
 
                                 override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) {
                                     if (origin == null || callback == null) return
+                                    if (currentSearchSandboxActive) { callback.invoke(origin, false, false); return }
                                     val stored = viewModel.sitePermission(origin, com.frerox.toolz.data.browser.BrowserPermissionType.GEOLOCATION)
                                     when (stored) {
                                         BrowserSitePermission.ALLOW -> {
@@ -821,6 +848,9 @@ fun WebViewScreen(
                                     isUserGesture: Boolean,
                                     resultMsg: android.os.Message?,
                                 ): Boolean {
+                                    // A popup WebView starts loading its target as soon as the
+                                    // transport is handed over — never create one while sandboxed.
+                                    if (currentSearchSandboxActive) return false
                                     if (!isUserGesture || resultMsg == null) return false
                                     val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
                                     val popup = WebView(ctx).apply {
@@ -831,6 +861,7 @@ fun WebViewScreen(
                                         // for every target=_blank navigation.
                                         webViewClient = object : AdBlockWebViewClient(
                                             adBlockEnabled = { currentAdBlockEnabled },
+                                            sandboxed = { currentSearchSandboxActive },
                                         ) {
                                             override fun onPageStarted(popupView: WebView?, popupUrl: String?, favicon: Bitmap?) {
                                                 val destination = popupUrl?.takeIf { it.startsWith("http") } ?: return
@@ -866,7 +897,9 @@ fun WebViewScreen(
                                 }
                             }
 
-                            if (!searchSandboxActive) loadUrl(url)
+                            // No loadUrl here: the tab-change effect loads via
+                            // loadDestination once the sandbox state has settled,
+                            // so a preset sandbox is never raced by first-frame load.
                             webView = this
                             if (defaultUserAgent == null) {
                                 defaultUserAgent = settings.userAgentString
@@ -897,7 +930,7 @@ fun WebViewScreen(
                                 renderedUaTarget = targetUA
                                 @Suppress("DEPRECATION")
                                 wv.setInitialScale(0)
-                                wv.reload()
+                                if (!searchSandboxActive) wv.reload()
                                 if (isDesktopMode) {
                                     wv.postDelayed({
                                         try {
@@ -914,7 +947,7 @@ fun WebViewScreen(
                                 renderedUaTarget = targetUA
                                 @Suppress("DEPRECATION")
                                 wv.setInitialScale(0)
-                                wv.reload()
+                                if (!searchSandboxActive) wv.reload()
                                 if (isDesktopMode) {
                                     wv.postDelayed({
                                         try {
@@ -970,8 +1003,8 @@ fun WebViewScreen(
                 canGoBack = canGoBack,
                 canGoForward = canGoForward,
                 tabCount = tabs.size,
-                onBack = { if (canGoBack) webView?.goBack() else onBack() },
-                onForward = { webView?.goForward() },
+                onBack = { if (canGoBack && !searchSandboxActive) webView?.goBack() else onBack() },
+                onForward = { if (!searchSandboxActive) webView?.goForward() },
                 onAddress = { showSearchOverlay = true },
                 onTabs = onManageTabs,
                 onHome = {

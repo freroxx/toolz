@@ -57,8 +57,14 @@ class WhisperGroupInfoViewModel @Inject constructor(
     private val mutePrefs: WhisperMutePreferences,
     private val notifPrefs: WhisperGroupNotifPrefs,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
+    // DEV-SPOOF: gates every group-info lane while the Whisper sandbox is on.
+    private val gate: com.frerox.toolz.data.developer.SpoofGate,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
+
+    /** Cheap synchronous sandbox check for the guards below. */
+    val groupInfoSandboxActive: Boolean
+        get() = gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.WHISPER)
 
     val groupId: String = savedStateHandle.get<String>("groupId").orEmpty()
 
@@ -141,7 +147,10 @@ class WhisperGroupInfoViewModel @Inject constructor(
     private var galleryLruBytes = 0L
 
     init {
-        if (groupsEnabled() && groupId.isNotBlank()) {
+        // DEV-SPOOF: no real group sync or request watcher in sandbox.
+        if (groupInfoSandboxActive) {
+            _uiState.update { it.copy(isLoading = false) }
+        } else if (groupsEnabled() && groupId.isNotBlank()) {
             load()
             requestWatch = viewModelScope.launch {
                 runCatching { repository.observeGroupJoinRequests(groupId).collect { loadRequests() } }
@@ -155,6 +164,11 @@ class WhisperGroupInfoViewModel @Inject constructor(
     }
 
     fun load() {
+        // DEV-SPOOF: fixture info screen never syncs the real group.
+        if (groupInfoSandboxActive) {
+            _uiState.update { it.copy(isLoading = false) }
+            return
+        }
         lastLoadStartedAtMs = android.os.SystemClock.elapsedRealtime()
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
@@ -255,6 +269,9 @@ class WhisperGroupInfoViewModel @Inject constructor(
      * Returns false and does nothing when a write is already in flight.
      */
     private fun beginWork(): Boolean {
+        // DEV-SPOOF: every structural write funnels through here — refused
+        // wholesale while the sandbox is on.
+        if (groupInfoSandboxActive) return false
         if (_uiState.value.isWorking) return false
         _uiState.update { it.copy(isWorking = true, error = null) }
         return true
@@ -314,6 +331,7 @@ class WhisperGroupInfoViewModel @Inject constructor(
     ) = work({ repository.updateGroupSettings(groupId, adminOnlySend, description, editMembers) })
 
     private fun loadRequests() {
+        if (groupInfoSandboxActive) return
         viewModelScope.launch {
             val reqs = repository.pendingGroupJoinRequests(groupId).getOrNull().orEmpty()
             _uiState.update { it.copy(requests = reqs) }
@@ -404,6 +422,7 @@ class WhisperGroupInfoViewModel @Inject constructor(
     }
 
     fun toggleNotif() {
+        if (groupInfoSandboxActive) return
         val cur = _uiState.value
         val next = !cur.notifOn
         notifPrefs.setEnabled(groupId, next)
@@ -430,6 +449,7 @@ class WhisperGroupInfoViewModel @Inject constructor(
     }
 
     fun toggleMute() {
+        if (groupInfoSandboxActive) return
         val key = WhisperGroupChatViewModel.muteKey(groupId)
         if (mutePrefs.isMuted(key)) mutePrefs.unmuteUser(key) else mutePrefs.muteUser(key)
         _uiState.update { it.copy(isMuted = mutePrefs.isMuted(key), mutedUntilMs = mutePrefs.mutedUntilMs(key)) }
@@ -437,6 +457,7 @@ class WhisperGroupInfoViewModel @Inject constructor(
 
     /** Mutes for a duration (Long.MAX_VALUE = forever). */
     fun muteFor(durationMs: Long) {
+        if (groupInfoSandboxActive) return
         val key = WhisperGroupChatViewModel.muteKey(groupId)
         val until = if (durationMs == Long.MAX_VALUE) Long.MAX_VALUE else System.currentTimeMillis() + durationMs
         mutePrefs.muteUser(key, until)
@@ -451,6 +472,7 @@ class WhisperGroupInfoViewModel @Inject constructor(
 
     /** Loads shared-photo refs (newest 100 rows); bytes stay lazy per thumb. */
     fun loadGallery() {
+        if (groupInfoSandboxActive) return
         viewModelScope.launch {
             // Reuse the membership the screen already verified: without it this
             // call re-fetches and re-verifies the whole signed event log just to
@@ -484,6 +506,7 @@ class WhisperGroupInfoViewModel @Inject constructor(
     }
 
     fun loadGalleryImage(item: GalleryItem) {
+        if (groupInfoSandboxActive) return
         // Access-order touch: keep what the user is actually looking at.
         if (galleryLru[item.rowId] != null) return
         viewModelScope.launch {
@@ -537,6 +560,11 @@ class WhisperGroupInfoViewModel @Inject constructor(
     }
 
     fun loadFriends(onResult: (List<WhisperProfile>, Boolean) -> Unit) {
+        // DEV-SPOOF: fixture friends only — no real roster fetch in sandbox.
+        if (groupInfoSandboxActive) {
+            onResult(com.frerox.toolz.data.developer.FakeWhisperSandbox.friends(), false)
+            return
+        }
         viewModelScope.launch {
             val res = repository.getFriends()
             // Failure/empty distinction (7.18 pattern): a network blip must not

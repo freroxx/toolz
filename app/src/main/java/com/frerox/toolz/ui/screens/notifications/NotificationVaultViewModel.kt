@@ -451,6 +451,10 @@ class NotificationVaultViewModel @Inject constructor(
     }
 
     fun requestShizukuAuthorization() {
+        if (gate.sandboxed(toolId)) {
+            viewModelScope.launch { emit(NotificationMessage.SANDBOX) }
+            return
+        }
         if (ShizukuHelper.isAuthorized()) {
             viewModelScope.launch {
                 emit(NotificationMessage.ALREADY_AUTHORIZED)
@@ -579,7 +583,12 @@ class NotificationVaultViewModel @Inject constructor(
 
     fun togglePin(entry: NotificationEntry) {
         if (gate.sandboxed(toolId)) {
-            viewModelScope.launch { emit(NotificationMessage.SANDBOX) }
+            FakeNotificationSandbox.togglePin(entry.id)
+            val pinned = FakeNotificationSandbox.fixtureNotifications.value
+                .firstOrNull { it.id == entry.id }?.isPinned == true
+            viewModelScope.launch {
+                emit(if (pinned) NotificationMessage.PINNED else NotificationMessage.UNPINNED)
+            }
             return
         }
         viewModelScope.launch {
@@ -594,8 +603,11 @@ class NotificationVaultViewModel @Inject constructor(
         if (ids.isEmpty()) return
         val targetPinned = state.visibleEntries.filter { it.id in state.selection }.any { !it.isPinned }
         if (gate.sandboxed(toolId)) {
+            FakeNotificationSandbox.setPinned(ids, targetPinned)
             clearSelection()
-            viewModelScope.launch { emit(NotificationMessage.SANDBOX) }
+            viewModelScope.launch {
+                emit(if (targetPinned) NotificationMessage.PINNED else NotificationMessage.UNPINNED)
+            }
             return
         }
         viewModelScope.launch {
@@ -607,7 +619,8 @@ class NotificationVaultViewModel @Inject constructor(
 
     fun deleteEntry(entry: NotificationEntry) {
         if (gate.sandboxed(toolId)) {
-            FakeNotificationSandbox.delete(entry.id)
+            lastDeletedIds = listOf(entry.id)
+            FakeNotificationSandbox.softDelete(entry.id)
             viewModelScope.launch { emit(NotificationMessage.DELETED, count = 1) }
             return
         }
@@ -622,7 +635,8 @@ class NotificationVaultViewModel @Inject constructor(
         val ids = uiState.value.selection.toList()
         if (ids.isEmpty()) return
         if (gate.sandboxed(toolId)) {
-            ids.forEach { FakeNotificationSandbox.delete(it) }
+            lastDeletedIds = ids
+            ids.forEach { FakeNotificationSandbox.softDelete(it) }
             clearSelection()
             viewModelScope.launch { emit(NotificationMessage.DELETED, count = ids.size) }
             return
@@ -639,6 +653,11 @@ class NotificationVaultViewModel @Inject constructor(
         val ids = lastDeletedIds
         if (ids.isEmpty()) return
         lastDeletedIds = emptyList()
+        if (gate.sandboxed(toolId)) {
+            ids.forEach { FakeNotificationSandbox.restore(it) }
+            viewModelScope.launch { emit(NotificationMessage.RESTORED, count = ids.size) }
+            return
+        }
         viewModelScope.launch {
             repository.restoreMany(ids)
             emit(NotificationMessage.RESTORED, count = ids.size)
@@ -646,7 +665,11 @@ class NotificationVaultViewModel @Inject constructor(
     }
 
     fun restoreEntry(entry: NotificationEntry) {
-        if (gate.sandboxed(toolId)) return
+        if (gate.sandboxed(toolId)) {
+            FakeNotificationSandbox.restore(entry.id)
+            viewModelScope.launch { emit(NotificationMessage.RESTORED, count = 1) }
+            return
+        }
         viewModelScope.launch {
             repository.restore(entry.id)
             emit(NotificationMessage.RESTORED, count = 1)
@@ -655,7 +678,13 @@ class NotificationVaultViewModel @Inject constructor(
 
     fun restoreSelected() {
         val ids = uiState.value.selection.toList()
-        if (ids.isEmpty() || gate.sandboxed(toolId)) return
+        if (ids.isEmpty()) return
+        if (gate.sandboxed(toolId)) {
+            ids.forEach { FakeNotificationSandbox.restore(it) }
+            clearSelection()
+            viewModelScope.launch { emit(NotificationMessage.RESTORED, count = ids.size) }
+            return
+        }
         viewModelScope.launch {
             repository.restoreMany(ids)
             clearSelection()
@@ -690,7 +719,11 @@ class NotificationVaultViewModel @Inject constructor(
     }
 
     fun emptyTrash() {
-        if (gate.sandboxed(toolId)) return
+        if (gate.sandboxed(toolId)) {
+            FakeNotificationSandbox.emptyTrash()
+            viewModelScope.launch { emit(NotificationMessage.TRASH_EMPTY) }
+            return
+        }
         viewModelScope.launch {
             repository.emptyTrash()
             emit(NotificationMessage.TRASH_EMPTY)
@@ -710,6 +743,10 @@ class NotificationVaultViewModel @Inject constructor(
     }
 
     fun dismissFromShade(entry: NotificationEntry) {
+        if (gate.sandboxed(toolId)) {
+            viewModelScope.launch { emit(NotificationMessage.SANDBOX) }
+            return
+        }
         val ok = NotificationVaultService.dismissActiveNotification(entry.notificationKey)
         if (ok) {
             viewModelScope.launch {
@@ -744,6 +781,10 @@ class NotificationVaultViewModel @Inject constructor(
     }
 
     fun updateAppCategory(packageName: String, category: String) {
+        if (gate.sandboxed(toolId)) {
+            viewModelScope.launch { emit(NotificationMessage.SANDBOX) }
+            return
+        }
         viewModelScope.launch {
             settingsRepository.setAppCategoryMapping(packageName, category)
             emit(NotificationMessage.CATEGORY_UPDATED)
@@ -753,6 +794,10 @@ class NotificationVaultViewModel @Inject constructor(
     fun addCustomCategory(category: String) {
         val trimmed = category.trim()
         if (trimmed.isBlank() || trimmed.equals("All", ignoreCase = true)) return
+        if (gate.sandboxed(toolId)) {
+            viewModelScope.launch { emit(NotificationMessage.SANDBOX) }
+            return
+        }
         viewModelScope.launch {
             val current = settingsRepository.customNotificationCategories.first()
             settingsRepository.setNotificationCategories(current + trimmed)
@@ -760,6 +805,10 @@ class NotificationVaultViewModel @Inject constructor(
     }
 
     fun removeCustomCategory(category: String) {
+        if (gate.sandboxed(toolId)) {
+            viewModelScope.launch { emit(NotificationMessage.SANDBOX) }
+            return
+        }
         viewModelScope.launch {
             val current = settingsRepository.customNotificationCategories.first()
             settingsRepository.setNotificationCategories(current - category)
@@ -767,6 +816,10 @@ class NotificationVaultViewModel @Inject constructor(
     }
 
     fun setVaultEnabled(enabled: Boolean) {
+        if (gate.sandboxed(toolId)) {
+            viewModelScope.launch { emit(NotificationMessage.SANDBOX) }
+            return
+        }
         viewModelScope.launch {
             settingsRepository.setNotificationVaultEnabled(enabled)
             refreshGate()
@@ -774,6 +827,10 @@ class NotificationVaultViewModel @Inject constructor(
     }
 
     fun setPrivilegedEnabled(enabled: Boolean) {
+        if (gate.sandboxed(toolId)) {
+            viewModelScope.launch { emit(NotificationMessage.SANDBOX) }
+            return
+        }
         viewModelScope.launch {
             settingsRepository.setPrivilegedNotificationsEnabled(enabled)
             refreshGate()
@@ -781,6 +838,10 @@ class NotificationVaultViewModel @Inject constructor(
     }
 
     fun setRetentionDays(days: Int) {
+        if (gate.sandboxed(toolId)) {
+            viewModelScope.launch { emit(NotificationMessage.SANDBOX) }
+            return
+        }
         viewModelScope.launch {
             settingsRepository.setNotificationRetentionDays(days)
             if (days > 0) {

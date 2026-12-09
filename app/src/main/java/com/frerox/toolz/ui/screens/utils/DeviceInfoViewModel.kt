@@ -45,8 +45,10 @@ import retrofit2.HttpException
 import org.json.JSONObject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -176,7 +178,11 @@ class DeviceInfoViewModel @Inject constructor(
     init {
         // DEV-SPOOF: live switch — sandbox replaces local + remote specs with fixtures.
         viewModelScope.launch {
-            gate.active(com.frerox.toolz.data.developer.DevToolId.DEVICE).collect { spoofed ->
+            // Live switch + live params (model/storage edits re-emit fixture).
+            combine(
+                gate.active(com.frerox.toolz.data.developer.DevToolId.DEVICE),
+                gate.params,
+            ) { spoofed, _ -> spoofed }.collect { spoofed ->
                 if (spoofed) emitSpoof()
             }
         }
@@ -205,6 +211,19 @@ class DeviceInfoViewModel @Inject constructor(
             wifiIp = "192.0.2.44",
             isRooted = true,
             batteryLevel = p.batteryLevel,
+            batteryHealth = if (p.batteryTempC >= 45f) R.string.st_DeviceInfoScreen_health_overheating else R.string.st_DeviceInfoScreen_health_good,
+            batteryTech = "Li-Po (fixture)",
+            batteryVoltage = "3900 mV (fixture)",
+            batteryTemp = "${p.batteryTempC} °C (fixture)",
+            batteryCapacity = "5000 mAh (fixture)",
+            screenRes = "1080 x 2400 (fixture)",
+            screenDensity = "420 DPI (fixture)",
+            screenSize = 6.1,
+            refreshRate = 120,
+            cameras = listOf("Back: 50.0 MP (fixture)", "Front: 12.0 MP (fixture)"),
+            sensorsCount = 42,
+            cpuCores = 8,
+            cpuFreq = "3.2 GHz (fixture)",
         )
         _uiState.update {
             it.copy(
@@ -231,6 +250,10 @@ class DeviceInfoViewModel @Inject constructor(
         if (cleanQuery.isBlank() || cleanQuery.length < 2) return
 
         viewModelScope.launch {
+            if (gate.isActive(com.frerox.toolz.data.developer.DevToolId.DEVICE)) {
+                emitSpoof()
+                return@launch
+            }
             _uiState.update {
                 it.copy(
                     queryModel = cleanQuery,
@@ -263,6 +286,11 @@ class DeviceInfoViewModel @Inject constructor(
 
             if (refreshLocal) {
                 val local = withContext(Dispatchers.IO) { getDetailedDeviceInfo(context) }
+                // Sandbox may have turned on during the scan — never publish real.
+                if (gate.isActive(com.frerox.toolz.data.developer.DevToolId.DEVICE)) {
+                    emitSpoof()
+                    return@launch
+                }
                 _uiState.update { it.copy(localDevice = local) }
             }
 
@@ -282,6 +310,12 @@ class DeviceInfoViewModel @Inject constructor(
                 specsRepository.getDeviceSpecs(query, forceRefresh = forceRefresh)
             }
 
+            // Sandbox turned on mid-flight: drop the real specs, show fixture.
+            if (gate.isActive(com.frerox.toolz.data.developer.DevToolId.DEVICE)) {
+                emitSpoof()
+                return
+            }
+
             result.map { (response, isCached) -> DeviceSpecMapper.mapResponse(response, isCached) }
                 .onSuccess { parsedSpecs ->
                     updateSuccessState(parsedSpecs)
@@ -289,7 +323,13 @@ class DeviceInfoViewModel @Inject constructor(
                 .onFailure { exception ->
                     handleFailure(exception)
                 }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
+            if (gate.isActive(com.frerox.toolz.data.developer.DevToolId.DEVICE)) {
+                emitSpoof()
+                return
+            }
             handleFailure(e)
         }
     }

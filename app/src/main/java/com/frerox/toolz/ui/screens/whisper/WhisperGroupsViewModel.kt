@@ -83,7 +83,13 @@ class WhisperGroupsViewModel @Inject constructor(
     private val readStore: WhisperGroupReadStore,
     private val seenStore: WhisperStorySeenStore,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
+    // DEV-SPOOF: gates every groups lane while the Whisper sandbox is on.
+    private val gate: com.frerox.toolz.data.developer.SpoofGate,
 ) : ViewModel() {
+
+    /** Cheap synchronous sandbox check for the guards below. */
+    val groupsSandboxActive: Boolean
+        get() = gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.WHISPER)
 
     /** Screen-owned navigation gate: survives recomposition; one push per window. */
     private val navGate = ElapsedTapGate()
@@ -158,7 +164,12 @@ class WhisperGroupsViewModel @Inject constructor(
         repository.observeMyDailyUps(),
         repository.observeFriendDailyUps(),
         seenStore.seen,
-    ) { mine, friends, seen -> Triple(mine, friends, seen) }
+        gate.active(com.frerox.toolz.data.developer.DevToolId.WHISPER),
+    ) { mine, friends, seen, spoofed ->
+        // DEV-SPOOF: real story posters never render inside the fixture hub.
+        if (spoofed) Triple(emptyList(), emptyList(), seen)
+        else Triple(mine, friends, seen)
+    }
 
     val dailyUpsStrip: StateFlow<DailyUpsStripState> = combine(
         stripRows,
@@ -242,7 +253,7 @@ class WhisperGroupsViewModel @Inject constructor(
     private var lastSuccessfulSyncAtMs: Long = 0L
 
     init {
-        if (groupsEnabled()) {
+        if (groupsEnabled() && !groupsSandboxActive) {
             watchInvites()
             if (repository.myId.isNotBlank()) {
                 load()
@@ -253,6 +264,7 @@ class WhisperGroupsViewModel @Inject constructor(
                     .map { (it as? io.github.jan.supabase.auth.status.SessionStatus.Authenticated)?.session?.user?.id }
                     .distinctUntilChanged()
                     .collect { uid ->
+                        if (groupsSandboxActive) return@collect
                         if (!uid.isNullOrBlank() && uid != lastUid) {
                             lastUid = uid
                             lastSuccessfulSyncAtMs = 0L
@@ -278,6 +290,8 @@ class WhisperGroupsViewModel @Inject constructor(
      * ready with zero skeleton flicker.
      */
     fun setHubVisible(visible: Boolean) {
+        // DEV-SPOOF: no hub sync, previews or daily-ups ticker in sandbox.
+        if (groupsSandboxActive) return
         val was = hubVisible
         hubVisible = visible
         if (visible && !was) {
@@ -330,6 +344,11 @@ class WhisperGroupsViewModel @Inject constructor(
      * `_uiState` writes interleave.
      */
     fun load() {
+        // DEV-SPOOF: the fixture hub has no real groups to load.
+        if (groupsSandboxActive) {
+            _uiState.update { it.copy(isLoading = false) }
+            return
+        }
         loadQueued = true
         loadJob?.takeIf { it.isActive }?.let { return }
         loadJob = viewModelScope.launch {
@@ -717,6 +736,7 @@ class WhisperGroupsViewModel @Inject constructor(
     }
 
     fun join(groupId: String, onJoined: (String) -> Unit = {}) {
+        if (groupsSandboxActive) return
         if (groupId in _workingInvites.value) return
         _workingInvites.update { it + groupId }
         viewModelScope.launch {
@@ -732,6 +752,7 @@ class WhisperGroupsViewModel @Inject constructor(
     }
 
     fun decline(groupId: String) {
+        if (groupsSandboxActive) return
         if (groupId in _workingInvites.value) return
         _workingInvites.update { it + groupId }
         viewModelScope.launch {
@@ -919,6 +940,13 @@ class WhisperGroupsViewModel @Inject constructor(
         pictureBytes: ByteArray? = null,
         pictureMime: String = "image/jpeg",
     ) {
+        // DEV-SPOOF: creating a group is a real server write — refused here.
+        if (groupsSandboxActive) {
+            _uiState.update {
+                it.copy(error = "Sandbox active — groups are disabled.")
+            }
+            return
+        }
         val key = "$name\u0000${memberIds.sorted().joinToString("\u0000")}\u0000$inviteAdminsOnly"
         val now = System.currentTimeMillis()
         if (key == lastCreateKey && now - lastCreateAtMs < 2_000) return
@@ -971,6 +999,7 @@ class WhisperGroupsViewModel @Inject constructor(
 
     /** Swipe-to-mute toggle for one group row (shared mute store). */
     fun toggleMute(groupId: String) {
+        if (groupsSandboxActive) return
         if (groupId.isBlank()) return
         val key = WhisperGroupChatViewModel.muteKey(groupId)
         if (mutePrefs.isMuted(key)) mutePrefs.unmuteUser(key) else mutePrefs.muteUser(key)

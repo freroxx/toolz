@@ -60,6 +60,29 @@ class SoundMeterViewModel @Inject constructor(
         AudioFormat.ENCODING_PCM_16BIT
     )
 
+    init {
+        // DEV-SPOOF: live switch — entering the sandbox mid-recording releases
+        // the real mic and swaps in the fake loop; leaving stops the fake loop
+        // (the user taps start again for the real mic).
+        viewModelScope.launch {
+            gate.active(com.frerox.toolz.data.developer.DevToolId.SENSORS).collect { spoofed ->
+                if (spoofed) {
+                    if (audioRecord != null) {
+                        recordingJob?.cancel()
+                        try { audioRecord?.stop() } catch (_: Exception) { }
+                        audioRecord?.release()
+                        audioRecord = null
+                        _isRecording.value = false
+                        android.util.Log.w("DevSpoof", "Sound sandbox active — real mic released, fixture loop on")
+                        startSpoofLoop()
+                    }
+                } else if (audioRecord == null && _isRecording.value) {
+                    stopRecording()
+                }
+            }
+        }
+    }
+
     @SuppressLint("MissingPermission")
     fun startRecording() {
         if (_isRecording.value) return

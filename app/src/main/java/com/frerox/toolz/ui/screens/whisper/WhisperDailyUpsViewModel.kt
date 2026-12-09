@@ -72,7 +72,13 @@ class WhisperDailyUpsViewModel @Inject constructor(
     private val seenStore: WhisperStorySeenStore,
     private val notificationManager: com.frerox.toolz.data.whisper.WhisperNotificationManager,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
+    // DEV-SPOOF: gates every Daily Ups lane while the Whisper sandbox is on.
+    private val gate: com.frerox.toolz.data.developer.SpoofGate,
 ) : ViewModel() {
+
+    /** Cheap synchronous sandbox check for the guards below. */
+    val dailyUpsSandboxActive: Boolean
+        get() = gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.WHISPER)
 
     /** Screen-owned navigation gate: survives recomposition; one push per window. */
     private val navGate = ElapsedTapGate()
@@ -184,19 +190,25 @@ class WhisperDailyUpsViewModel @Inject constructor(
 
     /** Rows→poster groups; names land via [collectProfileNames], seen via the store. */
     private val hubData = combine(
-        repository.observeMyDailyUps(),
-        repository.observeFriendDailyUps(),
-        _profiles,
-        seenStore.seen,
-        ticker,
-    ) { myRows, friendRows, profiles, seen, nowMs ->
-        HubData(
-            groups = buildPosterGroups(myRows, friendRows, profiles, seen.keys, nowMs),
-            seenIds = seen.keys.toSet(),
-            myId = repository.myId,
-            myName = profiles[repository.myId]?.effectiveName.orEmpty(),
-            profiles = profiles,
-        )
+        combine(
+            repository.observeMyDailyUps(),
+            repository.observeFriendDailyUps(),
+            _profiles,
+            seenStore.seen,
+            ticker,
+        ) { myRows, friendRows, profiles, seen, nowMs ->
+            HubData(
+                groups = buildPosterGroups(myRows, friendRows, profiles, seen.keys, nowMs),
+                seenIds = seen.keys.toSet(),
+                myId = repository.myId,
+                myName = profiles[repository.myId]?.effectiveName.orEmpty(),
+                profiles = profiles,
+            )
+        },
+        gate.active(com.frerox.toolz.data.developer.DevToolId.WHISPER),
+    ) { data, spoofed ->
+        // DEV-SPOOF: real stories never render inside the fixture hub.
+        if (spoofed) data.copy(groups = emptyList(), profiles = emptyMap()) else data
     }
 
     val uiState: StateFlow<HubUiState> = combine(
@@ -271,6 +283,11 @@ class WhisperDailyUpsViewModel @Inject constructor(
     /** Hub open/refresh: sync server truth + read back the day's quota.
      *  One sync in flight — a pull or re-open landing mid-sync coalesces. */
     fun refresh() {
+        // DEV-SPOOF: no server sync (and no seen-store prune) in sandbox.
+        if (dailyUpsSandboxActive) {
+            _refreshing.value = false
+            return
+        }
         if (refreshJob?.isActive == true) return
         // A new attempt owns the banner: stale failures must not linger while
         // the retry is in flight. Success simply leaves this null.
@@ -314,6 +331,8 @@ class WhisperDailyUpsViewModel @Inject constructor(
 
     /** One profile batch per new poster; names across the hub + viewer. */
     private suspend fun collectProfileNames() {
+        // DEV-SPOOF: no profile RPCs for fixture posters.
+        if (dailyUpsSandboxActive) return
         val me = repository.myId
         // My own profile powers the Your-day card even on a day with no ups.
         repository.getMyProfile()
@@ -503,6 +522,7 @@ class WhisperDailyUpsViewModel @Inject constructor(
      * them, and only once the image is actually ready.
      */
     fun onStoryDisplayed(storyId: String) {
+        if (dailyUpsSandboxActive) return
         val v = _viewer.value ?: return
         val item = v.currentStory?.takeIf { it.storyId == storyId } ?: return
         ensureImage(storyId)
@@ -553,6 +573,7 @@ class WhisperDailyUpsViewModel @Inject constructor(
 
     /** One story image failed to load; the viewer page offers an inline retry. */
     fun retryImage(storyId: String) {
+        if (dailyUpsSandboxActive) return
         // Also clear any stale in-flight lock: a previous decode may have crashed
         // out of its finally block in an edge case, leaving [inFlightImages] stuck
         // and blocking every subsequent retry attempt for this story id.
@@ -568,6 +589,7 @@ class WhisperDailyUpsViewModel @Inject constructor(
      * preload settled at the same instant.
      */
     private fun ensureImage(storyId: String) {
+        if (dailyUpsSandboxActive) return
         if (storyId in _images.value) return
         if (storyId in inFlightImages.value) return
         _failedImages.update { it - storyId }
@@ -638,6 +660,7 @@ class WhisperDailyUpsViewModel @Inject constructor(
 
     /** Receipts are advisory: a miss only means the poster never learns. */
     private fun markViewedOnce(storyId: String) {
+        if (dailyUpsSandboxActive) return
         viewModelScope.launch {
             // One bounded retry: the RPC is an idempotent upsert, and a single
             // transient failure used to lose the view for good because
@@ -650,6 +673,7 @@ class WhisperDailyUpsViewModel @Inject constructor(
     }
 
     private fun refreshOwnStats(storyId: String) {
+        if (dailyUpsSandboxActive) return
         viewModelScope.launch {
             repository.fetchDailyUpReceipts(listOf(storyId))
                 .onSuccess { list ->
@@ -680,6 +704,7 @@ class WhisperDailyUpsViewModel @Inject constructor(
     private var lastDeleteStoryAtMs = 0L
 
     fun toggleReaction(storyId: String, emoji: String, on: Boolean) {
+        if (dailyUpsSandboxActive) return
         if (storyId in reactionInFlight) return
         reactionInFlight += storyId
         val previous = _receipts.value.myReactions[storyId]
@@ -715,6 +740,7 @@ class WhisperDailyUpsViewModel @Inject constructor(
 
     /** Delete my up: server lifecycle first, then the local row + hosted copy. */
     fun deleteMyStory(storyId: String) {
+        if (dailyUpsSandboxActive) return
         // Same-frame double-confirm guard (established VM-side pattern): the
         // delete-confirm button can receive both taps in a frozen frame — the
         // second delete then fails server-side with an "already gone" error

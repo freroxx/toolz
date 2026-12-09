@@ -51,7 +51,12 @@ class AdBlockSettingsViewModel @Inject constructor(
     private val dnsEngine: com.frerox.toolz.util.network.DnsEngine,
     private val adBlockManager: com.frerox.toolz.util.network.AdBlockManager,
     private val nextDnsClient: com.frerox.toolz.data.browser.nextdns.NextDnsClient,
+    private val gate: com.frerox.toolz.data.developer.SpoofGate,
 ) : ViewModel() {
+
+    // DEV-SPOOF: while the SEARCH sandbox is on no list fetch, NextDNS health
+    // probe or DNS benchmark leaves the device.
+    private fun sandboxed() = gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SEARCH)
 
     private val _isFetching = MutableStateFlow(false)
     private val _nextDnsHealth = MutableStateFlow(NextDnsHealth.UNKNOWN)
@@ -122,6 +127,7 @@ class AdBlockSettingsViewModel @Inject constructor(
     }
 
     private suspend fun checkDnsHealth() {
+        if (sandboxed()) { _nextDnsHealth.value = NextDnsHealth.UNKNOWN; return }
         val id = settingsRepository.searchNextDnsId.first()
         if (id.isBlank()) {
             _nextDnsHealth.value = NextDnsHealth.NOT_LINKED
@@ -146,6 +152,7 @@ class AdBlockSettingsViewModel @Inject constructor(
     }
 
     fun syncImportedLists(enabledLists: Set<String>) {
+        if (sandboxed()) return
         if (_isFetching.value) return
         viewModelScope.launch {
             _isFetching.value = true
@@ -183,6 +190,8 @@ class AdBlockSettingsViewModel @Inject constructor(
                 settingsRepository.setDnsProvider("NEXTDNS")
                 // Refresh the health badge now that the provider actually changed
                 checkDnsHealth()
+            } else if (sandboxed()) {
+                settingsRepository.setDnsProvider("CLOUDFLARE")
             } else {
                 // If disabling NextDNS, switch to the fastest alternative
                 _isFetching.value = true // Show loading while benchmarking

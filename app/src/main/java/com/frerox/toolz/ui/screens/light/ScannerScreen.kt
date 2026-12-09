@@ -67,7 +67,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.frerox.toolz.ui.screens.developer.components.SpoofGateEntryPoint
 import com.frerox.toolz.ui.screens.developer.components.rememberSandboxActive
+import dagger.hilt.android.EntryPointAccessors
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.toolzBackground
 import com.google.zxing.*
@@ -100,6 +103,20 @@ fun ScannerScreen(
     // payload instead — no camera permission prompt, no analyzer binding,
     // even when the permission is already granted (sandbox wins).
     val qrSandboxActive = rememberSandboxActive(com.frerox.toolz.data.developer.DevToolId.QR)
+    // Live fixture payload (configurator edits) + latest-value read for the
+    // factory-captured camera analyzer below.
+    val spoofGate = remember {
+        EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            SpoofGateEntryPoint::class.java,
+        ).spoofGate()
+    }
+    val spoofParams by spoofGate.params.collectAsStateWithLifecycle(initialValue = spoofGate.params.value)
+    val currentQrSandboxActive by rememberUpdatedState(qrSandboxActive)
+    var fixtureResultVisible by remember { mutableStateOf(true) }
+    val fixturePayload = spoofParams.qrPayload.ifBlank {
+        "WIFI:T:WPA;S:FixtureFiber-5G;P:fixture-status-1234;;"
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -112,6 +129,7 @@ fun ScannerScreen(
     var isScanningInitialImage by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialImageUri) {
+        if (qrSandboxActive) return@LaunchedEffect
         if (!initialImageUri.isNullOrEmpty() && initialImageUri != "{initialImageUri}") {
             isScanningInitialImage = true
             try {
@@ -135,7 +153,7 @@ fun ScannerScreen(
             setImageAnalysisAnalyzer(
                 ContextCompat.getMainExecutor(context),
                 ZxingBarcodeAnalyzer { result ->
-                    if (result.isNotEmpty() && result != scanResult) {
+                    if (!currentQrSandboxActive && result.isNotEmpty() && result != scanResult) {
                         scanResult = result
                     }
                 }
@@ -173,8 +191,11 @@ fun ScannerScreen(
                     }
                     FilledTonalIconButton(
                         onClick = {
-                            isFlashOn = !isFlashOn
-                            cameraController.enableTorch(isFlashOn)
+                            // Never fire the real torch from the sandbox.
+                            if (!qrSandboxActive) {
+                                isFlashOn = !isFlashOn
+                                cameraController.enableTorch(isFlashOn)
+                            }
                         }
                     ) {
                         Icon(
@@ -203,13 +224,16 @@ fun ScannerScreen(
                 // frames while the QR sandbox is on.
                 Box(modifier = Modifier.fillMaxSize()) {
                     ScannerOverlay(performanceMode)
-                    ResultCard(
-                        result = "WIFI:T:WPA;S:FixtureFiber-5G;P:fixture-status-1234;;",
-                        onClose = { },
-                        onCopy = {
-                            Toast.makeText(context, context.getString(R.string.st_ScannerScreen_3c4d), Toast.LENGTH_SHORT).show()
-                        }
-                    )
+                    if (fixtureResultVisible) {
+                        ResultCard(
+                            result = fixturePayload,
+                            onClose = { fixtureResultVisible = false },
+                            onCopy = {
+                                clipboardManager.setText(AnnotatedString(fixturePayload))
+                                Toast.makeText(context, context.getString(R.string.st_ScannerScreen_3c4d), Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
                 }
             } else if (hasCameraPermission) {
                 AndroidView(

@@ -470,11 +470,21 @@ class SearchViewModel @Inject constructor(
 
         searchJob = viewModelScope.launch {
             val startedAt = android.os.SystemClock.elapsedRealtime()
+            // Sandbox may have turned on after onSearch's entry check.
+            if (gate.isActive(SEARCH)) {
+                _query.update { it.copy(phase = SearchPhase.Idle, error = null) }
+                return@launch
+            }
             if (!_settings.value.isIncognito) {
                 runCatching { repository.addHistory(trimmed) }
             }
 
-            runCatching { repository.search(trimmed, 0, category) }
+            val searchResult = runCatching { repository.search(trimmed, 0, category) }
+            if (gate.isActive(SEARCH)) {
+                _query.update { it.copy(phase = SearchPhase.Idle, error = null) }
+                return@launch
+            }
+            searchResult
                 .onSuccess { results ->
                     _engineHealth.value = repository.engineHealthSnapshot().mapKeys { it.key.name }
                     val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
@@ -518,6 +528,11 @@ class SearchViewModel @Inject constructor(
                 fake.addHistory(trimmed)
             }
             delay(420)
+            // Sandbox turned off mid-flight: never publish fixture tiles as real.
+            if (!gate.isActive(SEARCH)) {
+                _query.update { it.copy(phase = SearchPhase.Idle, results = emptyList(), error = null) }
+                return@launch
+            }
             val results = fake.resultsFor(trimmed, page = 0)
             _engineHealth.value = fake.engineHealthNames()
             val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
@@ -584,6 +599,10 @@ class SearchViewModel @Inject constructor(
             _query.update { it.copy(phase = SearchPhase.LoadingMore) }
             searchJob = viewModelScope.launch {
                 delay(320)
+                if (!gate.isActive(SEARCH)) {
+                    _query.update { it.copy(phase = SearchPhase.Results) }
+                    return@launch
+                }
                 val page = snapshot.results.size / 10
                 if (page >= 2) {
                     _query.update { it.copy(phase = SearchPhase.Results, canLoadMore = false) }
@@ -603,7 +622,12 @@ class SearchViewModel @Inject constructor(
         _query.update { it.copy(phase = SearchPhase.LoadingMore) }
 
         viewModelScope.launch {
-            runCatching { repository.search(snapshot.query, snapshot.results.size, snapshot.category) }
+            val moreResult = runCatching { repository.search(snapshot.query, snapshot.results.size, snapshot.category) }
+            if (gate.isActive(SEARCH)) {
+                _query.update { it.copy(phase = SearchPhase.Results) }
+                return@launch
+            }
+            moreResult
                 .onSuccess { newResults ->
                     if (newResults.isEmpty()) {
                         _query.update { it.copy(phase = SearchPhase.Results, canLoadMore = false) }
@@ -678,7 +702,8 @@ class SearchViewModel @Inject constructor(
             viewModelScope.launch {
                 val providers = dnsEngine.providerLibrary()
                 val results = mutableMapOf<String, Long?>()
-                providers.forEachIndexed { index, provider ->
+                for ((index, provider) in providers.withIndex()) {
+                    if (!gate.sandboxed(SEARCH)) break
                     results[provider.id] = fake.dnsLatency(index)
                     _settings.update { it.copy(dnsBenchmarks = results.toMap()) }
                     delay(160)
@@ -692,7 +717,8 @@ class SearchViewModel @Inject constructor(
             val providers = dnsEngine.providerLibrary()
             val results = mutableMapOf<String, Long?>()
 
-            providers.forEach { provider ->
+            for (provider in providers) {
+                if (gate.sandboxed(SEARCH)) break
                 val latency = dnsEngine.checkSingleLatency(provider.addresses.first())
                 results[provider.id] = latency
                 _settings.update { it.copy(dnsBenchmarks = results.toMap()) }
@@ -721,7 +747,8 @@ class SearchViewModel @Inject constructor(
             var fastest: com.frerox.toolz.data.network.DnsProvider? = null
             var minLatency = Long.MAX_VALUE
 
-            providers.forEach { provider ->
+            for (provider in providers) {
+                if (gate.sandboxed(SEARCH)) break
                 val latency = dnsEngine.checkSingleLatency(provider.addresses.first())
                 if (latency != null && latency < minLatency) {
                     minLatency = latency
@@ -864,6 +891,8 @@ class SearchViewModel @Inject constructor(
     }
 
     fun playVideo(result: SearchResult) {
+        // Never resolve/open a real stream (native extractor or embed) in demo.
+        if (gate.sandboxed(SEARCH)) return
         youTubeVideoId(result.url)?.let { id ->
             _activeVideoResult.value = result
             _activeVideoId.value = id
@@ -879,8 +908,13 @@ class SearchViewModel @Inject constructor(
 
     fun showVideoDownloadSheet(result: SearchResult) {
         _videoDownloadTarget.value = result
-        _videoDownloadHeights.value = null
         probeJob?.cancel()
+        // No catalog height probe (network) in demo — empty = "unknown" ladder.
+        if (gate.sandboxed(SEARCH)) {
+            _videoDownloadHeights.value = emptyList()
+            return
+        }
+        _videoDownloadHeights.value = null
         probeJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val heights = try {
                 catalogRepository.availableVideoHeights(result.url)
@@ -904,6 +938,10 @@ class SearchViewModel @Inject constructor(
      * Falls back to Video worker MP3 path if dedicated worker unavailable.
      */
     fun downloadYouTubeMp3(videoUrl: String, title: String, thumbnailUrl: String?, context: android.content.Context) {
+        if (gate.sandboxed(SEARCH)) {
+            toast(context, "Search sandbox is on — downloads are disabled (fixture only).")
+            return
+        }
         viewModelScope.launch {
             val appContext = context.applicationContext
             if (android.os.Build.VERSION.SDK_INT >= 33) {
@@ -951,6 +989,10 @@ class SearchViewModel @Inject constructor(
      * routed at the requested quality (240p–1080p + MP3 audio).
      */
     fun downloadYouTubeVideo(videoUrl: String, title: String, thumbnailUrl: String?, quality: String, context: android.content.Context) {
+        if (gate.sandboxed(SEARCH)) {
+            toast(context, "Search sandbox is on — downloads are disabled (fixture only).")
+            return
+        }
         viewModelScope.launch {
             val appContext = context.applicationContext
             // Check notification permission on Android 13+ — do not block download, just log and toast fallback
@@ -1053,6 +1095,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun cancelTrackedDownload(context: android.content.Context, id: String) {
+        if (gate.sandboxed(SEARCH)) return
         try {
             val uuid = runCatching { java.util.UUID.fromString(id) }.getOrNull() ?: return
             androidx.work.WorkManager.getInstance(context.applicationContext).cancelWorkById(uuid)
@@ -1108,6 +1151,10 @@ class SearchViewModel @Inject constructor(
      * (missing headers → error pages silently saved as 0-byte files).
      */
     fun downloadImage(imageUrl: String, context: android.content.Context) {
+        if (gate.sandboxed(SEARCH)) {
+            toast(context, "Search sandbox is on — downloads are disabled (fixture only).")
+            return
+        }
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             // Single-slot image download: stable ID per URL so progress morphs
             // into the terminal notification instead of stacking.
@@ -1226,8 +1273,15 @@ class SearchViewModel @Inject constructor(
     }
     fun closeTab(id: String)  { tabManager.removeTab(id) }
     fun switchTab(id: String) { tabManager.switchTab(id) }
-    fun removeBrowserHistory(url: String) { browserHistoryStore.remove(url) }
-    fun clearBrowserHistory() { browserHistoryStore.clear() }
+    fun removeBrowserHistory(url: String) {
+        // DEV-SPOOF: fixture trail is RAM-only; real history rows stay intact.
+        if (gate.sandboxed(SEARCH)) { fake.removeBrowserVisit(url); return }
+        browserHistoryStore.remove(url)
+    }
+    fun clearBrowserHistory() {
+        if (gate.sandboxed(SEARCH)) { fake.clearBrowserVisits(); return }
+        browserHistoryStore.clear()
+    }
 
     // ─── Private helpers ──────────────────────────────────────────────────────
 

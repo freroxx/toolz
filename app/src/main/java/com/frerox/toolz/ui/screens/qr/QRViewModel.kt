@@ -70,9 +70,13 @@ class QRViewModel @Inject constructor(
     init {
         // DEV-SPOOF: prefill the fake Wi-Fi payload while sandboxed (offline demo).
         viewModelScope.launch {
-            gate.active(com.frerox.toolz.data.developer.DevToolId.QR).collect { spoofed ->
+            // Live switch + live payload edits from the configurator.
+            combine(
+                gate.active(com.frerox.toolz.data.developer.DevToolId.QR),
+                gate.params,
+            ) { spoofed, params -> spoofed to params.qrPayload }.collect { (spoofed, payload) ->
                 if (spoofed) {
-                    _inputText.value = gate.params.value.qrPayload
+                    _inputText.value = payload
                     android.util.Log.w("DevSpoof", "QR sandbox active — fake payload prefilled")
                 }
             }
@@ -259,6 +263,7 @@ class QRViewModel @Inject constructor(
     }
 
     fun checkClipboard(context: Context) {
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.QR)) return
         viewModelScope.launch {
             // Priority 1: Shizuku (if we have the executor injected or helper available)
             // Note: QRViewModel doesn't currently have shizukuExecutor injected. 
@@ -349,6 +354,8 @@ class QRViewModel @Inject constructor(
     }
 
     fun toggleCaffeinate(context: Context, enable: Boolean) {
+        // Never start the real wakelock service from the QR sandbox.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.QR)) return
         val intent = Intent(context, CaffeinateService::class.java).apply {
             action = if (enable) CaffeinateService.ACTION_START else CaffeinateService.ACTION_STOP
             if (enable) {

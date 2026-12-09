@@ -334,6 +334,9 @@ class TimerWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = StopwatchGlanceWidget()
 
     override fun onReceive(context: Context, intent: Intent) {
+        // Manifest-disabled receivers must stay inert even if a broadcast
+        // somehow reaches them (e.g. an orphaned pre-disable placement).
+        if (!com.frerox.toolz.widget.AppWidgetGate.isEnabled(context, TimerWidgetReceiver::class.java)) return
         super.onReceive(context, intent)
         val action = when (intent.action) {
             STOPWATCH_ACTION_TOGGLE, TIMER_ACTION_TOGGLE -> ToolService.ACTION_STOPWATCH_TOGGLE

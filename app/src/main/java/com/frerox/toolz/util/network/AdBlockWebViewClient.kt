@@ -33,8 +33,14 @@ open class AdBlockWebViewClient(
     private val onPageStarted: (String?) -> Unit = {},
     private val onPageFinished: (String?) -> Unit = {},
     private val onBlockedRequest: () -> Unit = {},
-    private val shouldOverrideUrl: (String?) -> Boolean = { false }
+    private val shouldOverrideUrl: (String?) -> Boolean = { false },
+    /** DEV-SPOOF: while sandboxed every request (incl. main frame + redirects) is refused. */
+    private val sandboxed: () -> Boolean = { false }
 ) : WebViewClient() {
+
+    private fun blockedResponse() = WebResourceResponse(
+        "text/plain", "UTF-8", 404, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0))
+    )
 
     @Volatile
     private var currentPageUrl: String? = null
@@ -43,6 +49,8 @@ open class AdBlockWebViewClient(
         view: WebView?,
         request: WebResourceRequest?
     ): WebResourceResponse? {
+        // DEV-SPOOF: sandbox refuses even the main frame (covers redirects too).
+        if (sandboxed()) return blockedResponse()
         // CRITICAL FIX: Never block the main website page, only its sub-resources (ads, scripts)
         if (request != null && request.isForMainFrame) {
             currentPageUrl = request.url.toString()
@@ -55,6 +63,7 @@ open class AdBlockWebViewClient(
 
     @Deprecated("Deprecated in Java")
     override fun shouldInterceptRequest(view: WebView?, url: String?): WebResourceResponse? {
+        if (sandboxed()) return blockedResponse()
         // The deprecated single-URL variant has no isForMainFrame flag, so we heuristically
         // skip short URLs (scheme + host only, no path) to avoid blocking page navigations.
         // Sub-resources always carry a path or query, so this is a safe approximation.
@@ -216,6 +225,7 @@ open class AdBlockWebViewClient(
     }
 
     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+        if (sandboxed()) return true
         val url = request?.url?.toString()
         if (shouldOverrideUrl(url)) return true
         return super.shouldOverrideUrlLoading(view, request)

@@ -37,18 +37,22 @@ import com.frerox.toolz.data.browser.FaviconResolver
  */
 @Composable
 fun PrivacyFaviconImage(url: String, size: Dp, modifier: Modifier = Modifier) {
+    // DEV-SPOOF: no favicon fetch (not even to .demo hosts) while sandboxed.
+    val sandboxed = com.frerox.toolz.ui.screens.developer.components.rememberSandboxActive(
+        com.frerox.toolz.data.developer.DevToolId.SEARCH
+    )
     val cachedBitmap = remember(url) { FaviconResolver.getCachedIcon(url) }
     val directUrl = remember(url) { FaviconResolver.directFaviconUrl(url) }
 
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         when {
-            cachedBitmap != null -> Image(
+            !sandboxed && cachedBitmap != null -> Image(
                 bitmap = cachedBitmap.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
-            directUrl != null -> AsyncImage(
+            !sandboxed && directUrl != null -> AsyncImage(
                 model = directUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,

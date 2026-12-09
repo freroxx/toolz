@@ -32,6 +32,8 @@ import javax.inject.Inject
 class WhisperGroupPermissionsViewModel @Inject constructor(
     private val repository: com.frerox.toolz.data.whisper.WhisperRepository,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
+    // DEV-SPOOF: gates loads/saves while the Whisper sandbox is on.
+    private val gate: com.frerox.toolz.data.developer.SpoofGate,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -50,11 +52,21 @@ class WhisperGroupPermissionsViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
+    private val permissionsSandboxActive: Boolean
+        get() = gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.WHISPER)
+
     init {
-        if (groupsEnabled() && groupId.isNotBlank()) load()
+        // DEV-SPOOF: never sync the real group policy in sandbox.
+        if (permissionsSandboxActive) {
+            _uiState.update { it.copy(isLoading = false) }
+        } else if (groupsEnabled() && groupId.isNotBlank()) load()
     }
 
     fun load() {
+        if (permissionsSandboxActive) {
+            _uiState.update { it.copy(isLoading = false) }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             repository.syncGroup(groupId)
@@ -101,6 +113,8 @@ class WhisperGroupPermissionsViewModel @Inject constructor(
     }
 
     fun save() {
+        // DEV-SPOOF: policy writes sign real group events — refused here.
+        if (permissionsSandboxActive) return
         // Re-entry + already-saved reset: a second tap mid-save must not race
         // a second signed POLICY event, and a second save in the same visit
         // must re-fire the "saved" auto-return (the flag resets up front).

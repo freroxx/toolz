@@ -208,6 +208,14 @@ class MediaDownloaderViewModel @Inject constructor(
                     } catch (_: Exception) { }
                 }
                 if (active) {
+                    // Drop any real extract result (incl. remote thumbnails) so
+                    // the fixture screen never fetches/displays real media.
+                    _ui.value = _ui.value.copy(
+                        extracting = false, error = null, remote = null, blockedMessage = null,
+                        localTitle = null, localThumbnail = null, localSourceUrl = null,
+                        localHeights = emptyList(), probingLocal = false, options = emptyList(),
+                        selectedId = "best", downloadEnqueued = null,
+                    )
                     _history.value = listOf(
                         HistoryEntry(
                             url = "https://video.demo.example/sunset-drone-cut",
@@ -826,6 +834,12 @@ class MediaDownloaderViewModel @Inject constructor(
 
     /** Re-enqueues a terminal social-media download with its original opaque asset handle. */
     fun retryDownload(info: WorkInfo) {
+        if (gate.sandboxed(DOWNLOADER)) {
+            _ui.value = _ui.value.copy(
+                downloadEnqueued = "The Downloader sandbox is on — retries are disabled (fixture only).",
+            )
+            return
+        }
         if (info.state !in setOf(WorkInfo.State.FAILED, WorkInfo.State.CANCELLED)) return
         val label = _labels.value[info.id.toString()]
         val retryData = label?.retryData ?: retryDataFrom(info)
@@ -1509,6 +1523,8 @@ class MediaDownloaderViewModel @Inject constructor(
     }
 
     private fun handlePendingWork(info: WorkInfo, conversion: ConversionEngine.ConversionType) {
+        // Never start the real converter (or clear persisted state) in demo.
+        if (gate.sandboxed(DOWNLOADER)) return
         when (info.state) {
             WorkInfo.State.SUCCEEDED -> {
                 pendingConversions.remove(info.id.toString())

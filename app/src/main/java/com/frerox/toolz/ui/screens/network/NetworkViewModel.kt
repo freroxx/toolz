@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -99,6 +100,8 @@ class NetworkViewModel @Inject constructor(
     val events: SharedFlow<String> = _events.asSharedFlow()
 
     private var dnsJob: Job? = null
+    private var publicIpJob: Job? = null
+    private var speedJob: Job? = null
 
     /** P6: privileged/ping telemetry pauses when suite is backgrounded. */
     @Volatile private var screenActive = true
@@ -106,10 +109,21 @@ class NetworkViewModel @Inject constructor(
     private var deviceScanJob: Job? = null
 
     init {
-        // DEV-SPOOF: live switch — sandbox freezes all monitors, fixture takes over.
+        // DEV-SPOOF: live switch + live params — sandbox freezes all monitors,
+        // cancels in-flight real jobs, fixture takes over.
         viewModelScope.launch {
-            gate.active(com.frerox.toolz.data.developer.DevToolId.NETWORK).collect { spoofed ->
-                if (spoofed) emitSpoofNet()
+            combine(
+                gate.active(com.frerox.toolz.data.developer.DevToolId.NETWORK),
+                gate.params,
+            ) { spoofed, _ -> spoofed }.collect { spoofed ->
+                if (spoofed) {
+                    dnsJob?.cancel()
+                    publicIpJob?.cancel()
+                    speedJob?.cancel()
+                    deviceScanJob?.cancel()
+                    traceJob?.cancel()
+                    emitSpoofNet()
+                }
             }
         }
         observeWifi()
@@ -149,6 +163,10 @@ class NetworkViewModel @Inject constructor(
                 ),
                 pingSamples = (pingSamples + com.frerox.toolz.data.network.PingSample(now, com.frerox.toolz.data.developer.SpoofSim.pingMs(SystemClock.elapsedRealtime(), p))).takeLast(60),
                 vpnStatus = com.frerox.toolz.data.network.VpnStatus.CONNECTED,
+                publicIpInfo = com.frerox.toolz.data.network.PublicIpInfo(
+                    ip = "192.0.2.44", isp = "Fixture ISP (sandbox)",
+                    city = "Fixture City", country = "Fixtureland", asn = "AS64500 (fixture)",
+                ),
                 networkHealthScore = 4,
                 isRefreshingDns = false,
                 isRefreshingPublicIp = false,
@@ -212,6 +230,7 @@ class NetworkViewModel @Inject constructor(
             if (!ensurePrivilegedAccess("Shizuku access is required to apply Private DNS.")) {
                 return@launch
             }
+            if (blockedBySpoof("apply private DNS")) return@launch
             if (provider.hostname.isNullOrBlank()) {
                 emitEvent("This provider needs a Private DNS hostname for one-tap apply.")
                 return@launch
@@ -237,6 +256,7 @@ class NetworkViewModel @Inject constructor(
             if (!ensurePrivilegedAccess("Shizuku access is required to apply a custom Private DNS hostname.")) {
                 return@launch
             }
+            if (blockedBySpoof("apply custom private DNS")) return@launch
             if (hostname.isBlank()) {
                 emitEvent("Private DNS hostname cannot be empty.")
                 return@launch
@@ -262,6 +282,7 @@ class NetworkViewModel @Inject constructor(
             if (!ensurePrivilegedAccess("Shizuku access is required to reset Private DNS.")) {
                 return@launch
             }
+            if (blockedBySpoof("reset private DNS")) return@launch
             appendLog("> settings put global private_dns_mode opportunistic")
             val summary = privilegedNetworkManager.setPrivateDns(null)
             updateState { copy(privateDnsMode = "Automatic", privateDnsHost = "") }
@@ -276,6 +297,7 @@ class NetworkViewModel @Inject constructor(
             if (!ensurePrivilegedAccess("Shizuku access is required to flush the system DNS cache.")) {
                 return@launch
             }
+            if (blockedBySpoof("flush DNS cache")) return@launch
             appendLog("> cmd network dns_cache_clear")
             val analytics = privilegedNetworkManager.flushDnsCache()
             updateState { copy(cacheAnalytics = analytics) }
@@ -286,7 +308,7 @@ class NetworkViewModel @Inject constructor(
 
     fun fetchPublicIp() {
         if (blockedBySpoof("public-ip fetch")) return
-        viewModelScope.launch {
+        publicIpJob = viewModelScope.launch {
             updateState { copy(isRefreshingPublicIp = true) }
             // P4 fix: public IP was “not working” — now 4 fallbacks, text fallback, timeout 5s, robust parsing
             val apis = listOf(
@@ -309,6 +331,7 @@ class NetworkViewModel @Inject constructor(
                         else null
                     }
                 }.getOrNull()
+                if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.NETWORK)) break
                 if (resolved != null && resolved.ip != "Unknown" && resolved.ip != "Check Internet") break
             }
             if (resolved == null) {
@@ -317,7 +340,9 @@ class NetworkViewModel @Inject constructor(
             } else {
                 appendLog("PUBLIC_IP: Resolved ${resolved.ip} via ${resolved.isp}")
             }
-            updateState { copy(publicIpInfo = resolved ?: PublicIpInfo(ip = "Unavailable", isp = "Tap refresh to retry"), isRefreshingPublicIp = false) }
+            if (!gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.NETWORK)) {
+                updateState { copy(publicIpInfo = resolved ?: PublicIpInfo(ip = "Unavailable", isp = "Tap refresh to retry"), isRefreshingPublicIp = false) }
+            }
         }
     }
 
@@ -399,6 +424,10 @@ class NetworkViewModel @Inject constructor(
             updateState { copy(isScanningPorts = true) }
             appendLog("> port scan: $gateway")
             val ports = networkScanner.scanPorts(gateway)
+            if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.NETWORK)) {
+                updateState { copy(isScanningPorts = false) }
+                return@launch
+            }
             updateState { copy(scannedPorts = ports, isScanningPorts = false) }
         }
     }
@@ -416,6 +445,10 @@ class NetworkViewModel @Inject constructor(
             _hostPortScanning.update { it + ip }
             appendLog("> port scan: $ip")
             val ports = networkScanner.scanPorts(ip)
+            if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.NETWORK)) {
+                _hostPortScanning.update { it - ip }
+                return@launch
+            }
             _hostPortResults.update { it + (ip to ports) }
             _hostPortScanning.update { it - ip }
             val openCount = ports.count { it.isOpen }
@@ -428,6 +461,7 @@ class NetworkViewModel @Inject constructor(
         if (blockedBySpoof("wake-on-lan")) return
         viewModelScope.launch {
             if (mac == "Unknown") { emitEvent("No MAC — scan again to learn address."); return@launch }
+            if (blockedBySpoof("wake-on-lan")) return@launch
             appendLog("> WoL $mac → $ip:9")
             val ok = networkScanner.wakeOnLan(mac, ip.substringBeforeLast(".") + ".255")
                 || networkScanner.wakeOnLan(mac)
@@ -437,7 +471,7 @@ class NetworkViewModel @Inject constructor(
 
     fun runSpeedTest() {
         if (blockedBySpoof("speed test")) return
-        viewModelScope.launch {
+        speedJob = viewModelScope.launch {
             updateState {
                 copy(
                     speedTestResult = SpeedTestResult(
@@ -488,6 +522,7 @@ class NetworkViewModel @Inject constructor(
             if (!ensurePrivilegedAccess("Shizuku access is required to toggle mobile data.")) {
                 return@launch
             }
+            if (blockedBySpoof("toggle mobile data")) return@launch
             appendLog("> svc data ${if (enabled) "enable" else "disable"}")
             val summary = privilegedNetworkManager.toggleMobileData(enabled)
             updateState { copy(isDataEnabled = enabled) }
@@ -505,6 +540,7 @@ class NetworkViewModel @Inject constructor(
             if (!ensurePrivilegedAccess("Shizuku access is required to run traceroute.")) {
                 return@launch
             }
+            if (blockedBySpoof("traceroute")) return@launch
             updateState { copy(traceHops = emptyList()) }
             var count = 0
             privilegedNetworkManager.traceRouteStreaming(safeTarget).collect { hop ->
@@ -520,6 +556,7 @@ class NetworkViewModel @Inject constructor(
     }
 
     fun verifyPrivilegedAccess() {
+        if (blockedBySpoof("verify Shizuku access")) return
         viewModelScope.launch {
             refreshPrivilegedSnapshot(forceRebind = true)
             if (uiState.value.privilegedState.isServiceReady) {
@@ -560,6 +597,10 @@ class NetworkViewModel @Inject constructor(
     private fun startTelemetryRefresh() {
         viewModelScope.launch {
             while (isActive) {
+                if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.NETWORK)) {
+                    delay(if (performanceMode.value) 15_000 else 8_000)
+                    continue
+                }
                 refreshPrivilegedSnapshot()
                 if (uiState.value.privilegedState.isServiceReady) {
                     supervisorScope {
@@ -625,6 +666,8 @@ class NetworkViewModel @Inject constructor(
     }
 
     private suspend fun refreshPrivilegedSnapshot(forceRebind: Boolean = false) {
+        // No Shizuku binder work (and no real-state overwrite) while sandboxed.
+        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.NETWORK)) return
         val state = privilegedNetworkManager.refreshState(
             lastSummary = uiState.value.privilegedState.lastCommandSummary,
             forceRebind = forceRebind

@@ -289,6 +289,8 @@ class CalendarViewModel @Inject constructor(
     }
 
     fun switchAiConfig(config: AiConfig) {
+        // DEV-SPOOF: never rewrite the real AI prefs from the sandbox sheet.
+        if (gate.sandboxed(TASKS)) return
         aiSettingsManager.applyConfig(config)
         // Trigger _configFlow by updating currentConfig; the flow will read the
         // new settings from disk and update availableConfigs + currentConfig.
@@ -427,6 +429,12 @@ class CalendarViewModel @Inject constructor(
     }
 
     fun confirmSync() {
+        // DEV-SPOOF: AI sync results can only exist outside the sandbox (the
+        // prompt path refuses above) — never write Room or schedule alarms.
+        if (gate.sandboxed(TASKS)) {
+            _uiState.update { it.copy(syncResults = emptyList(), attachedImage = null) }
+            return
+        }
         viewModelScope.launch {
             val pref = _uiState.value.aiReminderPreference
 
@@ -1119,6 +1127,11 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
     }
 
     fun loadPhoneCalendars() {
+        // DEV-SPOOF: real phone calendars are not read into fixture state.
+        if (gate.sandboxed(TASKS)) {
+            _uiState.update { it.copy(phoneCalendars = emptyList()) }
+            return
+        }
         viewModelScope.launch {
             val calendars = phoneImporter.getPhoneCalendars()
             _uiState.update { it.copy(phoneCalendars = calendars) }
@@ -1126,6 +1139,10 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
     }
 
     fun togglePhoneCalendar(calendarId: Long) {
+        if (gate.sandboxed(TASKS)) {
+            _uiState.update { it.copy(settingsMessage = "Sandbox on — this change is disabled. Turn the Tasks sandbox off to use it.") }
+            return
+        }
         viewModelScope.launch {
             val current = _uiState.value.selectedPhoneCalendarIds.toMutableSet()
             if (current.contains(calendarId)) {
@@ -1138,6 +1155,10 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
     }
 
     fun importSelectedPhoneCalendars() {
+        if (gate.sandboxed(TASKS)) {
+            _uiState.update { it.copy(settingsMessage = "Sandbox on — this change is disabled. Turn the Tasks sandbox off to use it.") }
+            return
+        }
         val selected = _uiState.value.selectedPhoneCalendarIds
         if (selected.isEmpty()) {
             _uiState.update { it.copy(settingsMessage = "No phone calendars selected to import") }
@@ -1184,7 +1205,16 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
                 } ?: throw IllegalArgumentException("Could not open file")
 
                 val events = IcsParser.parse(content)
-                if (events.isNotEmpty()) {
+                if (events.isNotEmpty() && gate.sandboxed(TASKS)) {
+                    // DEV-SPOOF: parsed ICS lands in the RAM fixture only.
+                    events.forEach { FakeTasksSandbox.addEvent(it) }
+                    _uiState.update {
+                        it.copy(
+                            isSyncing = false,
+                            settingsMessage = "ICS import (sandbox): ${events.size} events added to the fixture calendar"
+                        )
+                    }
+                } else if (events.isNotEmpty()) {
                     val result = repository.insertEventsDeduplicated(events)
                     _uiState.update {
                         it.copy(
@@ -1214,7 +1244,12 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
     fun exportCalendarAsIcs(calendarCategory: String? = null, onReady: (Uri) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                val allEvents = repository.getAllEventsSync()
+                // DEV-SPOOF: export the fixtures the user is looking at, never real rows.
+                val allEvents = if (gate.sandboxed(TASKS)) {
+                    com.frerox.toolz.data.developer.FakeTasksSandbox.fixtureEvents.value
+                } else {
+                    repository.getAllEventsSync()
+                }
                 val isAll = calendarCategory.isNullOrBlank() ||
                         calendarCategory.equals("All", ignoreCase = true) ||
                         calendarCategory.equals("All Events", ignoreCase = true)
@@ -1248,6 +1283,10 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
     }
 
     fun addCalDavAccount(url: String, user: String, pass: String, name: String) {
+        if (gate.sandboxed(TASKS)) {
+            _uiState.update { it.copy(settingsMessage = "Sandbox on — this change is disabled. Turn the Tasks sandbox off to use it.") }
+            return
+        }
         viewModelScope.launch {
             val account = CalDavSyncClient.CalDavAccount(
                 url = url.trim(),
@@ -1261,6 +1300,10 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
     }
 
     fun removeCalDavAccount(accountId: String) {
+        if (gate.sandboxed(TASKS)) {
+            _uiState.update { it.copy(settingsMessage = "Sandbox on — this change is disabled. Turn the Tasks sandbox off to use it.") }
+            return
+        }
         viewModelScope.launch {
             calendarSyncSettings.removeCalDavAccount(accountId)
             _uiState.update { it.copy(settingsMessage = "CalDAV account removed") }
@@ -1268,6 +1311,11 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
     }
 
     fun testCalDav(account: CalDavSyncClient.CalDavAccount, onResult: (String) -> Unit) {
+        // DEV-SPOOF: no real CalDAV network probes from the sandbox.
+        if (gate.sandboxed(TASKS)) {
+            onResult("Sandbox on — CalDAV sync is disabled")
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncing = true) }
             val res = calDavClient.testConnection(account)
@@ -1281,6 +1329,10 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
     }
 
     fun syncCalDavAccount(account: CalDavSyncClient.CalDavAccount) {
+        if (gate.sandboxed(TASKS)) {
+            _uiState.update { it.copy(settingsMessage = "Sandbox on — this change is disabled. Turn the Tasks sandbox off to use it.") }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncing = true) }
             calDavClient.fetchEvents(account).fold(
@@ -1311,6 +1363,10 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
     }
 
     fun syncAllNow() {
+        if (gate.sandboxed(TASKS)) {
+            _uiState.update { it.copy(settingsMessage = "Sandbox on — this change is disabled. Turn the Tasks sandbox off to use it.") }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncing = true) }
             var totalAdded = 0
@@ -1348,6 +1404,12 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
 
     fun deleteSelectedEvents(ids: Set<Int>) {
         if (ids.isEmpty()) return
+        // DEV-SPOOF: bulk delete hits the fixture list only.
+        if (gate.sandboxed(TASKS)) {
+            FakeTasksSandbox.deleteEventsById(ids)
+            _uiState.update { it.copy(settingsMessage = "Deleted ${ids.size} events (sandbox)") }
+            return
+        }
         viewModelScope.launch {
             try {
                 repository.deleteEvents(ids.toList())
@@ -1360,6 +1422,10 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
     }
 
     fun removeDuplicates() {
+        if (gate.sandboxed(TASKS)) {
+            _uiState.update { it.copy(settingsMessage = "Sandbox on — this change is disabled. Turn the Tasks sandbox off to use it.") }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncing = true) }
             runCatching {
@@ -1382,6 +1448,12 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
     }
 
     fun clearAllEvents() {
+        // DEV-SPOOF: clear fixtures only — the real calendar table is sacred.
+        if (gate.sandboxed(TASKS)) {
+            FakeTasksSandbox.clearEvents()
+            _uiState.update { it.copy(settingsMessage = "Fixture calendar cleared (sandbox)") }
+            return
+        }
         viewModelScope.launch {
             runCatching {
                 repository.clearAllEvents()
@@ -1397,6 +1469,10 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
     }
 
     fun setAutoSyncEnabled(enabled: Boolean) {
+        if (gate.sandboxed(TASKS)) {
+            _uiState.update { it.copy(settingsMessage = "Sandbox on — this change is disabled. Turn the Tasks sandbox off to use it.") }
+            return
+        }
         viewModelScope.launch {
             calendarSyncSettings.setAutoSyncEnabled(enabled)
             val interval = _uiState.value.autoSyncIntervalHours
@@ -1410,6 +1486,10 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
     }
 
     fun setAutoSyncInterval(hours: Int) {
+        if (gate.sandboxed(TASKS)) {
+            _uiState.update { it.copy(settingsMessage = "Sandbox on — this change is disabled. Turn the Tasks sandbox off to use it.") }
+            return
+        }
         viewModelScope.launch {
             calendarSyncSettings.setAutoSyncIntervalHours(hours)
             if (_uiState.value.autoSyncEnabled) {
@@ -1420,18 +1500,30 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
     }
 
     fun setFirstDayOfWeek(day: Int) {
+        if (gate.sandboxed(TASKS)) {
+            _uiState.update { it.copy(settingsMessage = "Sandbox on — this change is disabled. Turn the Tasks sandbox off to use it.") }
+            return
+        }
         viewModelScope.launch {
             calendarSyncSettings.setFirstDayOfWeek(day)
         }
     }
 
     fun setShowWeekNumbers(show: Boolean) {
+        if (gate.sandboxed(TASKS)) {
+            _uiState.update { it.copy(settingsMessage = "Sandbox on — this change is disabled. Turn the Tasks sandbox off to use it.") }
+            return
+        }
         viewModelScope.launch {
             calendarSyncSettings.setShowWeekNumbers(show)
         }
     }
 
     fun addUserCalendar(name: String, color: String) {
+        if (gate.sandboxed(TASKS)) {
+            _uiState.update { it.copy(settingsMessage = "Sandbox on — this change is disabled. Turn the Tasks sandbox off to use it.") }
+            return
+        }
         viewModelScope.launch {
             val cal = UserCalendar(name = name.trim(), color = color)
             calendarSyncSettings.addUserCalendar(cal)
@@ -1440,6 +1532,10 @@ Please output ONLY the corrected raw JSON array now. No markdown, no prose.
     }
 
     fun removeUserCalendar(calendarId: String) {
+        if (gate.sandboxed(TASKS)) {
+            _uiState.update { it.copy(settingsMessage = "Sandbox on — this change is disabled. Turn the Tasks sandbox off to use it.") }
+            return
+        }
         viewModelScope.launch {
             calendarSyncSettings.removeUserCalendar(calendarId)
             _uiState.update { it.copy(settingsMessage = "Calendar removed") }

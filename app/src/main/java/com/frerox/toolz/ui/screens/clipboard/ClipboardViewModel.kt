@@ -402,7 +402,10 @@ class ClipboardViewModel @Inject constructor(
     private val purgeShotSummaryFlow: Flow<PurgeShotSummary> = combine(
         settingsRepository.purgeShotEnabled,
         purgeShotRepository.pendingFlow,
-    ) { enabled, pending ->
+        sandboxFlow,
+    ) { enabled, pending, spoofed ->
+        // DEV-SPOOF: real purge-shot rows/alarms are invisible while sandboxed.
+        if (spoofed) return@combine PurgeShotSummary()
         val map = buildMap<String, PurgeShotEntity>(pending.size * 4) {
             for (entity in pending) {
                 put(entity.fileUriString, entity)
@@ -487,7 +490,8 @@ class ClipboardViewModel @Inject constructor(
     )
 
     init {
-        ClipboardCleanupWorker.schedule(application)
+        // DEV-SPOOF: never schedule the real cleanup worker in the sandbox.
+        if (!clipboardSandboxActive) ClipboardCleanupWorker.schedule(application)
         viewModelScope.launch {
             settingsState.collect { settings ->
                 monitoringEnabled = settings.monitoring
@@ -512,7 +516,7 @@ class ClipboardViewModel @Inject constructor(
             try {
                 settingsState.first()
                 history.first()
-                aiProcessor.resetStalledRuns()
+                if (!clipboardSandboxActive) aiProcessor.resetStalledRuns()
                 refreshStatsNow()
             } catch (e: Exception) {
                 // A transient DB/settings failure must never leave the screen
@@ -708,7 +712,7 @@ class ClipboardViewModel @Inject constructor(
             refreshClipboard(notify = false)
         } else if (!serviceOwnsCapture()) {
             refreshClipboard(notify = false)
-        } else if (monitoringEnabled) {
+        } else if (monitoringEnabled && !clipboardSandboxActive) {
             ClipboardService.requestCapture(application, ClipboardSource.POLL, dedupe = true)
         }
         // Screenshots never reach the system clipboard on most ROMs. Scan
@@ -771,6 +775,10 @@ class ClipboardViewModel @Inject constructor(
     // ── Onboarding / setup ────────────────────────────────────────────────
 
     fun completeOnboarding() {
+        if (clipboardSandboxActive) {
+            viewModelScope.launch { _events.send(ClipboardEvent.Message(ClipboardMessage.SANDBOX)) }
+            return
+        }
         viewModelScope.launch {
             settingsRepository.setClipboardOnboardingSeen(true)
             _events.send(ClipboardEvent.Message(ClipboardMessage.ONBOARDING_DONE))
@@ -779,6 +787,7 @@ class ClipboardViewModel @Inject constructor(
     }
 
     fun resetOnboarding() {
+        if (clipboardSandboxActive) return
         viewModelScope.launch {
             settingsRepository.setClipboardOnboardingSeen(false)
             refreshGate()
@@ -786,6 +795,10 @@ class ClipboardViewModel @Inject constructor(
     }
 
     fun requestShizukuAuthorization() {
+        if (clipboardSandboxActive) {
+            viewModelScope.launch { _events.send(ClipboardEvent.Message(ClipboardMessage.SANDBOX)) }
+            return
+        }
         if (ShizukuHelper.isAuthorized()) {
             viewModelScope.launch {
                 _events.send(ClipboardEvent.Message(ClipboardMessage.ALREADY_AUTHORIZED))
@@ -1194,6 +1207,15 @@ class ClipboardViewModel @Inject constructor(
             }
             return
         }
+        // DEV-SPOOF: fixture AI is RAM-only and must not depend on the real
+        // provider being configured (or the real AI toggles) — branch before both.
+        if (clipboardSandboxActive) {
+            FakeClipboardSandbox.setAiResult(entry.id, entry.summary, entry.type)
+            viewModelScope.launch {
+                _events.send(ClipboardEvent.Message(ClipboardMessage.SANDBOX))
+            }
+            return
+        }
         if (!uiState.value.settings.aiEnabled || uiState.value.settings.offline) {
             viewModelScope.launch {
                 _events.send(ClipboardEvent.Message(ClipboardMessage.AI_DISABLED))
@@ -1203,13 +1225,6 @@ class ClipboardViewModel @Inject constructor(
         if (!aiProcessor.isConfigured()) {
             viewModelScope.launch {
                 _events.send(ClipboardEvent.Message(ClipboardMessage.AI_NOT_CONFIGURED))
-            }
-            return
-        }
-        if (clipboardSandboxActive) {
-            FakeClipboardSandbox.setAiResult(entry.id, entry.summary, entry.type)
-            viewModelScope.launch {
-                _events.send(ClipboardEvent.Message(ClipboardMessage.SANDBOX))
             }
             return
         }
@@ -1237,6 +1252,27 @@ class ClipboardViewModel @Inject constructor(
         val state = uiState.value
         val ids = state.selection
         if (ids.isEmpty()) return
+        // DEV-SPOOF: fixture batch AI is RAM-only — real provider config and
+        // real AI toggles must not gate it.
+        if (clipboardSandboxActive) {
+            val selected = state.visibleEntries.filter { it.id in ids && it.deletedAt == null }
+            val targets = selected.filter { it.isTextLike && !it.isSensitive && !it.isLocked }
+            if (targets.isEmpty()) {
+                val message = if (selected.any { it.isSensitive || it.isLocked }) {
+                    ClipboardMessage.AI_SENSITIVE
+                } else {
+                    ClipboardMessage.AI_TEXT_ONLY
+                }
+                viewModelScope.launch { _events.send(ClipboardEvent.Message(message)) }
+                return
+            }
+            clearSelection()
+            viewModelScope.launch {
+                targets.forEach { FakeClipboardSandbox.setAiResult(it.id, it.summary, it.type) }
+                _events.send(ClipboardEvent.Message(ClipboardMessage.SANDBOX))
+            }
+            return
+        }
         // Validate availability before clearing the selection so a disabled or
         // unconfigured provider does not silently throw the selection away.
         if (!state.settings.aiEnabled || state.settings.offline) {
@@ -1759,7 +1795,7 @@ class ClipboardViewModel @Inject constructor(
     }
 
     suspend fun loadAttachmentBytes(attachment: ClipboardAttachment): ByteArray? =
-        blobStore.readBytes(attachment.blobId)
+        if (clipboardSandboxActive) null else blobStore.readBytes(attachment.blobId)
 
     private val bitmapCache = android.util.LruCache<String, android.graphics.Bitmap>(24)
 
@@ -1804,12 +1840,14 @@ class ClipboardViewModel @Inject constructor(
     }
 
     fun keepFromPurgeShot(entity: PurgeShotEntity) {
+        if (clipboardSandboxActive) return
         viewModelScope.launch {
             runCatching { purgeShotRepository.cancel(entity.id) }
         }
     }
 
     fun purgeNowWithPurgeShot(entity: PurgeShotEntity) {
+        if (clipboardSandboxActive) return
         viewModelScope.launch {
             runCatching { purgeShotRepository.deleteNow(entity.id) }
             refreshStatsNow()
@@ -1817,6 +1855,7 @@ class ClipboardViewModel @Inject constructor(
     }
 
     fun schedulePurgeShot(entry: ClipboardEntry, durationMillis: Long, label: String) {
+        if (clipboardSandboxActive) return
         val uriString = entry.sourceUris().firstOrNull() ?: return
         val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return
         val displayName = entry.content.takeIf { it.isNotBlank() && it != "[image]" }
@@ -1839,6 +1878,10 @@ class ClipboardViewModel @Inject constructor(
     }
 
     fun setPurgeShotEnabled(enabled: Boolean) {
+        if (clipboardSandboxActive) {
+            viewModelScope.launch { _events.send(ClipboardEvent.Message(ClipboardMessage.SANDBOX)) }
+            return
+        }
         viewModelScope.launch {
             settingsRepository.setPurgeShotEnabled(enabled)
         }
@@ -1901,6 +1944,10 @@ class ClipboardViewModel @Inject constructor(
     }
 
     fun setClipboardAiEnabled(enabled: Boolean) {
+        if (clipboardSandboxActive) {
+            viewModelScope.launch { _events.send(ClipboardEvent.Message(ClipboardMessage.SANDBOX)) }
+            return
+        }
         viewModelScope.launch {
             settingsRepository.setClipboardAiEnabled(enabled)
             if (enabled) {
@@ -1915,6 +1962,10 @@ class ClipboardViewModel @Inject constructor(
     }
 
     fun setAutoAiEnabled(enabled: Boolean) {
+        if (clipboardSandboxActive) {
+            viewModelScope.launch { _events.send(ClipboardEvent.Message(ClipboardMessage.SANDBOX)) }
+            return
+        }
         viewModelScope.launch {
             settingsRepository.setAiClipboardMonitoringEnabled(enabled)
             if (enabled) {
@@ -1925,6 +1976,10 @@ class ClipboardViewModel @Inject constructor(
     }
 
     fun setRetentionDays(days: Int) {
+        if (clipboardSandboxActive) {
+            viewModelScope.launch { _events.send(ClipboardEvent.Message(ClipboardMessage.SANDBOX)) }
+            return
+        }
         viewModelScope.launch {
             settingsRepository.setClipboardRetentionDays(days)
             // Recompute expiry for existing non-sensitive clips. Otherwise a
@@ -1938,10 +1993,18 @@ class ClipboardViewModel @Inject constructor(
     }
 
     fun setExcludeSensitive(enabled: Boolean) {
+        if (clipboardSandboxActive) {
+            viewModelScope.launch { _events.send(ClipboardEvent.Message(ClipboardMessage.SANDBOX)) }
+            return
+        }
         viewModelScope.launch { settingsRepository.setClipboardExcludeSensitive(enabled) }
     }
 
     fun setCaptureScreenshots(enabled: Boolean) {
+        if (clipboardSandboxActive) {
+            viewModelScope.launch { _events.send(ClipboardEvent.Message(ClipboardMessage.SANDBOX)) }
+            return
+        }
         viewModelScope.launch {
             settingsRepository.setClipboardCaptureScreenshots(enabled)
             // Turning the feature on should not wait for the next screenshot;
@@ -1954,10 +2017,18 @@ class ClipboardViewModel @Inject constructor(
     }
 
     fun setBiometricLock(enabled: Boolean) {
+        if (clipboardSandboxActive) {
+            viewModelScope.launch { _events.send(ClipboardEvent.Message(ClipboardMessage.SANDBOX)) }
+            return
+        }
         viewModelScope.launch { settingsRepository.setClipboardBiometricLock(enabled) }
     }
 
     fun setItemQuotaMb(mb: Int) {
+        if (clipboardSandboxActive) {
+            viewModelScope.launch { _events.send(ClipboardEvent.Message(ClipboardMessage.SANDBOX)) }
+            return
+        }
         viewModelScope.launch {
             settingsRepository.setClipboardItemQuotaMb(mb)
             refreshStats()
@@ -1965,6 +2036,10 @@ class ClipboardViewModel @Inject constructor(
     }
 
     fun setTotalQuotaMb(mb: Int) {
+        if (clipboardSandboxActive) {
+            viewModelScope.launch { _events.send(ClipboardEvent.Message(ClipboardMessage.SANDBOX)) }
+            return
+        }
         viewModelScope.launch {
             settingsRepository.setClipboardTotalQuotaMb(mb)
             retentionManager.enforceAll()
@@ -1973,6 +2048,10 @@ class ClipboardViewModel @Inject constructor(
     }
 
     fun setMaxEntries(count: Int) {
+        if (clipboardSandboxActive) {
+            viewModelScope.launch { _events.send(ClipboardEvent.Message(ClipboardMessage.SANDBOX)) }
+            return
+        }
         viewModelScope.launch {
             settingsRepository.setClipboardMaxEntries(count)
             retentionManager.enforceAll()
@@ -1981,6 +2060,10 @@ class ClipboardViewModel @Inject constructor(
     }
 
     fun markBackupWarningSeen() {
+        if (clipboardSandboxActive) {
+            viewModelScope.launch { _events.send(ClipboardEvent.Message(ClipboardMessage.SANDBOX)) }
+            return
+        }
         viewModelScope.launch { settingsRepository.setClipboardBackupWarningSeen(true) }
     }
 

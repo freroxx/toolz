@@ -360,6 +360,10 @@ fun NativeImageCard(
 ) {
     val haptic = LocalHapticFeedback.current
     val accent = sourceAccentColor(result.source)
+    // DEV-SPOOF: fixture image results must not trigger Coil fetches.
+    val sandboxed = com.frerox.toolz.ui.screens.developer.components.rememberSandboxActive(
+        com.frerox.toolz.data.developer.DevToolId.SEARCH
+    )
     Surface(
         modifier = modifier.fillMaxWidth().height(200.dp)
             .combinedClickable(
@@ -382,13 +386,21 @@ fun NativeImageCard(
                 modifier = Modifier.fillMaxWidth().height(140.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
-                AsyncImage(
-                    model = result.imageUrl ?: result.url,
-                    contentDescription = result.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                    error = rememberVectorPainter(Icons.Rounded.BrokenImage),
-                )
+                if (sandboxed) {
+                    Icon(
+                        Icons.Rounded.HideImage, null,
+                        modifier = Modifier.size(40.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    )
+                } else {
+                    AsyncImage(
+                        model = result.imageUrl ?: result.url,
+                        contentDescription = result.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                        error = rememberVectorPainter(Icons.Rounded.BrokenImage),
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -467,8 +479,12 @@ fun NativeVideoCard(
     var nativeUrl by remember(videoId) { mutableStateOf<String?>(null) }
     var nativeLoading by remember(videoId) { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
-    androidx.compose.runtime.LaunchedEffect(useNative, videoId, isPlaying) {
-        if (isPlaying && useNative && nativeUrl == null && videoId != null && !nativeLoading) {
+    // DEV-SPOOF: no stream extraction / embed while the search sandbox is on.
+    val sandboxed = com.frerox.toolz.ui.screens.developer.components.rememberSandboxActive(
+        com.frerox.toolz.data.developer.DevToolId.SEARCH
+    )
+    androidx.compose.runtime.LaunchedEffect(useNative, videoId, isPlaying, sandboxed) {
+        if (!sandboxed && isPlaying && useNative && nativeUrl == null && videoId != null && !nativeLoading) {
             nativeLoading = true
             val extracted = kotlinx.coroutines.withTimeoutOrNull(10_000L) {
                 com.frerox.toolz.util.YouTubeStreamExtractor.extractYouTubeStreamUrl(videoId, 720, context)
@@ -491,7 +507,7 @@ fun NativeVideoCard(
                 modifier = Modifier.fillMaxWidth().height(210.dp).background(Color.Black),
                 contentAlignment = Alignment.Center,
             ) {
-                if (isPlaying && videoId != null && onClosePlayer != null) {
+                if (!sandboxed && isPlaying && videoId != null && onClosePlayer != null) {
                     if (useNative && nativeUrl != null) {
                         YouTubeNativePlayer(
                             streamUrl = nativeUrl!!,
@@ -513,7 +529,7 @@ fun NativeVideoCard(
                         )
                     }
                 } else {
-                    if (!result.imageUrl.isNullOrBlank()) {
+                    if (!sandboxed && !result.imageUrl.isNullOrBlank()) {
                         AsyncImage(
                             model = result.imageUrl,
                             contentDescription = result.title,

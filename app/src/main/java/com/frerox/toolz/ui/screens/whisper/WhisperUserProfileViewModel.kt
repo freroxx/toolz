@@ -48,7 +48,12 @@ class WhisperUserProfileViewModel @Inject constructor(
     private val authManager: WhisperAuthManager,
     private val settingsRepository: SettingsRepository,
     private val dailyUpsPreferences: WhisperDailyUpsPreferences,
+    // DEV-SPOOF: gates profile/trust/friendship lanes in the sandbox.
+    private val gate: com.frerox.toolz.data.developer.SpoofGate,
 ) : ViewModel() {
+
+    val userProfileSandboxActive: Boolean
+        get() = gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.WHISPER)
 
     val targetUserId: String = checkNotNull(savedStateHandle["userId"])
 
@@ -58,6 +63,7 @@ class WhisperUserProfileViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     fun toggleCloseFriend() {
+        if (userProfileSandboxActive) return
         dailyUpsPreferences.toggleCloseFriend(targetUserId)
     }
 
@@ -108,6 +114,20 @@ class WhisperUserProfileViewModel @Inject constructor(
     private var loadRequestedWhileRunning = false
 
     fun loadData() {
+        // DEV-SPOOF: fixture profile, local ACCEPTED state — no RPCs.
+        if (userProfileSandboxActive) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    loadFailed = false,
+                    profile = com.frerox.toolz.data.developer.FakeWhisperSandbox.profileFor(targetUserId),
+                    friendshipStatus = FriendStatus.ACCEPTED,
+                    friendshipRecord = null,
+                    keyTrust = null,
+                )
+            }
+            return
+        }
         // V2-FIX (coalesce): job-based in-flight guard replaces the isLoading check —
         // re-entrant calls are coalesced and re-run once after the active load settles,
         // so a state change landing mid-load is never lost (double-taps included).
@@ -174,6 +194,7 @@ class WhisperUserProfileViewModel @Inject constructor(
     }
 
     fun sendFriendRequest() {
+        if (userProfileSandboxActive) return
         viewModelScope.launch {
             repository.sendFriendRequest(targetUserId)
                 .onSuccess { loadData() }
@@ -182,6 +203,7 @@ class WhisperUserProfileViewModel @Inject constructor(
     }
 
     fun acceptFriendRequest() {
+        if (userProfileSandboxActive) return
         val recordId = uiState.value.friendshipRecord?.id ?: return
         viewModelScope.launch {
             repository.acceptFriendRequest(recordId)
@@ -191,6 +213,7 @@ class WhisperUserProfileViewModel @Inject constructor(
     }
 
     fun removeFriendship() {
+        if (userProfileSandboxActive) return
         val recordId = uiState.value.friendshipRecord?.id ?: return
         viewModelScope.launch {
             repository.deleteFriendship(recordId)
@@ -200,6 +223,7 @@ class WhisperUserProfileViewModel @Inject constructor(
     }
 
     fun verifyKey() {
+        if (userProfileSandboxActive) return
         viewModelScope.launch {
             runCatching { repository.verifyUserKey(targetUserId) }
                 .onSuccess { verified ->
@@ -220,6 +244,7 @@ class WhisperUserProfileViewModel @Inject constructor(
     }
 
     fun acceptNewKey() {
+        if (userProfileSandboxActive) return
         viewModelScope.launch {
             runCatching { repository.acceptNewKey(targetUserId) }
                 .onSuccess { accepted ->

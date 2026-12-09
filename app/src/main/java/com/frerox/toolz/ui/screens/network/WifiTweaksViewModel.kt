@@ -93,8 +93,77 @@ class WifiTweaksViewModel @Inject constructor(
     private val spectrumAnalyzer: WifiSpectrumAnalyzer,
     private val dnsRealBenchmark: DnsRealBenchmark,
     private val speedHistoryDao: com.frerox.toolz.data.network.SpeedHistoryDao,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val gate: com.frerox.toolz.data.developer.SpoofGate,
 ) : ViewModel() {
+
+    // DEV-SPOOF: the NETWORK sandbox covers this whole suite (both routes host
+    // this screen) — scans, pings, speed tests, shell tweaks and DNS probes
+    // must never touch real radios/services while it is on.
+    private fun sandboxed() = gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.NETWORK)
+
+    private fun blockedBySpoof(what: String): Boolean {
+        if (!sandboxed()) return false
+        addLog("SANDBOX", "[SANDBOX] blocked $what — sandbox active (local only)", LogLevel.WARNING)
+        return true
+    }
+
+    private fun emitSpoofWifi() {
+        val p = gate.params.value
+        val now = System.currentTimeMillis()
+        val t = android.os.SystemClock.elapsedRealtime()
+        val rssi = com.frerox.toolz.data.developer.SpoofSim.rssi(t)
+        val ping = com.frerox.toolz.data.developer.SpoofSim.pingMs(t, p)
+        val fakeScans = listOf(
+            WifiScanResult(ssid = p.networkSsid, bssid = "02:00:00:00:00:00", rssi = -110, frequency = 2462, channel = 6, band = "2.4 GHz", security = "WPA2"),
+            WifiScanResult(ssid = "FixtureGuest", bssid = "02:00:00:00:00:01", rssi = -72, frequency = 5180, channel = 36, band = "5 GHz", security = "WPA2", channelWidthMhz = 80),
+            WifiScanResult(ssid = "HiddenFixture", bssid = "02:00:00:00:00:02", rssi = -84, frequency = 2437, channel = 1, band = "2.4 GHz", security = "WPA3", isHidden = true),
+        )
+        rawScanResults = fakeScans
+        _uiState.update {
+            it.copy(
+                currentSsid = p.networkSsid,
+                currentRssi = rssi,
+                isWifiEnabled = true,
+                isScanning = false,
+                isRefreshingTweakStates = false,
+                isBenchmarkingDns = false,
+                dnsBenchmarkStatus = BenchmarkStatus.IDLE,
+                dnsBenchmarkResults = emptyList(),
+                rssiHistory = (it.rssiHistory + RssiHistoryPoint(rssi, now)).takeLast(50),
+                pingHistory = (it.pingHistory + ping).takeLast(50),
+                scanResults = fakeScans,
+                congestion = listOf(
+                    ChannelCongestion(channel = 6, networkCount = 1, averageRssi = -110.0, band = "2.4 GHz", maxRssi = -110),
+                    ChannelCongestion(channel = 11, networkCount = 0, averageRssi = -100.0, isRecommended = true, band = "2.4 GHz", maxRssi = -100),
+                ),
+                networkConfig = NetworkConfigInfo(
+                    ip = "192.0.2.44", gateway = "192.0.2.1", subnet = "192.0.2.0/24",
+                    dns1 = "192.0.2.1", dns2 = "-", wifiStandard = "Wi-Fi 4 (fixture)",
+                    band = "2.4 GHz", channel = 6, linkSpeed = 12, frequency = 2462,
+                    bssid = "02:00:00:00:00:00", security = "WPA2", isConnected = true,
+                ),
+                stability = StabilityMetrics(
+                    gatewayPingMs = ping, dnsPingMs = ping + 3, publicPingMs = ping + 8,
+                    jitterMs = (ping * 0.1).toDouble(), packetLossRate = 0.02,
+                    history = it.stability.history.takeLast(19) + ping,
+                ),
+                advice = NetworkAdvice(
+                    healthScore = 18,
+                    summary = "Fixture hotel Wi-Fi — poor signal, high latency.",
+                    strongestNetwork = p.networkSsid,
+                    best24GhzChannel = 11, best5GhzChannel = 44,
+                    openNetworks = 0, hiddenNetworks = 1, totalNetworks = fakeScans.size,
+                    recommendation = "Sandbox fixture — real radios untouched.",
+                ),
+                speedTest = it.speedTest.copy(isRunning = false),
+                isTracing = false,
+                activeProcesses = emptyList(),
+                lastScanTimestamp = now,
+            )
+        }
+        android.util.Log.w("DevSpoof", "Network (Wi-Fi tweaks) sandbox active — ssid=${p.networkSsid}")
+    }
 
     @Suppress("DEPRECATION")
     private val wifiManager =
@@ -188,6 +257,14 @@ class WifiTweaksViewModel @Inject constructor(
         } catch (_: Exception) {
         }
 
+        // DEV-SPOOF: live switch + live params (SSID/ping edits re-emit fixture).
+        viewModelScope.launch {
+            combine(
+                gate.active(com.frerox.toolz.data.developer.DevToolId.NETWORK),
+                gate.params,
+            ) { active, _ -> active }.collect { if (it) emitSpoofWifi() }
+        }
+
         viewModelScope.launch {
             settingsRepository.networkAutoConnectShizuku.collect { autoConnect ->
                 if (autoConnect && shizukuExecutor.isShizukuAvailable() && !uiState.value.shizukuStatus.isServiceReady) {
@@ -238,6 +315,7 @@ class WifiTweaksViewModel @Inject constructor(
         viewModelScope.launch {
             while (isActive) {
                 if (!screenActive) { delay(3_000); continue }
+                if (sandboxed()) { delay(10_000); continue }
                 if (uiState.value.shizukuStatus.isServiceReady) {
                     try {
                         val ipAudit = privilegedNetworkManager.readIpAudit()
@@ -273,6 +351,7 @@ class WifiTweaksViewModel @Inject constructor(
         addLog("SPEED", "Cancelled by user", LogLevel.WARNING)
     }
     fun runSpeedTest() {
+        if (blockedBySpoof("speed test")) return
         if (uiState.value.speedTest.isRunning) return
 
         speedTestJob = viewModelScope.launch {
@@ -333,6 +412,7 @@ class WifiTweaksViewModel @Inject constructor(
 
 
     fun runTraceRoute(target: String = "1.1.1.1") {
+        if (blockedBySpoof("traceroute")) return
         viewModelScope.launch {
             if (!uiState.value.shizukuStatus.isServiceReady) {
                 emitMessage("Shizuku access is required to run traceroute.")
@@ -362,6 +442,7 @@ class WifiTweaksViewModel @Inject constructor(
     }
 
     fun startScan() {
+        if (blockedBySpoof("Wi-Fi scan")) return
         if (!hasWifiPermissions()) return
         if (!wifiManager.isWifiEnabled) {
             emitMessage("Enable Wi-Fi first.")
@@ -407,6 +488,7 @@ class WifiTweaksViewModel @Inject constructor(
     }
 
     fun undoTweak(tweak: WifiTweak) {
+        if (blockedBySpoof("revert tweak")) return
         viewModelScope.launch {
             val ok = revertTweakInternal(tweak)
             refreshEnvironmentInternal(refreshTweakStates = true, runFreshScan = false)
@@ -442,6 +524,7 @@ class WifiTweaksViewModel @Inject constructor(
     }
 
     fun restoreAutomaticPrivateDns() {
+        if (blockedBySpoof("reset private DNS")) return
         viewModelScope.launch {
             if (!_uiState.value.shizukuStatus.isServiceReady) {
                 emitMessage("Shizuku required to reset Private DNS.")
@@ -493,14 +576,20 @@ class WifiTweaksViewModel @Inject constructor(
     }
 
     val speedHistory: StateFlow<List<com.frerox.toolz.data.network.SpeedHistoryEntity>> =
-        speedHistoryDao.observeRecent().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        combine(
+            speedHistoryDao.observeRecent(),
+            gate.active(com.frerox.toolz.data.developer.DevToolId.NETWORK),
+        ) { real, demo -> if (demo) emptyList() else real }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun clearSpeedHistory() {
+        if (blockedBySpoof("clear speed history")) return
         viewModelScope.launch { speedHistoryDao.clearAll() }
     }
 
     /** p50/p95 of loaded-latency samples over the last 30 days (pure Kotlin percentile math). */
     suspend fun latencyStats30d(): com.frerox.toolz.data.network.LatencyStats {
+        if (sandboxed()) return com.frerox.toolz.data.network.LatencyStats(0, null, null)
         val since = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
         val rows = runCatching { speedHistoryDao.since(since) }.getOrDefault(emptyList())
         val lat = rows.mapNotNull { it.loadedLatencyMs ?: it.idleLatencyMs }.sorted()
@@ -582,6 +671,7 @@ class WifiTweaksViewModel @Inject constructor(
     }
 
     fun fixMyConnection() {
+        if (blockedBySpoof("quick fix")) return
         viewModelScope.launch {
             val diagnoses = quickFixDiagnoses()
             if (diagnoses.isEmpty()) {
@@ -610,6 +700,7 @@ class WifiTweaksViewModel @Inject constructor(
     }
 
     fun resetAllSettings() {
+        if (blockedBySpoof("reset all tweaks")) return
         viewModelScope.launch {
             emitMessage("Resetting all tweaks...")
             addLog("RESET", "Reverting all optimization tweaks", LogLevel.WARNING)
@@ -625,6 +716,7 @@ class WifiTweaksViewModel @Inject constructor(
         }
     }
     private suspend fun revertTweakInternal(tweak: WifiTweak): Boolean {
+        if (blockedBySpoof("revert tweak")) return false
         if (!requireShizukuFor(tweak)) return false
         setTweakResult(tweak.id, status = TweakStatus.RUNNING, message = "Reverting...")
 
@@ -679,6 +771,7 @@ class WifiTweaksViewModel @Inject constructor(
 
     fun executeRawCommand(command: String) {
         viewModelScope.launch {
+            if (blockedBySpoof("shell command")) return@launch
             if (!_uiState.value.shizukuStatus.isServiceReady) {
                 emitMessage("Shizuku service required to run shell commands.")
                 return@launch
@@ -710,6 +803,7 @@ class WifiTweaksViewModel @Inject constructor(
 
     fun benchmarkDns() {
         viewModelScope.launch {
+            if (blockedBySpoof("DNS benchmark")) return@launch
             val selectedIds = _uiState.value.selectedBenchmarkProviders
             val candidateProviders = dnsProviders.filter { it.first in selectedIds }
             if (candidateProviders.isEmpty()) { emitMessage("Select at least one provider."); return@launch }
@@ -725,6 +819,7 @@ class WifiTweaksViewModel @Inject constructor(
             val results = kotlinx.coroutines.coroutineScope {
                 candidateProviders.map { (id, name, host) ->
                     async {
+                        if (sandboxed()) return@async WifiDnsBenchmarkResult(id, name, host)
                         val stub = if (id == "nextdns" && nextDnsId.isNotBlank()) {
                             // Benchmark the user's actual NextDNS profile, not the generic resolver
                             com.frerox.toolz.data.network.DnsProviderLibrary.nextDnsWithProfile(nextDnsId)
@@ -766,6 +861,7 @@ class WifiTweaksViewModel @Inject constructor(
 
     fun applyCustomDns(hostname: String) {
         viewModelScope.launch {
+            if (blockedBySpoof("apply custom DNS")) return@launch
             if (!_uiState.value.shizukuStatus.isServiceReady) {
                 emitMessage("Shizuku required to set DNS.")
                 return@launch
@@ -795,6 +891,7 @@ class WifiTweaksViewModel @Inject constructor(
         viewModelScope.launch {
             while (isActive) {
                 if (!screenActive) { delay(5_000); continue }
+                if (sandboxed()) { delay(5_000); continue }
                 val config = _uiState.value.networkConfig
                 if (!config.isConnected) {
                     delay(5000)
@@ -831,6 +928,9 @@ class WifiTweaksViewModel @Inject constructor(
         return host
     }
     suspend fun pingHost(host: String): Long? {
+        if (sandboxed()) return com.frerox.toolz.data.developer.SpoofSim.pingMs(
+            android.os.SystemClock.elapsedRealtime(), gate.params.value
+        )
         val safeHost = try { sanitizeHost(host) } catch (_: Exception) { return null }
         // Try Shizuku first if ready
         if (uiState.value.shizukuStatus.isServiceReady) {
@@ -884,6 +984,11 @@ class WifiTweaksViewModel @Inject constructor(
         refreshTweakStates: Boolean = true,
         runFreshScan: Boolean = true
     ) {
+        // Suspend check (repo-backed) closes the SpoofGate warming race at entry.
+        if (gate.isActive(com.frerox.toolz.data.developer.DevToolId.NETWORK)) {
+            emitSpoofWifi()
+            return
+        }
         val fine = ContextCompat.checkSelfPermission(
             context,
             android.Manifest.permission.ACCESS_FINE_LOCATION
@@ -911,6 +1016,7 @@ class WifiTweaksViewModel @Inject constructor(
         refreshTweakStates: Boolean = true,
         message: String? = null
     ) {
+        if (sandboxed()) return
         val isReachable = try {
             Shizuku.pingBinder() && Shizuku.getVersion() >= 11
         } catch (_: Exception) {
@@ -992,6 +1098,10 @@ class WifiTweaksViewModel @Inject constructor(
 
 @SuppressLint("MissingPermission")
     private fun updateScanResults() {
+        if (sandboxed()) {
+            _uiState.update { it.copy(isScanning = false) }
+            return
+        }
         if (!hasWifiPermissions()) {
             _uiState.update { it.copy(isScanning = false) }
             return
@@ -1106,6 +1216,7 @@ class WifiTweaksViewModel @Inject constructor(
     private fun startSignalMonitoring() {
         viewModelScope.launch {
             networkMonitor.observeWifiInfo().collect { info ->
+                if (sandboxed()) return@collect
                 _uiState.update { state ->
                     val history = (state.rssiHistory + RssiHistoryPoint(
                         rssi = info.rssi,
@@ -1128,6 +1239,7 @@ class WifiTweaksViewModel @Inject constructor(
 
     private fun loadNetworkConfig() {
         viewModelScope.launch {
+            if (sandboxed()) return@launch
             val info = networkMonitor.getWifiInfo()
             
             val isThrottling = runCatching {
@@ -1186,6 +1298,9 @@ class WifiTweaksViewModel @Inject constructor(
             addLog("TWEAK", "Manual guide displayed for ${tweak.title}", LogLevel.SUCCESS)
             return true
         }
+
+        // Real shell writes only — manual guides above stay local UI.
+        if (blockedBySpoof("apply tweak")) return false
 
         if (!requireShizukuFor(tweak)) {
             addLog("TWEAK", "Shizuku not available for ${tweak.title}", LogLevel.WARNING)
@@ -1289,6 +1404,7 @@ class WifiTweaksViewModel @Inject constructor(
     }
 
     private suspend fun runCommands(commands: List<String>): Pair<Boolean, String> {
+        if (sandboxed()) return false to "Sandboxed — local only."
         commands.forEach { command ->
             val result = try {
                 shizukuExecutor.executeForResult(command)

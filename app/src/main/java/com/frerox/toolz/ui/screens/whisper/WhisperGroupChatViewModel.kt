@@ -86,8 +86,14 @@ class WhisperGroupChatViewModel @Inject constructor(
     // residual cleanup (typing off) must ride an application-lifetime scope.
     @com.frerox.toolz.di.ApplicationScope private val appScope: kotlinx.coroutines.CoroutineScope,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
+    // DEV-SPOOF: gates every group lane while the Whisper sandbox is on.
+    private val gate: com.frerox.toolz.data.developer.SpoofGate,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
+
+    /** Cheap synchronous sandbox check for the guards below. */
+    val groupChatSandboxActive: Boolean
+        get() = gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.WHISPER)
 
     val groupId: String = savedStateHandle.get<String>("groupId").orEmpty()
 
@@ -188,6 +194,10 @@ class WhisperGroupChatViewModel @Inject constructor(
 
     /** Wired from the Screen's ON_START/ON_STOP. */
     fun onChatVisibilityChanged(visible: Boolean) {
+        if (groupChatSandboxActive) {
+            isChatVisible = visible
+            return
+        }
         val becameVisible = visible && !isChatVisible
         isChatVisible = visible
         if (!becameVisible) return
@@ -235,7 +245,21 @@ class WhisperGroupChatViewModel @Inject constructor(
     private val inFlightImages = mutableSetOf<String>()
 
     init {
-        if (groupsEnabled() && groupId.isNotBlank()) {
+        // DEV-SPOOF: no real group sync/watchers while the sandbox is on; a
+        // sandbox turning on mid-screen tears the watchers down.
+        viewModelScope.launch {
+            gate.active(com.frerox.toolz.data.developer.DevToolId.WHISPER).collect { spoofed ->
+                if (spoofed) {
+                    watchJobs.forEach { it.cancel() }
+                    _uiState.update {
+                        it.copy(isLoading = false, isSending = false, isUploadingImage = false, loadingMore = false)
+                    }
+                }
+            }
+        }
+        if (groupChatSandboxActive) {
+            _uiState.update { it.copy(isLoading = false) }
+        } else if (groupsEnabled() && groupId.isNotBlank()) {
             // Open-chat suppression id (mirrors 1:1 currentChatId).
             notificationManager.currentChatId = "group:$groupId"
             load()
@@ -348,7 +372,7 @@ class WhisperGroupChatViewModel @Inject constructor(
         // NOT viewModelScope (cancelled at onCleared entry — dead code gone):
         // release my typing signal from app scope; the 8s freshness window
         // covers any residual row server-side.
-        appScope.launch {
+        if (!groupChatSandboxActive) appScope.launch {
             runCatching { repository.clearGroupTyping(groupId) }
         }
         if (notificationManager.currentChatId == "group:$groupId") {
@@ -370,6 +394,11 @@ class WhisperGroupChatViewModel @Inject constructor(
      * and unread counts. Signature unchanged (still returns a Job).
      */
     fun load(): Job {
+        // DEV-SPOOF: no real group load in sandbox (spinner must not strand).
+        if (groupChatSandboxActive) {
+            _uiState.update { it.copy(isLoading = false) }
+            return viewModelScope.launch { }
+        }
         loadQueued = true
         loadJob?.takeIf { it.isActive }?.let { return it }
         return viewModelScope.launch {
@@ -482,6 +511,7 @@ class WhisperGroupChatViewModel @Inject constructor(
      * necessity; results are newest-last like the timeline.
      */
     suspend fun searchAll(query: String): List<WhisperGroupChatMessage> {
+        if (groupChatSandboxActive) return emptyList()
         val q = query.trim().lowercase()
         if (q.isBlank()) return emptyList()
         // One verified membership for the whole page walk. Previously every
@@ -509,6 +539,7 @@ class WhisperGroupChatViewModel @Inject constructor(
 
     /** Prepends the next older page (cursor = oldest loaded created_at). */
     fun loadMore() {
+        if (groupChatSandboxActive) return
         val cur = _uiState.value
         if (cur.loadingMore || !cur.hasMore || cur.isLoading) return
         val oldest = cur.messages.firstOrNull()?.createdAt ?: return
@@ -546,6 +577,7 @@ class WhisperGroupChatViewModel @Inject constructor(
         reply: GroupReplyRef? = null,
         mentionIds: List<String> = emptyList(),
     ) {
+        if (groupChatSandboxActive) return
         val clean = text.trim()
         if (clean.isBlank()) return
         if (clean.length > WhisperRepository.MAX_MESSAGE_CHARS) {
@@ -631,6 +663,7 @@ class WhisperGroupChatViewModel @Inject constructor(
     }
 
     fun retryPending(localId: String) {
+        if (groupChatSandboxActive) return
         _uiState.value.pending.firstOrNull { it.localId == localId && it.failed }?.let { dispatchPending(it) }
     }
 
@@ -640,6 +673,7 @@ class WhisperGroupChatViewModel @Inject constructor(
 
     /** Sends a poll card (question + 2..6 options). */
     fun sendPoll(question: String, options: List<String>) {
+        if (groupChatSandboxActive) return
         val q = question.trim()
         val opts = options.map { it.trim() }.filter { it.isNotBlank() }.take(6)
         if (q.isBlank() || opts.size < 2) {
@@ -690,6 +724,7 @@ class WhisperGroupChatViewModel @Inject constructor(
 
     /** Votes (or re-votes — latest per sender wins the tally). */
     fun vote(pollId: String, opt: Int) {
+        if (groupChatSandboxActive) return
         if (pollId.isBlank()) return
         if (pollId in _uiState.value.closedPolls) return
         val actionKey = "v:$pollId:$opt"
@@ -708,6 +743,7 @@ class WhisperGroupChatViewModel @Inject constructor(
 
     /** Admins freeze a poll (tally stops, voting disables). */
     fun closePoll(pollId: String) {
+        if (groupChatSandboxActive) return
         if (pollId.isBlank() || pollId in _uiState.value.closedPolls) return
         val actionKey = "c:$pollId"
         if (actionKey in pollActionsInFlight) return
@@ -732,6 +768,7 @@ class WhisperGroupChatViewModel @Inject constructor(
 
     /** Emoji tap: same emoji removes, anything else replaces. */
     fun toggleReaction(msg: WhisperGroupChatMessage, emoji: String) {
+        if (groupChatSandboxActive) return
         if (emoji.isBlank() || emoji.length > 16 || msg.clientId.isBlank()) return
         val me = repository.myId
         // Optimistic flip first — the chip reacts instantly, the realtime
@@ -843,6 +880,7 @@ class WhisperGroupChatViewModel @Inject constructor(
     }
 
     fun sendImage(bytes: ByteArray, mime: String, expiresAfterSeconds: Long? = null) {
+        if (groupChatSandboxActive) return
         // Same-frame double-confirm guard: identical bytes inside 1.5 s are one
         // upload (a frozen frame can fire the sheet's Send twice); a genuinely
         // different pick — a new picker round-trip is seconds — always passes,
@@ -872,6 +910,7 @@ class WhisperGroupChatViewModel @Inject constructor(
 
     /** Throttled typing signal (~3s) driven by the compose text field. */
     fun onTyping() {
+        if (groupChatSandboxActive) return
         val now = System.currentTimeMillis()
         if (now - lastTypingSentMs < 3_000) return
         lastTypingSentMs = now
@@ -880,11 +919,13 @@ class WhisperGroupChatViewModel @Inject constructor(
 
     /** Bubble retry affordance: clears the failed mark, then reloads. */
     fun retryImage(msg: WhisperGroupChatMessage) {
+        if (groupChatSandboxActive) return
         _uiState.update { it.copy(failedImages = it.failedImages - msg.id) }
         loadImage(msg)
     }
 
     fun loadImage(msg: WhisperGroupChatMessage) {
+        if (groupChatSandboxActive) return
         val ref = msg.image ?: return
         val current = _uiState.value
         if (msg.id in current.expiredImages || msg.id in current.failedImages) return
@@ -930,6 +971,7 @@ class WhisperGroupChatViewModel @Inject constructor(
     }
 
     fun deleteForMe(msg: WhisperGroupChatMessage) {
+        if (groupChatSandboxActive) return
         viewModelScope.launch {
             runCatching { repository.deleteGroupMessageForMe(msg.clientId) }
             load()
@@ -937,6 +979,7 @@ class WhisperGroupChatViewModel @Inject constructor(
     }
 
     fun deleteForEveryone(msg: WhisperGroupChatMessage) {
+        if (groupChatSandboxActive) return
         viewModelScope.launch {
             _uiState.update { it.copy(error = null) }
             repository.deleteGroupMessageForEveryone(groupId, msg.id)
@@ -946,6 +989,7 @@ class WhisperGroupChatViewModel @Inject constructor(
     }
 
     fun toggleMute() {
+        if (groupChatSandboxActive) return
         val key = muteKey(groupId)
         if (mutePrefs.isMuted(key)) mutePrefs.unmuteUser(key) else mutePrefs.muteUser(key)
         _uiState.update { it.copy(isMuted = mutePrefs.isMuted(key)) }

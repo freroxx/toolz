@@ -30,6 +30,9 @@ import com.frerox.toolz.data.ai.MessageContent
 import com.frerox.toolz.data.ai.OpenAiMessage
 import com.frerox.toolz.data.ai.OpenAiRequest
 import com.frerox.toolz.data.ai.OpenAiService
+import com.frerox.toolz.data.developer.DevToolId
+import com.frerox.toolz.data.developer.FakeNotepadSandbox
+import com.frerox.toolz.data.developer.SpoofGate
 import com.frerox.toolz.data.music.MusicRepository
 import com.frerox.toolz.data.notepad.AttachmentFileJanitor
 import com.frerox.toolz.data.notepad.Note
@@ -101,15 +104,34 @@ class NotepadViewModel @Inject constructor(
     private val openAiService    : OpenAiService,
     private val aiSettingsManager: AiSettingsManager,
     private val settingsRepository: SettingsRepository,
+    private val gate: SpoofGate,
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
+    // DEV-SPOOF: the Notepad third of the Tasks tool runs on RAM fixtures
+    // while spoof_tasks is on — the real notes tables, attachment rows,
+    // note files and AI network stay untouched.
+    private val TASKS = DevToolId.TASKS
+    private val gateActive = gate.active(TASKS)
+
+    /** Cheap synchronous sandbox check for the guards below. */
+    val notepadSandboxActive: Boolean
+        get() = gate.sandboxed(TASKS)
+
     // ── DB / repository streams ────────────────────────────────────────────
 
-    val notes: StateFlow<List<Note>> = noteDao.getAllNotes()
+    val notes: StateFlow<List<Note>> = combine(
+        noteDao.getAllNotes(),
+        gateActive,
+        FakeNotepadSandbox.notes,
+    ) { real, demo, _ -> if (demo) FakeNotepadSandbox.activeNotes() else real }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val trashCount: StateFlow<Int> = noteDao.countTrashedNotes()
+    val trashCount: StateFlow<Int> = combine(
+        noteDao.countTrashedNotes(),
+        gateActive,
+        FakeNotepadSandbox.notes,
+    ) { real, demo, _ -> if (demo) FakeNotepadSandbox.trashedNotes().size else real }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     private val _searchQuery = MutableStateFlow("")
@@ -121,7 +143,10 @@ class NotepadViewModel @Inject constructor(
         .debounce(250)
         .flatMapLatest { q ->
             if (q.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList())
-            else try {
+            // DEV-SPOOF: search fixtures in RAM, never the real table.
+            else if (notepadSandboxActive) {
+                kotlinx.coroutines.flow.flowOf(FakeNotepadSandbox.search(q, NoteLimits.SEARCH_LIMIT))
+            } else try {
                 noteDao.searchNotes(q.trim(), NoteLimits.SEARCH_LIMIT)
             } catch (_: Exception) {
                 kotlinx.coroutines.flow.flowOf(emptyList())
@@ -139,7 +164,10 @@ class NotepadViewModel @Inject constructor(
     val notepadAiEnabled = settingsRepository.notepadAiToolsEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
-    val availableTracks = musicRepository.allTracks
+    val availableTracks = combine(
+        musicRepository.allTracks,
+        gateActive,
+    ) { real, demo -> if (demo) emptyList() else real }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _availablePdfs =
@@ -178,7 +206,11 @@ class NotepadViewModel @Inject constructor(
     private val _isFocusMode = MutableStateFlow(false)
     val isFocusMode: StateFlow<Boolean> = _isFocusMode.asStateFlow()
 
-    val deletedNotes: StateFlow<List<Note>> = noteDao.getDeletedNotes()
+    val deletedNotes: StateFlow<List<Note>> = combine(
+        noteDao.getDeletedNotes(),
+        gateActive,
+        FakeNotepadSandbox.notes,
+    ) { real, demo, _ -> if (demo) FakeNotepadSandbox.trashedNotes() else real }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var lastDeletedNote: Note? = null
@@ -189,6 +221,12 @@ class NotepadViewModel @Inject constructor(
         loadAvailableModels()
         refreshAiKeyState()
         healAllLegacyColumns()
+        // DEV-SPOOF: fresh fixture set per demo arm; RAM-only on disarm.
+        viewModelScope.launch {
+            gateActive.collect { demo ->
+                if (demo) FakeNotepadSandbox.arm() else FakeNotepadSandbox.reset()
+            }
+        }
     }
 
     /**
@@ -198,6 +236,8 @@ class NotepadViewModel @Inject constructor(
      */
     private fun healAllLegacyColumns() {
         viewModelScope.launch(Dispatchers.IO) {
+            // DEV-SPOOF: the legacy-column repair writes real rows — never in sandbox.
+            if (gate.isActive(TASKS)) return@launch
             try {
                 val all = try {
                     noteDao.getAllNotesSync().take(200)
@@ -220,6 +260,7 @@ class NotepadViewModel @Inject constructor(
     }
 
     fun expireOldTrash() {
+        if (notepadSandboxActive) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val cutoff = System.currentTimeMillis() - NoteLimits.TRASH_RETENTION_DAYS * 24L * 60L * 60L * 1000L
@@ -240,6 +281,8 @@ class NotepadViewModel @Inject constructor(
      * readability and prefers an app-private copy. Null = unreadable.
      */
     suspend fun resolvePdfForDraft(source: Uri): String? = withContext(Dispatchers.IO) {
+        // DEV-SPOOF: no persistable grants or private file copies in sandbox.
+        if (notepadSandboxActive) return@withContext null
         try {
             try {
                 appContext.contentResolver.takePersistableUriPermission(
@@ -277,6 +320,11 @@ class NotepadViewModel @Inject constructor(
     }
 
     private fun loadPdfs() {
+        // DEV-SPOOF: the real PDF vault is never scanned into fixture state.
+        if (notepadSandboxActive) {
+            _availablePdfs.value = emptyList()
+            return
+        }
         viewModelScope.launch {
             _availablePdfs.value = pdfRepository.getPdfFiles()
         }
@@ -329,6 +377,30 @@ class NotepadViewModel @Inject constructor(
             && attachedImageUri.isNullOrBlank()
             && attachedAudioUri.isNullOrBlank()
         ) return
+        // DEV-SPOOF: RAM insert with a fixture id — no Room row.
+        if (notepadSandboxActive) {
+            val now = System.currentTimeMillis()
+            val fixtureId = FakeNotepadSandbox.insert(
+                Note(
+                    title             = safeTitle,
+                    content           = safeContent,
+                    color             = color,
+                    fontStyle         = fontStyle,
+                    fontSize          = NoteLimits.clampFontSize(fontSize),
+                    isBold            = isBold,
+                    isItalic          = isItalic,
+                    attachedPdfUri    = attachedPdfUri,
+                    attachedAudioUri  = attachedAudioUri,
+                    attachedAudioName = attachedAudioName?.take(200),
+                    attachedImageUri  = attachedImageUri,
+                    timestamp         = now,
+                    createdAt         = now,
+                    updatedAt         = now,
+                )
+            )
+            onInserted(fixtureId)
+            return
+        }
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val insertedId = noteDao.insertNote(
@@ -359,6 +431,18 @@ class NotepadViewModel @Inject constructor(
     }
 
     fun updateNote(note: Note) {
+        // DEV-SPOOF: RAM replace — no Room write.
+        if (notepadSandboxActive) {
+            FakeNotepadSandbox.update(
+                note.copy(
+                    title = note.title.take(NoteLimits.MAX_TITLE_CHARS),
+                    content = note.content.take(NoteLimits.MAX_CONTENT_CHARS),
+                    fontSize = NoteLimits.clampFontSize(note.fontSize),
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+            return
+        }
         viewModelScope.launch {
             try {
                 noteDao.insertNote(
@@ -376,6 +460,10 @@ class NotepadViewModel @Inject constructor(
     }
 
     fun updateNoteCardSize(note: Note, cardSize: String) {
+        if (notepadSandboxActive) {
+            FakeNotepadSandbox.update(note.copy(cardSize = cardSize, updatedAt = System.currentTimeMillis()))
+            return
+        }
         viewModelScope.launch {
             try {
                 noteDao.insertNote(note.copy(cardSize = cardSize, updatedAt = System.currentTimeMillis()))
@@ -400,6 +488,11 @@ class NotepadViewModel @Inject constructor(
      * a manual pick made meanwhile always wins.
      */
     fun assignAutoColor(noteId: Int, color: Int) {
+        // DEV-SPOOF: RAM auto-color on the fixture row.
+        if (notepadSandboxActive) {
+            FakeNotepadSandbox.assignAutoColor(noteId, color)
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 noteDao.getNoteById(noteId)
@@ -414,6 +507,13 @@ class NotepadViewModel @Inject constructor(
     }
 
     fun deleteNote(note: Note) {
+        // DEV-SPOOF: RAM trash move.
+        if (notepadSandboxActive) {
+            lastDeletedNote = note
+            lastDeletedNotes = null
+            FakeNotepadSandbox.moveToTrash(note.id)
+            return
+        }
         viewModelScope.launch {
             lastDeletedNote = note
             lastDeletedNotes = null
@@ -422,6 +522,12 @@ class NotepadViewModel @Inject constructor(
     }
 
     fun deleteNotes(notes: List<Note>) {
+        if (notepadSandboxActive) {
+            lastDeletedNotes = notes
+            lastDeletedNote = null
+            FakeNotepadSandbox.moveToTrash(notes.map { it.id })
+            return
+        }
         viewModelScope.launch {
             lastDeletedNotes = notes
             lastDeletedNote = null
@@ -430,6 +536,11 @@ class NotepadViewModel @Inject constructor(
     }
 
     fun permanentlyDeleteNote(note: Note) {
+        // DEV-SPOOF: RAM delete — attachment rows and files stay untouched.
+        if (notepadSandboxActive) {
+            FakeNotepadSandbox.permanentDelete(listOf(note.id))
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 // Delete children first so FK cascade never orphans, then clean files.
@@ -443,6 +554,10 @@ class NotepadViewModel @Inject constructor(
     }
 
     fun permanentlyDeleteNotes(notes: List<Note>) {
+        if (notepadSandboxActive) {
+            FakeNotepadSandbox.permanentDelete(notes.map { it.id })
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 notes.forEach { n ->
@@ -457,10 +572,19 @@ class NotepadViewModel @Inject constructor(
     }
 
     fun restoreNote(note: Note) {
+        if (notepadSandboxActive) {
+            FakeNotepadSandbox.restore(note.id)
+            return
+        }
         viewModelScope.launch { noteDao.restoreFromTrash(note.id) }
     }
 
     fun emptyTrash() {
+        // DEV-SPOOF: RAM trash purge — the real file janitor never runs.
+        if (notepadSandboxActive) {
+            FakeNotepadSandbox.emptyTrash()
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val trashed = try { deletedNotes.value } catch (_: Exception) { emptyList<Note>() }
@@ -474,6 +598,17 @@ class NotepadViewModel @Inject constructor(
     }
 
     fun undoDelete() {
+        if (notepadSandboxActive) {
+            lastDeletedNote?.let {
+                FakeNotepadSandbox.restore(it.id)
+                lastDeletedNote = null
+            }
+            lastDeletedNotes?.let { notes ->
+                notes.forEach { FakeNotepadSandbox.restore(it.id) }
+                lastDeletedNotes = null
+            }
+            return
+        }
         viewModelScope.launch {
             lastDeletedNote?.let {
                 noteDao.restoreFromTrash(it.id)
@@ -487,6 +622,10 @@ class NotepadViewModel @Inject constructor(
     }
 
     fun togglePin(note: Note) {
+        if (notepadSandboxActive) {
+            FakeNotepadSandbox.togglePin(note.id)
+            return
+        }
         viewModelScope.launch { noteDao.updatePinned(note.id, !note.isPinned) }
     }
 
@@ -495,6 +634,8 @@ class NotepadViewModel @Inject constructor(
      * via FileProvider (never file://). Returns a content:// string or null.
      */
     suspend fun persistImage(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+        // DEV-SPOOF: never copy picked images into app files from the sandbox.
+        if (notepadSandboxActive) return@withContext uri.toString()
         try {
             val cr = context.contentResolver
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -542,14 +683,20 @@ class NotepadViewModel @Inject constructor(
     // ── Attachments V2 (multi-attach, persisted URIs) ────────────────────────
 
     fun attachmentsFor(noteId: Int): Flow<List<NoteAttachment>> =
-        attachmentDao.observeForNote(noteId)
+        // DEV-SPOOF: fixtures carry no attachment rows.
+        if (notepadSandboxActive) kotlinx.coroutines.flow.flowOf(emptyList())
+        else attachmentDao.observeForNote(noteId)
 
-    suspend fun getNoteById(noteId: Int): Note? = noteRepository.get(noteId)
+    suspend fun getNoteById(noteId: Int): Note? =
+        if (notepadSandboxActive) FakeNotepadSandbox.noteById(noteId) else noteRepository.get(noteId)
 
-    suspend fun listAttachments(noteId: Int): List<NoteAttachment> = try {
-        attachmentDao.listForNote(noteId)
-    } catch (_: Exception) {
-        emptyList()
+    suspend fun listAttachments(noteId: Int): List<NoteAttachment> {
+        if (notepadSandboxActive) return emptyList()
+        return try {
+            attachmentDao.listForNote(noteId)
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     /**
@@ -564,6 +711,8 @@ class NotepadViewModel @Inject constructor(
      * working on the legacy columns.
      */
     suspend fun ensureLegacyAttachments(note: Note) = withContext(Dispatchers.IO) {
+        // DEV-SPOOF: legacy healing writes real rows — skipped in sandbox.
+        if (notepadSandboxActive) return@withContext
         try {
             if (note.id == 0) return@withContext
             noteRepository.healForward(note)
@@ -614,6 +763,8 @@ class NotepadViewModel @Inject constructor(
      */
     suspend fun attachPdf(noteId: Int, source: Uri, pageHint: Int = 0): PdfAttachResult =
         withContext(Dispatchers.IO) {
+            // DEV-SPOOF: attachments are disabled in the sandbox (honest failure).
+            if (notepadSandboxActive) return@withContext PdfAttachResult.Failed("sandbox")
             try {
                 if (attachmentDao.countByKind(noteId, NoteAttachment.KIND_PDF) >= 10) {
                     return@withContext PdfAttachResult.Capped
@@ -674,6 +825,7 @@ class NotepadViewModel @Inject constructor(
         }
 
     suspend fun attachImage(noteId: Int, source: Uri): Boolean = withContext(Dispatchers.IO) {
+        if (notepadSandboxActive) return@withContext false
         try {
             try {
                 appContext.contentResolver.takePersistableUriPermission(
@@ -706,6 +858,7 @@ class NotepadViewModel @Inject constructor(
 
     suspend fun attachAudio(noteId: Int, uri: String, name: String?): Boolean =
         withContext(Dispatchers.IO) {
+            if (notepadSandboxActive) return@withContext false
             try {
                 if (uri.isBlank()) return@withContext false
                 val parsed = try { Uri.parse(uri) } catch (_: Exception) { return@withContext false }
@@ -743,6 +896,7 @@ class NotepadViewModel @Inject constructor(
         }
 
     suspend fun removeAttachment(id: Long) {
+        if (notepadSandboxActive) return
         try {
             val row = try { attachmentDao.getById(id) } catch (_: Exception) { null }
             val ok = try {
@@ -778,6 +932,7 @@ class NotepadViewModel @Inject constructor(
      * duplicate row can't resurface via reverse-heal on next open.
      */
     suspend fun removeAttachmentByUri(noteId: Int, uri: String) = withContext(Dispatchers.IO) {
+        if (notepadSandboxActive) return@withContext
         try {
             val removed = try {
                 noteRepository.removeAttachmentsByUri(noteId, uri)
@@ -819,6 +974,14 @@ class NotepadViewModel @Inject constructor(
         if (!forceRegenerate && !note.summary.isNullOrBlank()) {
             _aiSummaryNoteId.value = note.id
             _aiSummary.value = note.summary
+            return
+        }
+
+        // DEV-SPOOF: canned local summary — no Groq call, no Room write.
+        if (notepadSandboxActive) {
+            _aiSummaryNoteId.value = note.id
+            _aiSummary.value = "Sandbox fixture — this note never left the device, so there is nothing to summarize remotely."
+            if (note.id != 0) FakeNotepadSandbox.updateSummary(note.id, _aiSummary.value)
             return
         }
 
@@ -933,6 +1096,17 @@ class NotepadViewModel @Inject constructor(
      * The AI returns a JSON object; [parseAiStyle] handles malformed responses.
      */
     fun suggestStyleForNote(note: Note) {
+        // DEV-SPOOF: canned local style — no Groq call.
+        if (notepadSandboxActive) {
+            _aiStyle.value = AiNoteStyle(
+                colorHex = "#FFF9C4",
+                fontSize = 17f,
+                isBold = false,
+                isItalic = false,
+                reasoning = "Sandbox fixture style — applied locally, nothing was sent anywhere.",
+            )
+            return
+        }
         viewModelScope.launch {
             _isAiStyling.value = true
             _aiStyle.value     = null
@@ -1020,6 +1194,9 @@ Examples:
     }
 
     private fun applyFocusModeService(enabled: Boolean) {
+        // DEV-SPOOF: focus-mode state flips locally; the real caffeinate
+        // service (wakelock) is never started from the sandbox.
+        if (notepadSandboxActive) return
         try {
             val intent = Intent(appContext, com.frerox.toolz.service.CaffeinateService::class.java)
             if (enabled) {
@@ -1041,6 +1218,21 @@ Examples:
      * Generates a new note from scratch using AI.
      */
     fun generateNoteAi(prompt: String?, onComplete: (AiGeneratedNote?) -> Unit) {
+        // DEV-SPOOF: canned local generation — no Groq call.
+        if (notepadSandboxActive) {
+            onComplete(
+                AiGeneratedNote(
+                    title = "Sandbox note",
+                    content = "Fixture generated on-device. Prompt: ${prompt?.trim().orEmpty().ifBlank { "(none)" }}",
+                    colorHex = "#FFF9C4",
+                    fontSize = 17f,
+                    isBold = false,
+                    isItalic = false,
+                    reasoning = "Sandbox fixture — nothing left the device.",
+                )
+            )
+            return
+        }
         viewModelScope.launch {
             var done = false
             val completeOnce: (AiGeneratedNote?) -> Unit = { v ->
@@ -1109,6 +1301,23 @@ JSON schema:
      * Edits an existing note based on a user prompt.
      */
     fun editNoteWithPromptAi(note: Note, prompt: String, onComplete: (AiGeneratedNote?) -> Unit) {
+        // DEV-SPOOF: canned local edit — no Groq call.
+        if (notepadSandboxActive) {
+            onComplete(
+                note.let {
+                    AiGeneratedNote(
+                        title = it.title,
+                        content = it.content + "\n\n[Sandbox edit: ${prompt.trim()}]",
+                        colorHex = "#FFF9C4",
+                        fontSize = it.fontSize,
+                        isBold = it.isBold,
+                        isItalic = it.isItalic,
+                        reasoning = "Sandbox fixture — nothing left the device.",
+                    )
+                }
+            )
+            return
+        }
         viewModelScope.launch {
             var done = false
             val completeOnce: (AiGeneratedNote?) -> Unit = { v ->

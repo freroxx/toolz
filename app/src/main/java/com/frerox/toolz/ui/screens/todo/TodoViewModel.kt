@@ -154,7 +154,11 @@ class TodoViewModel @Inject constructor(
         }
         val prefFlows = combine(
             sortOrder,
-            settingsRepository.taskCategories,
+            combine(
+                settingsRepository.taskCategories,
+                com.frerox.toolz.data.developer.FakeTasksSandbox.categories,
+                gateActive,
+            ) { real, fixture, demo -> if (demo) fixture.toSet() else real },
             settingsRepository.taskLastCategory
         ) { order: TaskSortOrder, cats: Set<String>, lastCat: String ->
             Triple(order, cats, lastCat)
@@ -221,7 +225,10 @@ class TodoViewModel @Inject constructor(
                 if (gate.sandboxed(TASKS)) return@onEach
                 _uiState.update { it.copy(isSessionActive = active, sessionTaskId = id) }
             }.launchIn(viewModelScope)
-            service.todoSessionTime.onEach { _sessionTick.value = it }.launchIn(viewModelScope)
+            service.todoSessionTime.onEach { tick ->
+                // DEV-SPOOF: the RAM session owns the tick while demo is armed.
+                if (!gate.sandboxed(TASKS)) _sessionTick.value = tick
+            }.launchIn(viewModelScope)
         }
     }
 
@@ -436,7 +443,7 @@ class TodoViewModel @Inject constructor(
         // ToolService sees nothing.
         if (gate.sandboxed(TASKS)) {
             android.util.Log.w("DevSpoof", "Tasks sandbox session (RAM tick)")
-            toolService?.stopTodoSession()
+            // Never touch the real ToolService session from the sandbox.
             _uiState.update { it.copy(isSessionActive = true, sessionTaskId = taskId) }
             fixtureSessionStart = System.currentTimeMillis()
             fixtureSessionTickJob?.cancel()
@@ -463,6 +470,11 @@ class TodoViewModel @Inject constructor(
     }
 
     fun addCategory(name: String) {
+        // DEV-SPOOF: RAM category — the real settings set stays untouched.
+        if (gate.sandboxed(TASKS)) {
+            FakeTasksSandbox.addCategory(name)
+            return
+        }
         viewModelScope.launch { settingsRepository.addTaskCategory(name) }
     }
 

@@ -17,13 +17,19 @@
 
 package com.frerox.toolz.widget
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.appwidget.updateAll
 import com.frerox.toolz.widget.glance.MusicGlanceWidget
+import com.frerox.toolz.widget.glance.MusicWidgetReceiver
 import com.frerox.toolz.widget.glance.MusicWidgetState
+import com.frerox.toolz.widget.glance.PomodoroWidgetReceiver
 import com.frerox.toolz.widget.glance.QueueTrackInfo
+import com.frerox.toolz.widget.glance.SearchBarWidgetReceiver
+import com.frerox.toolz.widget.glance.TimerWidgetReceiver
 import com.frerox.toolz.widget.glance.encodeQueueJson
 import com.frerox.toolz.widget.glance.PomodoroGlanceWidget
 import com.frerox.toolz.widget.glance.PomodoroWidgetState
@@ -33,18 +39,58 @@ import com.frerox.toolz.widget.glance.StopwatchGlanceWidget
 import com.frerox.toolz.widget.glance.StopwatchWidgetState
 import com.frerox.toolz.widget.glance.StopwatchWidgetStateDefinition
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
+
+/**
+ * Single gate for the four Glance app-widget receivers. They are declared
+ * `android:enabled="false"` in the manifest until the suite is ready, so
+ * no code path may update, broadcast to, or preview them while the system
+ * reports the component disabled. The legacy `appWidgetsEnabled`
+ * preference alone is not sufficient: its toggle UI was removed and it
+ * defaults to true, which previously let every update call through.
+ * Results are cached per process: component state only changes via an app
+ * update (new process) or an explicit PackageManager toggle (which no
+ * code path performs for these receivers).
+ */
+object AppWidgetGate {
+    private val cache = ConcurrentHashMap<Class<*>, Boolean>()
+
+    fun isEnabled(context: Context, receiver: Class<*>): Boolean =
+        cache.computeIfAbsent(receiver) { queryEnabled(context, receiver) }
+
+    private fun queryEnabled(context: Context, receiver: Class<*>): Boolean = try {
+        val component = ComponentName(context, receiver)
+        val pm = context.packageManager
+        when (pm.getComponentEnabledSetting(component)) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> false
+            // DEFAULT: fall back to the manifest declaration.
+            else -> pm.getReceiverInfo(component, PackageManager.MATCH_DISABLED_COMPONENTS).enabled
+        }
+    } catch (_: Exception) {
+        false
+    }
+}
 
 @Singleton
 class WidgetUpdateManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settingsRepository: com.frerox.toolz.data.settings.SettingsRepository
 ) {
-    private suspend fun appWidgetsEnabled(): Boolean = try {
-        settingsRepository.appWidgetsEnabled.first()
-    } catch (_: Exception) { true }
+    /**
+     * Component state first (cached, no DataStore read while the receivers
+     * are manifest-disabled), then the legacy preference for the day the
+     * receivers are re-enabled.
+     */
+    private suspend fun appWidgetsEnabled(receiver: Class<*>): Boolean {
+        if (!AppWidgetGate.isEnabled(context, receiver)) return false
+        return try {
+            settingsRepository.appWidgetsEnabled.first()
+        } catch (_: Exception) { true }
+    }
     suspend fun updateMusicWidget(
         title: String,
         artist: String,
@@ -64,7 +110,7 @@ class WidgetUpdateManager @Inject constructor(
         isShuffleOn: Boolean = false,
         repeatMode: Int = 0
     ) {
-        if (!appWidgetsEnabled()) return
+        if (!appWidgetsEnabled(MusicWidgetReceiver::class.java)) return
         // P2-08 fix: Guard getGlanceIds — can throw if AppWidgetHost not ready (e.g. after reboot)
         val glanceIds = try {
             GlanceAppWidgetManager(context).getGlanceIds(MusicGlanceWidget::class.java)
@@ -116,7 +162,7 @@ class WidgetUpdateManager @Inject constructor(
         sessionsDone: Int? = null,
         sessionsGoal: Int? = null
     ) {
-        if (!appWidgetsEnabled()) return
+        if (!appWidgetsEnabled(PomodoroWidgetReceiver::class.java)) return
         // P-P1-03: guard getGlanceIds (throws when host not ready, e.g. after reboot).
         val glanceIds = try {
             GlanceAppWidgetManager(context).getGlanceIds(PomodoroGlanceWidget::class.java)
@@ -151,7 +197,7 @@ class WidgetUpdateManager @Inject constructor(
     }
 
     suspend fun updateSearchBarWidget() {
-        if (!appWidgetsEnabled()) return
+        if (!appWidgetsEnabled(SearchBarWidgetReceiver::class.java)) return
         // Live toolbar is QuickActionsGlanceWidget served by SearchBarWidgetReceiver.
         // SearchBarGlanceWidget class is dead — don't update it (zero ids, wasted work).
         try {
@@ -166,7 +212,7 @@ class WidgetUpdateManager @Inject constructor(
         lapCount: Int,
         lastLapMs: Long
     ) {
-        if (!appWidgetsEnabled()) return
+        if (!appWidgetsEnabled(TimerWidgetReceiver::class.java)) return
         val glanceIds = try {
             GlanceAppWidgetManager(context).getGlanceIds(StopwatchGlanceWidget::class.java)
         } catch (e: Exception) {
@@ -195,18 +241,25 @@ class WidgetUpdateManager @Inject constructor(
     }
 
     suspend fun refreshAllWidgets() {
-        if (!appWidgetsEnabled()) return
-        try {
-            QuickActionsGlanceWidget().updateAll(context)
-        } catch (_: Exception) { }
-        try {
-            PomodoroGlanceWidget().updateAll(context)
-        } catch (_: Exception) { }
-        try {
-            MusicGlanceWidget().updateAll(context)
-        } catch (_: Exception) { }
-        try {
-            StopwatchGlanceWidget().updateAll(context)
-        } catch (_: Exception) { }
+        if (appWidgetsEnabled(SearchBarWidgetReceiver::class.java)) {
+            try {
+                QuickActionsGlanceWidget().updateAll(context)
+            } catch (_: Exception) { }
+        }
+        if (appWidgetsEnabled(PomodoroWidgetReceiver::class.java)) {
+            try {
+                PomodoroGlanceWidget().updateAll(context)
+            } catch (_: Exception) { }
+        }
+        if (appWidgetsEnabled(MusicWidgetReceiver::class.java)) {
+            try {
+                MusicGlanceWidget().updateAll(context)
+            } catch (_: Exception) { }
+        }
+        if (appWidgetsEnabled(TimerWidgetReceiver::class.java)) {
+            try {
+                StopwatchGlanceWidget().updateAll(context)
+            } catch (_: Exception) { }
+        }
     }
 }

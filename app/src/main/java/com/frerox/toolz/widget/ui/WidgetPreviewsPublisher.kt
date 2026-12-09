@@ -25,6 +25,7 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import com.frerox.toolz.widget.AppWidgetGate
 import com.frerox.toolz.widget.glance.MusicWidgetReceiver
 import com.frerox.toolz.widget.glance.PomodoroWidgetReceiver
 import com.frerox.toolz.widget.glance.SearchBarWidgetReceiver
@@ -49,6 +50,16 @@ object WidgetPreviewsPublisher {
     suspend fun publishAll(context: Context, force: Boolean = false) {
         if (Build.VERSION.SDK_INT < 35) return
         val appContext = context.applicationContext ?: context
+        // Receivers are manifest-disabled until the suite is ready: never
+        // publish previews for them (and never burn the system rate limit
+        // or stamp the throttle clock retrying while they stay disabled).
+        val anyEnabled = listOf(
+            MusicWidgetReceiver::class.java,
+            PomodoroWidgetReceiver::class.java,
+            SearchBarWidgetReceiver::class.java,
+            TimerWidgetReceiver::class.java,
+        ).any { AppWidgetGate.isEnabled(appContext, it) }
+        if (!anyEnabled) return
         if (!shouldPublish(appContext, force)) return
         try {
             val manager = GlanceAppWidgetManager(appContext)
@@ -142,6 +153,7 @@ object WidgetPreviewsPublisher {
         name: String
     ): Boolean {
         return try {
+            if (!AppWidgetGate.isEnabled(context, receiver.java)) return false
             // Skip receivers the system already has a home-screen preview for,
             // unless this is a fresh version (handled by shouldPublish).
             val result = manager.setWidgetPreviews(receiver)
