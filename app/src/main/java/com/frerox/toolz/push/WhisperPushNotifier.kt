@@ -67,7 +67,7 @@ class WhisperPushNotifier @Inject constructor(
             runCatching { render(data.withLocalNames()) }
                 .onFailure { e ->
                     if (com.frerox.toolz.BuildConfig.DEBUG) {
-                        Log.d(TAG, "wake-ping render failed", e)
+                        Log.d(TAG, "wake-ping render failed" + ": ${e.javaClass.simpleName}")
                     }
                 }
         }

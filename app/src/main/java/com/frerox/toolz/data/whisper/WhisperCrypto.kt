@@ -441,7 +441,7 @@ class WhisperCrypto @Inject constructor(
         } catch (e: Exception) {
             // V2-FIX W8: never swallow keystore bootstrap failures silently — degraded
             // keystore state (E2EE unavailable until fixed) must be diagnosable from logs.
-            android.util.Log.w("WhisperCrypto", "Key pair generation failed; E2EE degraded until keystore recovers", e)
+            android.util.Log.w("WhisperCrypto", "Key pair generation failed; E2EE degraded until keystore recovers" + ": ${e.javaClass.simpleName}")
         }
     }
 
@@ -543,7 +543,7 @@ class WhisperCrypto @Inject constructor(
             keyFactory.generatePublic(keySpec)
         } catch (e: Exception) {
             ProtocolDiagnostics.increment("crypto.parseKeyFail")
-            android.util.Log.e("WhisperCrypto", "parsePublicKey failed: ${e.message}")
+            android.util.Log.e("WhisperCrypto", "parsePublicKey failed: ${e.javaClass.simpleName}")
             null
         }
     }
@@ -585,7 +585,7 @@ class WhisperCrypto @Inject constructor(
 
             SecretKeySpec(okm, "AES")
         } catch (e: Exception) {
-            android.util.Log.e("WhisperCrypto", "Error deriving shared key: ${e.message}")
+            android.util.Log.e("WhisperCrypto", "Error deriving shared key: ${e.javaClass.simpleName}")
             null
         }
     }
@@ -631,7 +631,7 @@ class WhisperCrypto @Inject constructor(
             val ivBase64 = Base64.encodeToString(iv, Base64.NO_WRAP)
             Pair(cipherTextBase64, ivBase64)
         } catch (e: Exception) {
-            android.util.Log.e("WhisperCrypto", "Encryption failed", e)
+            android.util.Log.e("WhisperCrypto", "Encryption failed" + ": ${e.javaClass.simpleName}")
             null
         }
     }
@@ -711,7 +711,7 @@ class WhisperCrypto @Inject constructor(
             cipher.updateAAD(aadFor(senderId, receiverId) + ATTACHMENT_AAD)
             cipher.doFinal(bytes) to Base64.encodeToString(iv, Base64.NO_WRAP)
         } catch (e: Exception) {
-            android.util.Log.e("WhisperCrypto", "Attachment encryption failed", e)
+            android.util.Log.e("WhisperCrypto", "Attachment encryption failed" + ": ${e.javaClass.simpleName}")
             null
         }
     }
@@ -816,7 +816,7 @@ class WhisperCrypto @Inject constructor(
                 generator.generateKeyPair()
             }
         }.onFailure {
-            android.util.Log.e(TAG_CRYPTO, "Protocol signing key generation failed", it)
+            android.util.Log.e(TAG_CRYPTO, "Protocol signing key generation failed" + ": ${it.javaClass.simpleName}")
         }
     }
 
@@ -920,7 +920,7 @@ class WhisperCrypto @Inject constructor(
             val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
             if (keyStore.containsAlias(PROTOCOL_SIGN_ALIAS)) keyStore.deleteEntry(PROTOCOL_SIGN_ALIAS)
         }.onFailure {
-            android.util.Log.w(TAG_CRYPTO, "Protocol signing key deletion failed", it)
+            android.util.Log.w(TAG_CRYPTO, "Protocol signing key deletion failed" + ": ${it.javaClass.simpleName}")
         }
     }
 
@@ -941,7 +941,7 @@ class WhisperCrypto @Inject constructor(
             }
             ensureKeyPairExists()
         } catch (e: Exception) {
-            android.util.Log.w("WhisperCrypto", "Key pair deletion failed", e)
+            android.util.Log.w("WhisperCrypto", "Key pair deletion failed" + ": ${e.javaClass.simpleName}")
         }
     }
 
@@ -964,7 +964,7 @@ class WhisperCrypto @Inject constructor(
                 StagedKeyPair(alias, Base64.encodeToString(entry.certificate.publicKey.encoded, Base64.NO_WRAP))
             }
         } catch (e: Exception) {
-            android.util.Log.e("WhisperCrypto", "Key staging failed", e)
+            android.util.Log.e("WhisperCrypto", "Key staging failed" + ": ${e.javaClass.simpleName}")
             null
         }
     }
@@ -1002,11 +1002,11 @@ class WhisperCrypto @Inject constructor(
                 // deliberately NOT implemented here).
                 if (previous != null && previous != staged.alias && keyStore.containsAlias(previous)) {
                     runCatching { keyStore.deleteEntry(previous) }
-                        .onFailure { android.util.Log.w("WhisperCrypto", "Previous key cleanup failed (rotation still valid)", it) }
+                        .onFailure { android.util.Log.w("WhisperCrypto", "Previous key cleanup failed (rotation still valid)" + ": ${it.javaClass.simpleName}") }
                 }
             }
         } catch (e: Exception) {
-            android.util.Log.e("WhisperCrypto", "Key commit failed", e)
+            android.util.Log.e("WhisperCrypto", "Key commit failed" + ": ${e.javaClass.simpleName}")
             return false
         }
         return committed
@@ -1020,7 +1020,7 @@ class WhisperCrypto @Inject constructor(
                 if (keyStore.containsAlias(staged.alias)) keyStore.deleteEntry(staged.alias)
             }
         } catch (e: Exception) {
-            android.util.Log.w("WhisperCrypto", "Key abort failed", e)
+            android.util.Log.w("WhisperCrypto", "Key abort failed" + ": ${e.javaClass.simpleName}")
         }
     }
 }
