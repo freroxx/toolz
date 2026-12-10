@@ -5686,3 +5686,99 @@ end $$;
 --    whisper_profiles_username_lower_idx (above) is the surviving index.
 drop index if exists public.idx_profiles_username;
 -- ════════════════ end 20261210b_log_fixes.sql ════════════════
+
+-- ════════════════ 20261210c_imgbb_upload_queue.sql ════════════════
+-- ImgBB key rotation + durable upload queue (whisper-image-upload):
+-- uploads try IMGBB_API_KEY, _2, _3 in order; when every key is
+-- rate-limited/unreachable the validated job lands here and drains with
+-- backoff (opportunistic claims from the upload function itself). The
+-- base64 payload is stored verbatim (already size-validated <= 12 MB
+-- chars by the function before enqueue). Service-role only, like the
+-- quota ledgers: RLS on, no policies.
+create table if not exists public.whisper_upload_queue (
+    id                uuid primary key default gen_random_uuid(),
+    user_id           uuid not null references auth.users(id) on delete cascade,
+    image             text not null,
+    name              text not null default 'whisper',
+    expiration        integer,
+    quota_day         date not null,
+    status            text not null default 'pending'
+        check (status in ('pending', 'processing', 'done', 'failed')),
+    attempts          integer not null default 0,
+    next_attempt_at   timestamptz not null default now(),
+    claimed_at        timestamptz,
+    last_error        text,
+    result_url        text,
+    result_delete_url text,
+    created_at        timestamptz not null default now(),
+    updated_at        timestamptz not null default now()
+);
+
+alter table public.whisper_upload_queue enable row level security;
+
+create index if not exists whisper_upload_queue_due_idx
+    on public.whisper_upload_queue (next_attempt_at)
+    where status = 'pending';
+
+revoke all on public.whisper_upload_queue from anon, authenticated;
+grant select, insert, update on public.whisper_upload_queue to service_role;
+
+-- Atomic claim: lease due jobs (pending past next_attempt_at, or stuck
+-- processing past the lease) under row locks; service role only.
+create or replace function public.whisper_upload_queue_claim(
+    p_limit int,
+    p_lease_seconds int
+)
+returns table (
+    q_id uuid,
+    q_user_id uuid,
+    q_image text,
+    q_name text,
+    q_expiration int,
+    q_attempts int,
+    q_quota_day date
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+    v_limit int := 3;
+    v_lease interval := interval '10 minutes';
+begin
+    if auth.uid() is not null then
+        raise exception 'service role only' using errcode = '42501';
+    end if;
+    if p_limit is not null and p_limit between 1 and 25 then
+        v_limit := p_limit;
+    end if;
+    if p_lease_seconds is not null and p_lease_seconds between 30 and 1800 then
+        v_lease := make_interval(secs => p_lease_seconds);
+    end if;
+
+    return query
+    with due as (
+        select q.id as due_id
+          from public.whisper_upload_queue q
+         where (q.status = 'pending' and q.next_attempt_at <= now())
+            or (q.status = 'processing' and q.claimed_at < now() - v_lease)
+         order by q.next_attempt_at, q.created_at
+         for update of q skip locked
+         limit v_limit
+    ), claimed as (
+        update public.whisper_upload_queue q
+           set status = 'processing',
+               claimed_at = now(),
+               updated_at = now()
+          from due
+         where q.id = due.due_id
+        returning q.id, q.user_id, q.image, q.name, q.expiration, q.attempts, q.quota_day
+    )
+    select id, user_id, image, name, expiration, attempts, quota_day from claimed;
+end;
+$$;
+
+revoke all on function public.whisper_upload_queue_claim(int, int) from public;
+revoke all on function public.whisper_upload_queue_claim(int, int) from anon, authenticated;
+grant execute on function public.whisper_upload_queue_claim(int, int) to service_role;
+-- ════════════════ end 20261210c_imgbb_upload_queue.sql ════════════════

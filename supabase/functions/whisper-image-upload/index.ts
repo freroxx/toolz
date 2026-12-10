@@ -1,4 +1,15 @@
 // Supabase Edge Function: upload encrypted Whisper image bytes to ImgBB.
+//
+// Key rotation + durable queue:
+//   Secrets IMGBB_API_KEY (primary), IMGBB_API_KEY_2, IMGBB_API_KEY_3 are
+//   tried in order (starting from the last key that worked in this isolate);
+//   rate-limit / auth / 5xx / network failures fall through to the next key.
+//   When every key fails retryably the validated job is queued in
+//   public.whisper_upload_queue and the caller gets 202 {queued, job_id};
+//   queued jobs drain with exponential backoff whenever any upload/poll
+//   request arrives (whisper_upload_queue_claim RPC), and the client polls
+//   POST {job_id} until the job completes. Non-retryable failures (bad
+//   payload) never queue.
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 // V2-FIX (reviewwhisper.md): module-level declarations were spliced INSIDE the import
 // braces below (invalid syntax); the helper now lives under the completed import.
@@ -187,6 +198,205 @@ const MIN_EXPIRY = 60;
 const MAX_EXPIRY = 15_552_000;
 // Daily upload cap per user (mirrored by the whisper_upload_quota table's RLS).
 const QUOTA_PER_DAY = 50;
+// ImgBB key rotation + durable queue bounds.
+const QUEUE_MAX_ATTEMPTS = 50;
+const QUEUE_BASE_BACKOFF_MS = 30_000;
+const QUEUE_MAX_BACKOFF_MS = 120_000;
+const DRAIN_CLAIM_LIMIT = 3;
+// Whole-request budget: every ImgBB attempt and drain pass stops starting
+// new work after this, keeping the response inside the client's 45s read cap.
+const REQUEST_BUDGET_MS = 35_000;
+const ATTEMPT_TIMEOUT_MS = 12_000;
+// Index (into imgbbKeys()) of the last key that succeeded in this isolate;
+// ephemeral by design — cold starts simply re-probe from the primary key.
+let lastGoodKeyIdx = 0;
+
+function imgbbKeys(): string[] {
+  const keys = [
+    Deno.env.get("IMGBB_API_KEY"),
+    Deno.env.get("IMGBB_API_KEY_2"),
+    Deno.env.get("IMGBB_API_KEY_3"),
+  ].filter((k): k is string => !!k && k.length > 0);
+  return [...new Set(keys)];
+}
+
+type UploadOutcome =
+  | { kind: "ok"; url: string; deleteUrl: string; imageId: string | null }
+  | { kind: "fatal"; message: string }
+  | { kind: "retryable"; message: string };
+
+async function tryUploadWithKeys(
+  imageB64: string,
+  name: string,
+  expiration: number | undefined,
+  deadlineAt: number,
+): Promise<UploadOutcome> {
+  const keys = imgbbKeys();
+  if (keys.length === 0) return { kind: "fatal", message: "Image hosting is not configured" };
+  let lastMessage = "Encrypted image upload failed";
+  for (let i = 0; i < keys.length; i++) {
+    const keyIdx = (lastGoodKeyIdx + i) % keys.length;
+    const remaining = deadlineAt - Date.now();
+    if (remaining < 3_000) break;
+    const form = new FormData();
+    form.set("image", imageB64);
+    form.set("name", name || "whisper");
+    // The API key travels as a form field (ImgBB accepts `key` there), keeping it out
+    // of the URL where it could leak into access logs and referrer headers.
+    form.set("key", keys[keyIdx]);
+    if (expiration !== undefined) form.set("expiration", String(expiration));
+    let upstream: Response;
+    try {
+      upstream = await fetch("https://api.imgbb.com/1/upload", {
+        method: "POST",
+        body: form,
+        signal: AbortSignal.timeout(Math.min(ATTEMPT_TIMEOUT_MS, remaining)),
+      });
+    } catch (uploadError) {
+      console.error("ImgBB upload threw", keyIdx, uploadError instanceof Error ? uploadError.message : uploadError);
+      lastMessage = "Encrypted image upload failed";
+      continue;
+    }
+    let result: any = null;
+    try { result = await upstream.json(); } catch { /* handled below */ }
+    const uploadedUrl = typeof result?.data?.url === "string" ? result.data.url : "";
+    const deleteUrl = typeof result?.data?.delete_url === "string" ? result.data.delete_url : "";
+    if (upstream.ok && result?.success && uploadedUrl && deleteUrl) {
+      lastGoodKeyIdx = keyIdx;
+      return { kind: "ok", url: uploadedUrl, deleteUrl, imageId: typeof result.data.id === "string" ? result.data.id : null };
+    }
+    console.error("ImgBB upload attempt failed", keyIdx, upstream.status);
+    // 400 = the payload itself is rejected identically by every key — fail fast.
+    if (upstream.status === 400) return { kind: "fatal", message: "Encrypted image upload failed" };
+    lastMessage = "Encrypted image upload failed";
+  }
+  return { kind: "retryable", message: lastMessage };
+}
+
+async function refundQuota(baseUrl: string, serviceKey: string, uid: string, day: string): Promise<void> {
+  try {
+    await fetch(`${baseUrl}/rest/v1/rpc/whisper_refund_upload_quota`, {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ p_uid: uid, p_day: day }),
+    });
+  } catch (refundError) {
+    console.error("whisper_refund_upload_quota failed (best-effort)", refundError instanceof Error ? refundError.message : refundError);
+  }
+}
+
+async function recordOwnership(
+  supabaseUrl: string,
+  serviceKey: string,
+  userId: string,
+  uploadedUrl: string,
+  deleteUrl: string,
+  imageId: string | null,
+): Promise<void> {
+  try {
+    const ownershipRes = await fetch(`${supabaseUrl}/rest/v1/whisper_image_ownership`, {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal",
+      },
+      body: JSON.stringify({
+        user_id: userId,
+        image_id: imageId,
+        delete_url: deleteUrl,
+        url: uploadedUrl,
+      }),
+    });
+    if (!ownershipRes.ok) console.error("whisper_image_ownership insert failed", ownershipRes.status);
+  } catch (ownershipError) {
+    console.error("whisper_image_ownership insert threw (best-effort)", ownershipError instanceof Error ? ownershipError.message : ownershipError);
+  }
+}
+
+interface QueuedJob {
+  q_id: string;
+  q_user_id: string;
+  q_image: string;
+  q_name: string;
+  q_expiration: number | null;
+  q_attempts: number;
+  q_quota_day: string;
+}
+
+async function drainQueue(
+  supabaseUrl: string,
+  serviceKey: string,
+  deadlineAt: number,
+  limit: number,
+): Promise<void> {
+  let jobs: QueuedJob[] = [];
+  try {
+    const res = await fetch(`${supabaseUrl}/rest/v1/rpc/whisper_upload_queue_claim`, {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ p_limit: limit, p_lease_seconds: 600 }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return;
+    const body = await res.json().catch(() => null);
+    if (Array.isArray(body)) jobs = body as QueuedJob[];
+  } catch {
+    return;
+  }
+  for (const job of jobs) {
+    if (Date.now() >= deadlineAt) break;
+    const outcome = await tryUploadWithKeys(
+      job.q_image,
+      job.q_name,
+      job.q_expiration ?? undefined,
+      deadlineAt,
+    );
+    const patch = async (fields: Record<string, unknown>) => {
+      await fetch(`${supabaseUrl}/rest/v1/whisper_upload_queue?id=eq.${job.q_id}`, {
+        method: "PATCH",
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          "Content-Type": "application/json",
+          Prefer: "return=minimal",
+        },
+        body: JSON.stringify({ ...fields, updated_at: new Date().toISOString() }),
+        signal: AbortSignal.timeout(10_000),
+      }).catch(() => null);
+    };
+    if (outcome.kind === "ok") {
+      await recordOwnership(supabaseUrl, serviceKey, job.q_user_id, outcome.url, outcome.deleteUrl, outcome.imageId);
+      await patch({ status: "done", result_url: outcome.url, result_delete_url: outcome.deleteUrl, last_error: null });
+    } else if (outcome.kind === "fatal") {
+      await patch({ status: "failed", last_error: outcome.message });
+      await refundQuota(supabaseUrl, serviceKey, job.q_user_id, job.q_quota_day);
+    } else {
+      const attempts = job.q_attempts + 1;
+      if (attempts >= QUEUE_MAX_ATTEMPTS) {
+        await patch({ status: "failed", attempts, last_error: outcome.message });
+        await refundQuota(supabaseUrl, serviceKey, job.q_user_id, job.q_quota_day);
+      } else {
+        const backoff = Math.min(QUEUE_BASE_BACKOFF_MS * 2 ** job.q_attempts, QUEUE_MAX_BACKOFF_MS);
+        await patch({
+          status: "pending",
+          attempts,
+          next_attempt_at: new Date(Date.now() + backoff).toISOString(),
+          last_error: outcome.message,
+        });
+      }
+    }
+  }
+}
 
 serve(async (request) => {
   // 1. Handle preflight CORS requests
@@ -195,6 +405,9 @@ serve(async (request) => {
   }
 
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  const startedAt = Date.now();
+  const deadlineAt = startedAt + REQUEST_BUDGET_MS;
 
   // Reject oversized bodies before parsing them: a declared Content-Length over the
   // ceiling never gets buffered into memory. Chunked requests without the header are
@@ -206,9 +419,6 @@ serve(async (request) => {
 
   const authHeader = request.headers.get("Authorization");
   if (!authHeader?.startsWith("Bearer ")) return json({ error: "Unauthorized" }, 401);
-
-  const imageKey = Deno.env.get("IMGBB_API_KEY");
-  if (!imageKey) return json({ error: "Image hosting is not configured" }, 503);
 
   // Verify JWT in-function (defense-in-depth even with verify_jwt=true at gateway)
   // to prevent forged sub claims if gateway is bypassed or misconfigured.
@@ -233,13 +443,15 @@ serve(async (request) => {
   let image = "";
   let name = "whisper";
   let expiration: number | undefined = undefined;
+  let jobId = "";
   try {
     const payload = await request.json();
     image = typeof payload.image === "string" ? payload.image : "";
+    jobId = typeof payload.job_id === "string" ? payload.job_id : "";
     name = typeof payload.name === "string" ? payload.name.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80) : "whisper";
     expiration = payload.expiration == null ? undefined : Number(payload.expiration);
 
-    if (!image || image.length > MAX_BASE64_LENGTH || image.length % 4 !== 0) {
+    if (!jobId && (!image || image.length > MAX_BASE64_LENGTH || image.length % 4 !== 0)) {
       return json({ error: "Invalid encrypted image payload" }, 400);
     }
     // Validate base64 without giant regex (avoid 50-200ms isolate block for large payloads)
@@ -258,6 +470,36 @@ serve(async (request) => {
     return json({ error: "Invalid request" }, 400);
   }
 
+  // Queue poll: {job_id} without image. Drains due jobs first (this poll may
+  // itself complete the job), then reports the job's state. Never touches quota.
+  if (jobId && !image) {
+    if (!/^[0-9a-f-]{36}$/i.test(jobId)) return json({ error: "Invalid job id" }, 400);
+    await drainQueue(supabaseUrl, serviceRoleKey, deadlineAt, DRAIN_CLAIM_LIMIT);
+    try {
+      const jobRes = await fetch(
+        `${supabaseUrl}/rest/v1/whisper_upload_queue?select=id,status,result_url,result_delete_url,last_error&id=eq.${jobId}&user_id=eq.${userId}`,
+        {
+          headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+          signal: AbortSignal.timeout(10_000),
+        },
+      );
+      if (!jobRes.ok) return json({ error: "Upload queue unavailable" }, 503);
+      const rows = await jobRes.json().catch(() => null);
+      const row = Array.isArray(rows) ? rows[0] : undefined;
+      if (!row) return json({ error: "Upload job not found" }, 404);
+      if (row.status === "done") {
+        return json({ status: "done", url: row.result_url, id: row.result_delete_url }, 200);
+      }
+      if (row.status === "failed") {
+        return json({ status: "failed", error: row.last_error ?? "Encrypted image upload failed" }, 200);
+      }
+      return json({ status: row.status, queued: true, job_id: jobId }, 202);
+    } catch (pollError) {
+      console.error("whisper_upload_queue poll failed", pollError instanceof Error ? pollError.message : pollError);
+      return json({ error: "Upload queue unavailable" }, 503);
+    }
+  }
+
   // Atomic per-user daily quota via RPC — serializes concurrent bursts, no undercount.
   // FAIL CLOSED (was fail-open): an RPC outage must not become an unlimited upload
   // window. The RPC ships with migration 20260822 (uid-parameterized variant: 20260827);
@@ -267,28 +509,9 @@ serve(async (request) => {
   // arbitrary row once the RPC took p_uid; the RPC itself now rejects non-service callers.
   const today = new Date().toISOString().slice(0, 10);
 
-  // Best-effort compensating decrement (M-3 FIX part 2): an ImgBB outage must not eat
-  // the caller's daily slots. Floor-at-zero semantics live in the SQL function; a rare
-  // concurrent double-refund only makes the counter slightly more generous. Declared
-  // before the increment so the over-limit path can refund too.
-  // V2-FIX (reviewwhisper.md): takes its dependencies as parameters — TS/Deno do not
-  // propagate null-narrowing of captured env consts into nested closures, so relying
-  // on the outer guards alone type-checks as string | undefined.
-  async function refundQuota(baseUrl: string, serviceKey: string, uid: string, day: string): Promise<void> {
-    try {
-      await fetch(`${baseUrl}/rest/v1/rpc/whisper_refund_upload_quota`, {
-        method: "POST",
-        headers: {
-          apikey: serviceKey,
-          Authorization: `Bearer ${serviceKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ p_uid: uid, p_day: day }),
-      });
-    } catch (refundError) {
-      console.error("whisper_refund_upload_quota failed (best-effort)", refundError);
-    }
-  }
+  // Compensating decrement (M-3 FIX part 2): an ImgBB outage must not eat
+  // the caller's daily slots. Floor-at-zero semantics live in the SQL
+  // function; refundQuota is the module-level helper above.
 
   try {
     const quotaRes = await fetch(`${supabaseUrl}/rest/v1/rpc/whisper_increment_upload_quota`, {
@@ -320,75 +543,70 @@ serve(async (request) => {
     return json({ error: "Upload quota service unavailable" }, 503);
   }
 
-  const form = new FormData();
-  form.set("image", image);
-  form.set("name", name || "whisper");
-  // The API key travels as a form field (ImgBB accepts `key` there), keeping it out
-  // of the URL where it could leak into access logs and referrer headers.
-  form.set("key", imageKey);
-  if (expiration !== undefined) form.set("expiration", String(expiration));
+  if (imgbbKeys().length === 0) {
+    await refundQuota(supabaseUrl, serviceRoleKey, userId, today);
+    return json({ error: "Image hosting is not configured" }, 503);
+  }
 
-  let upstream: Response;
+  const outcome = await tryUploadWithKeys(image, name || "whisper", expiration, deadlineAt);
+
+  if (outcome.kind === "ok") {
+    // Record ownership so whisper-image-delete can authorize deletions
+    // object-level (the delete capability alone was a bearer token anyone
+    // could replay). Best-effort: never fail a completed upload.
+    await recordOwnership(supabaseUrl, serviceRoleKey, userId, outcome.url, outcome.deleteUrl, outcome.imageId);
+    // Opportunistically drain queued jobs with whatever budget remains.
+    if (Date.now() < deadlineAt) {
+      await drainQueue(supabaseUrl, serviceRoleKey, deadlineAt, 2);
+    }
+    return json({
+      url: outcome.url,
+      // This capability URL is encrypted inside the Whisper attachment envelope.
+      id: outcome.deleteUrl
+    }, 200);
+  }
+
+  if (outcome.kind === "fatal") {
+    await refundQuota(supabaseUrl, serviceRoleKey, userId, today);
+    return json({ error: "Encrypted image upload failed" }, 502);
+  }
+
+  // Every key failed retryably (rate limit / outage): persist the validated
+  // job and let the queue drain it with backoff. The quota slot stays
+  // consumed and is refunded by the drain only on terminal failure.
+  let enqueuedId: string | null = null;
   try {
-    upstream = await fetch("https://api.imgbb.com/1/upload", {
-      method: "POST",
-      body: form,
-      signal: AbortSignal.timeout(15000),
-    });
-  } catch (uploadError) {
-    console.error("ImgBB upload threw", uploadError);
-    await refundQuota(supabaseUrl, serviceRoleKey, userId, today);
-    return json({ error: "Encrypted image upload failed" }, 502);
-  }
-
-  let result: any;
-  try { result = await upstream.json(); } catch { await refundQuota(supabaseUrl, serviceRoleKey, userId, today); return json({ error: "Encrypted image upload failed" }, 502); }
-  if (!upstream.ok || !result?.success) {
-    console.error("ImgBB upload failed", upstream.status);
-    await refundQuota(supabaseUrl, serviceRoleKey, userId, today);
-    return json({ error: "Encrypted image upload failed" }, 502);
-  }
-
-  // A success response without a usable URL (or without the delete capability)
-  // must not be reported as an upload: the client would store an attachment it
-  // can never open or delete, and the quota slot would be spent for nothing.
-  const uploadedUrl = typeof result?.data?.url === "string" ? result.data.url : "";
-  const deleteUrl = typeof result?.data?.delete_url === "string" ? result.data.delete_url : "";
-  if (!uploadedUrl || !deleteUrl) {
-    console.error("ImgBB upload returned an incomplete payload", upstream.status);
-    await refundQuota(supabaseUrl, serviceRoleKey, userId, today);
-    return json({ error: "Encrypted image upload failed" }, 502);
-  }
-
-  // V2-FIX (reviewwhisper.md): record ownership so whisper-image-delete can authorize
-  // deletions object-level (the delete capability alone was a bearer token anyone could
-  // replay). Best-effort: a bookkeeping failure must never fail a completed upload.
-  try {
-    const ownershipRes = await fetch(`${supabaseUrl}/rest/v1/whisper_image_ownership`, {
+    const enqueueRes = await fetch(`${supabaseUrl}/rest/v1/whisper_upload_queue`, {
       method: "POST",
       headers: {
         apikey: serviceRoleKey,
         Authorization: `Bearer ${serviceRoleKey}`,
         "Content-Type": "application/json",
-        Prefer: "return=minimal",
+        Prefer: "return=representation",
       },
       body: JSON.stringify({
         user_id: userId,
-        image_id: result.data.id ?? null,
-        delete_url: deleteUrl,
-        url: uploadedUrl,
+        image,
+        name: name || "whisper",
+        expiration: expiration ?? null,
+        quota_day: today,
       }),
+      signal: AbortSignal.timeout(10_000),
     });
-    if (!ownershipRes.ok) console.error("whisper_image_ownership insert failed", ownershipRes.status);
-  } catch (ownershipError) {
-    console.error("whisper_image_ownership insert threw (best-effort)", ownershipError);
+    if (enqueueRes.ok) {
+      const rows = await enqueueRes.json().catch(() => null);
+      enqueuedId = Array.isArray(rows) && rows[0]?.id ? String(rows[0].id) : null;
+    } else {
+      console.error("whisper_upload_queue insert failed", enqueueRes.status);
+    }
+  } catch (enqueueError) {
+    console.error("whisper_upload_queue insert threw", enqueueError instanceof Error ? enqueueError.message : enqueueError);
   }
-
-  return json({
-    url: uploadedUrl,
-    // This capability URL is encrypted inside the Whisper attachment envelope.
-    id: deleteUrl
-  }, 200);
+  if (!enqueuedId) {
+    await refundQuota(supabaseUrl, serviceRoleKey, userId, today);
+    return json({ error: "Encrypted image upload failed" }, 502);
+  }
+  return json({ queued: true, job_id: enqueuedId }, 202);
 });
 
 // Key-type-agnostic JWT verification (FIX for "Unauthorized" on projects using the
