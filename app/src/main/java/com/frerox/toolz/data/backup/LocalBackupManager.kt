@@ -101,6 +101,9 @@ class LocalBackupManager @Inject constructor(
     // Whisper history transfer: plaintext this device already opened, written
     // inside the password-protected container and re-sealed on restore.
     private val whisperHistoryArchive: com.frerox.toolz.data.whisper.WhisperHistoryArchive,
+    // Needed so a cross-device restore can rekey this database to the
+    // backup's passphrase instead of stranding it under the old key.
+    private val whisperDatabase: com.frerox.toolz.data.whisper.WhisperDatabase,
 ) {
     private val manifestAdapter = moshi.adapter(ToolzBackupManifest::class.java)
     private val clipboardV2Adapter = moshi.adapter(ClipboardBackupV2::class.java)
@@ -135,6 +138,16 @@ class LocalBackupManager @Inject constructor(
                 protection.mode != SecureContainer.SecretMode.PASSWORD)
         ) {
             throw BackupHistoryRequiresPasswordException()
+        }
+        // Vault passwords, their history and AI provider keys are credentials:
+        // they may only leave the device inside the encrypted container.
+        // (Scheduled backups already exclude these items entirely.)
+        if ((items.contains(BackupItem.PASSWORDS) || items.contains(BackupItem.AI_KEYS)) &&
+            protection !is BackupProtection.Secret
+        ) {
+            throw IllegalStateException(
+                "Password Vault and AI keys require PIN/password-protected backup"
+            )
         }
         setProgress(context.getString(R.string.st_Backup_Progress_Preparing), 0.06f)
         checkpointDatabase()
@@ -396,7 +409,11 @@ class LocalBackupManager @Inject constructor(
         }
         if (items.contains(BackupItem.PASSWORDS)) {
             _progress.value = context.getString(R.string.st_Backup_Progress_Passwords)
-            addTextEntry(zip, "data/passwords.json", listAdapter<PasswordEntity>().toJson(database.passwordDao().getAllPasswordsSync()), entryHashes)
+            // Password history is stripped: old secrets must not multiply
+            // their exposure window by travelling into every backup.
+            val exportable = database.passwordDao().getAllPasswordsSync()
+                .map { it.copy(passwordHistory = emptyList()) }
+            addTextEntry(zip, "data/passwords.json", listAdapter<PasswordEntity>().toJson(exportable), entryHashes)
         }
         if (items.contains(BackupItem.SEARCH_HISTORY)) {
             _progress.value = context.getString(R.string.st_Backup_Progress_SearchHistory)
@@ -666,8 +683,24 @@ class LocalBackupManager @Inject constructor(
         ZipFile(stagingFile).use { zipFile ->
             // Passphrase entry is optional now (settings-only backups skip it).
             zipFile.getEntry("security/sqlcipher_passphrase.txt")?.let { entry ->
-                val passphrase = zipFile.getInputStream(entry).bufferedReader().use { it.readText() }
-                KeyManager.restoreMasterKey(context, passphrase.trim())
+                val passphrase = zipFile.getInputStream(entry).bufferedReader().use { it.readText() }.trim()
+                val current = KeyManager.getOrCreateMasterKeyString(context)
+                if (passphrase != current) {
+                    // Cross-device restore: the live databases are encrypted
+                    // under the current key. Rekey them to the backup's
+                    // passphrase BEFORE overwriting the stored key, or the
+                    // next launch would fail to open them and rebuild empty.
+                    // The passphrase is validated hex (KeyManager), so it is
+                    // safe to embed in the PRAGMA literal. If a rekey fails
+                    // we abort here with both databases and the stored key
+                    // untouched. Runs on Dispatchers.IO (caller context).
+                    checkpointDatabase()
+                    database.openHelper.writableDatabase
+                        .execSQL("PRAGMA rekey = '$passphrase'")
+                    whisperDatabase.openHelper.writableDatabase
+                        .execSQL("PRAGMA rekey = '$passphrase'")
+                }
+                KeyManager.restoreMasterKey(context, passphrase)
             }
 
             val allEntries = zipFile.entries().asSequence().toList()

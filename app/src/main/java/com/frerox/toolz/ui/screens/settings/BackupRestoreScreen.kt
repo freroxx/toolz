@@ -266,6 +266,8 @@ fun BackupRestoreScreen(
     if (showProtectionDialog) {
         BackupProtectionDialog(
             historySelected = uiState.selectedItems.contains(BackupItem.WHISPER_HISTORY),
+            credentialsSelected = uiState.selectedItems.contains(BackupItem.PASSWORDS) ||
+                uiState.selectedItems.contains(BackupItem.AI_KEYS),
             onDismiss = { showProtectionDialog = false },
             onConfirm = { protection ->
                 showProtectionDialog = false
@@ -294,9 +296,13 @@ private enum class ProtectionChoice { NONE, PIN, PASSWORD }
 @Composable
 private fun BackupProtectionDialog(
     historySelected: Boolean,
+    credentialsSelected: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (BackupProtection) -> Unit,
 ) {
+    // History always forces a real password; credentials force some secret
+    // (PIN or password). The no-protection option is hidden in both cases.
+    val secretRequired = historySelected || credentialsSelected
     var choice by remember { mutableStateOf(ProtectionChoice.PASSWORD) }
     var secret by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
@@ -356,7 +362,7 @@ private fun BackupProtectionDialog(
                 }
             }
 
-            if (historySelected) {
+            if (secretRequired) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer,
@@ -374,29 +380,42 @@ private fun BackupProtectionDialog(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            stringResource(R.string.st_Backup_History_RequiresPasswordHint),
+                            stringResource(
+                                if (historySelected) {
+                                    R.string.st_Backup_History_RequiresPasswordHint
+                                } else {
+                                    R.string.st_Backup_Credentials_RequireSecretHint
+                                }
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             fontWeight = FontWeight.Medium,
                         )
                     }
                 }
-            } else {
+            }
+            if (!historySelected) {
+                val optionCount = if (credentialsSelected) 2 else 3
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = choice == ProtectionChoice.NONE,
-                        onClick = { choice = ProtectionChoice.NONE; secret = ""; confirm = "" },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                    ) {
-                        Text(
-                            stringResource(R.string.st_Backup_Protect_NoPassword),
-                            maxLines = 1,
-                        )
+                    if (!credentialsSelected) {
+                        SegmentedButton(
+                            selected = choice == ProtectionChoice.NONE,
+                            onClick = { choice = ProtectionChoice.NONE; secret = ""; confirm = "" },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = optionCount),
+                        ) {
+                            Text(
+                                stringResource(R.string.st_Backup_Protect_NoPassword),
+                                maxLines = 1,
+                            )
+                        }
                     }
                     SegmentedButton(
                         selected = choice == ProtectionChoice.PIN,
                         onClick = { choice = ProtectionChoice.PIN; secret = ""; confirm = "" },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = if (credentialsSelected) 0 else 1,
+                            count = optionCount,
+                        ),
                     ) {
                         Text(
                             stringResource(R.string.st_Backup_Protect_Pin),
@@ -406,7 +425,10 @@ private fun BackupProtectionDialog(
                     SegmentedButton(
                         selected = choice == ProtectionChoice.PASSWORD,
                         onClick = { choice = ProtectionChoice.PASSWORD; secret = ""; confirm = "" },
-                        shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = if (credentialsSelected) 1 else 2,
+                            count = optionCount,
+                        ),
                     ) {
                         Text(
                             stringResource(R.string.st_Backup_Protect_Password),
