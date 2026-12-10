@@ -8,11 +8,10 @@ and the user experience in enough detail for a reader who has not seen the
 codebase to reason about the system.
 
 **How to read this document.** It describes the codebase as of the 1.1.8
-release (October 2026). That includes six client-side hardening rounds after
-the initial release cut (§6, §9, §11.7, §12, §13). It also records an
-October 2026 field report in which 1:1 messages could render the locked
-placeholder for every row. Section 3.9 names the three code paths involved
-and the fix for each. Section 14 lists the limits that remain.
+release line including the December 2026 internal-audit follow-up pass
+(§3.6, §3.8, §6.2, §8, §11, §14.5). It also records an October 2026 field
+report in which 1:1 messages could render the locked placeholder for every
+row (§3.9). Section 14 lists the limits that remain.
 
 The working tree is the source of truth. This document is not
 machine-checked against the code, so treat any specific constant or file
@@ -260,13 +259,17 @@ but the wrapper key has no user-authentication gate, see §2.1).
 The negotiation policy lives in a pure, fully-tested decision module
 (`WireProtocol`): new contacts and live ratchet sessions use v3; an
 establishment failure cools down v3 attempts for 30 seconds (so a transiently
-unreachable prekey pool does not loop); a peer whose client provably cannot
-parse v3 is allowed to receive v2 — once. Three consecutive handshake failures
-with no working session block the fallback outright ("Handshake repeatedly
-failed (3x) — blocked insecure fallback"), because a persistent failure is
-indistinguishable from an attack. Proven-v3 peers never silently degrade to
-v2; a broken ratchet session surfaces as an error, and the user is told rather
-than downgraded through a weaker protection state.
+unreachable prekey pool does not loop); a peer **proven** envelope-only
+(proven-version 2, recorded durably with a 7-day TTL — envelope receipt alone
+never proves it, only a pre-v3 bundle shape does, the FIX-1 rule) skips v3
+attempts until that proof expires. Three consecutive handshake failures with
+no working session block the fallback outright ("Handshake repeatedly failed
+(3x) — blocked insecure fallback"), because a persistent failure is
+indistinguishable from an attack; the failure count and last-attempt stamp are
+persisted install-wide so the block survives process death (Dec 2026 audit
+A-5). Proven-v3 peers never silently degrade to v2; a broken ratchet session
+surfaces as an error, and the user is told rather than downgraded through a
+weaker protection state.
 
 A historical "insurance copy" (a v2 backup riding inside a v3 frame for
 unsent-queue robustness) existed in older builds. It is decode-only: modern
@@ -387,12 +390,20 @@ Notes that matter for interop reasoning:
 Key verification is the piece a user actually interacts with, so the rules
 matter more than the hashes they live in:
 
-- **Trust anchor:** the first time a peer's identity is seen, it is pinned
-  (trust-on-first-use). From then on, this pinned key is the reference every
-  sealed envelope is validated against.
-- **Safety numbers / fingerprints:** each party's public identity is hashed to
-  an eight-group hex fingerprint, surfaced in the profile tab, verifiable via
-  an in-app QR exchange, and the verification state is stored durably.
+- **Trust anchors (composite, Dec 2026 C1):** three identities are pinned
+  per peer on first use — the P-256 ECDH envelope key, the X25519 X3DH
+  identity key (IK), and the protocol signer cert (plus its history set). Any
+  pinned component differing on a later handshake is a hard REJECT (blocked
+  marker, key-change UI, sends blocked across all transports) until the user
+  manually accepts/re-verifies. The SPK is not pinned (weekly rotation);
+  its authenticity is transitive through the pinned signer. Same-install
+  peers (own IK+signer) refresh pins by definition (§3.9 rule unchanged).
+- **Safety numbers / fingerprints:** the COMPOSITE identity fingerprint —
+  SHA-256 over domain-separated ECDH+IK+signer public keys (`WHISPER-ID-v2`,
+  length-prefixed) — rendered as eight groups of four hex chars, surfaced in
+  the profile tab, verifiable via QR v2 codes (`whisper-verify-v2:`; v1
+  ECDH-only codes are parsed and distinctly rejected). Verification state is
+  composite: ECDH verified flag AND verified IK/signer matching the pins.
 - **Key change is fail-closed.** If the pinned identity and the current
   published key differ, the chat is read-only with an explicit key-change
   banner until the user takes action. Automatic re-acceptance uses a
@@ -462,12 +473,13 @@ Design, deliberately degenerate — one fresh session per frame:
   groupId/seq bound into its AAD) would work equally well; that is a
   simplification candidate, not a security gap.
 - Each per-frame key is persisted **Keystore-wrapped** in the module prefs
-  (`sk:<uid>:<sid>`, one small blob per frame). There is **no pruning
-  today** — blobs accumulate (on the order of a hundred bytes per frame) —
-  and, honestly, the account wipe (§7) does not currently clear this store
-  either. Keys are user-scoped, so one account cannot use another's blobs,
-  but the wrapped leftovers linger until reinstall or an OS data-clear. A
-  prune-and-wipe pass for this prefs file belongs on the hygiene list.
+  (`sk:<uid>:<sid>`, one small blob per frame), bounded by pruning at
+  **2,000 keys per user** (oldest first; pruned frames' self copies become
+  unreadable, matching the accepted local-history trade-off). The account
+  wipe (§7) clears the deleted account's `sk:` keys via `clearForUser`; the
+  per-install anchor private intentionally survives (deleting it would
+  orphan every other account's self frames on the install, and without the
+  deleted account's sk keys the anchor alone opens nothing of theirs).
 - Session IDs carry the `sg1-` prefix and the open path refuses anything
   else, so a genuine peer frame can never be demoted into this path.
 
@@ -500,7 +512,7 @@ v3 row had no re-read path and rendered locked permanently.
 the plaintext is sealed with the hardware-backed Keystore AES key
 (`WhisperCrypto.wrapWithKeystoreAes`) and written to the Room table
 `whisper_self_read` (introduced in AppDatabase schema v66; since the v69 split it
-lives in `toolz_whisper_db`, WhisperDatabase schema v3), which itself lives inside the
+lives in `toolz_whisper_db`, WhisperDatabase schema v4 since Dec 2026), which itself lives inside the
 SQLCipher-encrypted database — double-protected at rest, and never the
 peer-facing ciphertext. The sealed payload is `SR1|messageId|plaintext`, so a
 blob cannot be swapped onto another message; rows are keyed by
@@ -789,11 +801,11 @@ Local state is split across purpose-built stores, all read in full by the app
 
 | Store | Holds | Notably does NOT hold |
 |---|---|---|
-| Whisper Room (`toolz_whisper_db`, schema v3; split out of `toolz_db` in AppDatabase v69) | ciphertext-only messages (latest 500; conversation reads are served by the `(senderId, receiverId, sortEpoch)` index added in schema v68), delete-for-me tombstones, FIFO outbox (cap 100, 200-entry drop ledger), group/story caches, self-read copies and the incoming plaintext vault | plaintext before render; no key material; the whole database is excluded from cloud backup and device transfer |
-| `whisper_sessions/` | one wrapped session snapshot per peer under `<sha256(accountId)>/`, plus read-only superseded sessions under `<sha256(accountId)>/alt/` | anything that cannot be Keystore-wrapped |
-| Self-read store (`whisper_self_read`, Room v3) | the user's OWN sent plaintext, sealed with the Keystore AES key as `SR1\|messageId\|plaintext`, keyed by `(ownerId, messageId)`, with a SHA-256 hash of the wire ciphertext for previews; capped at 1,500 rows per owner | peer-facing ciphertext; incoming messages; anything readable by another account |
-| Incoming plaintext vault (`whisper_plaintext_vault`, Room v3) | plaintext of messages this device has already opened, sealed with the same Keystore AES key as `PV1\|messageId\|plaintext`, keyed by `(ownerId, messageId)`, with a SHA-256 ciphertext hash for previews; capped at 20,000 rows per owner | ciphertext it never opened; peer-facing ciphertext; anything readable by another account |
-| Key trust store | pinned/verified fingerprints + rotation counters | private halves |
+| Whisper Room (`toolz_whisper_db`, schema v4 since Dec 2026; split out of `toolz_db` in AppDatabase v69) | ciphertext-only messages (latest 500; conversation reads are served by the `(senderId, receiverId, sortEpoch)` index added in schema v68), delete-for-me tombstones, FIFO outbox (cap 100, 200-entry drop ledger), group/story caches, self-read copies and the incoming plaintext vault | plaintext before render; no key material; the whole database is excluded from cloud backup and device transfer |
+| `whisper_sessions/` | one wrapped session snapshot per peer+account under `<sha256(accountId)>/`, plus read-only superseded sessions under `<sha256(accountId)>/alt/` (also the per-peer in-memory factory caches) | anything that cannot be Keystore-wrapped |
+| Self-read store (`whisper_self_read`, Room v4) | the user's OWN sent plaintext, sealed with the Keystore AES key as `SR1\|messageId\|plaintext`, keyed by `(ownerId, messageId)`, with a SHA-256 hash of the wire ciphertext for previews; capped at 1,500 rows per owner | peer-facing ciphertext; incoming messages; anything readable by another account |
+| Incoming plaintext vault (`whisper_plaintext_vault`, Room v4 since Dec 2026) | plaintext of messages this device has already opened, sealed with the same Keystore AES key as `PV1\|messageId\|plaintext`, keyed by `(ownerId, messageId)`, with a SHA-256 ciphertext hash for previews; capped at 20,000 rows per owner | ciphertext it never opened; peer-facing ciphertext; anything readable by another account |
+| Key trust store | pinned/verified ECDH+IK+signer identities, verified flags, rotation counters, proven-version + establish failure/attempt state | private halves |
 | Mute/hidden-chats/delete-for-me/undo/preferences stores | UX state with expiries (24h eviction for delete-for-me, 30s undo window, hidden chat auto-return) | — |
 | Daily Ups seen store (`whisper_story_seen`) | opaque `storyId → expiresAtMs` pairs for device-local ring state, capped at 512, expired entries filtered on load and pruned on refresh/write | who viewed what; account id; media or keys |
 | Daily Ups preferences (`whisper_daily_ups_prefs`) | account-keyed close-friends id set (device-local, never uploaded) + two toggles (show viewers, save to device); one key prefix per account so a sign-out cannot hand the list to the next user | names, avatars, descriptors, or any server-synced copy |
@@ -807,7 +819,12 @@ explicitly excluded in `backup_rules.xml` and in both the cloud-backup and
 device-transfer sections of `data_extraction_rules.xml`. The manifest currently
 sets `android:allowBackup="false"`, so backup is disabled app-wide; the split
 keeps Whisper out even if backup is re-enabled or an OEM migration path honors
-the extraction rules. Upgrading installs are
+the extraction rules. The same rule files also exclude
+`toolz_vault_prefs.xml` (SQLCipher passphrase store) and the remaining
+Whisper prefs (`whisper_saved_accounts`, `whisper_daily_ups_prefs`,
+`whisper_device_identity`, `whisper_notified_msg_ids`) — completing the set
+the Dec 2026 audit (M7) found missing; safety still rests on
+`allowBackup="false"` while that holds. Upgrading installs are
 handled once by `WhisperLegacyImporter`: it copies every row into the new
 database in one committed transaction, then deletes the legacy rows with
 `PRAGMA secure_delete = ON`, drops the now-unmanaged legacy tables and
@@ -937,10 +954,12 @@ misses with a credential error (detected structurally, never by bare status
 code), the manager probes each of the three legacy derivations once — before
 failing loudly — and, on a legacy hit, **does not log the legacy session
 in.** It surfaces a "Legacy account found — tap Migrate" banner with a
-30-day window; the migration edge function copies the profile to the
-modern hash-based identity and retires the legacy one through the Auth admin
-API, recording it in the legacy-disable registry so legacy login is
-permanently refused afterward. Without a token (and without the access-file
+30-day window; the migration edge function re-keys the SAME GoTrue user
+(same UUID) to the modern derivation in place via the Auth admin API —
+profile, friends, messages and keys stay attached — and records the legacy
+identity in the legacy-disable registry so legacy login is permanently
+refused afterward. (The pre-Dec-2026 flow created a fresh empty account
+and orphaned all of it; audit H1.) Without a token (and without the access-file
 or vault backup) an account cannot be logged into again — that is the
 documented trade-off of token-style identities.
 
@@ -1025,12 +1044,16 @@ Two server-side behaviors deserve explicit notice:
   matrix; if a user is uncomfortable with presence being visible, that is a
   documented product trade-off (§14).
 - **Signup is budgeted at 5 signups per day per IP address.** The
-  `whisper-signup-gate` edge function checks a hashed IP address before
-  account creation. The SQL function `whisper_check_signup_allowed` uses an
-  advisory lock, so parallel signups share one counter. The check runs
-  before authentication, so a request over the budget never reaches GoTrue
-  (Supabase Auth). The budget limits Sybil abuse (many fake accounts created
-  from one source) in the friends-only model.
+  `whisper-signup-gate` edge function checks a hashed IP address (rightmost,
+  proxy-appended `X-Forwarded-For` entry) before account creation. The SQL
+  function `whisper_check_signup_allowed` is **service-role only** since the
+  Dec 2026 audit (H4) — the edge calls it with the service key; anon/auth
+  EXECUTE (which let anyone burn a victim IP's budget) is revoked. The
+  client is fail-closed: transport errors, unexpected codes and the
+  unofficial-build 428 all block signup with a retryable message (login is
+  never gated). Residual, stated plainly: a modified client can still call
+  GoTrue sign-up directly with the shipped anon key — true enforcement
+  needs a platform auth hook, tracked separately (§14).
 
 ### 8.2 Edge functions
 
@@ -1045,15 +1068,15 @@ functions carry inlined copies because dashboard deploys are single-file
 | Function | Role |
 |---|---|
 | `whisper-attest` | Returns the caller's build-integrity verdict (`{ok, mode: "cert"\|"integrity"}`); 428 for unofficial builds; optional, env-gated Play Integrity strong path |
-| `whisper-bundle-fetch` | Returns a peer's identity binding, latest signed SPK, consumes one OPK, and serves the signer history archive that makes group verification reinstall-proof (§11.1). Rejects self-bundles |
+| `whisper-bundle-fetch` | Returns a peer's identity binding, latest signed SPK, consumes one OPK atomically (delete-RETURNING), serves rotation cert/counter/ts and the signer history archive (§11.1). Verifies the caller's USER JWT (role-checked); anon bearers get a transitional read-only mode (no OPK, IP-quota'd); per-user quotas (200 fetches / 60 OPK per hour); rejects self-bundles with consumption |
 | `whisper-bypass-verify` | Screenshot-bypass password check. Candidate and expected secret are SHA-256 hashed, then compared with `timingSafeEqual`. The `whisper_bypass_attempt` RPC records each attempt and counts failures in a 15-minute window. At 5 failures, later attempts for that identity return HTTP 429 |
 | `whisper-delete-account` | Verifies JWT + password header + confirmation timestamp, wipes all rows, then deletes the GoTrue user |
 | `whisper-image-upload` | Stores a sealed PNG on ImgBB, binds the ownership ledger entry that later resolves deletes; returns URL + opaque ID |
-| `whisper-image-delete` | Deletes an ImgBB blob by ID (ledger-gated) |
+| `whisper-image-delete` | Deletes an ImgBB blob by ID (ownership-ledger-gated; ledger-less legacy deletes denied since Dec 2026) |
 | `whisper-push-send` | The wake-ping fan-out (§9). Database-webhook triggered; scrub path external-distributor targets |
 | `whisper-signup-gate` | Pre-authentication IP-budget gate (5 signups per day per IP address) |
-| `whisper-story-sweep` | Service-role cleanup of expired/deleted story images, lease-based (SKIP LOCKED), no scheduled-cron dependency |
-| `whisper-legacy-migrate` | One-shot legacy-account migration (copies profile to the full-hash identity, deletes legacy user, records the sunset) |
+| `whisper-story-sweep` | Service-role cleanup of expired/deleted story images, lease-based (SKIP LOCKED), no scheduled-cron dependency; opportunistic client pings are attest-gated and budgeted per user (30/15 min) |
+| `whisper-legacy-migrate` | One-shot legacy-account migration (re-keys the same GoTrue user in place to the full-hash identity, records the sunset) |
 
 `EdgeFunctionClient.kt` is the app's single hardened HTTP lane (Ktor over
 OkHttp; mandatory timeouts; bearer selection per lane; no response-body
@@ -1224,6 +1247,18 @@ log, so the log opens with certainty. Unknown event types still arrive as
 decode markers that fail closed inside the apply loop, rather than throwing
 before the verification even starts — future clients can extend the log and
 old clients will not be corrupted by it.
+
+**Integrity hardening (Dec 2026, audit H6).** LEAVE events must be
+self-signed like JOIN/DECLINE; epochs advance by at most one per event with
+non-bumping types pinned to the current epoch; every group frame seals the
+sender's verified log head (seq + SHA-256 of sign bytes) inside its AEAD
+plaintext, and receivers detect divergence (behind → resync; same-seq
+different hash → degraded banner + resync). The event log also carries a
+hash chain (`@ph` predecessor hash inside the signed stored payload,
+contiguous seq enforced after activation): the verifier is dual-mode today
+(legacy logs verify unchanged) and chain PUBLISHING is flag-gated
+(`CHAIN_PUBLISH_ENABLED`) until the next release flips it together with the
+SQL group-write version floor — see §14.4.
 
 ### 11.2 Sealing: pairwise fan-out and epochs
 
@@ -1798,6 +1833,20 @@ Whisper's cryptography is pinned with a deliberately paranoid test stack:
   broader signal-compat review remains on the roadmap (§14.5).
 - **Model invariants & UI plumbing** — serialization round-trips, ordering,
   tombstone behavior, chat reactions, error vocabularies.
+- **December 2026 audit pins.** `WireProtocolTest` gained the C1 pin-decision
+  matrix, ROTv2 signer-domain cases (protocol-signer-signed passes, ECDH-signed
+  fails, blank signer CHANGED), the 90-day ECDH window, proven-version
+  merge/TTL, signer-cert pin filtering, and the story recipient decision.
+  `WhisperCryptoStaticTest` pins the composite identity fingerprint (any
+  component swap flips it; legacy ECDH-only values unchanged).
+  `WhisperVerifyPayloadTest` pins QR v2 round-trip and v1 tagging.
+  `WhisperGroupsTest` pins self-signed LEAVE, epoch bounds, log-head frame
+  sealing, and hash-chain verification incl. middle-deletion degradation.
+  `WhisperEncryptedImageHostTest` pins the download allowlist predicate.
+  Cross-owner same-id coexistence is pinned in both store suites, and
+  `WhisperCompositePkMigrationTest` (instrumented) proves the v3-to-v4 rebuild.
+  The SQL smoke suite gained privilege/quota/endpoint/story-host checks
+  (sections 11-12 of `main-whisper-smoke.sql`).
 - **UI navigation and honest-state pins.** `WhisperUiGuardsTest` fixes the
   1.2 s `ElapsedTapGate` window (first accept, same-frame reject, exact
   boundary accept, boundary-minus-one reject, reset re-arm). The gate is owned
@@ -1847,8 +1896,8 @@ Whisper's cryptography is pinned with a deliberately paranoid test stack:
   starting point was 530 tests; each wave records its exact total in its gate
   log, and no new name may fail. That cycle's gate log recorded 561 tests at
   W5/W6 with the same frozen seven (W6 added no tests). That is a historical
-  baseline, not today's total. A grep counts 940 `@Test` annotations under
-  `app/src/test`. Nothing
+  baseline, not today's total. A grep counts ~1050 `@Test` annotations under
+  `app/src/test` (Dec 2026). Nothing
   behavioral lands outside that gate. That UI cycle deliberately left the
   SQL/edge surfaces untouched; a later, separate Groups/Daily-Ups audit
   hardened them (next bullet) and they still belong to the ship-day runbook
@@ -2142,7 +2191,7 @@ baseline), `functions/` (see §8.2), `migrations/whisper-sql-info.md`,
 | **Realtime publication** | The set of tables whose changes stream to subscribed clients |
 | **Remote wake ping** | A push notification carrying no content — only IDs + event kinds (encrypted on FCM-fallback hops) |
 | **ratchet lost / placeholder** | The honest UI state for a message that cannot open because part of the session history is unrecoverable |
-| **Self-read store** | `whisper_self_read` (WhisperDatabase/Room v3 in `toolz_whisper_db`; table introduced at AppDatabase v66) + `WhisperSelfReadStore` — the durable, Keystore-sealed copy of this device's own sent plaintext, keyed by `(ownerId, messageId)` and bound to the message id; the in-process `sentV3PlaintextMemo` is only its hot-path cache (§3.9) |
+| **Self-read store** | `whisper_self_read` (WhisperDatabase/Room v4 in `toolz_whisper_db`; composite (ownerId,messageId) PK since v4; table introduced at AppDatabase v66) + `WhisperSelfReadStore` — the durable, Keystore-sealed copy of this device's own sent plaintext, keyed by `(ownerId, messageId)` and bound to the message id; the in-process `sentV3PlaintextMemo` is only its hot-path cache (§3.9) |
 | **Static envelope** | §3.2's v2 sealed body; called "static" because it uses pinned long-term identities |
 | **TOFU** | Trust-on-first-use — pin the first key seen; subsequent changes are fail-closed |
 | **Web Push (RFC 8291/8292)** | Standard browser-push encryption/auth; used on the FCM-fallback hop |
