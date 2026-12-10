@@ -96,8 +96,10 @@ class AutofillActivity : AppCompatActivity() {
                     }
                 }
             },
-            onError = { _, _ -> finish() },
-            onFailed = { finish() }
+            onError = { _, _ -> finish() }
+            // onFailed (one mismatched fingerprint) intentionally does NOT
+            // finish: the system prompt stays up for a retry. Only a real
+            // error/cancel (onError) leaves the picker.
         )
     }
 

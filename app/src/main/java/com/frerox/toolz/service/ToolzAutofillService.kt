@@ -172,11 +172,16 @@ class ToolzAutofillService : AutofillService() {
             if (pkg != packageName) {
                 runCatching {
                     matches.addAll(passwordDao.getPasswordsByDomain(pkg.escapeLike()))
-                    matches.addAll(passwordDao.searchPasswords(pkg.escapeLike()).take(5))
                 }
             }
         }
+        // The DAO fetches above use substring LIKE matching, which can pull
+        // in look-alike hosts (e.g. "bank.com" inside an attacker's URL).
+        // Nothing is offered unless it passes a dot-boundary host check or
+        // an exact package match, so a substring hit alone never surfaces
+        // a credential dataset.
         return matches.distinctBy { it.id }
+            .filter { isRelevant(it, domains, targetPackage) > 0 }
             .sortedWith(
                 compareByDescending<PasswordEntity> { isRelevant(it, domains, targetPackage) }
                     .thenByDescending { it.lastUsedAt }
@@ -198,7 +203,14 @@ class ToolzAutofillService : AutofillService() {
                 if (entityHost.endsWith(".$want") || want.endsWith(".$entityHost")) return 1
             }
         }
-        if (targetPackage != null && entity.url?.contains(targetPackage, ignoreCase = true) == true) return 1
+        if (targetPackage != null) {
+            // Exact package binding only: an entry saved for this app via the
+            // vault's app picker stores android://<package>. A package name
+            // merely appearing inside a URL string is not a match.
+            val pkg = targetPackage.lowercase()
+            if (entity.url?.trim()?.lowercase() == "android://$pkg") return 1
+            if (entityHost == pkg) return 1
+        }
         return 0
     }
 
