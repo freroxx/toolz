@@ -136,6 +136,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.absoluteValue
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -677,6 +678,7 @@ fun DashboardScreen(
                 onReorderItems      = viewModel::reorderGridItems,
                 onMoveItemToHome    = viewModel::moveItemToHome,
                 onMoveItemToSection = viewModel::moveItemToSection,
+                onCommitDragDrop    = viewModel::commitDragDrop,
                 onRemoveItem        = viewModel::removeGridItem,
                 onInspectItem       = { inspectedGridItem = it },
                 onOpenAddToHome     = { secId -> addToHomeSectionId = secId; showAddToHome = true },
@@ -1018,6 +1020,7 @@ fun DashboardContent(
     onReorderItems: (String, List<String>) -> Unit = { _, _ -> },
     onMoveItemToHome: (itemId: String, targetHomeId: String) -> Unit = { _, _ -> },
     onMoveItemToSection: (itemId: String, targetSectionId: String) -> Unit = { _, _ -> },
+    onCommitDragDrop: ((itemId: String, targetHomeId: String, targetSectionId: String?, targetIndex: Int?, originHomeId: String, originOrderedItemIds: List<String>?) -> Unit)? = null,
     onRemoveItem: (String) -> Unit = {},
     onInspectItem: (com.frerox.toolz.data.dashboard.DashboardGridItemEntity) -> Unit = {},
     onOpenAddToHome: (String?) -> Unit = {},
@@ -1067,6 +1070,18 @@ fun DashboardContent(
 
     val pagerPositionState = remember { mutableFloatStateOf(0f) }
 
+    // Stable identity for HomeGridPage: the lambda only forwards to the
+    // (stable) onSetEditMode callback, so keying on it keeps the page's
+    // param from changing on every DashboardContent recomposition.
+    val stableEnterEditMode: () -> Unit = remember(onSetEditMode) { { onSetEditMode(true) } }
+
+    // Latest onCreateSection without its identity: the call site passes an
+    // inline lambda recreated on every DashboardScreen recomposition, so
+    // keying a per-page remember on it would defeat the stabilization.
+    // Reading through rememberUpdatedState lets the per-page forward below
+    // key only on home.id.
+    val latestCreateSection by rememberUpdatedState(onCreateSection)
+
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
 
@@ -1084,21 +1099,6 @@ fun DashboardContent(
                 onSettingsClick = { onNavigate(Screen.Settings.route) },
                 onToolLongClick = { toolForDetail = it },
             )
-
-            AnimatedVisibility(
-                visible = isEditMode,
-                enter = DashMotion.expandIn,
-                exit = DashMotion.shrinkOut,
-            ) {
-                val activeHomeTitle = homes.find { it.id == selectedHomeId }?.title ?: "Home"
-                HomeEditTopBar(
-                    homeTitle = activeHomeTitle,
-                    onAddClick = { onOpenAddToHome(null) },
-                    onManageHomesClick = onOpenHomeManager,
-                    onActionsClick = onOpenControlEditor,
-                    onDoneClick = { onSetEditMode(false) },
-                )
-            }
 
             // ── Swipeable homes pager (phone home-screen paradigm) ──────────
             if (homes.isNotEmpty()) {
@@ -1143,36 +1143,96 @@ fun DashboardContent(
                 val visibleRoutes = remember(allTools) { allTools.map { it.route }.toSet() }
                 val scope = rememberCoroutineScope()
 
+                var switchJob by remember { mutableStateOf<Job?>(null) }
+                // The switch lambda sets homeSwitchInFlight on the coordinator
+                // that rememberHomeDragCoordinator is still constructing, so
+                // it reaches it through this holder instead of capturing the
+                // val being initialized. The coordinator instance is stable
+                // (remembered inside rememberHomeDragCoordinator).
+                val dragCoordinatorRef = remember { mutableStateOf<HomeDragCoordinator?>(null) }
+
                 val dragCoordinator = rememberHomeDragCoordinator(
                     canSwitchHome = { delta -> pagerState.currentPage + delta in homes.indices },
                     onSwitchHome = { delta ->
-                        scope.launch {
-                            pagerState.animateScrollToPage(
-                                page = (pagerState.currentPage + delta).coerceIn(homes.indices),
-                                animationSpec = tween(420, easing = FastOutSlowInEasing),
-                            )
+                        if (homes.isNotEmpty()) {
+                            switchJob?.cancel()
+                            dragCoordinatorRef.value?.homeSwitchInFlight = true
+                            val targetPage = (pagerState.currentPage + delta).coerceIn(homes.indices)
+                            var launchedJob: Job? = null
+                            launchedJob = scope.launch {
+                                try {
+                                    pagerState.animateScrollToPage(
+                                        page = targetPage,
+                                        animationSpec = tween(300, easing = FastOutSlowInEasing),
+                                    )
+                                } finally {
+                                    if (switchJob === launchedJob) {
+                                        dragCoordinatorRef.value?.homeSwitchInFlight = false
+                                    }
+                                }
+                            }
+                            switchJob = launchedJob
                         }
                     },
                     onDropOnHome = { itemId, homeId -> onMoveItemToHome(itemId, homeId) },
                     onDropOnSection = { itemId, secId -> onMoveItemToSection(itemId, secId) },
+                    onCommitDragDrop = onCommitDragDrop,
+                    onCancelPageSwitch = { switchJob?.cancel() },
                     homeTitle = { id -> homes.firstOrNull { it.id == id }?.title },
                     targetHomeTitle = { delta -> homes.getOrNull(pagerState.currentPage + delta)?.title },
                     targetHomeId = { delta -> homes.getOrNull(pagerState.currentPage + delta)?.id },
                     sectionHome = { secId -> sections.firstOrNull { it.id == secId }?.homeId },
                     sectionTitle = { secId -> sections.firstOrNull { it.id == secId }?.title },
+                    firstSectionOf = { homeId ->
+                        sections.filter { it.homeId == homeId }.minByOrNull { it.sortOrder }?.id
+                    },
                 )
-                LaunchedEffect(pagerState.settledPage, homes) {
-                    dragCoordinator.hoverHomeId = homes.getOrNull(pagerState.settledPage)?.id
+                SideEffect {
+                    dragCoordinatorRef.value = dragCoordinator
                 }
+                LaunchedEffect(pagerState.settledPage, homes) {
+                    // While a drag-driven switch is in flight the coordinator
+                    // already holds the optimistic destination hover; the
+                    // settled page must not overwrite it mid-animation.
+                    // homeSwitchInFlight itself is cleared by the switch job's
+                    // finally (and by coordinator.cancel()), not here.
+                    val switchInFlight = dragCoordinator.item != null && dragCoordinator.homeSwitchInFlight
+                    if (!switchInFlight) {
+                        dragCoordinator.hoverHomeId = homes.getOrNull(pagerState.settledPage)?.id
+                    }
+                }
+
+                // Animated top inset for the floating edit top bar: the bar
+                // overlays the pager instead of taking layout space, so this
+                // padding slides pager content down just enough (~80dp clears
+                // the bar's bottom) to keep the hero edit row reachable.
+                val topBarInset by animateDpAsState(
+                    targetValue = if (isEditMode) 80.dp else 0.dp,
+                    animationSpec = tween(
+                        durationMillis = if (performanceMode) 0 else 240,
+                        easing = FastOutSlowInEasing,
+                    ),
+                    label = "pagerTopBarInset",
+                )
 
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     HorizontalPager(
                         state = pagerState,
                         // Keep origin pages composed during cross-home drags so
                         // the held cell is not disposed mid-traverse.
-                        beyondViewportPageCount = (homes.size - 1).coerceIn(1, 5),
+                        // Idle keeps a single neighbor page. Edit mode also
+                        // composes every home: the compose cost lands on the
+                        // edit-entry frame (already animating with the top-bar
+                        // morph) instead of the first drag frame, and `dropping`
+                        // keeps pages alive through the post-release settle
+                        // instead of disposing them mid-animation.
+                        beyondViewportPageCount = if (isEditMode || dragCoordinator.item != null || dragCoordinator.dropping) {
+                            (homes.size - 1).coerceAtLeast(1)
+                        } else {
+                            1
+                        },
                         userScrollEnabled = dragCoordinator.item == null,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().padding(top = topBarInset),
                     ) { pageIdx ->
                         val home = homes[pageIdx]
                         val homeItems = remember(allGridItems, home.id, visibleRoutes) {
@@ -1184,6 +1244,20 @@ fun DashboardContent(
                                 }
                                 .sortedBy { it.sortOrder }
                         }
+                        val homeSections = remember(sections, home.id) {
+                            sections.filter { it.homeId == home.id }.sortedBy { it.sortOrder }
+                        }
+                        // Stable per-home forwards: remembered by home id so a
+                        // pager slot reused for another home rebinds instead of
+                        // capturing the previous page's id.
+                        val onCreateSectionForHome: (String) -> Unit =
+                            remember(home.id) {
+                                { title -> latestCreateSection(home.id, title) }
+                            }
+                        val onReorderSectionsForHome: (List<String>) -> Unit =
+                            remember(onReorderSections, home.id) {
+                                { orderedIds -> onReorderSections(home.id, orderedIds) }
+                            }
                         // Cap + centre the page on tablet/foldable widths (and keep it on
                         // the first pane across a separating vertical hinge) without
                         // changing the pager page itself, so page swipes are unaffected.
@@ -1225,7 +1299,7 @@ fun DashboardContent(
                             isEditMode = isEditMode,
                             gridColumns = gridColumns,
                             showToolLabels = showToolLabels,
-                            onEnterEditMode = { onSetEditMode(true) },
+                            onEnterEditMode = stableEnterEditMode,
                             onNavigate = onNavigate,
                             onExecuteAction = onExecuteAction,
                             onResizeItem = onResizeItem,
@@ -1241,15 +1315,13 @@ fun DashboardContent(
                             onToggleOffline = onToggleOffline,
                             onTogglePerformance = onTogglePerformance,
                             onNewsClick = onNewsClick,
-                            sections = remember(sections, home.id) {
-                                sections.filter { it.homeId == home.id }.sortedBy { it.sortOrder }
-                            },
+                            sections = homeSections,
                             onToggleSectionEnabled = onToggleSectionEnabled,
                             onToggleSectionCollapsed = onToggleSectionCollapsed,
                             onRenameSection = onRenameSection,
                             onDeleteSection = onDeleteSection,
-                            onCreateSection = { title -> onCreateSection(home.id, title) },
-                            onReorderSections = { orderedIds -> onReorderSections(home.id, orderedIds) },
+                            onCreateSection = onCreateSectionForHome,
+                            onReorderSections = onReorderSectionsForHome,
                             topChrome = if (home.id == com.frerox.toolz.data.dashboard.DashboardLayoutRepository.HOME_ID_MAIN) {
                                 {
                                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1296,6 +1368,21 @@ fun DashboardContent(
                             }
                         }
                     }
+                    // Edit chrome floats over the pager instead of taking
+                    // layout space above it, so entering/exiting edit mode
+                    // never resizes the pager viewport. HomeEditTopBar runs
+                    // its own morph from `visible`; keeping it composed here
+                    // gives the reverse morph on exit. It sits above the
+                    // pager (clickable) but below HomeDragOverlay, whose
+                    // ghost never intercepts touches.
+                    HomeEditTopBar(
+                        homeTitle = homes.find { it.id == selectedHomeId }?.title ?: "Home",
+                        onAddClick = { onOpenAddToHome(null) },
+                        onManageHomesClick = onOpenHomeManager,
+                        onActionsClick = onOpenControlEditor,
+                        onDoneClick = { onSetEditMode(false) },
+                        visible = isEditMode,
+                    )
                     HomeDragOverlay(dragCoordinator)
                 }
             } else if (!homesResolved) {

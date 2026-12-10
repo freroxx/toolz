@@ -18,16 +18,20 @@
 package com.frerox.toolz.ui.screens.dashboard
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -339,9 +343,15 @@ fun DashboardStatusHero(
                 )
             }
 
-            if (isEditMode) {
-                Spacer(Modifier.width(DashSpace.M))
+            AnimatedVisibility(
+                visible = isEditMode,
+                enter = fadeIn(tween(if (performanceMode) 0 else 180, easing = FastOutSlowInEasing)) +
+                    expandHorizontally(tween(if (performanceMode) 0 else 220, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(if (performanceMode) 0 else 140)) +
+                    shrinkHorizontally(tween(if (performanceMode) 0 else 180, easing = FastOutSlowInEasing)),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.width(DashSpace.M))
                     Icon(
                         imageVector = Icons.Rounded.Lock,
                         contentDescription = "Fixed position",
@@ -434,6 +444,7 @@ private fun StatusHeroUnit(
             badgeContentColor = badgeContentColor,
             reservedTextHeight = reservedTextHeight,
             showIconWell = showIconWell,
+            performanceMode = performanceMode,
         )
         return
     }
@@ -482,6 +493,7 @@ private fun StatusHeroUnit(
             badgeContentColor = badgeContentColor,
             reservedTextHeight = reservedTextHeight,
             showIconWell = showIconWell,
+            performanceMode = performanceMode,
         )
     }
 }
@@ -496,6 +508,7 @@ private fun StatusHeroUnitContent(
     badgeContentColor: Color,
     reservedTextHeight: Dp,
     showIconWell: Boolean,
+    performanceMode: Boolean = false,
 ) {
     val isClock = state.id == "timer_running" || state.id == "pomodoro" || state.id == "stopwatch" || state.id == "recording"
     // One headline style for every candidate. The old length/music-based
@@ -529,33 +542,50 @@ private fun StatusHeroUnitContent(
             )
         }
 
-        if (showIconWell) {
-            Spacer(Modifier.width(DashSpace.M))
-            // Hero status icon (not a tool icon): keep the existing flat
-            // tile well — one container colour, no gradient/glow/dot. The
-            // slot is fixed-size and always reserved in non-edit mode so
-            // the text column never reflows when the candidate changes;
-            // the greeting's sun/moon icon now shows (quietly, ambient)
-            // instead of being discarded.
-            Surface(
-                shape = DashShape.Tile,
-                color = badgeContainer,
-                contentColor = badgeContentColor,
-            ) {
-                Box(
-                    modifier = Modifier.size(36.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = resolveStatusIcon(state),
-                        // Decorative: the merged hero semantics already read
-                        // eyebrow + headline, which say what this icon shows.
-                        // A description here would be a second TalkBack stop
-                        // repeating the same words, and tier never needs a
-                        // separate spoken label — the text carries it.
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
+        // Fixed 36dp well slot reserved in BOTH modes: edit mode crossfades
+        // the well out to an empty slot of the same size, so entering edit
+        // mode never widens the text column with a snap.
+        Spacer(Modifier.width(DashSpace.M))
+        Box(
+            modifier = Modifier.size(36.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Crossfade(
+                targetState = showIconWell,
+                animationSpec = tween(
+                    durationMillis = if (performanceMode) 0 else 180,
+                    easing = FastOutSlowInEasing,
+                ),
+                label = "statusIconWell",
+            ) { showWell ->
+                if (showWell) {
+                    // Hero status icon (not a tool icon): keep the existing flat
+                    // tile well — one container colour, no gradient/glow/dot. The
+                    // slot is fixed-size and always reserved in both modes so
+                    // the text column never reflows when the candidate changes
+                    // or edit mode toggles; the greeting's sun/moon icon now
+                    // shows (quietly, ambient) instead of being discarded.
+                    Surface(
+                        shape = DashShape.Tile,
+                        color = badgeContainer,
+                        contentColor = badgeContentColor,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(36.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = resolveStatusIcon(state),
+                                // Decorative: the merged hero semantics already read
+                                // eyebrow + headline, which say what this icon shows.
+                                // A description here would be a second TalkBack stop
+                                // repeating the same words, and tier never needs a
+                                // separate spoken label — the text carries it.
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

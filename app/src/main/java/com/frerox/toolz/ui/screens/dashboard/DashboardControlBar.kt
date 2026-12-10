@@ -17,12 +17,19 @@
 
 package com.frerox.toolz.ui.screens.dashboard
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -150,8 +157,10 @@ fun DashboardControlBar(
     // <340dp screen-width threshold let 6 buttons overflow (clipped) on
     // 340-360dp screens. Rail width = screen - page padding (DashSpace.Xl
     // per side); each button is a fixed 48dp touch target.
-    val editAddCount = if (isEditMode && actions.size < SettingsRepository.CONTROL_BAR_MAX_ITEMS) 1 else 0
-    val needsScroll = (actions.size + editAddCount) * 48 + 16 > screenWidthDp - 40
+    // The Add slot is reserved in both modes (see rail content), so the
+    // scroll decision must count it identically in edit and normal mode.
+    val addSlotCount = if (actions.size < SettingsRepository.CONTROL_BAR_MAX_ITEMS) 1 else 0
+    val needsScroll = (actions.size + addSlotCount) * 48 + 16 > screenWidthDp - 40
     val railShape = CircleShape
     val railScrollState = rememberScrollState()
 
@@ -193,11 +202,11 @@ fun DashboardControlBar(
                     ControlBarAction.DEVELOPER -> developerModeActive
                     else -> false
                 }
-                val icon = if (isActive && action.activeIcon != null) action.activeIcon else action.icon
                 val label = if (action == ControlBarAction.EDIT && isEditMode) "Done" else action.label
 
                 ControlBarButton(
-                    icon = icon,
+                    icon = action.icon,
+                    activeIcon = action.activeIcon,
                     label = label,
                     isActive = isActive,
                     hasBadge = hasBadge && !isEditMode,
@@ -233,20 +242,29 @@ fun DashboardControlBar(
                 )
             }
 
-            if (isEditMode && actions.size < SettingsRepository.CONTROL_BAR_MAX_ITEMS) {
-                IconButton(
-                    onClick = {
-                        vibrationManager?.vibrateTick()
-                        onOpenEditor()
-                    },
+            if (actions.size < SettingsRepository.CONTROL_BAR_MAX_ITEMS) {
+                // Constant 48dp slot in both modes: empty outside edit mode,
+                // so toggling edit never redistributes the SpaceEvenly rail.
+                Box(
                     modifier = Modifier.size(48.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Add control bar button",
-                        tint = cs.primary,
-                        modifier = Modifier.size(22.dp),
-                    )
+                    if (isEditMode) {
+                        IconButton(
+                            onClick = {
+                                vibrationManager?.vibrateTick()
+                                onOpenEditor()
+                            },
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Add control bar button",
+                                tint = cs.primary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -281,6 +299,7 @@ fun DashboardControlBar(
 @Composable
 private fun ControlBarButton(
     icon: ImageVector,
+    activeIcon: ImageVector? = null,
     label: String,
     isActive: Boolean,
     hasBadge: Boolean,
@@ -347,23 +366,49 @@ private fun ControlBarButton(
             // dot on top marked the same thing twice. The state is still
             // announced via the semantics contentDescription above.
             Box {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = tintColor,
-                    modifier = Modifier.size(21.dp),
-                )
+                if (activeIcon != null) {
+                    Crossfade(
+                        targetState = isActive,
+                        animationSpec = tween(
+                            durationMillis = if (perf) 0 else 180,
+                            easing = FastOutSlowInEasing,
+                        ),
+                        label = "ctrlBtnIcon",
+                    ) { active ->
+                        Icon(
+                            imageVector = if (active) activeIcon else icon,
+                            contentDescription = null,
+                            tint = tintColor,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                } else {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = tintColor,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
             }
         }
 
-        if (showRemoveBadge) {
+        AnimatedVisibility(
+            visible = showRemoveBadge,
+            modifier = Modifier.align(Alignment.TopEnd),
+            enter = if (perf) scaleIn(tween(0)) + fadeIn(tween(0))
+            else scaleIn(DashMotion.fastSpatial()) + fadeIn(DashMotion.fastSpatial()),
+            exit = if (perf) scaleOut(tween(0)) + fadeOut(tween(0))
+            else scaleOut(DashMotion.fastSpatial()) + fadeOut(DashMotion.fastSpatial()),
+        ) {
             // Visual badge stays small, but the touch target is the full
-            // 32dp box with its own button semantics.
+            // 32dp box with its own button semantics. Disabled while the
+            // exit animation runs (showRemoveBadge already reads false on
+            // recomposition) so a fading-out badge can't be tapped.
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
                     .size(32.dp)
-                    .clickable(role = Role.Button, onClick = onRemove)
+                    .clickable(enabled = showRemoveBadge, role = Role.Button, onClick = onRemove)
                     .semantics { contentDescription = "Remove $label" },
                 contentAlignment = Alignment.Center,
             ) {
