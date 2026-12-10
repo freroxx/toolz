@@ -55,26 +55,26 @@ drop policy if exists "messages_select_participants" on public.messages;
 create policy "messages_select_participants"
     on public.messages for select
     to authenticated
-    using (sender_id = auth.uid() or receiver_id = auth.uid());
+    using (sender_id = (select auth.uid()) or receiver_id = (select auth.uid()));
 
 drop policy if exists "messages_insert_sender" on public.messages;
 create policy "messages_insert_sender"
     on public.messages for insert
     to authenticated
-    with check (sender_id = auth.uid());
+    with check (sender_id = (select auth.uid()));
 
 drop policy if exists "messages_update_participants" on public.messages;
 create policy "messages_update_participants"
     on public.messages for update
     to authenticated
-    using (sender_id = auth.uid() or receiver_id = auth.uid())
-    with check (sender_id = auth.uid() or receiver_id = auth.uid());
+    using (sender_id = (select auth.uid()) or receiver_id = (select auth.uid()))
+    with check (sender_id = (select auth.uid()) or receiver_id = (select auth.uid()));
 
 drop policy if exists "messages_delete_sender" on public.messages;
 create policy "messages_delete_sender"
     on public.messages for delete
     to authenticated
-    using (sender_id = auth.uid());
+    using (sender_id = (select auth.uid()));
 
 -- ── message_reactions ────────────────────────────────────────────────────
 alter table public.message_reactions enable row level security;
@@ -84,11 +84,11 @@ create policy "message_reactions_select_participants"
     on public.message_reactions for select
     to authenticated
     using (
-        user_id = auth.uid()
+        user_id = (select auth.uid())
         or exists (
             select 1 from public.messages m
             where m.id = message_id
-              and (m.sender_id = auth.uid() or m.receiver_id = auth.uid())
+              and (m.sender_id = (select auth.uid()) or m.receiver_id = (select auth.uid()))
         )
     );
 
@@ -96,20 +96,20 @@ drop policy if exists "message_reactions_insert_own" on public.message_reactions
 create policy "message_reactions_insert_own"
     on public.message_reactions for insert
     to authenticated
-    with check (user_id = auth.uid());
+    with check (user_id = (select auth.uid()));
 
 drop policy if exists "message_reactions_update_own" on public.message_reactions;
 create policy "message_reactions_update_own"
     on public.message_reactions for update
     to authenticated
-    using (user_id = auth.uid())
-    with check (user_id = auth.uid());
+    using (user_id = (select auth.uid()))
+    with check (user_id = (select auth.uid()));
 
 drop policy if exists "message_reactions_delete_own" on public.message_reactions;
 create policy "message_reactions_delete_own"
     on public.message_reactions for delete
     to authenticated
-    using (user_id = auth.uid());
+    using (user_id = (select auth.uid()));
 
 -- ── friends ──────────────────────────────────────────────────────────────
 alter table public.friends enable row level security;
@@ -118,26 +118,26 @@ drop policy if exists "friends_select_participants" on public.friends;
 create policy "friends_select_participants"
     on public.friends for select
     to authenticated
-    using (user_a = auth.uid() or user_b = auth.uid());
+    using (user_a = (select auth.uid()) or user_b = (select auth.uid()));
 
 drop policy if exists "friends_insert_requester" on public.friends;
 create policy "friends_insert_requester"
     on public.friends for insert
     to authenticated
-    with check (user_a = auth.uid() and user_a <> user_b);
+    with check (user_a = (select auth.uid()) and user_a <> user_b);
 
 drop policy if exists "friends_update_participants" on public.friends;
 create policy "friends_update_participants"
     on public.friends for update
     to authenticated
-    using (user_a = auth.uid() or user_b = auth.uid())
-    with check (user_a = auth.uid() or user_b = auth.uid());
+    using (user_a = (select auth.uid()) or user_b = (select auth.uid()))
+    with check (user_a = (select auth.uid()) or user_b = (select auth.uid()));
 
 drop policy if exists "friends_delete_participants" on public.friends;
 create policy "friends_delete_participants"
     on public.friends for delete
     to authenticated
-    using (user_a = auth.uid() or user_b = auth.uid());
+    using (user_a = (select auth.uid()) or user_b = (select auth.uid()));
 
 -- ── profiles ─────────────────────────────────────────────────────────────
 -- Select is open to authenticated users: profile discovery and, critically, reading the
@@ -154,14 +154,14 @@ drop policy if exists "profiles_insert_own" on public.profiles;
 create policy "profiles_insert_own"
     on public.profiles for insert
     to authenticated
-    with check (id = auth.uid());
+    with check (id = (select auth.uid()));
 
 drop policy if exists "profiles_update_own" on public.profiles;
 create policy "profiles_update_own"
     on public.profiles for update
     to authenticated
-    using (id = auth.uid())
-    with check (id = auth.uid());
+    using (id = (select auth.uid()))
+    with check (id = (select auth.uid()));
 
 -- ── whisper_blocks ────────────────────────────────────────────────────────
 -- Blocking is private: a user may only see blocks they are part of (either side),
@@ -188,19 +188,19 @@ drop policy if exists "whisper_blocks_select_participant" on public.whisper_bloc
 create policy "whisper_blocks_select_participant"
     on public.whisper_blocks for select
     to authenticated
-    using (blocker_id = auth.uid() or blocked_id = auth.uid());
+    using (blocker_id = (select auth.uid()) or blocked_id = (select auth.uid()));
 
 drop policy if exists "whisper_blocks_insert_blocker" on public.whisper_blocks;
 create policy "whisper_blocks_insert_blocker"
     on public.whisper_blocks for insert
     to authenticated
-    with check (blocker_id = auth.uid() and blocker_id <> blocked_id);
+    with check (blocker_id = (select auth.uid()) and blocker_id <> blocked_id);
 
 drop policy if exists "whisper_blocks_delete_blocker" on public.whisper_blocks;
 create policy "whisper_blocks_delete_blocker"
     on public.whisper_blocks for delete
     to authenticated
-    using (blocker_id = auth.uid());
+    using (blocker_id = (select auth.uid()));
 
 -- ═══════════════ 20260821_whisper_hardening_fixes.sql ════
 -- Whisper hardening fixes (20260821)
@@ -261,7 +261,7 @@ drop policy if exists "friends_insert_requester" on public.friends;
 create policy "friends_insert_requester"
     on public.friends for insert
     to authenticated
-    with check (user_a = auth.uid() and user_a <> user_b and status = 'pending');
+    with check (user_a = (select auth.uid()) and user_a <> user_b and status = 'pending');
 
 -- ── 3. storage.objects policies for 'whisper-avatars' ────────────────────────
 -- Objects live at "<userId>/avatar.ext"; each operation is scoped to the caller's
@@ -270,26 +270,26 @@ drop policy if exists "whisper_avatars_select_own" on storage.objects;
 create policy "whisper_avatars_select_own"
     on storage.objects for select
     to authenticated
-    using (bucket_id = 'whisper-avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+    using (bucket_id = 'whisper-avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
 drop policy if exists "whisper_avatars_insert_own" on storage.objects;
 create policy "whisper_avatars_insert_own"
     on storage.objects for insert
     to authenticated
-    with check (bucket_id = 'whisper-avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+    with check (bucket_id = 'whisper-avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
 drop policy if exists "whisper_avatars_update_own" on storage.objects;
 create policy "whisper_avatars_update_own"
     on storage.objects for update
     to authenticated
-    using (bucket_id = 'whisper-avatars' and (storage.foldername(name))[1] = auth.uid()::text)
-    with check (bucket_id = 'whisper-avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+    using (bucket_id = 'whisper-avatars' and (storage.foldername(name))[1] = (select auth.uid())::text)
+    with check (bucket_id = 'whisper-avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
 drop policy if exists "whisper_avatars_delete_own" on storage.objects;
 create policy "whisper_avatars_delete_own"
     on storage.objects for delete
     to authenticated
-    using (bucket_id = 'whisper-avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+    using (bucket_id = 'whisper-avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
 -- ── 4. realtime publication wiring ────────────────────────────────────────────
 -- The client relies on Postgres Changes for these tables; each is added to the
@@ -354,26 +354,26 @@ drop policy if exists "whisper_upload_quota_select_own" on public.whisper_upload
 create policy "whisper_upload_quota_select_own"
     on public.whisper_upload_quota for select
     to authenticated
-    using (user_id = auth.uid());
+    using (user_id = (select auth.uid()));
 
 drop policy if exists "whisper_upload_quota_insert_own" on public.whisper_upload_quota;
 create policy "whisper_upload_quota_insert_own"
     on public.whisper_upload_quota for insert
     to authenticated
-    with check (user_id = auth.uid());
+    with check (user_id = (select auth.uid()));
 
 drop policy if exists "whisper_upload_quota_update_own" on public.whisper_upload_quota;
 create policy "whisper_upload_quota_update_own"
     on public.whisper_upload_quota for update
     to authenticated
-    using (user_id = auth.uid())
-    with check (user_id = auth.uid());
+    using (user_id = (select auth.uid()))
+    with check (user_id = (select auth.uid()));
 
 drop policy if exists "whisper_upload_quota_delete_own" on public.whisper_upload_quota;
 create policy "whisper_upload_quota_delete_own"
     on public.whisper_upload_quota for delete
     to authenticated
-    using (user_id = auth.uid());
+    using (user_id = (select auth.uid()));
 
 -- ═══════════════ 20260822_whisper_1_0_hardening.sql ══════
 -- 1.0 hardening: atomic quota + server tombstones
@@ -415,13 +415,13 @@ end $$;
 
 -- Ensure RLS policies exist (already created in 20260821, recreate idempotently)
 drop policy if exists "whisper_upload_quota_select_own" on public.whisper_upload_quota;
-create policy "whisper_upload_quota_select_own" on public.whisper_upload_quota for select to authenticated using (user_id = auth.uid());
+create policy "whisper_upload_quota_select_own" on public.whisper_upload_quota for select to authenticated using (user_id = (select auth.uid()));
 drop policy if exists "whisper_upload_quota_insert_own" on public.whisper_upload_quota;
-create policy "whisper_upload_quota_insert_own" on public.whisper_upload_quota for insert to authenticated with check (user_id = auth.uid());
+create policy "whisper_upload_quota_insert_own" on public.whisper_upload_quota for insert to authenticated with check (user_id = (select auth.uid()));
 drop policy if exists "whisper_upload_quota_update_own" on public.whisper_upload_quota;
-create policy "whisper_upload_quota_update_own" on public.whisper_upload_quota for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "whisper_upload_quota_update_own" on public.whisper_upload_quota for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 drop policy if exists "whisper_upload_quota_delete_own" on public.whisper_upload_quota;
-create policy "whisper_upload_quota_delete_own" on public.whisper_upload_quota for delete to authenticated using (user_id = auth.uid());
+create policy "whisper_upload_quota_delete_own" on public.whisper_upload_quota for delete to authenticated using (user_id = (select auth.uid()));
 
 -- Atomic increment RPC — serializes concurrent uploads, returns new count or raises.
 
@@ -435,11 +435,11 @@ create table if not exists public.whisper_deleted_tombstones (
 alter table public.whisper_deleted_tombstones enable row level security;
 
 drop policy if exists "whisper_tombstones_select_own" on public.whisper_deleted_tombstones;
-create policy "whisper_tombstones_select_own" on public.whisper_deleted_tombstones for select to authenticated using (user_id = auth.uid());
+create policy "whisper_tombstones_select_own" on public.whisper_deleted_tombstones for select to authenticated using (user_id = (select auth.uid()));
 drop policy if exists "whisper_tombstones_insert_own" on public.whisper_deleted_tombstones;
-create policy "whisper_tombstones_insert_own" on public.whisper_deleted_tombstones for insert to authenticated with check (user_id = auth.uid());
+create policy "whisper_tombstones_insert_own" on public.whisper_deleted_tombstones for insert to authenticated with check (user_id = (select auth.uid()));
 drop policy if exists "whisper_tombstones_delete_own" on public.whisper_deleted_tombstones;
-create policy "whisper_tombstones_delete_own" on public.whisper_deleted_tombstones for delete to authenticated using (user_id = auth.uid());
+create policy "whisper_tombstones_delete_own" on public.whisper_deleted_tombstones for delete to authenticated using (user_id = (select auth.uid()));
 
 -- Fast lookup for sync
 create index if not exists whisper_tombstones_user_id_idx on public.whisper_deleted_tombstones(user_id);
@@ -469,7 +469,7 @@ ALTER TABLE whisper_discover_quota ENABLE ROW LEVEL SECURITY;
 drop policy if exists "whisper_discover_quota_owner" on public.whisper_discover_quota;
 create policy "whisper_discover_quota_owner"
     ON whisper_discover_quota
-    USING (user_id = auth.uid());
+    USING (user_id = (select auth.uid()));
 
 -- ─────────────────────────────────────────────────────────────
 -- RPC: whisper_discover_profiles
@@ -673,7 +673,7 @@ drop policy if exists "whisper_upload_quota_select_own" on public.whisper_upload
 create policy "whisper_upload_quota_select_own"
     on public.whisper_upload_quota for select
     to authenticated
-    using (user_id = auth.uid());
+    using (user_id = (select auth.uid()));
 
 -- whisper_discover_quota: the 20260823 FOR ALL owner policy allowed every command;
 -- replace with SELECT-only own-row.
@@ -683,7 +683,7 @@ drop policy if exists "whisper_discover_quota_select_own" on public.whisper_disc
 create policy "whisper_discover_quota_select_own"
     on public.whisper_discover_quota for select
     to authenticated
-    using (user_id = auth.uid());
+    using (user_id = (select auth.uid()));
 
 -- ── 4. Explicit revoke of the legacy grants ──────────────────────────────
 -- Older migrations granted EXECUTE to authenticated on the (date) signatures dropped in
@@ -773,8 +773,8 @@ drop policy if exists "friends_update_participants" on public.friends;
 create policy "friends_update_participants"
     on public.friends for update
     to authenticated
-    using (user_a = auth.uid() or user_b = auth.uid())
-    with check (user_a = auth.uid() or user_b = auth.uid());
+    using (user_a = (select auth.uid()) or user_b = (select auth.uid()))
+    with check (user_a = (select auth.uid()) or user_b = (select auth.uid()));
 
 -- ── 7. whisper_purge_account_data ────────────────────────────────────────
 -- Single-transaction purge mirroring whisper-delete-account's former cleanup list
@@ -1108,26 +1108,26 @@ drop policy if exists "whisper_fcm_tokens_select_own" on public.whisper_fcm_toke
 create policy "whisper_fcm_tokens_select_own"
     on public.whisper_fcm_tokens
     for select
-    using (user_id = auth.uid());
+    using (user_id = (select auth.uid()));
 
 drop policy if exists "whisper_fcm_tokens_insert_own" on public.whisper_fcm_tokens;
 create policy "whisper_fcm_tokens_insert_own"
     on public.whisper_fcm_tokens
     for insert
-    with check (user_id = auth.uid());
+    with check (user_id = (select auth.uid()));
 
 drop policy if exists "whisper_fcm_tokens_update_own" on public.whisper_fcm_tokens;
 create policy "whisper_fcm_tokens_update_own"
     on public.whisper_fcm_tokens
     for update
-    using (user_id = auth.uid())
-    with check (user_id = auth.uid());
+    using (user_id = (select auth.uid()))
+    with check (user_id = (select auth.uid()));
 
 drop policy if exists "whisper_fcm_tokens_delete_own" on public.whisper_fcm_tokens;
 create policy "whisper_fcm_tokens_delete_own"
     on public.whisper_fcm_tokens
     for delete
-    using (user_id = auth.uid());
+    using (user_id = (select auth.uid()));
 
 create index if not exists whisper_fcm_tokens_token_idx
     on public.whisper_fcm_tokens(token);
@@ -1160,10 +1160,10 @@ create policy prekeys_read on public.whisper_prekeys
 -- Only the owner writes their own bundle rows.
 drop policy if exists prekeys_write_own on public.whisper_prekeys;
 create policy prekeys_write_own on public.whisper_prekeys
-    for insert to authenticated with check (account = auth.uid());
+    for insert to authenticated with check (account = (select auth.uid()));
 drop policy if exists prekeys_delete_own on public.whisper_prekeys;
 create policy prekeys_delete_own on public.whisper_prekeys
-    for delete to authenticated using (account = auth.uid());
+    for delete to authenticated using (account = (select auth.uid()));
 -- No UPDATE policy: prekeys are immutable once published (rotate = new kid).
 
 create index if not exists whisper_prekeys_account_kind_idx
@@ -1240,24 +1240,24 @@ alter table public.whisper_typing_signals enable row level security;
 drop policy if exists "whisper_typing_participant_select" on public.whisper_typing_signals;
 create policy "whisper_typing_participant_select"
   on public.whisper_typing_signals for select to authenticated
-  using (sender_id = auth.uid() or receiver_id = auth.uid());
+  using (sender_id = (select auth.uid()) or receiver_id = (select auth.uid()));
 
 -- Only the SENDER writes their own signal (insert fresh / refresh theirs / clear).
 drop policy if exists "whisper_typing_sender_insert" on public.whisper_typing_signals;
 create policy "whisper_typing_sender_insert"
   on public.whisper_typing_signals for insert to authenticated
-  with check (sender_id = auth.uid());
+  with check (sender_id = (select auth.uid()));
 
 drop policy if exists "whisper_typing_sender_update" on public.whisper_typing_signals;
 create policy "whisper_typing_sender_update"
   on public.whisper_typing_signals for update to authenticated
-  using (sender_id = auth.uid())
-  with check (sender_id = auth.uid());
+  using (sender_id = (select auth.uid()))
+  with check (sender_id = (select auth.uid()));
 
 drop policy if exists "whisper_typing_sender_delete" on public.whisper_typing_signals;
 create policy "whisper_typing_sender_delete"
   on public.whisper_typing_signals for delete to authenticated
-  using (sender_id = auth.uid());
+  using (sender_id = (select auth.uid()));
 
 -- Realtime publication membership (idempotent), so receivers subscribed to postgres
 -- changes get instant refreshes; REST polling remains the fallback lane.
@@ -1397,17 +1397,17 @@ ALTER TABLE public.whisper_blocks ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "whisper_blocks_select_participant" ON public.whisper_blocks;
 CREATE POLICY "whisper_blocks_select_participant"
     ON public.whisper_blocks FOR SELECT TO authenticated
-    USING (blocker_id = auth.uid() OR blocked_id = auth.uid());
+    USING (blocker_id = (select auth.uid()) OR blocked_id = (select auth.uid()));
 
 DROP POLICY IF EXISTS "whisper_blocks_insert_blocker" ON public.whisper_blocks;
 CREATE POLICY "whisper_blocks_insert_blocker"
     ON public.whisper_blocks FOR INSERT TO authenticated
-    WITH CHECK (blocker_id = auth.uid() AND blocker_id <> blocked_id);
+    WITH CHECK (blocker_id = (select auth.uid()) AND blocker_id <> blocked_id);
 
 DROP POLICY IF EXISTS "whisper_blocks_delete_blocker" ON public.whisper_blocks;
 CREATE POLICY "whisper_blocks_delete_blocker"
     ON public.whisper_blocks FOR DELETE TO authenticated
-    USING (blocker_id = auth.uid());
+    USING (blocker_id = (select auth.uid()));
 
 -- Fast lookup for trigger (block check)
 CREATE INDEX IF NOT EXISTS idx_whisper_blocks_pair ON public.whisper_blocks (blocker_id, blocked_id);
@@ -2239,18 +2239,18 @@ alter table public.whisper_group_members enable row level security;
 -- satisfies user_id = auth.uid()).
 drop policy if exists "whisper_group_members_select_own" on public.whisper_group_members;
 create policy "whisper_group_members_select_own" on public.whisper_group_members
-    for select using (user_id = auth.uid());
+    for select using (user_id = (select auth.uid()));
 
 -- Invite-accept = insert own row; admin-add = admin inserts a friend's row
 -- (friends-only is enforced client-side; server sees membership only).
 drop policy if exists "whisper_group_members_insert" on public.whisper_group_members;
 create policy "whisper_group_members_insert" on public.whisper_group_members
     for insert with check (
-        user_id = auth.uid()
+        user_id = (select auth.uid())
         or exists (
             select 1 from public.whisper_group_members m
             where m.group_id = whisper_group_members.group_id
-              and m.user_id = auth.uid() and m.role = 'admin'
+              and m.user_id = (select auth.uid()) and m.role = 'admin'
         )
     );
 
@@ -2258,11 +2258,11 @@ create policy "whisper_group_members_insert" on public.whisper_group_members
 drop policy if exists "whisper_group_members_delete" on public.whisper_group_members;
 create policy "whisper_group_members_delete" on public.whisper_group_members
     for delete using (
-        user_id = auth.uid()
+        user_id = (select auth.uid())
         or exists (
             select 1 from public.whisper_group_members m
             where m.group_id = whisper_group_members.group_id
-              and m.user_id = auth.uid() and m.role = 'admin'
+              and m.user_id = (select auth.uid()) and m.role = 'admin'
         )
     );
 
@@ -2273,7 +2273,7 @@ create policy "whisper_group_members_update_admin" on public.whisper_group_membe
         exists (
             select 1 from public.whisper_group_members m
             where m.group_id = whisper_group_members.group_id
-              and m.user_id = auth.uid() and m.role = 'admin'
+              and m.user_id = (select auth.uid()) and m.role = 'admin'
         )
     );
 
@@ -2282,13 +2282,13 @@ create policy "whisper_groups_select_member" on public.whisper_groups
     for select using (
         exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_groups.id and m.user_id = auth.uid()
+            where m.group_id = whisper_groups.id and m.user_id = (select auth.uid())
         )
     );
 
 drop policy if exists "whisper_groups_insert_own" on public.whisper_groups;
 create policy "whisper_groups_insert_own" on public.whisper_groups
-    for insert with check (created_by = auth.uid());
+    for insert with check (created_by = (select auth.uid()));
 
 drop policy if exists "whisper_groups_update_admin" on public.whisper_groups;
 create policy "whisper_groups_update_admin" on public.whisper_groups
@@ -2296,7 +2296,7 @@ create policy "whisper_groups_update_admin" on public.whisper_groups
         exists (
             select 1 from public.whisper_group_members m
             where m.group_id = whisper_groups.id
-              and m.user_id = auth.uid() and m.role = 'admin'
+              and m.user_id = (select auth.uid()) and m.role = 'admin'
         )
     );
 
@@ -2326,17 +2326,17 @@ create policy "whisper_group_events_select_member" on public.whisper_group_event
     for select using (
         exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_group_events.group_id and m.user_id = auth.uid()
+            where m.group_id = whisper_group_events.group_id and m.user_id = (select auth.uid())
         )
     );
 
 drop policy if exists "whisper_group_events_insert_member" on public.whisper_group_events;
 create policy "whisper_group_events_insert_member" on public.whisper_group_events
     for insert with check (
-        actor = auth.uid()
+        actor = (select auth.uid())
         and exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_group_events.group_id and m.user_id = auth.uid()
+            where m.group_id = whisper_group_events.group_id and m.user_id = (select auth.uid())
         )
     );
 
@@ -2367,17 +2367,17 @@ create policy "whisper_group_messages_select_member" on public.whisper_group_mes
     for select using (
         exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_group_messages.group_id and m.user_id = auth.uid()
+            where m.group_id = whisper_group_messages.group_id and m.user_id = (select auth.uid())
         )
     );
 
 drop policy if exists "whisper_group_messages_insert_member" on public.whisper_group_messages;
 create policy "whisper_group_messages_insert_member" on public.whisper_group_messages
     for insert with check (
-        sender_id = auth.uid()
+        sender_id = (select auth.uid())
         and exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_group_messages.group_id and m.user_id = auth.uid()
+            where m.group_id = whisper_group_messages.group_id and m.user_id = (select auth.uid())
         )
     );
 
@@ -2386,7 +2386,7 @@ create policy "whisper_group_messages_insert_member" on public.whisper_group_mes
 -- Deletes are sender-only (sender-side wipe; best-effort, like 1:1).
 drop policy if exists "whisper_group_messages_delete_sender" on public.whisper_group_messages;
 create policy "whisper_group_messages_delete_sender" on public.whisper_group_messages
-    for delete using (sender_id = auth.uid());
+    for delete using (sender_id = (select auth.uid()));
 
 create index if not exists whisper_group_messages_group_created_idx
     on public.whisper_group_messages (group_id, created_at);
@@ -2581,20 +2581,20 @@ alter table public.whisper_group_invites enable row level security;
 -- Invitee reads + deletes (join/decline) only their own rows.
 drop policy if exists "whisper_group_invites_select_own" on public.whisper_group_invites;
 create policy "whisper_group_invites_select_own" on public.whisper_group_invites
-    for select using (user_id = auth.uid());
+    for select using (user_id = (select auth.uid()));
 
 drop policy if exists "whisper_group_invites_delete_own" on public.whisper_group_invites;
 create policy "whisper_group_invites_delete_own" on public.whisper_group_invites
-    for delete using (user_id = auth.uid());
+    for delete using (user_id = (select auth.uid()));
 
 -- Invite (member with invite rights) and cancel (admin) write paths.
 drop policy if exists "whisper_group_invites_insert_inviter" on public.whisper_group_invites;
 create policy "whisper_group_invites_insert_inviter" on public.whisper_group_invites
     for insert with check (
-        invited_by = auth.uid()
+        invited_by = (select auth.uid())
         and exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_group_invites.group_id and m.user_id = auth.uid()
+            where m.group_id = whisper_group_invites.group_id and m.user_id = (select auth.uid())
         )
     );
 
@@ -2604,7 +2604,7 @@ create policy "whisper_group_invites_delete_admin" on public.whisper_group_invit
         exists (
             select 1 from public.whisper_group_members m
             where m.group_id = whisper_group_invites.group_id
-              and m.user_id = auth.uid() and m.role = 'admin'
+              and m.user_id = (select auth.uid()) and m.role = 'admin'
         )
     );
 
@@ -2785,11 +2785,11 @@ create policy "whisper_groups_select_member" on public.whisper_groups
     for select using (
         exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_groups.id and m.user_id = auth.uid()
+            where m.group_id = whisper_groups.id and m.user_id = (select auth.uid())
         )
         or exists (
             select 1 from public.whisper_group_invites i
-            where i.group_id = whisper_groups.id and i.user_id = auth.uid()
+            where i.group_id = whisper_groups.id and i.user_id = (select auth.uid())
         )
     );
 
@@ -2803,17 +2803,17 @@ create policy "whisper_groups_select_member" on public.whisper_groups
 drop policy if exists "whisper_group_events_insert_member" on public.whisper_group_events;
 create policy "whisper_group_events_insert_member" on public.whisper_group_events
     for insert with check (
-        actor = auth.uid()
+        actor = (select auth.uid())
         and (
             exists (
                 select 1 from public.whisper_group_members m
-                where m.group_id = whisper_group_events.group_id and m.user_id = auth.uid()
+                where m.group_id = whisper_group_events.group_id and m.user_id = (select auth.uid())
             )
             or (
                 type in ('join', 'decline')
                 and exists (
                     select 1 from public.whisper_group_invites i
-                    where i.group_id = whisper_group_events.group_id and i.user_id = auth.uid()
+                    where i.group_id = whisper_group_events.group_id and i.user_id = (select auth.uid())
                 )
             )
         )
@@ -2883,11 +2883,11 @@ create policy "whisper_groups_delete_last_member" on public.whisper_groups
     for delete using (
         exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_groups.id and m.user_id = auth.uid()
+            where m.group_id = whisper_groups.id and m.user_id = (select auth.uid())
         )
         and not exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_groups.id and m.user_id <> auth.uid()
+            where m.group_id = whisper_groups.id and m.user_id <> (select auth.uid())
         )
     );
 
@@ -2911,17 +2911,17 @@ create policy "whisper_group_receipts_select_member" on public.whisper_group_rec
     for select using (
         exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_group_receipts.group_id and m.user_id = auth.uid()
+            where m.group_id = whisper_group_receipts.group_id and m.user_id = (select auth.uid())
         )
     );
 
 drop policy if exists "whisper_group_receipts_insert_own" on public.whisper_group_receipts;
 create policy "whisper_group_receipts_insert_own" on public.whisper_group_receipts
     for insert with check (
-        user_id = auth.uid()
+        user_id = (select auth.uid())
         and exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_group_receipts.group_id and m.user_id = auth.uid()
+            where m.group_id = whisper_group_receipts.group_id and m.user_id = (select auth.uid())
         )
     );
 
@@ -2942,7 +2942,7 @@ create policy "whisper_group_typing_select_member" on public.whisper_group_typin
     for select using (
         exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_group_typing.group_id and m.user_id = auth.uid()
+            where m.group_id = whisper_group_typing.group_id and m.user_id = (select auth.uid())
         )
     );
 
@@ -2952,17 +2952,17 @@ create policy "whisper_group_typing_select_member" on public.whisper_group_typin
 drop policy if exists "whisper_group_typing_write_own" on public.whisper_group_typing;
 create policy "whisper_group_typing_write_own" on public.whisper_group_typing
     for all using (
-        user_id = auth.uid()
+        user_id = (select auth.uid())
         and exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_group_typing.group_id and m.user_id = auth.uid()
+            where m.group_id = whisper_group_typing.group_id and m.user_id = (select auth.uid())
         )
     )
     with check (
-        user_id = auth.uid()
+        user_id = (select auth.uid())
         and exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_group_typing.group_id and m.user_id = auth.uid()
+            where m.group_id = whisper_group_typing.group_id and m.user_id = (select auth.uid())
         )
     );
 
@@ -3163,24 +3163,24 @@ create policy "whisper_group_reactions_select_member" on public.whisper_group_re
     for select using (
         exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_group_reactions.group_id and m.user_id = auth.uid()
+            where m.group_id = whisper_group_reactions.group_id and m.user_id = (select auth.uid())
         )
     );
 
 drop policy if exists "whisper_group_reactions_write_own" on public.whisper_group_reactions;
 create policy "whisper_group_reactions_write_own" on public.whisper_group_reactions
     for all using (
-        user_id = auth.uid()
+        user_id = (select auth.uid())
         and exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_group_reactions.group_id and m.user_id = auth.uid()
+            where m.group_id = whisper_group_reactions.group_id and m.user_id = (select auth.uid())
         )
     )
     with check (
-        user_id = auth.uid()
+        user_id = (select auth.uid())
         and exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_group_reactions.group_id and m.user_id = auth.uid()
+            where m.group_id = whisper_group_reactions.group_id and m.user_id = (select auth.uid())
         )
     );
 
@@ -3233,11 +3233,11 @@ alter table public.whisper_group_join_requests enable row level security;
 drop policy if exists "whisper_group_join_requests_select" on public.whisper_group_join_requests;
 create policy "whisper_group_join_requests_select" on public.whisper_group_join_requests
     for select using (
-        user_id = auth.uid()
+        user_id = (select auth.uid())
         or exists (
             select 1 from public.whisper_group_members m
             where m.group_id = whisper_group_join_requests.group_id
-              and m.user_id = auth.uid() and m.role = 'admin'
+              and m.user_id = (select auth.uid()) and m.role = 'admin'
         )
     );
 
@@ -3245,17 +3245,17 @@ create policy "whisper_group_join_requests_select" on public.whisper_group_join_
 -- checked client-side before showing the button, like invites).
 drop policy if exists "whisper_group_join_requests_insert_own" on public.whisper_group_join_requests;
 create policy "whisper_group_join_requests_insert_own" on public.whisper_group_join_requests
-    for insert with check (user_id = auth.uid());
+    for insert with check (user_id = (select auth.uid()));
 
 -- Requester may withdraw; admins may deny.
 drop policy if exists "whisper_group_join_requests_delete" on public.whisper_group_join_requests;
 create policy "whisper_group_join_requests_delete" on public.whisper_group_join_requests
     for delete using (
-        user_id = auth.uid()
+        user_id = (select auth.uid())
         or exists (
             select 1 from public.whisper_group_members m
             where m.group_id = whisper_group_join_requests.group_id
-              and m.user_id = auth.uid() and m.role = 'admin'
+              and m.user_id = (select auth.uid()) and m.role = 'admin'
         )
     );
 
@@ -3333,11 +3333,11 @@ create policy "whisper_group_events_select_member" on public.whisper_group_event
     for select using (
         exists (
             select 1 from public.whisper_group_members m
-            where m.group_id = whisper_group_events.group_id and m.user_id = auth.uid()
+            where m.group_id = whisper_group_events.group_id and m.user_id = (select auth.uid())
         )
         or exists (
             select 1 from public.whisper_group_invites i
-            where i.group_id = whisper_group_events.group_id and i.user_id = auth.uid()
+            where i.group_id = whisper_group_events.group_id and i.user_id = (select auth.uid())
         )
     );
 
@@ -3384,26 +3384,26 @@ drop policy if exists "whisper_push_targets_select_own" on public.whisper_push_t
 create policy "whisper_push_targets_select_own"
     on public.whisper_push_targets
     for select
-    using (user_id = auth.uid());
+    using (user_id = (select auth.uid()));
 
 drop policy if exists "whisper_push_targets_insert_own" on public.whisper_push_targets;
 create policy "whisper_push_targets_insert_own"
     on public.whisper_push_targets
     for insert
-    with check (user_id = auth.uid());
+    with check (user_id = (select auth.uid()));
 
 drop policy if exists "whisper_push_targets_update_own" on public.whisper_push_targets;
 create policy "whisper_push_targets_update_own"
     on public.whisper_push_targets
     for update
-    using (user_id = auth.uid())
-    with check (user_id = auth.uid());
+    using (user_id = (select auth.uid()))
+    with check (user_id = (select auth.uid()));
 
 drop policy if exists "whisper_push_targets_delete_own" on public.whisper_push_targets;
 create policy "whisper_push_targets_delete_own"
     on public.whisper_push_targets
     for delete
-    using (user_id = auth.uid());
+    using (user_id = (select auth.uid()));
 
 -- Stale-endpoint pruning (push service replied 404/410 for that endpoint).
 create index if not exists whisper_push_targets_endpoint_idx
@@ -3454,26 +3454,26 @@ drop policy if exists "whisper_devices_select_own" on public.whisper_devices;
 create policy "whisper_devices_select_own"
     on public.whisper_devices
     for select
-    using (user_id = auth.uid());
+    using (user_id = (select auth.uid()));
 
 drop policy if exists "whisper_devices_insert_own" on public.whisper_devices;
 create policy "whisper_devices_insert_own"
     on public.whisper_devices
     for insert
-    with check (user_id = auth.uid());
+    with check (user_id = (select auth.uid()));
 
 drop policy if exists "whisper_devices_update_own" on public.whisper_devices;
 create policy "whisper_devices_update_own"
     on public.whisper_devices
     for update
-    using (user_id = auth.uid())
-    with check (user_id = auth.uid());
+    using (user_id = (select auth.uid()))
+    with check (user_id = (select auth.uid()));
 
 drop policy if exists "whisper_devices_delete_own" on public.whisper_devices;
 create policy "whisper_devices_delete_own"
     on public.whisper_devices
     for delete
-    using (user_id = auth.uid());
+    using (user_id = (select auth.uid()));
 
 -- Register (or refresh) this install. Name/platform/version are normalized and
 -- bounded here so a direct client call cannot store unbounded text.
@@ -3833,7 +3833,7 @@ grant execute on function public.whisper_story_can_read_receipts(uuid, uuid) to 
 drop policy if exists "whisper_stories_select_live_audience" on public.whisper_stories;
 create policy "whisper_stories_select_live_audience"
     on public.whisper_stories for select to authenticated
-    using (public.whisper_story_can_read(id, auth.uid()));
+    using (public.whisper_story_can_read(id, (select auth.uid())));
 
 drop policy if exists "whisper_story_recipients_select_live_audience" on public.whisper_story_recipients;
 create policy "whisper_story_recipients_select_live_audience"
@@ -3845,16 +3845,16 @@ create policy "whisper_story_recipients_select_live_audience"
         -- every other recipient — a friend-graph/audience leak that never had
         -- a client use (the hub only reads `recipient_id = me` rows). The
         -- poster reads views/reactions for receipts, never this table.
-        recipient_id = auth.uid()
-        and public.whisper_story_can_read(story_id, auth.uid())
+        recipient_id = (select auth.uid())
+        and public.whisper_story_can_read(story_id, (select auth.uid()))
     );
 
 drop policy if exists "whisper_story_views_select_live_authorized" on public.whisper_story_views;
 create policy "whisper_story_views_select_live_authorized"
     on public.whisper_story_views for select to authenticated
     using (
-        (viewer_id = auth.uid() and public.whisper_story_can_read(story_id, auth.uid()))
-        or public.whisper_story_can_read_receipts(story_id, auth.uid())
+        (viewer_id = (select auth.uid()) and public.whisper_story_can_read(story_id, (select auth.uid())))
+        or public.whisper_story_can_read_receipts(story_id, (select auth.uid()))
     );
 
 -- Quota is safe for a user to inspect but all mutation is held for the atomic
@@ -3862,7 +3862,7 @@ create policy "whisper_story_views_select_live_authorized"
 drop policy if exists "whisper_story_publish_quota_select_own" on public.whisper_story_publish_quota;
 create policy "whisper_story_publish_quota_select_own"
     on public.whisper_story_publish_quota for select to authenticated
-    using (poster_id = auth.uid());
+    using (poster_id = (select auth.uid()));
 
 -- Keep account deletion complete before GoTrue removes the identity.  This replaces
 -- the earlier function body rather than adding a second cleanup path.
@@ -4121,31 +4121,31 @@ drop policy if exists "whisper_story_reactions_select_poster_or_author" on publi
 create policy "whisper_story_reactions_select_poster_or_author"
     on public.whisper_story_reactions for select to authenticated
     using (
-        user_id = auth.uid()
-        or public.whisper_story_is_poster(story_id, auth.uid())
+        user_id = (select auth.uid())
+        or public.whisper_story_is_poster(story_id, (select auth.uid()))
     );
 
 drop policy if exists "whisper_story_reactions_insert_audience" on public.whisper_story_reactions;
 create policy "whisper_story_reactions_insert_audience"
     on public.whisper_story_reactions for insert to authenticated
     with check (
-        user_id = auth.uid()
-        and public.whisper_story_can_read(story_id, auth.uid())
-        and not public.whisper_story_is_poster(story_id, auth.uid())
+        user_id = (select auth.uid())
+        and public.whisper_story_can_read(story_id, (select auth.uid()))
+        and not public.whisper_story_is_poster(story_id, (select auth.uid()))
     );
 
 -- An author may withdraw their emoji but never edit someone else's.
 drop policy if exists "whisper_story_reactions_delete_author" on public.whisper_story_reactions;
 create policy "whisper_story_reactions_delete_author"
     on public.whisper_story_reactions for delete to authenticated
-    using (user_id = auth.uid());
+    using (user_id = (select auth.uid()));
 
 -- Poster edits (the RPC upserts the emoji in place on a re-choice) — author-only.
 drop policy if exists "whisper_story_reactions_update_author" on public.whisper_story_reactions;
 create policy "whisper_story_reactions_update_author"
     on public.whisper_story_reactions for update to authenticated
-    using (user_id = auth.uid())
-    with check (user_id = auth.uid());
+    using (user_id = (select auth.uid()))
+    with check (user_id = (select auth.uid()));
 
 -- ── 2. Publishing ───────────────────────────────────────────────────────────
 -- p_recipients wire format: [{"r":"<recipient uuid>","d":"<sealed descriptor>"}].
@@ -4489,7 +4489,7 @@ begin
        and s.state in ('published', 'delete_pending', 'cleanup_failed')
        and not exists (select 1 from public.whisper_story_cleanup c where c.story_id = s.id)
      limit 50
-    on conflict (story_id) do nothing;
+    on conflict on constraint whisper_story_cleanup_pkey do nothing;
 
     -- Lock then lease: the row locks hold for the rest of this transaction,
     -- so concurrent sweeps serialise here instead of double-deleting.
@@ -4707,7 +4707,7 @@ drop policy if exists "whisper signer history self read" on public.whisper_group
 create policy "whisper signer history self read"
     on public.whisper_group_signer_history
     for select to authenticated
-    using (user_id = auth.uid());
+    using (user_id = (select auth.uid()));
 -- Deliberately NO insert/update/delete policy: rows are written ONLY by the
 -- archive trigger (security definer) or service role. A stolen client
 -- session token cannot mint signer rows directly.
@@ -5663,3 +5663,26 @@ revoke all on function public.whisper_story_publish(uuid, text, text, boolean, j
 grant execute on function public.whisper_story_publish(uuid, text, text, boolean, jsonb, int, text) to authenticated;
 
 -- ════════════════ end 20261210_whisper_audit_hardening.sql ════════════════
+
+-- ════════════════ 20261210b_log_fixes.sql ════════════════
+-- Log-driven fixes from the 2026-12-10 production log review:
+-- 1. public_keys policies predate this file (DB-only legacy). Wrap
+--    auth.uid() in (select ...) for the auth_rls_initplan lint; semantics
+--    unchanged (same predicates, initplan-cached per statement).
+do $$
+begin
+    if to_regclass('public.public_keys') is not null then
+        execute 'drop policy if exists public_keys_own_write on public.public_keys';
+        execute 'create policy public_keys_own_write on public.public_keys for insert
+            to public with check ((select auth.uid()) = user_id)';
+        execute 'drop policy if exists public_keys_own_update on public.public_keys';
+        execute 'create policy public_keys_own_update on public.public_keys for update
+            to public using ((select auth.uid()) = user_id)
+            with check ((select auth.uid()) = user_id)';
+    end if;
+exception when undefined_table then null;
+end $$;
+-- 2. Duplicate lower(username) index under its legacy name; the canonical
+--    whisper_profiles_username_lower_idx (above) is the surviving index.
+drop index if exists public.idx_profiles_username;
+-- ════════════════ end 20261210b_log_fixes.sql ════════════════

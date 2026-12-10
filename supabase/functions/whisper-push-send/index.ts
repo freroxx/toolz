@@ -1,7 +1,8 @@
 // Supabase Edge Function: whisper-push-send (F-Droid swap: FCM → UnifiedPush)
 //
 // Push scaffold invoked by Supabase Database Webhooks (no cron). Flow:
-//   1. Auth: accept EITHER the service-role key as bearer OR a shared webhook
+//   1. Auth: accept EITHER the service-role key as bearer, a verified
+//      service_role JWT (legacy webhook bearer), OR a shared webhook
 //      secret header (x-whisper-push-secret) — whichever is configured.
 //   2. Read the row from the webhook payload. 1:1 path: INSERT to
 //      public.messages / public.friends. Group path (handleGroupPush): any
@@ -46,6 +47,7 @@
 // Rate-limit friendly: exactly ONE send attempt per target; errors are logged
 // generically (no payloads, no endpoints, no keys).
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
+import { createRemoteJWKSet, jwtVerify } from "https://esm.sh/jose@5.9.6";
 import {
   encryptWebPush,
   parseVapidJwk,
@@ -95,7 +97,9 @@ serve(async (request) => {
   const authHeader = request.headers.get("Authorization");
   const bearer = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : "";
   const providedSecret = request.headers.get(WEBHOOK_SECRET_HEADER);
-  const isServiceRole = !!serviceRoleKey && bearer.length > 0 && timingSafeEqual(bearer, serviceRoleKey);
+  const isServiceRole =
+    (!!serviceRoleKey && bearer.length > 0 && timingSafeEqual(bearer, serviceRoleKey)) ||
+    (bearer.length > 0 && (await isVerifiedServiceRoleJwt(bearer)));
   const isWebhookSecret =
     !!webhookSecret && !!providedSecret && timingSafeEqual(providedSecret, webhookSecret);
   if (!isServiceRole && !isWebhookSecret) return json({ error: "Unauthorized" }, 401);
@@ -710,6 +714,53 @@ async function pruneTarget(target: PushTarget, env: GroupPushEnv): Promise<numbe
  */
 function isInvalidEndpointResponse(res: Response): boolean {
   return res.status === 404 || res.status === 410;
+}
+
+// Lazily-built JWKS verifier (same pattern as whisper-bundle-fetch).
+let _remoteJWKS: ReturnType<typeof createRemoteJWKSet> | null = null;
+function jwks() {
+  if (_remoteJWKS === null) {
+    _remoteJWKS = createRemoteJWKSet(
+      new URL(`${Deno.env.get("SUPABASE_URL") ?? ""}/auth/v1/.well-known/jwks.json`),
+    );
+  }
+  return _remoteJWKS;
+}
+
+// Database Webhooks authenticate with the project's LEGACY service_role JWT
+// (see the stored trigger header), while the platform-injected
+// SUPABASE_SERVICE_ROLE_KEY env may carry the newer secret-key format after
+// rotation — a string compare then rejects every webhook (401) even though
+// the bearer is a genuine service-role token. Verify role == service_role
+// cryptographically instead (HS256 fast path + asymmetric JWKS fallback),
+// mirroring verifyUserId in whisper-bundle-fetch.
+async function isVerifiedServiceRoleJwt(jwt: string): Promise<boolean> {
+  const secret = Deno.env.get("SUPABASE_JWT_SECRET");
+  if (secret) {
+    try {
+      const { payload } = await jwtVerify(jwt, new TextEncoder().encode(secret), { algorithms: ["HS256"] });
+      if (payload.role === "service_role") return true;
+    } catch { /* not an HS256 token — try asymmetric below */ }
+  }
+  try {
+    const { payload } = await jwtVerify(jwt, jwks(), { algorithms: ["ES256", "RS256", "EdDSA"] });
+    if (payload.role === "service_role") return true;
+  } catch { /* fall through to admin probe */ }
+  // Last resort (new signing system: SUPABASE_JWT_SECRET may be absent from
+  // the edge env, so legacy HS256 service tokens verify neither locally nor
+  // via JWKS): ask GoTrue itself. Only a genuine service-role credential —
+  // legacy JWT or new secret key — passes admin auth; user/anon JWTs fail.
+  try {
+    const baseUrl = Deno.env.get("SUPABASE_URL");
+    if (!baseUrl) return false;
+    const res = await fetch(`${baseUrl}/auth/v1/admin/users?limit=1`, {
+      headers: { apikey: jwt, Authorization: `Bearer ${jwt}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 /** Constant-time string compare for secret/header checks. */
