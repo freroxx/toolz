@@ -48,6 +48,9 @@ object LivingFramesImportCancellation {
         requested = false
     }
 
+    /** Non-consuming peek at the flag. */
+    fun peek(): Boolean = requested
+
     /** Returns true once, then clears the flag. */
     fun consume(): Boolean {
         if (!requested) return false
@@ -95,12 +98,17 @@ object LivingFramesImportNotifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-    fun start(context: Context, label: String) = update(context, label, 0f)
+    fun start(context: Context, label: String) {
+        try {
+            NotificationHelper.createAllChannels(context)
+        } catch (_: Exception) {
+        }
+        update(context, label, 0f)
+    }
 
     fun update(context: Context, label: String, progress: Float) {
         if (!canNotify(context)) return
         try {
-            NotificationHelper.createAllChannels(context)
             val pct = (progress.coerceIn(0f, 1f) * 100).toInt()
             val notification = NotificationHelper.progressBuilder(
                 context,

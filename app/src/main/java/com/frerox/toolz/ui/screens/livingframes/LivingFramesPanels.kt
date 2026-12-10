@@ -35,6 +35,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -44,8 +46,6 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -61,6 +61,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +85,7 @@ import com.frerox.toolz.data.livingframes.LivingFrameTapAction
 import com.frerox.toolz.data.livingframes.LivingFramesRepository
 import com.frerox.toolz.data.livingframes.LivingFramesStorage
 import com.frerox.toolz.ui.components.ExpressiveCard
+import com.frerox.toolz.ui.components.ExpressiveFilterChip
 import com.frerox.toolz.ui.components.SquircleShape
 import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.theme.LocalVibrationManager
@@ -90,11 +95,15 @@ import kotlin.math.roundToInt
 // ── Shared building blocks ───────────────────────────────────────────────
 
 @Composable
+internal fun livingFrameDisplayName(frame: LivingFrame): String =
+    frame.name.ifBlank { stringResource(R.string.lw_untitled) }
+
+@Composable
 internal fun PanelCard(content: @Composable () -> Unit) {
     ExpressiveCard(
         onClick = {},
         shape = SquircleShape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
         enabled = false
     ) {
@@ -129,7 +138,13 @@ internal fun SettingBlock(title: String, value: String? = null, content: @Compos
 
 @Composable
 internal fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(
@@ -139,7 +154,9 @@ internal fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChan
             )
         }
         Spacer(Modifier.width(12.dp))
-        com.frerox.toolz.ui.components.ExpressiveSwitch(checked = checked, onCheckedChange = onChange)
+        Box(Modifier.clearAndSetSemantics{}) {
+            com.frerox.toolz.ui.components.ExpressiveSwitch(checked = checked, onCheckedChange = onChange)
+        }
     }
 }
 
@@ -147,12 +164,18 @@ internal fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChan
 internal fun StyledSlider(
     value: Float,
     range: ClosedFloatingPointRange<Float>,
-    steps: Int,
-    onChange: (Float) -> Unit
+    onChange: (Float) -> Unit,
+    valueLabel: String? = null
 ) {
+    val sliderModifier = if (valueLabel != null) {
+        Modifier.semantics { stateDescription = valueLabel }
+    } else {
+        Modifier
+    }
     com.frerox.toolz.ui.components.ExpressiveSlider(
         value = value.coerceIn(range.start, range.endInclusive),
         onValueChange = onChange,
+        modifier = sliderModifier,
         valueRange = range,
         colors = SliderDefaults.colors(
             thumbColor = MaterialTheme.colorScheme.primary,
@@ -175,16 +198,12 @@ internal fun <T> ChoiceChips(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(options) { option ->
-            FilterChip(
+            ExpressiveFilterChip(
                 selected = option == selected,
                 onClick = { onSelect(option) },
                 label = {
                     Text(label(option), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                )
+                }
             )
         }
     }
@@ -209,10 +228,14 @@ private fun slideshowIntervalLabel(mins: Int): String = when {
 internal fun CustomizePanel(
     frame: LivingFrame,
     nextIn: String?,
-    vm: LivingFramesViewModel
+    vm: LivingFramesViewModel,
+    skipBusy: Boolean
 ) {
     val vib = LocalVibrationManager.current
     var advanced by rememberSaveable(frame.id) { mutableStateOf(false) }
+    val moreOptionsDesc = stringResource(
+        if (advanced) R.string.lw_fewer_options else R.string.lw_more_options
+    )
 
     PanelCard {
         if (frame.isSlideshow) {
@@ -232,7 +255,10 @@ internal fun CustomizePanel(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = { vib?.vibrateClick(); vm.skipSlide(frame.id) }) {
+                    TextButton(
+                        onClick = { vib?.vibrateClick(); vm.skipSlide(frame.id) },
+                        enabled = !skipBusy
+                    ) {
                         Icon(Icons.Rounded.SkipNext, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.lw_skip))
@@ -250,7 +276,7 @@ internal fun CustomizePanel(
                 StyledSlider(
                     value = LivingFrameSpeed.index(frame.speed).toFloat(),
                     range = 0f..LivingFrameSpeed.STEPS.lastIndex.toFloat(),
-                    steps = (LivingFrameSpeed.STEPS.lastIndex - 1).coerceAtLeast(0),
+                    valueLabel = LivingFrameSpeed.label(frame.speed),
                     onChange = {
                         val idx = it.roundToInt().coerceIn(0, LivingFrameSpeed.STEPS.lastIndex)
                         if (idx != LivingFrameSpeed.index(frame.speed)) {
@@ -269,7 +295,7 @@ internal fun CustomizePanel(
             StyledSlider(
                 value = frame.cornerRadiusDp.toFloat(),
                 range = LivingFrameCorners.MIN.toFloat()..LivingFrameCorners.MAX.toFloat(),
-                steps = (LivingFrameCorners.MAX - LivingFrameCorners.MIN - 1).coerceAtLeast(0),
+                valueLabel = stringResource(R.string.lw_corner_value, frame.cornerRadiusDp),
                 onChange = { vm.setCorner(frame.id, it.roundToInt()) }
             )
         }
@@ -304,7 +330,7 @@ internal fun CustomizePanel(
 
         TextButton(
             onClick = { vib?.vibrateClick(); advanced = !advanced },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { stateDescription = moreOptionsDesc }
         ) {
             Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
@@ -350,7 +376,7 @@ private fun AdvancedControls(frame: LivingFrame, vm: LivingFramesViewModel) {
                 StyledSlider(
                     value = LivingFrameFps.stepIndex(frame.fps).toFloat(),
                     range = 0f..LivingFrameFps.STEPS.lastIndex.toFloat(),
-                    steps = (LivingFrameFps.STEPS.lastIndex - 1).coerceAtLeast(0),
+                    valueLabel = stringResource(R.string.lw_fps_value, displayFps),
                     onChange = {
                         val idx = it.roundToInt().coerceIn(0, LivingFrameFps.STEPS.lastIndex)
                         if (idx != LivingFrameFps.stepIndex(frame.fps)) {
@@ -379,7 +405,7 @@ private fun AdvancedControls(frame: LivingFrame, vm: LivingFramesViewModel) {
                     .coerceAtLeast(0)
                     .toFloat(),
                 range = 0f..LivingFrameResolution.STEPS.lastIndex.toFloat(),
-                steps = (LivingFrameResolution.STEPS.lastIndex - 1).coerceAtLeast(0),
+                valueLabel = "${frame.resolutionPercent}%",
                 onChange = {
                     val idx = it.roundToInt().coerceIn(0, LivingFrameResolution.STEPS.lastIndex)
                     val percent = LivingFrameResolution.STEPS[idx]
@@ -474,14 +500,19 @@ private fun TapActionSetting(frame: LivingFrame, vm: LivingFramesViewModel) {
 
 @Composable
 private fun ToolChips(selectedRoute: String?, onSelect: (String) -> Unit) {
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = LivingFrameTools.ALL.indexOfFirst { it.route == selectedRoute }
+            .coerceAtLeast(0)
+    )
     LazyRow(
-        Modifier
+        state = listState,
+        modifier = Modifier
             .fillMaxWidth()
             .horizontalFadingEdges(left = 12.dp, right = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(LivingFrameTools.ALL, key = { it.route }) { tool ->
-            FilterChip(
+            ExpressiveFilterChip(
                 selected = tool.route == selectedRoute,
                 onClick = { onSelect(tool.route) },
                 label = {
@@ -491,12 +522,7 @@ private fun ToolChips(selectedRoute: String?, onSelect: (String) -> Unit) {
                         overflow = TextOverflow.Ellipsis
                     )
                 },
-                leadingIcon = { Icon(tool.icon, null, Modifier.size(18.dp)) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer
-                )
+                leadingIcon = { Icon(tool.icon, null, Modifier.size(18.dp)) }
             )
         }
     }
@@ -508,23 +534,24 @@ private fun ToolChips(selectedRoute: String?, onSelect: (String) -> Unit) {
 @Composable
 internal fun PlacedWidgetsPanel(
     placed: List<PlacedWidget>,
+    busyIds: Set<Int>,
     onRefresh: (Int) -> Unit
 ) {
     PanelCard {
         SettingHeader(stringResource(R.string.lw_placed_title), "${placed.size}")
-        placed.forEach { PlacedRow(it, onRefresh) }
+        placed.forEach { PlacedRow(it, busyIds, onRefresh) }
     }
 }
 
 @Composable
-private fun PlacedRow(w: PlacedWidget, onRefresh: (Int) -> Unit) {
+private fun PlacedRow(w: PlacedWidget, busyIds: Set<Int>, onRefresh: (Int) -> Unit) {
     val info = w.info
     val failed = info?.error != null
     Row(
         Modifier
             .fillMaxWidth()
             .clip(SquircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -562,7 +589,7 @@ private fun PlacedRow(w: PlacedWidget, onRefresh: (Int) -> Unit) {
                 )
             }
         }
-        IconButton(onClick = { onRefresh(w.widgetId) }) {
+        IconButton(onClick = { onRefresh(w.widgetId) }, enabled = w.widgetId !in busyIds) {
             Icon(Icons.Rounded.Refresh, stringResource(R.string.lw_refresh_widget))
         }
     }
@@ -585,7 +612,7 @@ private fun renderSummary(w: PlacedWidget): String {
 // ── Storage ──────────────────────────────────────────────────────────────
 
 @Composable
-internal fun StoragePanel(storage: LivingFramesStorage, onCleanup: () -> Unit) {
+internal fun StoragePanel(storage: LivingFramesStorage, cleaning: Boolean, onCleanup: () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val used = stringResource(
         R.string.lw_storage_used,
@@ -656,7 +683,7 @@ internal fun StoragePanel(storage: LivingFramesStorage, onCleanup: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = onCleanup) {
+                        TextButton(onClick = onCleanup, enabled = !cleaning) {
                             Text(stringResource(R.string.lw_clean_up))
                         }
                     }
