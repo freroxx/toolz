@@ -1,6 +1,6 @@
 # Contributing to Toolz
 
-Thanks for considering contributing to Toolz! Toolz is built to be a fast, zero-bloat, privacy-first utility app for Android.
+Thanks for considering a contribution to Toolz. Toolz is an Android app with 51 dashboard tools plus the Network Power Suite screen (see `DefaultToolCatalog.kt`).
 
 ## Ground Rules
 
@@ -22,8 +22,8 @@ By opening a pull request, you confirm that:
 - **IDE**: Android Studio (latest stable; must support AGP 9.5.3 from `gradle/libs.versions.toml`)
 - **JDK**: JDK 17
 - **SDK**: compileSdk 37, targetSdk 37, minSdk 26 (Android 8.0+)
-- **Config (optional)**: copy `local.properties.example` to `local.properties` for Supabase (Whisper), InnerTube, and downloader API settings — all have safe defaults, so the build works without them
-- **UI**: Screens are Jetpack Compose (Material 3 Expressive). XML layouts remain only where required — homescreen widgets/RemoteViews, overlays, and autofill surfaces under `app/src/main/res/layout/`
+- **Config (optional)**: copy `local.properties.example` to `local.properties` for Supabase (Whisper), InnerTube, and downloader API settings. All have safe defaults, so the build works without them
+- **UI**: Screens are Jetpack Compose (Material 3 Expressive). XML layouts remain only where required: homescreen widgets/RemoteViews, overlays, and autofill surfaces under `app/src/main/res/layout/`
 - **DI / Architecture**: Hilt ViewModels (`@HiltViewModel`) exposing `StateFlow`; screens typically collect with `collectAsStateWithLifecycle()`
 
 ```bash

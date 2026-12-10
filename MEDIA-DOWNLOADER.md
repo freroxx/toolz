@@ -1,4 +1,4 @@
-# Media Downloader — Architecture
+# Media Downloader: Architecture
 
 In-app saver for YouTube, TikTok, and Instagram Reels. Architecture notes verified from code in this repository; every section names the source file.
 
@@ -10,7 +10,7 @@ Contents:
 5. Extraction chain
 6. Background work
 7. File inventory
-8. Trailer audio script
+8. Trailer audio script (~25s)
 9. Demo beats
 10. What not to claim
 
@@ -68,16 +68,16 @@ All enqueues: `OneTimeWorkRequestBuilder + Constraints(CONNECTED) + Backoff EXPO
 ## 7. File inventory
 
 - `ui/screens/media/downloader/MediaDownloaderScreen.kt` (943 lines)
-- `ui/screens/media/downloader/MediaDownloaderViewModel.kt` (1660)
+- `ui/screens/media/downloader/MediaDownloaderViewModel.kt` (1676)
 - `data/downloader/MediaDownloaderRepository.kt` (216)
 - `data/downloader/DownloadzService.kt` (40), `DownloadzDtos.kt` (119), `DownloaderModule.kt` (77)
-- `worker/SocialDownloadWorker.kt` (491), `worker/VideoDownloadWorker.kt` (660), `worker/YouTubeMp3DownloadWorker.kt` (351), `worker/MusicDownloadWorker.kt` (643)
+- `worker/SocialDownloadWorker.kt` (491), `worker/VideoDownloadWorker.kt` (660), `worker/YouTubeMp3DownloadWorker.kt` (351), `worker/MusicDownloadWorker.kt` (652)
 - `ui/screens/media/downloader/DownloaderComponents.kt` + `MediaDownloaderSettingsScreen.kt` (history sheet, quality rows, per-platform prefs)
 - Support: `data/catalog/CatalogRepository.kt` + `data/catalog/innertube/InnerTubeClient.kt` + `util/YtVideoMerge.kt` + `util/VideoQualityPolicy.kt` + `service/FileConversionService.kt`
 
 ## 8. Trailer audio script (~25s)
 
-Total: 0:00–0:25. Pace: fast, confident. On-screen directions in [brackets].
+Demo material: sample narration for a short demo video (about 25 seconds, 0:00 to 0:25). Bracketed lines describe the on-screen demo flow.
 
 > [0:00 SFX: paste *pop*. Phone screen: TikTok link pasted, dot lights green]
 > "Found a video you love? Keep it."
@@ -92,13 +92,15 @@ Alt 8s cutdown: "Paste the link. Pick the quality. Done — even as MP3."
 
 ## 9. Demo beats
 
+Demo notes: a short walkthrough of the screens described above. The beats below show example flows only and add no feature beyond sections 1 to 7.
+
 1. Paste → portrait payoff: TikTok link → skeleton crossfade → vertical 300dp card with title/uploader/views → `Download • 720p` → background % notification.
 2. Honest HD: `youtu.be` Short → ladder capped at real max → pick 1080p → completion label `Title (720p, requested 1080p)` proves no upscaling lie.
-3. Audio flip: switch Both → Audio (re-extracts `audio_only=true`) → pick FLAC → `Download started — converting to FLAC next` → auto-converts → lands in Music.
+3. Audio flip: switch Both to Audio (re-extracts `audio_only=true`), pick FLAC, see the converting message, wait for conversion to finish, then find the file in Downloads/Toolz/Audio.
 
 ## 10. What not to claim
 
-- Do not say "downloads anything / any site" — only YouTube + TikTok + Reels/posts.
-- Do not say "4K always" — ladder is capped by the real source; 2160p appears only when the source has it.
-- Do not say "cobalt runs in the app" — cobalt / yt-worker / pot are server-side; the app talks to `toolz-downloadz-api` plus local yt-dlp / NewPipe / InnerTube fallback.
-- Do not promise no-watermark everywhere — TikTok path prefers no-watermark CDN but falls back honestly.
+- Do not say "downloads anything / any site": only YouTube + TikTok + Reels/posts.
+- Do not say "4K always": ladder is capped by the real source; 2160p appears only when the source has it.
+- Do not say "cobalt runs in the app": cobalt / yt-worker / pot are server-side; the app talks to `toolz-downloadz-api` plus local yt-dlp / NewPipe / InnerTube fallback.
+- Do not promise no-watermark everywhere: TikTok path prefers no-watermark CDN but falls back honestly.

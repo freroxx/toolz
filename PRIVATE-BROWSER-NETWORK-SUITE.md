@@ -1,4 +1,4 @@
-# Private Browser + Network Power Suite — Architecture
+# Private Browser + Network Power Suite: Architecture
 
 Two Toolz tools, one story: browse clean, prove the network is fast. Architecture notes verified from code in this repository.
 
@@ -7,7 +7,7 @@ Contents:
 2. Private Browser / Web Search
 3. Network Power Suite + WiFi Tweaks
 4. File inventory
-5. Trailer audio script
+5. Trailer audio script (~30s)
 6. Demo beats
 7. What not to claim
 
@@ -53,7 +53,7 @@ Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS` (download 
 
 ## 5. Trailer audio script (~30s)
 
-Split into two 15s beats. Record as one take with a breath at 0:15.
+Demo material: sample narration for a short demo video (about 30 seconds). The script below is illustrative demo copy, not a feature claim.
 
 > [0:00 Phone: heavy news site loads, banners everywhere. Tap shield. Counter ticks: 14 blocked]
 > "The web, without the weight."
@@ -69,6 +69,8 @@ Split into two 15s beats. Record as one take with a breath at 0:15.
 Alt 8s cutdown: "Open any site. Ads vanish. WiFi gets a score — and a fix."
 
 ## 6. Demo beats
+
+Demo notes: a short walkthrough of the screens described above. The beats below show example flows only and add no feature beyond sections 1 to 4.
 
 Browser:
 1. Type → shimmer → results with favicons ("No Chrome, no bloat").
@@ -86,7 +88,7 @@ Suite:
 
 ## 7. What not to claim
 
-- Do not say "VPN" — it is DNS/ad-block/diagnostics, not a VPN tunnel.
-- Do not say "blocks 100% of ads" — first-party / sponsored placements and in-app ads can remain; cosmetic filter collapses known slots.
-- Do not say "needs root" — privileged tweaks use Shizuku, no root; without Shizuku presets show an honest warning.
-- Do not say "incognito = invisible" — private tabs are isolated locally; network/ISP visibility is unchanged.
+- Do not say "VPN": it is DNS/ad-block/diagnostics, not a VPN tunnel.
+- Do not say "blocks 100% of ads": first-party / sponsored placements and in-app ads can remain; cosmetic filter collapses known slots.
+- Do not say "needs root": privileged tweaks use Shizuku, no root; without Shizuku presets show an honest warning.
+- Do not say "incognito = invisible": private tabs are isolated locally; network/ISP visibility is unchanged.

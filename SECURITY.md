@@ -1,6 +1,8 @@
 # Security Policy
 
-Toolz handles private data locally (vault passwords, notes, notifications) and contains end-to-end encrypted messaging (Whisper). If you find a security hole, please report it responsibly so it can be fixed before anyone is harmed.
+Toolz stores private data on the device (vault passwords, notes, and notifications). For Whisper messages, the server stores ciphertext rather than readable message text. Encryption limits differ by message version. [PRIVACY.md](PRIVACY.md) states those limits in the Whisper section.
+
+If you find a security problem, report it by email using the steps below. Do not open a public issue first.
 
 ## Supported Versions
 
@@ -9,11 +11,11 @@ Only the current active release line receives updates:
 | Version | Status |
 |---|---|
 | Latest Release (1.1.8) | Supported |
-| Older builds | Unsupported — please update |
+| Older builds | Unsupported. Please update to the latest release. |
 
 ## Reporting a Security Issue
 
-**Do not open a public GitHub issue or discuss vulnerabilities on Discord. (Especially for Whisper).**
+Do not open a public GitHub issue for a vulnerability. Do not discuss it on Discord. This applies in particular to Whisper reports.
 
 Send an email to:
 - **Email**: `frerox.toolz@gmail.com`
@@ -21,27 +23,27 @@ Send an email to:
 
 Include:
 - What the issue is and where it is in the code.
-- Steps to reproduce or a minimal proof of concept.
-- The device and Android version you tested on.
+- Steps to reproduce the problem. If you have a minimal example that shows the problem (a proof of concept), include it.
+- The device model and Android version you tested on.
 
-I will acknowledge your email as soon as I review it and work on a fix. Please give me reasonable time to investigate and push an update before making anything public.
+I will reply after I read your report and will work on a fix. I cannot promise a reply time. Please give me time to investigate and publish an update before you make the report public.
 
 ## What's in Scope
 
-- Flaws in SQLCipher vault encryption or key handling.
-- Cryptographic bypasses or key leakage in Whisper (X3DH, Double Ratchet, AES-GCM, the legacy v2 envelope fallback, or its package/certificate attestation headers).
-- Arbitrary code execution or sandbox escapes via media/document parsers (FFmpeg, PDF, ONNX).
-- Biometric unlock bypasses or credential leakage.
-- Leaking sensitive user data to system logs (logcat) or unencrypted storage.
-- Caller certificate verification, pairing, or origin-isolation bypasses in Web-to-App Remote Control and `WebViewCompat` JS bridge.
+- Flaws in SQLCipher vault encryption or in how the database key is handled. SQLCipher is the encrypted database library the app uses for local storage.
+- Bypasses in Whisper encryption or leaks of its keys. This includes X3DH (the protocol that establishes the first shared secret between two users), the Double Ratchet (the protocol that updates sending and receiving keys as a conversation continues), AES-GCM (the encryption mode used for message payloads), the legacy v2 envelope fallback (an older format based on static ECDH), and the package and certificate attestation headers (headers that carry the app package name and signing certificate fingerprint).
+- Code execution flaws in media or document parsing (FFmpeg, PDF handling, and ONNX model loading), including flaws that run code inside the app when a crafted file or model is opened.
+- Bypasses of fingerprint, face, or other biometric unlock, or leaks of stored credentials.
+- Leaks of sensitive data into system logs (logcat) or into storage that is not encrypted.
+- Bypasses of caller certificate verification, pairing, or origin isolation in Web-to-App Remote Control and the `WebViewCompat` JavaScript bridge. Origin isolation means checking which website sent the message.
 
 ## What's NOT in Scope
 
-- Issues requiring physical access to an unlocked or already-rooted device.
-- Local denial of service caused by user actions (e.g. allocating gigabytes of local files).
-- Bugs in third-party custom ROMs or unpatched OEM vendor kernels.
-- Automated scanner reports without a working proof of concept.
+- Issues that require physical access to an unlocked device, or to a rooted device (rooted means the user has full system control).
+- Local denial of service (the app stops working on this device) caused by user actions, such as creating local files that use gigabytes of storage.
+- Bugs that appear only in third-party Android builds (custom ROMs) or in unpatched kernels from the device manufacturer (OEM kernels). A kernel is the core part of the operating system.
+- Automated scanner reports with no working example that shows the problem.
 
 ## Safe Harbor
 
-If you discover a vulnerability and report it in good faith according to this policy, I will not pursue legal action against you. Please do not access or tamper with genuine user data, and give me a fair chance to fix the issue before public disclosure.
+If you report a vulnerability in good faith and follow this policy, I will not pursue legal action for that testing. Do not access, change, or copy other people's data. Give me time to investigate and publish a fix before public disclosure.

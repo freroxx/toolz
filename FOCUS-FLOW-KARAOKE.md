@@ -1,6 +1,6 @@
-# Focus Flow + Music Karaoke — Architecture
+# Focus Flow + Music Karaoke: Architecture
 
-Focus Flow app limits and sessions, a local music player, and karaoke scoring. Architecture notes verified from code in this repository.
+Focus Flow app limits and sessions, a local music player, and karaoke scoring. Architecture notes verified from code in this repository. File paths below are shortened. They live under `app/src/main/java/com/frerox/toolz/` in this repo.
 
 Contents:
 1. Overview and honesty notes
@@ -8,7 +8,7 @@ Contents:
 3. Music Player
 4. Karaoke
 5. File inventory
-6. Trailer audio script
+6. Trailer audio script (~30s)
 7. Demo beats
 8. What not to claim
 
@@ -16,7 +16,7 @@ Contents:
 
 - Focus Flow tracks local app usage (`UsageStatsManager`), scores productivity, enforces per-app limits and focus sessions with an overlay block. No usage data leaves the phone; optional AI categorization (Groq `gpt-oss-120b → 20b`) runs only for `OTHER` apps on WiFi with a key.
 - Music Player is a local Media3 library (ExoPlayer singleton + `MediaSessionService`) with background playback, queue/EQ/sleep/shake-to-skip. Catalog streaming and instrumental search need network; the library itself is fully offline.
-- Karaoke = synced LRC lyrics (parsed or fetched — LRCLib synced-preferred, then catalog captions / Lyrist / lyrics.ovh fallbacks — cached per-track) + countdown + mic scoring + saving to `.m4a`. Speech-correction listening and the Sing Confidently instrumental search need network (Sing Confidently falls back to the original track when no match resolves); core countdown + cached lyrics + recording work offline.
+- Karaoke = synced LRC lyrics (parsed or fetched: LRCLib synced-preferred first, then catalog captions, Lyrist, and lyrics.ovh fallbacks, cached per track) + countdown + mic scoring + saving to `.m4a`. Speech-correction listening and the Sing Confidently instrumental search need network (Sing Confidently falls back to the original track when no match resolves); core countdown + cached lyrics + recording work offline.
 
 ## 2. Focus Flow
 
@@ -38,11 +38,11 @@ Contents:
 
 ## 4. Karaoke
 
-`ui/screens/media/KaraokeScreen.kt` — phases `SPLASH (1400ms) → COUNTDOWN (3..1) → ACTIVE → EVALUATION` (plus `IDLE` at rest, `KaraokeScreen.kt:97`). `+250ms` lyric lead, auto-scroll (`-200` offset), mic owned by one path at a time (speech-correction vs MediaRecorder), pause/resume on logical playing, auto-finish at `duration-800ms`.
+`ui/screens/media/KaraokeScreen.kt`: phases `SPLASH (1400ms) → COUNTDOWN (3..1) → ACTIVE → EVALUATION` (plus `IDLE` at rest, `KaraokeScreen.kt:97`). `+250ms` lyric lead, auto-scroll (`-200` offset), mic owned by one path at a time (speech-correction vs MediaRecorder), pause/resume on logical playing, auto-finish at `duration-800ms`.
 
-- Lyrics: `ai/NowPlayingAiViewModel.kt parseLrc()` (`[mm:ss.xx]` + word `<mm:ss.xx>` → `LyricsLine(timeMs,content,words)`, `NowPlayingAiModels.kt:100-104`), LRCLib synced-preferred fetch (exact/relaxed/search/query/title-only candidates, synced match wins — `:745-754`), then catalog-caption, Lyrist and lyrics.ovh fallbacks (`:757-805`), phonetic cache, scoring state (`karaokeScore/karaokeCorrectWords/karaokeTotalWords/karaokeStreak/karaokeMaxStreak/karaokeMostAccurateLine`, `NowPlayingAiModels.kt:166-173`). Empty → loading state or `no_lyrics` toast (`MusicPlayerScreen.kt:493`).
-- Sing Confidently: instrumental catalog search `"{title} {artist} instrumental"` via `catalogRepository.search` (YouTube InnerTube, NewPipe fallback — `NowPlayingAiViewModel.kt:1087-1088`, `CatalogRepository.kt:81-91`), scored/ranked against the original duration (`:1061-1098`), modes `OFF|AUTO|AUTO_PROCEED|MANUAL`. The splash gate stops waiting after 8s (`KaraokeScreen.kt:313-319,387` — a UI fallback, not a search cancellation) and proceeds with the original track if nothing resolved. QuickSing jump (`checkQuickSing`, `:546`). Main muted, instrumental audible; pause controls both.
-- Save: recording start/stop live in `KaraokeScreen.kt` (`startMediaRecording`/`stopMediaRecording`, `:2702/:2784`), which also writes a `.json` metadata sidecar (`:2734`, deleted after a successful save — `:258,:745`); `KaraokeRecordingHelper.kt` itself only hosts `saveKaraokeRecording()` (`:50`) → MediaStore `Music/Karaoke` `.m4a` (`audio/mp4`) with embedded cover art. Evaluation card (`KaraokeScreen.kt:1831ff`): score, correct/total words+lines, max streak, most accurate line, Save vs Discard.
+- Lyrics: `ai/NowPlayingAiViewModel.kt parseLrc()` (`[mm:ss.xx]` + word `<mm:ss.xx>` → `LyricsLine(timeMs,content,words)`, `NowPlayingAiModels.kt:100-104`), LRCLib synced-preferred fetch (exact/relaxed/search/query/title-only candidates, synced match wins: `:745-754`), then catalog-caption, Lyrist and lyrics.ovh fallbacks (`:757-805`), phonetic cache, scoring state (`karaokeScore/karaokeCorrectWords/karaokeTotalWords/karaokeStreak/karaokeMaxStreak/karaokeMostAccurateLine`, `NowPlayingAiModels.kt:166-173`). Empty → loading state or `no_lyrics` toast (`MusicPlayerScreen.kt:493`).
+- Sing Confidently: instrumental catalog search `"{title} {artist} instrumental"` via `catalogRepository.search` (YouTube InnerTube, NewPipe fallback: `NowPlayingAiViewModel.kt:1087-1088`, `CatalogRepository.kt:81-91`), scored/ranked against the original duration (`:1061-1098`), modes `OFF|AUTO|AUTO_PROCEED|MANUAL`. The splash gate stops waiting after 8s (`KaraokeScreen.kt:313-319,387`, a UI fallback, not a search cancellation) and proceeds with the original track if nothing resolved. QuickSing jump (`checkQuickSing`, `:546`). Main muted, instrumental audible; pause controls both.
+- Save: recording start/stop live in `KaraokeScreen.kt` (`startMediaRecording`/`stopMediaRecording`, `:2702/:2784`), which also writes a `.json` metadata sidecar (`:2734`, deleted after a successful save: `:258,:745`); `KaraokeRecordingHelper.kt` itself only hosts `saveKaraokeRecording()` (`:50`) → MediaStore `Music/Karaoke` `.m4a` (`audio/mp4`) with embedded cover art. Evaluation card (`KaraokeScreen.kt:1831ff`): score, correct/total words+lines, max streak, most accurate line, Save vs Discard.
 
 ## 5. File inventory
 
@@ -77,7 +77,7 @@ Two beats, one breath at 0:15.
 > [0:28 SFX: crowd cheer-lite]
 > "Toolz. Focus by day. Stage by night."
 
-Alt 8s cutdown: "It blocks TikTok at noon — and scores your singing at night."
+Alt 8s cutdown: "It blocks TikTok at noon and scores your singing at night."
 
 ## 7. Demo beats
 
@@ -95,7 +95,7 @@ Music + Karaoke:
 
 ## 8. What not to claim
 
-- Do not say "AI tracks everything automatically" — AI categorization is opt-in key + WiFi + `OTHER` apps only; the rest is local heuristics + user labels.
-- Do not say "blocks apps permanently" — blocks apply during focus sessions or over-limit; user can exit with grace, Home escape is bounded.
-- Do not say "Spotify replacement" — local library + catalog resolve; no Spotify integration.
-- Do not say "studio vocal removal" — Sing Confidently switches to a searched instrumental track; it does not stem-split the original.
+- Do not say "AI tracks everything automatically": AI categorization is opt-in key + WiFi + `OTHER` apps only; the rest is local heuristics + user labels.
+- Do not say "blocks apps permanently": blocks apply during focus sessions or over-limit; user can exit with grace, Home escape is bounded.
+- Do not say "Spotify replacement": local library + catalog resolve; no Spotify integration.
+- Do not say "studio vocal removal": Sing Confidently switches to a searched instrumental track; it does not stem-split the original.

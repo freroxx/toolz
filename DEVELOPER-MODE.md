@@ -18,9 +18,9 @@ beta tag; the locked panel explains what the console does before it is enabled.
   and the console shows its locked panel.
 - Sandbox fixtures are in-memory values. They must not be written into real Room
   tables, MediaStore, user files or network requests.
-- Destructive developer actions — clearing every Room table, resetting fixtures
-  or Developer Mode, running a crash test, restarting the app or resetting
-  onboarding — always require confirmation first. Low-risk clears (cache,
+- Destructive developer actions always require confirmation first. These are
+  clearing every Room table, resetting fixtures or Developer Mode, running a
+  crash test, restarting the app, and resetting onboarding. Low-risk clears (cache,
   logcat, test notifications) run immediately; cache clear never touches
   files, databases or preferences. Enabling or disabling sandboxes never
   restarts the app automatically.
@@ -55,7 +55,7 @@ four tabs:
   action returns that one sandbox to live data. **Manage all sandboxes**
   opens the full list and its configurators.
 - **Presets**: Showcase, Edge cases, Travel, Sensors lab and Chaos (every
-  `DevToolId` entry — all 19). Applying a preset is one atomic write that
+  `DevToolId` entry, all 19). Applying a preset is one atomic write that
   sets the master switch, the exact sandbox set and the fixture values.
 - Live runtime stats: heap (used/max), native heap, thread count, uptime and
   density, plus a heap-pressure chart of the last 48 one-second samples with
@@ -77,7 +77,7 @@ and editable fixture fields. Nine of the 19 sandboxes expose field specs
 other ten use a fixed fixture and the sheet says so. Where specs exist,
 **Randomize** picks a random value for each slider and flips each switch
 (text fields are left unchanged), while **Reset values** restores that tool's
-fields to `SpoofParams()` defaults — neither touches any other tool's values.
+fields to `SpoofParams()` defaults. Neither action touches any other tool's values.
 Slider writes happen on release. Text writes are debounced by 350 ms and
 local edits survive DataStore echoes. Pending text is flushed on dismissal
 or disposal. The sticky footer opens the live tool screen and dismisses the
@@ -105,8 +105,9 @@ sheet once.
   the screen is resumed; switching tabs or backgrounding the app stops it. The
   logcat child process has a watchdog, and oversized records keep their parent
   line so stack traces remain readable.
-- **Crash lab**: crash-on-next-launch plus NPE, IllegalState, ANR and OOM tests.
-  History is written before the failure and survives the crash. If the history
+- **Crash lab**: crash-on-next-launch plus the Null pointer, Illegal state,
+  Not responding (ANR) and Out of memory (OOM) tests. History is written
+  before the failure and survives the crash. If the history
   write fails, the test aborts with an error snackbar and the app keeps running.
 - **Crash history**: at most the newest 20 events are stored; the card shows
   the latest 6 newest-first and expands to all of them.
@@ -123,8 +124,9 @@ sheet once.
 - Behavior: shake-to-open.
 - Session: explicit **Restart app**, **Preview onboarding** (opens the
   welcome flow now, keeping all data) and **Reset onboarding**.
-- Android SDK override: pick **Real (API n)** or a simulated older API
-  (offered at 26–36, never above the device) to test version-gated tools.
+- Android SDK override: pick **Real (API n)** or a simulated older API level.
+  The offered levels are API 26 to 31 and API 33 to 36, never above the device
+  API level. Use this to test version-gated tools.
   The choice persists in the `toolz_dev_sdk` SharedPreferences, and
   `SdkCompatibility` clamps it to `[O, Build.VERSION.SDK_INT]` on read and
   write so it can never spoof upward.
@@ -159,11 +161,16 @@ sheet once.
   atomic DataStore edits. A preset cannot leave the master on with a half-applied
   tool set.
 - `SpoofGate` is the hot read path used by tool ViewModels. `SpoofSandboxException`
-  is the fail-closed guard for network-backed sends such as Whisper.
+  is the fail-closed guard for network-backed sends such as Whisper. In
+  `WhisperRepository`, `sendMessage` and `sendEncryptedImage` throw it before
+  any network call while `DevToolId.WHISPER` is sandboxed. The Whisper hub,
+  chat, group, Daily Ups, auth, and profile ViewModels also check
+  `gate.sandboxed(DevToolId.WHISPER)`. They render `FakeWhisperSandbox`
+  fixtures and refuse the real writes they guard while the sandbox is active.
 - Tool screens render fixture-shaped content. A slim global banner above the
-  navigation host — `Sandbox · <tool> · fixture data` with a red star — names
-  the active sandbox on any mapped tool screen and opens the console on tap;
-  it is hidden on the Dashboard and Developer Mode routes (Settings maps to
+  navigation host (`Sandbox · <tool> · fixture data`, with a red star) names
+  the active sandbox on any mapped tool screen and opens the console on tap.
+  It is hidden on the Dashboard and Developer Mode routes (Settings maps to
   no tool). The dashboard star and long-press dialog likewise identify an
   active sandbox and can turn it off. The quick-fix dialog stays open and
   surfaces a write failure instead of silently closing. `routeToDevTool()`
@@ -198,7 +205,7 @@ the master is off, `On · console unlocked` when no sandbox is active, or
   (`FastReportCrashPopup`, `ui/screens/diagnostics/FastReportPopup.kt`) at
   the app root, above the normal UI. **Fast report** generates and shares
   the Markdown file, and only clears the snapshot once the share handoff
-  succeeds — if no app accepts it, the popup stays open with an error.
+  succeeds. If no app accepts it, the popup stays open with an error.
   **I don't mind** (or the close icon, scrim or back) clears it without
   sharing. The info button sits beside the action whenever the popup is
   idle. A snapshot that cannot be parsed is discarded on that launch.

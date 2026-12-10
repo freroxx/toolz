@@ -5,8 +5,8 @@
 <h1 align="center">Toolz</h1>
 
 <p align="center">
-  <strong>Your device, fully orchestrated.</strong><br/>
-  <em>52 precision tools. One polished app. Zero bloat.</em>
+  <strong>52 tools in one Android app.</strong><br/>
+  <em>Offline tools run on-device. GPL-3.0. No ads or analytics SDKs.</em>
 </p>
 
 <p align="center">
@@ -31,21 +31,21 @@
 
 ## ✨ Why Toolz?
 
-Toolz replaces a folder full of single-purpose apps with one fast, private, customisable and deeply integrated utility library for Android.
+Toolz combines timers, converters, a password vault, media tools, and sensor tools in one Android app. Tools that do not need a network run offline. Features such as search, the built-in browser, Whisper, media downloads, and optional AI providers need a network connection.
 
 | | |
 |---|---|
-| 🏠 **One Home** | 52 tools in a single APK (per-ABI splits) with a unified dashboard, pinned favorites, and a floating status pill |
-| 🔒 **Privacy by Default** | Core tools run 100% offline. Passwords, notes, and notifications encrypted locally with SQLCipher |
-| ⚡ **Deep Integration** | Quick Settings tiles, homescreen Living Widgets, system Autofill — not just another app in the drawer |
-| 🎨 **Material 3 Expressive** | Physics-based animations, adaptive layouts, and dynamic containers that feel native on every device |
-| 🧰 **No ML Kit** | On-device OCR (Tesseract), QR/barcode (ZXing), FFmpeg — zero dependency on Google ML Kit |
+| 🏠 **One Home** | 51 dashboard tools in 6 categories, plus the Network Power Suite screen (52 tools total), with pinned favorites and a floating status pill |
+| 🔒 **Privacy by Default** | Offline tools run on-device. Passwords, notes, and notifications are stored in the local SQLCipher database |
+| ⚡ **Deep Integration** | Quick Settings tiles, homescreen Living Widgets, and system Autofill |
+| 🎨 **Material 3 Expressive** | Jetpack Compose UI with Material 3 Expressive components and adaptive layouts |
+| 🧰 **No ML Kit** | On-device OCR with Tesseract, QR and barcode scanning with ZXing, and media conversion with FFmpeg. No Google ML Kit dependency |
 
 ---
 
 ## 📦 Tool Catalog
 
-Toolz includes **52 precision instruments**, grouped below into 9 sections. In the app, 51 of them are dashboard entries across 6 dashboard categories (see `DefaultToolCatalog.kt`, the single source of truth for the dashboard registry); the 52nd, the Network Power Suite, is an additional in-app network screen rather than a dashboard entry. The dashboard's Smart Search bar is a search feature, not a separate tool, so it is not counted twice:
+Toolz includes **52 tools**, grouped below into 9 sections. In the app, 51 of them are dashboard entries across 6 dashboard categories (see `DefaultToolCatalog.kt`, the single source of truth for the dashboard registry); the 52nd, the Network Power Suite, is an additional in-app network screen rather than a dashboard entry. The dashboard's Smart Search bar is a search feature, not a separate tool, so it is not counted twice:
 
 <details>
 <summary><strong>⏱️ Time &amp; Productivity</strong> (8 tools)</summary>
@@ -69,7 +69,7 @@ Toolz includes **52 precision instruments**, grouped below into 9 sections. In t
 | Tool | Description |
 |---|---|
 | **AI Assistant** | Optional conversational agent (bring your own provider API key) with chat summaries and contextual guidance |
-| **Search** | Dashboard entry to the built-in browser — ad-blocking, custom DNS controls, and tab management. The dashboard search bar (Smart Search) also routes plain-language queries to the matching tool or the browser |
+| **Search** | Dashboard entry to the built-in browser: ad-blocking, custom DNS controls, and tab management. The dashboard search bar (Smart Search) also routes plain-language queries to the matching tool or the browser |
 | **Notepad** | Multimedia notes with PDF, image, audio, and file attachments |
 | **Web to App** | On-device APK &amp; Android Studio project builder for live URLs and offline HTML/ZIP bundles, with certificate-pinned remote control |
 
@@ -85,7 +85,7 @@ Toolz includes **52 precision instruments**, grouped below into 9 sections. In t
 | **Voice Recorder** | Studio-quality audio capture with pause/resume and searchable library |
 | **File Converter** | FFmpeg-powered media transformation for video, audio, and image formats |
 | **PDF Reader** | Native document viewer with text extraction and document summary support |
-| **Background Remover** | AI-powered background removal that runs fully on-device (ONNX Runtime) after a one-time, SHA-256-verified model download — no model ships inside the APK |
+| **Background Remover** | Background removal with an ONNX model that runs on-device after a one-time, SHA-256-verified model download. No model is included in the APK |
 | **Living Widgets** | Animated homescreen widgets for looping GIF/video frames, photos, and photo slideshows |
 | **File Cleaner** | Storage management utility to reclaim space and remove redundant cache |
 | **Sound Meter** | Real-time decibel analysis for monitoring environmental noise levels |
@@ -117,7 +117,7 @@ Toolz includes **52 precision instruments**, grouped below into 9 sections. In t
 | **Altimeter** | Elevation tracking via barometric pressure and GPS data |
 | **Step Counter** | Fitness pedometer with daily goals, trends, and distance analysis |
 | **Ruler** | Calibrated on-screen measurement for physical objects |
-| **Color Picker** | Visual color extraction — identifies HEX/RGB values via the camera |
+| **Color Picker** | Visual color extraction: identifies HEX/RGB values via the camera |
 
 </details>
 
@@ -127,7 +127,7 @@ Toolz includes **52 precision instruments**, grouped below into 9 sections. In t
 | Tool | Description |
 |---|---|
 | **Calculator** | Scientific math engine with expression history and modular layouts |
-| **Unit Converter** | 83 units across 13 categories — length, mass, temperature, area, volume, time, speed, pressure, energy, power, force, data, and angle |
+| **Unit Converter** | 96 units across 13 categories: length, weight, temperature, area, volume, speed, time, digital storage, energy, force, pressure, power, and currency (static demo exchange rates, not live rates) |
 | **Tip Calculator** | Rapid bill splitting and tip calculation for group dining |
 | **BMI Calculator** | Health metric analyzer with TDEE and nutrition guidance |
 | **Equation Solver** | Advanced solver for linear, quadratic, and complex equations |
@@ -173,16 +173,16 @@ Toolz includes **52 precision instruments**, grouped below into 9 sections. In t
 
 ---
 
-## 💬 Whisper — Encrypted Messaging (Beta)
+## 💬 Whisper: Encrypted Messaging (Beta)
 
 Whisper is Toolz's built-in messenger: a friend-gated, end-to-end encrypted chat layer with its own Supabase backend.
 
-- **E2EE** — X25519 identity keys (Tink, constant-time) with a P-256 signing/envelope identity in AndroidKeyStore → X3DH-style handshake → Double Ratchet sessions (AES-256-GCM). The server stores ciphertext only.
-- **No-email sign-in** — username + password, or a random 64-char token (hashed on-device before transmission).
-- **Friend-gated** — no messaging until a friend request is accepted. Blocks enforced client + DB-level.
-- **Realtime delivery** — broadcast channels + postgres-change polling + UnifiedPush wake pings for killed apps.
-- **Offline-first** — messages sealed and queued (Room outbox, FIFO ≤100) while offline, auto-flushed by WorkManager when back online.
-- **Rich features** — read receipts, typing indicators, replies, reactions, image sharing, delete for everyone, hide chats, mute & block.
+- **E2EE:** X25519 identity keys (Tink, constant-time) with a P-256 signing/envelope identity in AndroidKeyStore → X3DH-style handshake → Double Ratchet sessions (AES-256-GCM). The server stores ciphertext only.
+- **No-email sign-in:** username + password, or a random 64-char token (hashed on-device before transmission).
+- **Friend-gated:** no messaging until a friend request is accepted. Blocking is enforced in the client and at the database level.
+- **Realtime delivery:** broadcast channels + postgres-change polling + UnifiedPush wake pings for killed apps.
+- **Offline-first:** messages sealed and queued (Room outbox, FIFO ≤100) while offline, auto-flushed by WorkManager when back online.
+- **Rich features:** read receipts, typing indicators, replies, reactions, image sharing, delete for everyone, hide chats, mute & block.
 
 > **Beta notice:** Uses custom E2EE, not independently audited. Only v3 ratchet messages have forward secrecy. See [`WHISPER.md`](WHISPER.md) and [`PRIVACY.md`](PRIVACY.md) for the full architecture.
 
@@ -207,7 +207,7 @@ Toolz ships as a **sideloaded APK** via GitHub Releases. No Play Store account r
 
 ### In-App Updates
 
-Toolz includes a built-in updater — it checks GitHub releases automatically so you can update directly from the app.
+Toolz includes a built-in updater: it checks GitHub releases automatically so you can update directly from the app.
 
 ---
 
@@ -216,9 +216,9 @@ Toolz includes a built-in updater — it checks GitHub releases automatically so
 ### Requirements
 
 - **Android Studio** (latest stable)
-- **Android SDK** — compileSdk 37, targetSdk 37
+- **Android SDK**: compileSdk 37, targetSdk 37
 - **JDK 17**
-- **Device or Emulator** — Android 8.0+ (minSdk 26)
+- **Device or Emulator**: Android 8.0+ (minSdk 26)
 
 ### Build
 
@@ -232,7 +232,7 @@ Toolz includes a built-in updater — it checks GitHub releases automatically so
 
 Import the project into Android Studio, let Gradle sync, then build or run directly on a device.
 
-Optional configuration: copy `local.properties.example` to `local.properties` to set the Supabase URL/anon key (Whisper), the InnerTube API key, and the Media Downloader API URL. All of these are injected as `BuildConfig` fields with safe defaults, so the build works without them — Whisper and the downloader backend simply stay unconfigured.
+Optional configuration: copy `local.properties.example` to `local.properties` to set the Supabase URL/anon key (Whisper), the InnerTube API key, and the Media Downloader API URL. All of these are injected as `BuildConfig` fields with safe defaults, so the build works without them. Whisper stays unconfigured until a Supabase URL is set, InnerTube falls back to NewPipeExtractor when its key is blank, and the media downloader defaults to the hosted API URL in `local.properties.example`.
 
 ---
 
@@ -248,9 +248,9 @@ Optional configuration: copy `local.properties.example` to `local.properties` to
 | **Network** | Retrofit 3.0.0 + Moshi 1.15.2, OkHttp 5.5.1 + DnsOverHttps, Ktor 3.6.2 |
 | **Media / Camera** | Media3 1.11.1, CameraX 1.7.0, FFmpeg Kit LTS 6.1.7 (`ffmpeg-kit-lts-16kb`), youtubedl-android 0.18.1, NewPipeExtractor 0.26.5 |
 | **Vision / Docs** | ZXing core 3.5.4 (QR/barcode), Tesseract4Android 4.8.0 (OCR), PdfBox-Android 2.0.27.0, AndroidSVG 1.4 |
-| **Background Remover** | ONNX Runtime Mobile 1.32.0 — SHA-256 pinned models, download on demand |
+| **Background Remover** | ONNX Runtime Mobile 1.32.0, with SHA-256 pinned models downloaded on demand |
 | **Whisper Backend** | Supabase BOM 3.9.0 (auth/postgrest/realtime/storage), Tink Android 1.24.0 (X25519), UnifiedPush connector 3.3.6 + embedded-fcm-distributor 3.1.0 |
-| **System** | Shizuku 13.1.5 (optional), Biometric 1.4.0, AI providers over OpenAI-compatible HTTP endpoints (Gemini, ChatGPT, Groq, Claude, DeepSeek, OpenRouter) — no Google GenerativeAI SDK |
+| **System** | Shizuku 13.1.5 (optional), Biometric 1.4.0, AI providers over OpenAI-compatible HTTP endpoints (Gemini, ChatGPT, Groq, Claude, DeepSeek, OpenRouter); no Google GenerativeAI SDK |
 
 ---
 
@@ -272,7 +272,7 @@ All permissions are requested with in-app explanations and degrade gracefully if
 | **Calendar** | `READ_CALENDAR`, `WRITE_CALENDAR` | Calendar events, phone-calendar import, CalDAV sync |
 | **Background Services** | `FOREGROUND_SERVICE` + types (`HEALTH`, `MICROPHONE`, `MEDIA_PLAYBACK`, `DATA_SYNC`, `CAMERA`, `SPECIAL_USE`) | Tool services, step counter, voice recorder, music, clipboard, caffeinate, conversions |
 | **Focus Flow** | `PACKAGE_USAGE_STATS`, `BIND_ACCESSIBILITY_SERVICE`, `SYSTEM_ALERT_WINDOW` | App-usage analysis, focus limits |
-| **Notification Vault** | `BIND_NOTIFICATION_LISTENER_SERVICE` | Local notification log — stays on-device |
+| **Notification Vault** | `BIND_NOTIFICATION_LISTENER_SERVICE` | Local notification log, stored on-device |
 | **Cleaner** | `BIND_ACCESSIBILITY_SERVICE`, `QUERY_ALL_PACKAGES`, `KILL_BACKGROUND_PROCESSES`, `rikka.shizuku.permission.API_V23` (Shizuku) | Clear cache automation, read-only obb listing |
 | **Purge Shot** | `BIND_ACCESSIBILITY_SERVICE`, screenshot observer | Auto-expiring screenshot queue |
 | **Password Vault** | `USE_BIOMETRIC`, `BIND_AUTOFILL_SERVICE` | Biometric unlock, credential filling (SQLCipher) |
@@ -288,12 +288,12 @@ All permissions are requested with in-app explanations and degrade gracefully if
 
 ## ✨ Quick Start
 
-1. **Pin Your Favorites** — Long-press any tool on the dashboard to keep it front and center
-2. **Use Smart Search** — Type what you want to do in plain language; the search routes you directly
-3. **Add a Living Widget** — Animated GIF/video frames, photos, or slideshows on your homescreen. (The Music, Pomodoro, Stopwatch, and Quick Actions Glance widgets are declared in the manifest but currently disabled.)
-4. **Set Up Your Vault** — Configure biometric unlock for seamless Password Vault Autofill
-5. **Explore Focus Flow** — Track your app usage and set meaningful daily productivity goals
-6. **Back Up Your Data** — Export notes, passwords, and settings regularly
+1. **Pin favorites:** Long-press any tool on the dashboard to keep it front and center.
+2. **Use Smart Search:** Type what you want to do in plain language. Search routes you to the matching tool or the browser.
+3. **Add a Living Widget:** Place animated GIF/video frames, photos, or photo slideshows on your homescreen. (The Music, Pomodoro, Stopwatch, and Quick Actions Glance widgets are declared in the manifest but currently disabled.)
+4. **Set up your vault:** Configure biometric unlock for Password Vault Autofill.
+5. **Set a Focus Flow app limit:** Track app usage and set a per-app limit in Focus Flow.
+6. **Back up your data:** Export notes, passwords, and settings to a backup file.
 
 ---
 
@@ -306,7 +306,7 @@ All permissions are requested with in-app explanations and degrade gracefully if
 | 🌐 **Website** | [toolz-app.vercel.app](https://toolz-app.vercel.app) |
 | 🧪 **Early Access** | Alpha APKs shared in the Discord server (community channel, not maintained in this repo) |
 
-Found a bug or have a feature suggestion? Open an issue or pull request, or join the Discord for fast responses.
+Found a bug or have a feature suggestion? Open an issue or pull request, or post in the Discord server.
 
 ---
 
@@ -341,7 +341,7 @@ Toolz is an independent project, made substantially better by early adopters and
 | **PrncDENZ'_254KE** (`prncdenz_254ke`)  | Helped diagnose & fix an app crash (AI Assistant missing Ktor HttpTimeout dependency)                     | [Discord Profile](https://discord.com/users/971114628883046471) |
 | **MinosPrime** (`tkodrift`)             | Major bug reports and suggestions (OG member)                                                            | [Discord Profile](https://discord.com/users/747397160558919692) |
 
-*Want to contribute? Report bugs via Developer Mode Fast Reports, submit pull requests, or share ideas in our [Discord Server](https://discord.gg/aAswRUerwh).*
+*Report bugs with Developer Mode Fast Reports, open pull requests, or share ideas in the [Discord server](https://discord.gg/aAswRUerwh).*
 
 ---
 
@@ -357,7 +357,7 @@ Toolz is an independent project, made substantially better by early adopters and
 
 ## 📄 License
 
-Licensed under the **GNU General Public License v3.0** — see the [LICENSE](LICENSE) file for details.
+Licensed under the **GNU General Public License v3.0**: see the [LICENSE](LICENSE) file for details.
 
 Community health guidelines:
 - [Code of Conduct](CODE_OF_CONDUCT.md)

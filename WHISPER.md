@@ -1,25 +1,25 @@
-# Whisper — Architecture & Design Guide
+# Whisper: Architecture and Design Guide
 
-Whisper is the private-messenger module inside Toolz: a friends-only,
-end-to-end encrypted chat with groups and 24-hour photo stories, running on
-its own Supabase backend, fully decoupled from the rest of the app. This
-document explains how the whole system works — the cryptography, the server,
-the client, and the user experience — well enough that a reader who has never
-seen the codebase can reason about it.
+Whisper is the private messenger module inside Toolz. It is a friends-only
+chat with end-to-end encryption, groups, and 24-hour photo stories (Daily
+Ups). It runs on its own Supabase backend and is decoupled from the rest of
+the app. This document describes the cryptography, the server, the client,
+and the user experience in enough detail for a reader who has not seen the
+codebase to reason about the system.
 
 **How to read this document.** It describes the codebase as of the 1.1.8
-release (October 2026), including the six client-side hardening rounds that
-followed the initial release cut (§6, §9, §11.7, §12, §13 — October 2026).
-It also records, without softening, the October 2026 field report that 1:1
-messages could render the locked placeholder for every row, the three
-independent code paths that produced it, and the fix that landed for each
-(§3.9, §14).
-The working tree is the source of truth; this document is not
-machine-checked against code, so treat any specific constant or file name as a
-pointer to verify, not a guarantee. Sections about cryptography name exact
-primitives and constants on purpose; "server" means the Supabase project
-Whisper operates (database, Row Level Security policies, trigger functions,
-and hosted edge functions).
+release (October 2026). That includes six client-side hardening rounds after
+the initial release cut (§6, §9, §11.7, §12, §13). It also records an
+October 2026 field report in which 1:1 messages could render the locked
+placeholder for every row. Section 3.9 names the three code paths involved
+and the fix for each. Section 14 lists the limits that remain.
+
+The working tree is the source of truth. This document is not
+machine-checked against the code, so treat any specific constant or file
+name as a pointer to verify. Sections about cryptography name exact
+primitives and constants on purpose. In this document, "server" means the
+Supabase project Whisper operates: its database, Row Level Security (RLS)
+policies, trigger functions, and hosted edge functions.
 
 Contents:
 
@@ -38,8 +38,8 @@ Contents:
 13. How it is verified
 14. Limits, trade-offs, and the honest security statement
 
-Appendix A — file map
-Appendix B — glossary
+Appendix A: file map
+Appendix B: glossary
 
 ---
 
@@ -56,57 +56,59 @@ and the account cannot be logged into again).
 
 Feature surface at 1.1.8:
 
-- **1:1 chat** — text, images (with one-minute-to-180-day disappearing
-  timers), replies, reactions, read receipts, typing and presence, in-chat
-  search, clear-chat with undo, per-chat muting, blocking. Every message is
-  end-to-end encrypted on top of a Signal-style session protocol.
-- **Groups** *(shipped in v1.1.8)* — up to 12 members with owner/admin/member roles. Group history
-  is an admin-**signed event log** that every client verifies independently;
-  membership changes, polls, mentions, invites, and permission changes are all
-  events in that log. Messages fan out pairwise: every member's copy is sealed
-  through *their own* 1:1-quality session with the sender.
-- **Daily Ups** *(shipped in v1.1.8)* — 24-hour photo stories posted to up to 96 friends at once,
-  capped at 5 per UTC day per poster, with optional view receipts and a six-emoji
-  reaction vocabulary. Photos are stripped of GPS/EXIF metadata before they
-  ever leave the device.
-- **Cross-cutting** — offline-first (history reads from a local encrypted
-  store; sends queue and drain), push notifications whose payloads never carry
-  message content, screenshot protection with a server-gated bypass for
-  accessibility cases, QR/safety-number key verification, account deletion
-  that wipes the server and the device, and an access-file backup for
+- **1:1 chat:** text, images with disappearing timers from one minute to
+  180 days, replies, reactions, read receipts, typing and presence, in-chat
+  search, clear chat with undo, per-chat muting, and blocking. Every message
+  uses end-to-end encryption on a Signal-style session protocol (§3).
+- **Groups (shipped in 1.1.8):** up to 12 members with owner, admin, and
+  member roles. Group history is an admin-signed event log that each client
+  verifies. Membership changes, polls, mentions, invites, and permission
+  changes are events in that log. Messages fan out pairwise: each member
+  copy is sealed through that member's own 1:1 session with the sender (§11).
+- **Daily Ups (shipped in 1.1.8):** 24-hour photo stories posted to up to
+  96 friends at once, capped at 5 per UTC day per poster, with optional view
+  receipts and a six-emoji reaction set. Photos are stripped of GPS (Global
+  Positioning System) and Exchangeable Image File Format (EXIF) metadata
+  before they leave the device (§12).
+- **Cross-cutting:** offline-first history from a local encrypted store, with
+  queued sends. Push notification payloads never carry message content.
+  Screenshot protection has a server-gated bypass for accessibility cases.
+  The app also provides QR and safety-number key verification, account
+  deletion that wipes server and device data, and an access-file backup for
   credentials (never key material).
 
 ### 1.2 Design principles
 
 These principles explain most specific decisions later in the document.
 
-1. **The server is untrusted for confidentiality — and that means two
-   adversaries.** A *malicious client* is fenced with Row Level Security and
-   triggers (server-enforced invariants a foreign user or modified app
-   cannot bypass). A *malicious operator* bypasses RLS by definition — they
-   run the database — so the defense there is cryptography alone: sealed
-   payloads and client-verified signatures the operator cannot forge (§2.1).
-   The Postgres database is allowed to store *ciphertext, user IDs,
-   timestamps, and friendship edges* — nothing more that could reveal
-   content; a rule or client bug can leak presence and topology, never
-   plaintext.
-2. **Fail closed everywhere.** When verification is ambiguous — a bad
-   signature, an unknown key, an unparseable event, a missing one-time prekey —
-   the system refuses the action rather than improvising a downgrade. The one
-   deliberate escape hatch (the legacy v2 envelope fallback for chats where a
-   ratchet session cannot be established) is described precisely in §3.2, and
-   blocked after repeated failures.
-3. **Honest degradation over silent loss.** When a ratchet loses part of its
-   history (a peer is offline longer than the out-of-order window allows), the
-   message renders as an explicit locked placeholder, not as garbage or a
-   crash; a group whose event log cannot be fully verified is flagged
-   "degraded" in both the chat and its info screen.
-4. **Ciphertext on disk.** The local Room database holds ciphertext only;
-   decryption happens per render or on demand. The ratchet snapshots that
-   necessarily sit on disk are wrapped by hardware-keyed Keystore AES.
-5. **The server sees topology, never content.** Notifications are wake pings;
-   name keys are stripped on any third-party hop; image hosts receive opaque
-   PNGs. §2 spells out exactly what metadata remains visible.
+1. **The server is untrusted for confidentiality. The design assumes two
+   adversaries.** A malicious client is fenced by Row Level Security (RLS)
+   and triggers. These are server-enforced invariants that a foreign user or
+   a modified app cannot bypass. A malicious operator bypasses RLS by
+   definition because they run the database. The defense against an operator
+   is cryptography alone: sealed payloads and client-verified signatures the
+   operator cannot forge (§2.1). Postgres may store ciphertext, user IDs,
+   timestamps, and rows in `friends`. It must not store anything else that
+   could reveal content. A rule or client bug can leak presence and
+   topology. It cannot leak plaintext.
+2. **Fail closed.** When verification is ambiguous (a bad signature, an
+   unknown key, an unparseable event, a missing one-time prekey), the design
+   refuses the action instead of downgrading. The one deliberate escape
+   hatch is the legacy v2 envelope fallback for chats where a ratchet
+   session cannot be established. Section 3.2 describes it precisely and
+   notes that repeated failures block it.
+3. **Report degradation instead of losing messages silently.** When a
+   ratchet loses part of its history because a peer was offline longer than
+   the out-of-order window allows, the message renders as an explicit locked
+   placeholder. It does not render as garbage and it does not crash. A group
+   whose event log cannot be fully verified is flagged "degraded" in the
+   chat and in its info screen.
+4. **Ciphertext on disk.** The local Room database holds ciphertext only.
+   Decryption happens per render or on demand. Ratchet snapshots on disk are
+   wrapped with a hardware-keyed Keystore AES key.
+5. **The server sees topology, not content.** Notifications are wake pings.
+   Name keys are stripped on third-party hops. Image hosts receive opaque
+   PNGs. Section 2 lists the metadata that remains visible.
 
 ---
 
@@ -469,7 +471,7 @@ into one user-visible line, and all three are now fixed in the working tree.
 The distinction still matters in the rest of this document: "locked" is only
 honest for genuinely unrecoverable history (§3.4), never for "not read yet".
 
-**Failure 1 — own sent v3 text had no persistent self-read path.** The Double
+**Failure 1: own sent v3 text had no persistent self-read path.** The Double
 Ratchet is send-only on the sender's side: the device keeps the chain that
 *produced* the frame, never the receive keys that would open it. Re-rendering
 a sent text row depended entirely on `WhisperRepository.sentV3PlaintextMemo`,
@@ -495,7 +497,7 @@ Deleting a message, clearing a history, or a tombstone also forgets its copy;
 sign-out keeps copies (the account must still render its history when it signs
 back in) and account deletion wipes them.
 
-**Failure 2 — the locked placeholder was also the first paint.** The Room flow
+**Failure 2: the locked placeholder was also the first paint.** The Room flow
 emits ciphertext rows and decrypts on read, so an own row whose memo was
 written a beat after the emission landed painted the locked marker first;
 `ChatMessageMerger` then healed locked → plaintext on the next emission, which
@@ -510,7 +512,7 @@ preview paths resolve an own row from the memo/self-read copy before any
 ratchet work. The merger's locked → plaintext healing rule stays as a safety
 net for old rows, but new own sends no longer reach the locked state at all.
 
-**Failure 3 — stores were install-scoped, not account-scoped.** Room rows, the
+**Failure 3: stores were install-scoped, not account-scoped.** Room rows, the
 `whisper_sessions/` snapshots and the key trust store were keyed by peer, never
 by the signed-in account. Sign-out clears only in-memory caches (§7) and
 deliberately leaves those stores in place, so two accounts on one device
@@ -969,7 +971,7 @@ it). The shape:
 | Domain | Tables / constructs |
 |---|---|
 | Messaging | `messages` (`content_hash` replay guard, block-aware insert guard, sender-authorized tombstone exception), `message_reactions` |
-| People | `profiles` (identity binding, keys, presence, discoverability), `friends` (friendships: pending-only transitions, block-aware), `whisper_blocks` |
+| People | `profiles` (identity binding, keys, presence, discoverability), `friends` (friend requests and friendships; see `WhisperRepositorySocial.kt`), `whisper_blocks` |
 | Keying | `whisper_prekeys` (signed SPK + OPKs), rotation cert columns, identity archive triggers |
 | Presence/signals | `whisper_typing_signals` (8-second freshness), presence stamps on profiles (opt-out switches deliberately removed — these features are unconditional and uniform) |
 | Push | `whisper_push_targets` (endpoint + provider + Web Push binding keys) |
@@ -1005,28 +1007,34 @@ Two server-side behaviors deserve explicit notice:
   per-user asymmetries. This is a feature data model, not a hidden switch
   matrix; if a user is uncomfortable with presence being visible, that is a
   documented product trade-off (§14).
-- **Signup is IP-budgeted at 5/day/IP** to blunt Sybil-style abuse of the
-  friends-only model, advisory-locked so a burst of parallel signups shares
-  one counter, and enforced pre-auth in the edge function so an unbudgeted
-  request never reaches GoTrue.
+- **Signup is budgeted at 5 signups per day per IP address.** The
+  `whisper-signup-gate` edge function checks a hashed IP address before
+  account creation. The SQL function `whisper_check_signup_allowed` uses an
+  advisory lock, so parallel signups share one counter. The check runs
+  before authentication, so a request over the budget never reaches GoTrue
+  (Supabase Auth). The budget limits Sybil abuse (many fake accounts created
+  from one source) in the friends-only model.
 
 ### 8.2 Edge functions
 
-Every function runs in `supabase/functions/whisper-*/index.ts` (languages:
-TypeScript/Deno, single-file — deliberately so that all shareable
-verification code is inlined into exactly one deployable JS file per
-function).
+Each function lives in `supabase/functions/whisper-*/index.ts`. The
+functions are TypeScript for Deno, one file per function. Shared
+verification code is inlined into each deployable file. A shared source
+copy also exists at `supabase/functions/_shared/attest.ts`. The deployed
+functions carry inlined copies because dashboard deploys are single-file
+(see the comments at the top of `whisper-attest/index.ts`). There are
+10 `whisper-*` functions in the repository.
 
 | Function | Role |
 |---|---|
 | `whisper-attest` | Returns the caller's build-integrity verdict (`{ok, mode: "cert"\|"integrity"}`); 428 for unofficial builds; optional, env-gated Play Integrity strong path |
 | `whisper-bundle-fetch` | Returns a peer's identity binding, latest signed SPK, consumes one OPK, and serves the signer history archive that makes group verification reinstall-proof (§11.1). Rejects self-bundles |
-| `whisper-bypass-verify` | Constant-time check for the screenshot-bypass password; 5 failures per 15 minutes locks out |
+| `whisper-bypass-verify` | Screenshot-bypass password check. Candidate and expected secret are SHA-256 hashed, then compared with `timingSafeEqual`. The `whisper_bypass_attempt` RPC records each attempt and counts failures in a 15-minute window. At 5 failures, later attempts for that identity return HTTP 429 |
 | `whisper-delete-account` | Verifies JWT + password header + confirmation timestamp, wipes all rows, then deletes the GoTrue user |
 | `whisper-image-upload` | Stores a sealed PNG on ImgBB, binds the ownership ledger entry that later resolves deletes; returns URL + opaque ID |
 | `whisper-image-delete` | Deletes an ImgBB blob by ID (ledger-gated) |
 | `whisper-push-send` | The wake-ping fan-out (§9). Database-webhook triggered; scrub path external-distributor targets |
-| `whisper-signup-gate` | Pre-auth IP-budget gate (5/day/IP) |
+| `whisper-signup-gate` | Pre-authentication IP-budget gate (5 signups per day per IP address) |
 | `whisper-story-sweep` | Service-role cleanup of expired/deleted story images, lease-based (SKIP LOCKED), no scheduled-cron dependency |
 | `whisper-legacy-migrate` | One-shot legacy-account migration (copies profile to the full-hash identity, deletes legacy user, records the sunset) |
 
@@ -1119,6 +1127,14 @@ dead-end screen, never a crash or a wrong surface.
 loader, owns the `whisper-auth://login` deep link (the access-file restore
 path), and wires generic share intents. The manifest declares the deep link
 and the UnifiedPush service entry point.
+
+**Developer Mode sandbox.** Whisper also runs under Developer Mode as
+`DevToolId.WHISPER` (see [DEVELOPER-MODE.md](DEVELOPER-MODE.md)). While that
+sandbox is active, the hub and chat ViewModels render `FakeWhisperSandbox`
+fixtures. The group, Daily Ups, auth, and profile ViewModels check the same
+gate (`gate.sandboxed(DevToolId.WHISPER)`) and refuse the real writes they
+guard. In `WhisperRepository`, `sendMessage` and `sendEncryptedImage` throw
+`SpoofSandboxException` before any network call.
 
 ---
 
@@ -1320,9 +1336,9 @@ guarded by triggers that make the client's rules server-enforced:
 - message guard: sender must be a current member of the current epoch, and
   admin-only-send mirrored faithfully from the signed log (trigger + backfill
   — a modified client cannot bypass what it *cannot sign*),
-- fan-out **quota: 600 sealed envelopes per UTC day per sender** (~50
-  messages in a full 12-member group; proportionally more in smaller ones —
-  see §14, item 2),
+- fan-out **quota: 600 sealed envelopes per UTC day per sender** (about
+  50 messages per day in a full 12-member group, and more in smaller
+  groups; see §14, item 2),
 - invite-gated member inserts with consume-on-join,
 - last-member disband protection (a live group can never be deleted by
   accident),
@@ -1813,9 +1829,9 @@ Whisper's cryptography is pinned with a deliberately paranoid test stack:
   failures (all in unrelated engine suites, none Whisper-related). The frozen
   starting point was 530 tests; each wave records its exact total in its gate
   log, and no new name may fail. That cycle's gate log recorded 561 tests at
-  W5/W6 with the same frozen seven (W6 added no tests) — a historical baseline,
-  not today's total (a current grep counts 856 `@Test` annotations under
-  `app/src/test`). Nothing
+  W5/W6 with the same frozen seven (W6 added no tests). That is a historical
+  baseline, not today's total. A grep counts 940 `@Test` annotations under
+  `app/src/test`. Nothing
   behavioral lands outside that gate. That UI cycle deliberately left the
   SQL/edge surfaces untouched; a later, separate Groups/Daily-Ups audit
   hardened them (next bullet) and they still belong to the ship-day runbook
@@ -1841,8 +1857,10 @@ Whisper's cryptography is pinned with a deliberately paranoid test stack:
   local self-row write failure can no longer turn an already-published story
   into a "retry" that double-posts. Group/story push fan-out now runs with
   bounded concurrency instead of one sequential round-trip chain per member.
-  Quotas (600/day fan-out, 5/day/IP story, 5/day/IP signup), signed-log
-  verification and descriptor shapes are unchanged; no cryptography changed.
+  Quotas are unchanged: group fan-out is 600 envelopes per day per sender,
+  story publishing is 5 per day per poster, and signup is 5 per day per IP
+  address. Signed-log verification and descriptor shapes are unchanged, and
+  no cryptography changed in that cycle.
 - **The SQL baseline is now executed, not just reviewed.**
   `supabase/tests/run-local-smoke.sh` boots a disposable
   `postgres:16-alpine`, installs a shim for the hosted baseline the repo does
@@ -1902,16 +1920,18 @@ A few design constraints documented as *decisions*, not surprises:
    honest keys. A residual remains: a malicious server can force a
    gap-handshake re-connection attempt at most once per 30 s per peer — a
    bounded availability annoyance, not a confidentiality or loss path.
-2. **Group fan-out budget (600/day/sender)** is a working calibration, not a
-   limitation: ~50 messages/day in a full 12-member group, more in smaller
-   ones — generous chat volume; what it curbs is scripted 1→N spam. The knob
-   is one SQL value plus a mirrored client constant, owned by the operator
-   and surfaced honestly to users whose group hits it (a daily-limit message,
-   not an error).
-3. **Signup gate (5/day/IP)** is the only server-side brake on Sybil
-   accounts, appropriate for a friends-only audience. Real-world caveat:
-   carrier CGNAT can put many genuine users behind one IP; the remediation is
-   a function-side allow-list of that carrier range if the logs ever show it.
+2. **Group fan-out budget (600 envelopes per day per sender).** This is a
+   working calibration, not a hard technical limit. A full 12-member group
+   allows about 50 messages per day. Smaller groups allow more. The limit
+   curbs scripted one-to-many spam. One SQL value plus a mirrored client
+   constant controls it (`DAILY_ENVELOPE_BUDGET` in
+   `WhisperRepositoryGroups.kt`). The operator owns the value. Users who hit
+   it get a daily-limit message, not a generic error.
+3. **Signup gate (5 signups per day per IP address).** This is the only
+   server-side brake on Sybil accounts (many fake accounts from one source)
+   in the friends-only model. Caveat: carrier-grade NAT (CGNAT) can put
+   many genuine users behind one IP address. If logs show that problem, the
+   fix is a function-side allow-list for that carrier range.
 4. **Group signing keys and reinstalls** were resolved in 1.1.7 by the
    account-owned signer history (§11.1). Residual: the trust boundary of that
    set is served by the *bundle endpoint*, same as 1:1 — the operator is the
@@ -1940,7 +1960,7 @@ A few design constraints documented as *decisions*, not surprises:
    nothing in §2.1's "never visible" list depends on these signals being
    unconditional. It is a product calibration call, owned by the operator,
    not an architectural constraint.
-7. **Locked-message field report (October 2026) — fixed, with residuals.**
+7. **Locked-message field report (October 2026): fixed, with residuals.**
    The report was that 1:1 history could render "This message can no longer be
    decrypted on this device" for every row, that own messages flickered, and
    that switching accounts locked everything. Three independent causes stacked
@@ -1974,7 +1994,7 @@ release checklist cover them.
 
 ---
 
-## Appendix A — file map
+## Appendix A: file map
 
 Paths relative to `app/src/main/java/com/frerox/toolz/`.
 
@@ -2042,7 +2062,7 @@ baseline), `functions/` (see §8.2), `migrations/whisper-sql-info.md`,
 
 ---
 
-## Appendix B — glossary
+## Appendix B: glossary
 
 | Term | Meaning here |
 |---|---|

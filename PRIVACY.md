@@ -1,8 +1,6 @@
 # Privacy Policy for Toolz
 
-Toolz is local-first. No analytics, no ads, no tracking SDKs.
-No accounts except Whisper (which uses Supabase Auth with email-free sign-in below).
-Toolz does not sell data.
+Toolz keeps most data on this device. The app has no analytics, ads, or tracking SDKs. There is no Toolz account to create. Whisper has its own sign-in, described below. Toolz does not sell data.
 
 Contact: frerox.toolz@gmail.com
 
@@ -15,7 +13,9 @@ Toolz News), the AI model-catalog warmup and device-specs prefetch at app start
 (see AI Assistant and Music/catalog sections), and WorkManager jobs you
 scheduled yourself.
 
-## What runs 100% on-device (locally)
+## What runs on the device
+
+Processing in this section happens on this device. If a feature needs a network step first, the bullet says so.
 
 - **Background Remover** — ONNX Runtime Mobile 1.32.0 inference on your photos.
   Models download once from GitHub Releases (see `BR-MODELS.md`), then inference,
@@ -37,14 +37,19 @@ scheduled yourself.
   this in the UI). `allowBackup=false`. Note: if you export a backup archive
   in-app, it can contain plaintext passwords and the SQLCipher passphrase (the
   app warns you before export) — treat that file as a secret.
-- **Whisper keys** — P-256 ECDH identity + P-256 signing key in AndroidKeyStore;
-  X25519 identity seed + SPK/OPK privates + ratchet sessions wrapped by a Keystore
-  AES-256-GCM key (`whisper_protocol_wrap_key`), never plaintext on disk.
-  Room `whisper_messages` / `whisper_outbox` caches hold **ciphertext only**.
-  Separately, messages you have opened on this device keep a device-local
-  plaintext snapshot in `whisper_plaintext_vault`, sealed with a Keystore
-  AES-256-GCM key inside the same SQLCipher database; it is kept across
-  sign-out, wiped when you clear local Whisper data, and never uploaded.
+- **Whisper keys:** The P-256 ECDH identity key pair (ECDH is a method for two
+  devices to agree on a shared secret) and the P-256 signing key are held in
+  Android Keystore. The X25519 identity seed, the SPK and OPK private keys (the
+  private halves of the signed prekey and one-time prekeys), and ratchet session
+  secrets are wrapped (encrypted) with a Keystore AES-256-GCM key
+  (`whisper_protocol_wrap_key`), so the stored form cannot be read as the key
+  itself.
+  Room tables `whisper_messages` and `whisper_outbox` hold **ciphertext only**
+  (encrypted message text). Separately, incoming messages you have opened on this
+  device keep a readable copy (a plaintext snapshot) in
+  `whisper_plaintext_vault`. That copy is sealed with a Keystore AES-256-GCM key
+  and stored inside the same SQLCipher database. The app keeps it across sign-out,
+  wipes it when you clear local Whisper data, and does not upload it.
 - **LAN scan / traceroute probes** — subnet scan, ARP/mDNS, and `ping -c 1 -W 2 -t TTL`
   traceroute run locally (traceroute requires Shizuku). Traceroute sends ICMP/TCP
   packets to the target you typed; no per-hop ASN web lookup is performed by the
@@ -87,13 +92,19 @@ scheduled yourself.
 - Default provider Groq; supported: ChatGPT, Groq, DeepSeek, OpenRouter, OpenCode Zen/Go,
   Gemini, Anthropic/Claude (`data/ai/`). Keys you paste are stored in
   `EncryptedSharedPreferences` (see the plaintext-fallback note above) and sent only
-  to the provider you selected, only when you ask — with one exception: if you have
-  configured a Groq key, Notification Vault sends the app name and package name of
-  newly seen apps (never notification text) to Groq to categorize them. AI catalog
-  fetches from `https://toolz-app.vercel.app/` (same backend as Device Specs) run at
-  app start when the cache is stale, and on the loading path when "Live model
-  catalog updates" is enabled (on by default). No bundled keys, no background AI
-  chat calls.
+  to the provider you selected, only when you ask. Two categorization exceptions run
+  without a direct tap, and only if you have configured a Groq key. Notification Vault
+  sends the app name and package name of apps it could not categorize with its built-in
+  rules (never notification text) to Groq to assign a category. Focus Flow sends the
+  app name and package name of apps it could not classify with its built-in rules to
+  Groq when Focus Flow loads usage stats on Wi-Fi and offline mode is off. Focus Flow
+  AI tips, when you open them,
+  send the names, usage times, and categories of your top 10 apps by usage, the names
+  of apps flagged as heavy distractions, and any custom instructions you entered, to
+  Groq. AI catalog fetches from `https://toolz-app.vercel.app/` (same backend as
+  Device Specs) run at app start when the cache is stale, and on the loading path when
+  "Live model catalog updates" is enabled (on by default). No AI keys are bundled
+  with the app.
 
 ### Password breach check (optional)
 - When you save a password in Password Vault or tap the breach check, the app
@@ -204,14 +215,17 @@ scheduled yourself.
   (`WhisperImageCipherTransport`, magic `WZ1` + CRC32), uploaded via
   `whisper-image-upload` (ImgBB host `i.ibb.co`/`ibb.co`) or Supabase Storage for
   avatars. Downloads allowlisted to those two hosts only (SSRF guard).
-- Encryption (honest): long-term identity is P-256 ECDH (AndroidKeyStore) + P-256
-  signing for prekeys; sessions use X3DH (X25519) → Double Ratchet (X25519 + HKDF +
-  AES-256-GCM, `WhisperX3DH-v1` / `WhisperRatchetRoot` info strings, direction-bound
-  AAD). **v3 ratchet messages provide per-message forward secrecy; the v2 multi-key
-  envelope fallback (static ECDH) does not** — prior wording claiming FS for every
-  message was wrong. Server and the push relay see *who* talks to *whom*
-  (usernames/IDs,
-  timestamps, ciphertext blobs) but never plaintext. Auth: `username@u.whisper.local`
+- Encryption: long-term identity is P-256 ECDH (AndroidKeyStore) + P-256 signing
+  for prekeys; sessions use X3DH (X25519) → Double Ratchet (X25519 + HKDF (a key
+  derivation function) + AES-256-GCM, `WhisperX3DH-v1` / `WhisperRatchetRoot` info
+  strings, direction-bound AAD (additional authenticated data tied to the sending or
+  receiving direction)). Version 3 (v3) ratchet messages provide per-message forward
+  secrecy. Forward secrecy means a later key compromise should not expose earlier
+  messages. The v2 multi-key envelope fallback (static ECDH) does not provide forward
+  secrecy. Earlier wording that claimed forward secrecy for every message was wrong.
+  The server and the push relay can see who talks to whom (usernames and IDs,
+  timestamps, and ciphertext). They do not receive readable message text.
+  Auth: `username@u.whisper.local`
   + password (≥10 chars), or 64-char hex token → `SHA-256(token)@whisper.toolz.app`.
   Lose the token, lose the account. Delete Account calls `whisper-delete-account`
   (server wipes data before GoTrue deletion) then wipes local sessions/Room.
@@ -248,19 +262,21 @@ scheduled yourself.
 
 ## Privileged access (only when you enable it)
 
-- **Accessibility (OFF by default — inactive until you enable each service in
-  system Accessibility settings; revocable there):** all four services declare
-  `canRetrieveWindowContent`, but each reads only what its job needs, on-device,
-  and none of them uploads screen content:
-  `FocusFlowAccessibilityService` and `CaffeinateAccessibilityService` watch
-  window-state changes and read only the foreground app's package name (Focus
-  Flow to enforce your app limits, Caffeinate Auto to keep the screen on in
-  listed apps) whenever enabled; `PurgeShotAccessibilityService` runs in the
-  background (even if Toolz was killed) and inspects notification/window event
-  text for screenshot keywords, gated by the PurgeShot setting;
+- **Accessibility services (off by default):** Android starts each service only
+  after you enable it in system Settings, and you can turn it off there. All four
+  services are declared with `canRetrieveWindowContent=true`, which allows the
+  service to read content from the active window. None of them uploads the content
+  it reads.
+  `FocusFlowAccessibilityService` and `CaffeinateAccessibilityService` react to
+  window changes. They read the foreground app's package name and window class
+  name. Focus Flow uses that information for the app limits you set. Caffeinate
+  Auto uses it to keep the screen on in apps you list.
+  `PurgeShotAccessibilityService` can start for screenshot events even if the
+  Toolz process is not running. It reads notification and window event text to
+  look for screenshot words. It acts on a match only if the PurgeShot setting is on.
   `CleanerAccessibilityService` ("Toolz Cleaner Auto-clear") reads the system
-  Settings app-info window only during an auto-clear run you start, to tap
-  Clear cache for each selected app.
+  Settings app information window only during an auto-clear run you start. It taps
+  Clear cache for each app you selected.
 - **Shizuku (optional):** read-only privileged listing (`Android/obb` leftovers),
   `pm trim-caches`, and the ping-TTL traceroute above. Deletes always go through
   the app trash/restore pipeline, never over Shizuku.
@@ -276,4 +292,5 @@ scheduled yourself.
 - **Alarms / boot / notifications:** `SCHEDULE_EXACT_ALARM`/`USE_EXACT_ALARM`,
   `RECEIVE_BOOT_COMPLETED`, `POST_NOTIFICATIONS`, foreground-service types
   (camera/specialUse, health, microphone, mediaPlayback, dataSync) for timers,
-  recorder, music, clipboard, conversion. No background data collection.
+  recorder, music, clipboard, conversion. These permissions do not add background
+  collection beyond the scheduled jobs and features described above.

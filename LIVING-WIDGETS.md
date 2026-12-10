@@ -8,20 +8,32 @@ a continuously running app process.
 The feature is local-only: sources are read from the system picker, converted
 into private app storage, and never uploaded.
 
+Contents:
+1. What ships
+2. Interface and localization
+3. Adding a widget
+4. Importing
+5. Storage and recovery
+6. Rendering and launcher limits
+7. Slideshow timing
+8. Failure messages
+9. Verification
+10. Release notes
+
 ## What ships
 
-- **Home-screen widget** — exported `LivingFramesWidgetReceiver`, configured
+- **Home-screen widget**: exported `LivingFramesWidgetReceiver`, configured
   through `LivingFramesConfigActivity`.
-- **Tool screen** — the Living Widgets route in Toolz (`living_frames` remains
+- **Tool screen**: the Living Widgets route in Toolz (`living_frames` remains
   a legacy route alias).
-- **Background work** — WorkManager renders widgets after updates/resizes and
+- **Background work**: WorkManager renders widgets after updates/resizes and
   an hourly watchdog repairs lost slideshow alarms and stale bindings. The
   provider declares `updatePeriodMillis="0"`
   (`res/xml/living_frames_widget_info.xml`): there is no periodic AppWidget
-  broadcast — playback is the flipper inside the pushed `RemoteViews`, and
+  broadcast. Playback is the flipper inside the pushed `RemoteViews`, and
   refreshes happen on configure/resize/tap/slideshow alarms plus the watchdog.
-- **Limits** — 900 frames per animation, 30 photos per slideshow, 640 MB per
-  set, 1 GB total Living Widgets quota, and at least 256 MB free device
+- **Limits**: 900 frames per animation, 30 photos per slideshow, 640 MiB per
+  set, 1 GiB total Living Widgets quota, and at least 256 MiB free device
   storage before an import.
 
 ## Interface and localization
@@ -72,10 +84,11 @@ All imports are staged and published as follows:
 
 1. Decode and encode one frame at a time into `<id>.tmp/`.
 2. Enforce frame-count, per-set, quota, and free-space limits as bytes land.
-3. Write the cover image (from the first frame) and `fsync` it. Frames are
-   deliberately **not** fsynced one by one — they are staging files until
-   publish, so a crash leaves an orphan for cleanup, never a half-published
-   set (`LivingFrameImporter.kt:717-719`).
+3. Write the cover image (from the first frame) and `fsync` it (flush file
+   contents to device storage). Frames are deliberately **not** fsynced one
+   by one, because they are staging files until publish, so a crash leaves
+   an orphan for cleanup, never a half-published set
+   (`data/livingframes/LivingFrameImporter.kt:717-719,753-757`).
 4. Move the complete staging directory into place.
 5. Persist metadata atomically; only then does the set appear in the library.
 
@@ -482,7 +495,7 @@ For a full build check:
   render-resolution control. Speed resamples the display sequence; resolution
   lowers rendering cost. Neither re-encodes stored frames.
 - Long clips are the default: the clip sheet started at 12 seconds in this
-  pass (later moved to the current 8-second default — see Video above),
+  pass (later moved to the current 8-second default, see Video above),
   supports up to 30 seconds, and has a scrollable body with a fixed
   **Create loop** button. The selected import quality is passed explicitly
   to the importer.

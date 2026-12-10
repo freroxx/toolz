@@ -2,16 +2,23 @@
 
 Remote announcements for the Toolz Android app, authored in the toolz-website
 admin panel (`/admin/news`) and delivered through Upstash Redis + Vercel
-serverless functions. This file is verified line-by-line from code; every
-section names the source file.
+serverless functions.
+
+Two repos are involved, and paths below say which one they belong to.
+Paths prefixed `toolz-website/` (for example `toolz-website/api/news.ts`)
+are in the separate toolz-website repo. They do not exist in this repo.
+Android paths (for example `app/src/main/java/com/frerox/toolz/data/news/NewsDto.kt`)
+are in this repo. Sections about the website backend describe that repo
+as documented there. This doc does not claim those website files are
+present here, and it does not link to them as if they were.
 
 Contents:
 
 1. Overview and honesty notes
 2. Data model and targeting semantics
-3. Backend (toolz-website)
-4. Admin panel (`/admin/news` SPA)
-5. Android data layer
+3. Backend (toolz-website, external repo)
+4. Admin panel (toolz-website, `/admin/news` SPA)
+5. Android data layer (this repo)
 6. Eligibility engine
 7. Popup, history, dashboard, settings UI
 8. Notifications and workers
@@ -21,6 +28,7 @@ Contents:
 12. Tests
 13. Admin cookbook
 14. File inventory
+15. Draft announcement: legacy Whisper token migration
 
 ## 1. Overview and honesty notes
 
@@ -94,10 +102,11 @@ Corrections and limits worth knowing up front:
 ## 2. Data model and targeting semantics
 
 Canonical shape (v1, `schemaVersion: 1`). Server validation lives in
-`toolz-website/api/news-admin.ts` (`validateItem`); the SPA mirrors it in
-`toolz-website/src/lib/news-schema.ts` (zod); Android parses it in
+`toolz-website/api/news-admin.ts` (`validateItem`, external repo); the SPA
+mirrors it in `toolz-website/src/lib/news-schema.ts` (zod, external repo);
+Android parses it in
 `app/src/main/java/com/frerox/toolz/data/news/NewsDto.kt` (kotlinx,
-`ignoreUnknownKeys`).
+`ignoreUnknownKeys`, this repo).
 
 | Field | Type / limits | Meaning |
 |---|---|---|
@@ -125,19 +134,19 @@ Payload caps: 8 KB per item (server-enforced), ≤50 published items enforced
 (server rejects the 51st with "Published cap reached"), ≤20 per feed response
 (100 fetched, 20 served).
 
-Markdown support (a shared subset everywhere — app popup/history, `/news`
-page, admin live preview — plus app-only extensions; verified against the
-renderers):
+Markdown support differs by surface. The website renderer (`NewsBody.tsx`,
+external repo) renders a subset. The app renderer (`MarkdownRenderer.kt`,
+this repo) renders that subset plus tables and checkbox lists.
 
-- Everywhere: headings (`#`–`###` on the website, broader in the app),
+- Everywhere: headings (`#` to `###` on the website, broader in the app),
   **bold**, *italic*, `inline code`, links, bullet and ordered lists,
   blockquotes, fenced code blocks, horizontal rules
-- App only (`MarkdownRenderer.kt`): tables and checkbox lists render as
-  real grids/checkboxes; `![alt](url)` degrades to its alt text
-- Website only renders the subset above (`NewsBody.tsx`): table source
-  shows as plain paragraph lines, `- [ ]` keeps its brackets as bullet
-  text, and there is no image syntax — so author tables/checklists only
-  when the app is the intended audience
+- App only (`MarkdownRenderer.kt`, this repo): tables and checkbox lists
+  render as real grids/checkboxes; `![alt](url)` degrades to its alt text
+- Website (`NewsBody.tsx`, external repo) renders only the subset above:
+  table source shows as plain paragraph lines, `- [ ]` keeps its brackets
+  as bullet text, and there is no image syntax. Author tables and
+  checklists only when the app is the intended audience.
 - App rendering is the shared `MarkdownContent` (`ui/components/`), popup at
   15 sp / 10 dp rhythm, history expanded at 16 sp / 10 dp, links open through
   `NewsLinks` (exception-isolated browser/share), tables keep raw-markdown
@@ -148,13 +157,16 @@ renderers):
   `src/test/news-body.test.tsx`). Link hardening on every renderer surface:
   `https://`/`mailto:` hrefs are clickable, `toolz://` renders inert
   ("Opens inside the Toolz app"), and any other scheme (e.g. `javascript:`)
-  renders as plain text — no unsafe href is ever emitted.
+  renders as plain text, so no unsafe href is ever emitted.
 - Raw HTML is never injected on any surface (server strips tags, website uses
   React nodes, Compose has no HTML path)
 
-## 3. Backend (toolz-website)
+## 3. Backend (toolz-website, external repo)
 
-`toolz-website/api/news.ts` — `GET /api/news?appVersion=1.1.6&platform=android`
+All paths in this section are in the separate `toolz-website` repo, not in
+this repo.
+
+`toolz-website/api/news.ts`: `GET /api/news?appVersion=1.1.6&platform=android`
 (`vercel.json`: `maxDuration` 10):
 
 - Public CORS (`*`), `GET`/`OPTIONS` only. Cache headers carry an explicit
@@ -179,7 +191,7 @@ renderers):
 - `GET /api/news-rss` (same rules, RSS 2.0, `s-maxage=300`) powers the `/news`
   RSS button with per-item `#news-<id>` links and image enclosures.
 
-`toolz-website/api/news-admin.ts` — same-origin JSON API
+`toolz-website/api/news-admin.ts`: same-origin JSON API
 (`vercel.json`: `maxDuration` 30). Actions via `?action=`:
 `login`, `logout`, `image`, `list` (optional `limit`/`offset`, limit
 clamped to 200), `create`, `update`,
@@ -190,7 +202,7 @@ clamped to 200), `create`, `update`,
 action in this same file (migrated from the old `/api/news-image`
 endpoint; `vercel.json` rewrites `/api/news-image` →
 `/api/news-admin?action=image`, and `/api/news-version` →
-`/api/news?action=version` — neither is a standalone file any more).
+`/api/news?action=version`. Neither is a standalone file any more.)
 `IMGBB_API_KEY` stays server-side, 5 MB cap, response host-verified
 against `i.ibb.co`/`ibb.co`. Login takes `{ password }` in the
 JSON body only (`?pw=` **and** `?password=` in the URL are both rejected
@@ -235,7 +247,11 @@ Patch semantics: any key present in an update patch (including explicit
 `null`/empty) is applied — clearing a field in the editor really clears it.
 `publish`/`unpublish`/`archive` are status-only shortcuts.
 
-## 4. Admin panel (`/admin/news` SPA)
+## 4. Admin panel (toolz-website, `/admin/news` SPA)
+
+This section covers the separate `toolz-website` repo (external repo), not
+this repo. Paths such as `src/pages/AdminNews.tsx` below are relative to
+that repo.
 
 Route registered in `toolz-website/src/App.tsx` (above the catch-all, no public
 nav link). M3 Expressive styling (32 px cards, pill buttons) on Tailwind +
@@ -324,9 +340,9 @@ Public website surface (same feed, `?all=1`, no login):
   `src/pages/Index.tsx` between HowItWorks and CTA; linked from
   `src/components/landing/Navbar.tsx` ("News" entry, desktop + mobile).
 
-## 5. Android data layer
+## 5. Android data layer (this repo)
 
-`app/src/main/java/com/frerox/toolz/data/news/`:
+`app/src/main/java/com/frerox/toolz/data/news/` (in this repo):
 
 - `NewsConstants.kt` — `WEBSITE_BASE_URL` / `WEBSITE_NEWS_URL` (`/news` page link
   used by the popup footer).
@@ -498,7 +514,8 @@ fallback always works.
 
 ## 10. Security model
 
-Separate `NEWS_ADMIN_PASSWORD` (never `SYNC_PASSWORD`); SHA-256 hash-then-
+For the website backend (external repo, as documented there): separate
+`NEWS_ADMIN_PASSWORD` (never `SYNC_PASSWORD`); SHA-256 hash-then-
 `timingSafeEqual` (no length oracle); 6 h HMAC session cookie with sliding
 refresh on use (`HttpOnly`, `Secure` on https only, `SameSite=Strict`); generic
 "Invalid password." (no attempt-count oracle); per-session CSRF required as header/body on all
@@ -519,6 +536,9 @@ treated as sync failure (cached content kept).
 
 ## 12. Tests
 
+Website tests live in `toolz-website` (external repo). Android tests live
+in this repo.
+
 - Website: `src/test/news-schema.test.ts` (4 tests: validation, version compare,
   targeting), `src/test/news-body.test.tsx` (10 tests: `stripMarkdown`, link-scheme
   hardening — no `javascript:` href, `toolz://` inert — priority chip mapping),
@@ -536,6 +556,9 @@ treated as sync failure (cached content kept).
   `:app:compileDebugKotlin` green (which also type-checks all UI/nav wiring).
 
 ## 13. Admin cookbook
+
+These steps apply in the `toolz-website` repo (external repo), not in this
+repo.
 
 1. Vercel env: `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`,
    `NEWS_ADMIN_PASSWORD`, `IMGBB_API_KEY` (only needed for the editor Upload
@@ -574,7 +597,11 @@ treated as sync failure (cached content kept).
 
 ## 14. File inventory
 
-Website (new): `api/news.ts`, `api/news-admin.ts`, `api/news-rss.ts`
+Website paths below are relative to the `toolz-website` repo (external
+repo). They do not exist in this repo. Android paths are in this repo,
+under `app/src/main/java/com/frerox/toolz/` unless a fuller path is given.
+
+Website repo, toolz-website (external repo, new files): `api/news.ts`, `api/news-admin.ts`, `api/news-rss.ts`
 (`/api/news-version` and `/api/news-image` are `vercel.json` rewrites to
 `?action=version` / `?action=image`, not separate files), `src/lib/news-schema.ts`,
 `src/lib/newsVerdict.ts`, `src/lib/newsStyle.ts`, `src/lib/stripMarkdown.ts`, `src/lib/newsAdminTools.ts`,
@@ -583,19 +610,19 @@ Website (new): `api/news.ts`, `api/news-admin.ts`, `api/news-rss.ts`
 `src/components/news/NewsBody.tsx`,
 `src/pages/AdminNews.tsx`, `src/pages/News.tsx`, `src/test/` (news test files),
 `NEWS_ADMIN.md`, `public/sitemap.xml`.
-Website (edited): `vercel.json`, `index.html` (RSS autodiscovery), `public/robots.txt` (sitemap + admin disallow), `src/App.tsx`, `src/pages/Index.tsx`,
+Website repo, toolz-website (external repo, edited files): `vercel.json`, `index.html` (RSS autodiscovery), `public/robots.txt` (sitemap + admin disallow), `src/App.tsx`, `src/pages/Index.tsx`,
 `src/components/landing/Navbar.tsx`, `src/components/news/NewsBody.tsx`
 (link scheme hardening + inert `toolz://`), `src/pages/News.tsx` +
 `src/components/landing/NewsSection.tsx` (shared priority-pill mapping,
 deep-link filter reset, search-empty copy).
 
-Android (new): `data/news/` (8 files), `di/NewsModule.kt`,
+Android app in this repo (new files): `data/news/` (8 files), `di/NewsModule.kt`,
 `ui/screens/news/` (6 files: `NewsPopup`, `ToolzNewsScreen`,
 `NewsViewModel`, `NewsPreviews`, `NewsTime`, `NewsLinks`),
 `worker/NewsCheckWorker.kt`,
 `worker/NewsActionReceiver.kt`, `app/src/test/.../news/` (5 files incl.
 `NewsTimeTest` and `NewsReconciliationTest`).
-Android (edited): `MainActivity.kt`, `DashboardScreen.kt` (popup host
+Android app in this repo (edited files): `MainActivity.kt`, `DashboardScreen.kt` (popup host
 re-zordered above the floating toolbar + spring entrance, localized news
 badge), `SettingsScreen.kt` (news section + About card localized via
 `st_News_*`), `LoadingViewModel.kt`, `Screen.kt`,
@@ -610,7 +637,7 @@ full-history search, batched seen-on-visible, lastSync),
 `data/news/NewsNotifier.kt` (group + summary),
 `res/values*/strings.xml` (65-key `st_News_*` block, 4 locales).
 
-## 15. Draft announcement — legacy Whisper token migration (publish via `/admin/news`, not in-app seed)
+## 15. Draft announcement: legacy Whisper token migration (publish via `/admin/news`, not in-app seed)
 
 News items are authored in the `toolz-website` admin panel (`/admin/news`) and
 served from Redis — the app never seeds them locally, so this is copy for the

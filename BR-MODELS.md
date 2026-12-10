@@ -1,4 +1,4 @@
-# Background Remover — Model Info
+# Background Remover: Model Info
 
 > Renamed from `MODELS.md` → `BR-MODELS.md`. The code reference
 > `BackgroundModel.kt:24` ("See BR-MODELS.md (repo root) for the full audit
@@ -17,6 +17,10 @@ One runtime: **ONNX Runtime Mobile** (`com.microsoft.onnxruntime:onnxruntime-and
 `app/build.gradle.kts:254-255`) for all quality tiers. The former LiteRT
 Instant fallback was removed: Fast ONNX at 4.4 MB covers the tiny/fast role at
 strictly better quality.
+
+Contents:
+- Shipped lineup
+- Evaluated but not shipped (2026-09-10, measured on Ryzen 5600 CPU)
 
 ## Shipped lineup
 

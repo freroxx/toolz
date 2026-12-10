@@ -1,4 +1,4 @@
-# Background Remover — Architecture
+# Background Remover: Architecture
 
 On-device AI background removal via ONNX Runtime. Companion to `BR-MODELS.md` (model table is the source of truth for hashes/sizes — not duplicated here). Architecture notes verified from code in this repository.
 
@@ -8,7 +8,7 @@ Contents:
 3. Pipeline stages
 4. Export
 5. File inventory
-6. Trailer audio script
+6. Trailer audio script (~22s)
 7. Demo beats
 8. What not to claim
 
@@ -52,6 +52,8 @@ Offline AI cutout that runs fully on-device via ONNX Runtime Mobile (`onnxruntim
 
 ## 6. Trailer audio script (~22s)
 
+Demo material: sample narration for a short demo video (about 22 seconds). The script below is illustrative demo copy, not a feature claim.
+
 > [0:00 Phone: tap glowing card, photo grid opens, tap portrait]
 > "One tap."
 > [0:05 SFX: shimmer. Scrim text cycles: Warming up… Segmenting… Polishing edges]
@@ -65,6 +67,8 @@ Alt 8s cutdown: "Pick a photo. The background just… disappears. On-device."
 
 ## 7. Demo beats
 
+Demo notes: a short walkthrough of the screens described above. The beats below show example flows only and add no feature beyond sections 1 to 5.
+
 1. Hero → pick portrait ("One tap").
 2. Hub swipe Fast 4.4MB → Pro 178MB → Ultra 224MB, byte bar `142/224MB • 12MB/s`, auto-starts after download.
 3. Scrim stages → checkerboard reveal, hair strands intact.
@@ -73,7 +77,7 @@ Alt 8s cutdown: "Pick a photo. The background just… disappears. On-device."
 
 ## 8. What not to claim
 
-- Do not say "Photoshop-quality on every photo" — quality depends on tier; Fast is quick, Ultra is max.
-- Do not say "works with zero download" — first run downloads the model (4.4MB min); after that it is offline.
-- Do not say "Pro is free for commercial use" — Pro requires explicit research/non-commercial consent.
-- Do not promise video background removal — still images only.
+- Do not say "Photoshop-quality on every photo": quality depends on tier; Fast is quick, Ultra is max.
+- Do not say "works with zero download": first run downloads the model (4.4MB min); after that it is offline.
+- Do not say "Pro is free for commercial use": Pro requires explicit research/non-commercial consent.
+- Do not promise video background removal: still images only.
