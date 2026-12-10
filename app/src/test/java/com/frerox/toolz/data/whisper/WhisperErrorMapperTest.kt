@@ -232,4 +232,64 @@ class WhisperErrorMapperTest {
         assertTrue(summary.contains("code=401"))
         assertTrue(summary.contains("err=invalid_jwt"))
     }
+
+    @Test
+    fun testMap_sendPathFailures_areClassifiedNotGeneric() {
+        // Regression: every sendFail detail text used to fall through to the
+        // generic RequestFailed toast ("request could not be completed").
+        fun resIdOf(m: UiText): Int {
+            assertTrue(m is UiText.StringResource)
+            return (m as UiText.StringResource).resId
+        }
+
+        assertEquals(
+            R.string.st_Whisper_Error_KeyChanged,
+            resIdOf(WhisperErrorMapper.map(IllegalStateException("Partner key changed. Review the safety number before sending."))),
+        )
+        assertEquals(
+            R.string.st_Whisper_Error_KeyChanged,
+            resIdOf(WhisperErrorMapper.map(IllegalStateException("peer identity changed for abc123…"))),
+        )
+        assertEquals(
+            R.string.st_Whisper_Error_SecureRetry,
+            resIdOf(WhisperErrorMapper.map(IllegalStateException("Handshake repeatedly failed (3x) - blocked insecure fallback, retry later"))),
+        )
+        assertEquals(
+            R.string.st_Whisper_Error_SecureRetry,
+            resIdOf(WhisperErrorMapper.map(IllegalStateException("Peer supports v3, blocked insecure fallback. Retry when the session recovers."))),
+        )
+        assertEquals(
+            R.string.st_Whisper_Error_NoSecureKey,
+            resIdOf(WhisperErrorMapper.map(IllegalStateException("Secure delivery unavailable: no encryption key for this user (server row blank or unreadable)."))),
+        )
+        assertEquals(
+            R.string.st_Whisper_Error_NoSecureKey,
+            resIdOf(WhisperErrorMapper.map(IllegalStateException("Secure delivery failed: could not encrypt for any known key."))),
+        )
+    }
+
+    @Test
+    fun testMap_bundleFetchTransportErrors_areClassifiedByCode() {
+        fun resIdOf(m: UiText): Int {
+            assertTrue(m is UiText.StringResource)
+            return (m as UiText.StringResource).resId
+        }
+
+        assertEquals(
+            R.string.st_Whisper_Error_RateLimit,
+            resIdOf(WhisperErrorMapper.map(IllegalStateException("""Bundle fetch failed (429): {"error":"Too many bundle requests"}"""))),
+        )
+        assertEquals(
+            R.string.st_Whisper_Error_ServerBusy,
+            resIdOf(WhisperErrorMapper.map(IllegalStateException("""Bundle fetch failed (503): {"error":"Bundle fetch unavailable"}"""))),
+        )
+        assertEquals(
+            R.string.st_Whisper_Error_NotFound,
+            resIdOf(WhisperErrorMapper.map(IllegalStateException("""Bundle fetch failed (404): {"error":"No prekey bundle published"}"""))),
+        )
+        assertEquals(
+            R.string.st_Whisper_Error_NotFound,
+            resIdOf(WhisperErrorMapper.map(IllegalArgumentException("Peer has no prekey bundle (account may be deleted)"))),
+        )
+    }
 }

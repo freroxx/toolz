@@ -123,12 +123,26 @@ object WireProtocol {
      */
     const val DOWNGRADE_BLOCK_AFTER_N_FAILS = 3
 
+    /** Persisted establish failures older than this no longer block the envelope fallback. */
+    const val DOWNGRADE_FAIL_STALE_MS = 60 * 60_000L
+
     fun shouldBlockDowngradeAfterFails(
         hasLiveSession: Boolean,
         sessionProven: Boolean,
         failedEstablishCount: Int,
         threshold: Int = DOWNGRADE_BLOCK_AFTER_N_FAILS,
-    ): Boolean = !hasLiveSession && !sessionProven && failedEstablishCount >= threshold
+        lastFailureAtMs: Long? = null,
+        nowMs: Long = System.currentTimeMillis(),
+        staleAfterMs: Long = DOWNGRADE_FAIL_STALE_MS,
+    ): Boolean {
+        if (hasLiveSession || sessionProven) return false
+        if (failedEstablishCount < threshold) return false
+        // Persisted failures decay: a burst of transient establish failures
+        // (server redeploy, brief outage) must not wedge the envelope
+        // fallback for this peer forever. Stale failures count as zero.
+        if (lastFailureAtMs != null && nowMs - lastFailureAtMs > staleAfterMs) return false
+        return true
+    }
 
     // ───────────────────────── C1 peer-identity pinning ─────────────────────────
 

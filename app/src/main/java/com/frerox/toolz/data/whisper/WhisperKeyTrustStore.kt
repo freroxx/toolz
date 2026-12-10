@@ -192,15 +192,22 @@ class WhisperKeyTrustStore @Inject constructor(
     suspend fun recordEstablishFailure(userId: String): Int {
         val next = establishFailCount(userId) + 1
         withContext(Dispatchers.IO) {
-            val ok = prefs.edit().putInt("x3dh_fails_$userId", next).commit()
+            val ok = prefs.edit()
+                .putInt("x3dh_fails_$userId", next)
+                .putLong("x3dh_fail_at_$userId", System.currentTimeMillis())
+                .commit()
             if (!ok) Log.w(TAG, "recordEstablishFailure commit failed")
         }
         return next
     }
 
+    /** When the persisted establish-failure streak last grew (null = none recorded). */
+    fun establishLastFailureAt(userId: String): Long? =
+        prefs.getLong("x3dh_fail_at_$userId", 0L).takeIf { it > 0L }
+
     suspend fun recordEstablishSuccess(userId: String) {
         withContext(Dispatchers.IO) {
-            prefs.edit().remove("x3dh_fails_$userId").commit()
+            prefs.edit().remove("x3dh_fails_$userId").remove("x3dh_fail_at_$userId").commit()
         }
     }
 
@@ -275,7 +282,7 @@ class WhisperKeyTrustStore @Inject constructor(
             .remove("x3dh_signer_hist_$userId").remove("x3dh_blocked_$userId")
             .remove("verified_x3dh_ik_$userId").remove("verified_x3dh_signer_$userId")
             .remove("proven_$userId").remove("proven_ts_$userId")
-            .remove("x3dh_fails_$userId").remove("x3dh_attempt_$userId")
+            .remove("x3dh_fails_$userId").remove("x3dh_fail_at_$userId").remove("x3dh_attempt_$userId")
             .commit()
             if (!ok) Log.w(TAG, "forgetUser commit failed")
         }

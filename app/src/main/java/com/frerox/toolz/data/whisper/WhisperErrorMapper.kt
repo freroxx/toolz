@@ -143,6 +143,30 @@ object WhisperErrorMapper {
                 attestReasonText(msg)
             msg.contains("Unofficial build blocked", ignoreCase = true) ->
                 attestReasonText(msg)
+            // ——— SEND-PATH specifics (sendFail details + bundle-fetch transport
+            // errors): these IllegalState texts must outrank the generic buckets,
+            // or every blocked/failed send reads as "request failed" (the exact
+            // texts the repository's sendFail emits — keep in sync with it).
+            msg.contains("Partner key changed", ignoreCase = true) ||
+                msg.contains("peer identity changed", ignoreCase = true) ||
+                msg.contains("Safety number changed", ignoreCase = true) ->
+                UiText.StringResource(R.string.st_Whisper_Error_KeyChanged)
+            msg.contains("blocked insecure fallback", ignoreCase = true) ->
+                UiText.StringResource(R.string.st_Whisper_Error_SecureRetry)
+            msg.contains("Bundle fetch failed (429)", ignoreCase = true) ||
+                msg.contains("Too many bundle requests", ignoreCase = true) ->
+                UiText.StringResource(R.string.st_Whisper_Error_RateLimit)
+            msg.contains("Bundle fetch failed (503)", ignoreCase = true) ||
+                msg.contains("Bundle fetch unavailable", ignoreCase = true) ->
+                UiText.StringResource(R.string.st_Whisper_Error_ServerBusy)
+            msg.contains("Bundle fetch failed (404)", ignoreCase = true) ||
+                msg.contains("No prekey bundle published", ignoreCase = true) ||
+                msg.contains("Peer has no prekey bundle", ignoreCase = true) ->
+                UiText.StringResource(R.string.st_Whisper_Error_NotFound)
+            msg.contains("no encryption key for this user", ignoreCase = true) ||
+                msg.contains("Secure delivery unavailable", ignoreCase = true) ||
+                msg.contains("could not encrypt for any known key", ignoreCase = true) ->
+                UiText.StringResource(R.string.st_Whisper_Error_NoSecureKey)
             // ——— AUTH-SPECIFIC checks BEFORE generic 400/500 ———
             isInvalidCredentials(throwable) ->
                 UiText.StringResource(R.string.st_Whisper_Error_InvalidCredentials)
@@ -214,10 +238,7 @@ object WhisperErrorMapper {
             msg.contains("duplicate key", ignoreCase = true) || msg.contains("23505") ->
                 UiText.StringResource(R.string.st_Whisper_Error_AlreadyConnected)
 
-            // V6-R2 (review): sendMessage's key-change guard used to fall through to the
-            // generic RequestFailed text — surface the actual reason instead.
-            msg.contains("Safety number changed", ignoreCase = true) ->
-                UiText.StringResource(R.string.st_Whisper_Error_KeyChanged)
+            // (Key-change texts are classified by the send-path block above.)
 
             // AUBUP / Access File recovery and decryption errors
             msg.contains("Incorrect Whisper Code", ignoreCase = true) ||

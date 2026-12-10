@@ -2062,33 +2062,45 @@ class WhisperRepository @Inject constructor(
             // Residual-downgrade N-block: with no live/proven session and 3
             // consecutive handshake failures, the envelope fallback would silently
             // drop to static-ECDH (no forward secrecy) under persistent failure —
-            // block with a retry-later warning instead (in-memory count, resets on
-            // the next successful establish or process restart).
+            // block with a retry-later warning instead. The failure streak is
+            // persisted (A-5) but decays: failures older than
+            // DOWNGRADE_FAIL_STALE_MS no longer count, and a block first forces
+            // ONE fresh establish attempt (suppression bypass) so a transient
+            // outage window cannot wedge this peer until manual intervention.
             val hasLiveSession = sessionStore.peek(receiverId) != null
             val sessionProven = isPeerSessionProven(receiverId) || v3AttemptedProven
             val failedEstablishes = maxOf(
                 sessionStore.failedEstablishCount(receiverId),
                 keyTrustStore.establishFailCount(receiverId),
             )
-            if (WireProtocol.shouldBlockDowngradeAfterFails(hasLiveSession, sessionProven, failedEstablishes)) {
-                ProtocolDiagnostics.increment("send.blocked.downgrade_N")
-                ProtocolDiagnostics.log("send.blocked[downgrade_N]: handshake failed ${failedEstablishes}x for ${receiverId.take(6)}… — blocked insecure fallback, retry later")
-                if (receiveKeyNotified.add("$receiverId|downgrade-N")) {
-                    _receiveKeyChanged.tryEmit(receiverId)
+            if (WireProtocol.shouldBlockDowngradeAfterFails(
+                    hasLiveSession, sessionProven, failedEstablishes,
+                    lastFailureAtMs = keyTrustStore.establishLastFailureAt(receiverId),
+                )
+            ) {
+                encryptedPair = sealWithRatchet(currentId, receiverId, content)
+                if (encryptedPair == null) {
+                    ProtocolDiagnostics.increment("send.blocked.downgrade_N")
+                    ProtocolDiagnostics.log("send.blocked[downgrade_N]: handshake failed ${failedEstablishes}x for ${receiverId.take(6)}… — blocked insecure fallback, retry later")
+                    if (receiveKeyNotified.add("$receiverId|downgrade-N")) {
+                        _receiveKeyChanged.tryEmit(receiverId)
+                    }
+                    sendFail(
+                        "downgrade_blocked_N",
+                        "Handshake repeatedly failed (3x) - blocked insecure fallback, retry later",
+                    )
                 }
-                sendFail(
-                    "downgrade_blocked_N",
-                    "Handshake repeatedly failed (3x) - blocked insecure fallback, retry later",
-                )
             }
-            val hasAnyCandidate = recipientKeyCandidates(receiverId).isNotEmpty() || receiverPubKey != null
-            val envelope = buildEnvelopeString(content, receiverId, receiverPubKey, currentId)
-                ?: sendFail(
-                    if (!hasAnyCandidate) "no_key" else "encrypt_failed",
-                    if (!hasAnyCandidate) "Secure delivery unavailable: no encryption key for this user (server row blank or unreadable)."
-                    else "Secure delivery failed: could not encrypt for any known key.",
-                )
-            encryptedPair = envelope to IV_ENVELOPE
+            if (encryptedPair == null) {
+                val hasAnyCandidate = recipientKeyCandidates(receiverId).isNotEmpty() || receiverPubKey != null
+                val envelope = buildEnvelopeString(content, receiverId, receiverPubKey, currentId)
+                    ?: sendFail(
+                        if (!hasAnyCandidate) "no_key" else "encrypt_failed",
+                        if (!hasAnyCandidate) "Secure delivery unavailable: no encryption key for this user (server row blank or unreadable)."
+                        else "Secure delivery failed: could not encrypt for any known key.",
+                    )
+                encryptedPair = envelope to IV_ENVELOPE
+            }
         }
         // Client-generated UUID makes the insert idempotent: if the server accepted the row
         // but the response was lost, retries and the outbox flush hit the same primary key

@@ -272,6 +272,39 @@ class WireProtocolTest {
         assertEquals(3, WireProtocol.DOWNGRADE_BLOCK_AFTER_N_FAILS)
     }
 
+    @Test
+    fun `downgrade block decays after stale window so transient failures cannot wedge a peer`() {
+        val now = 10_000_000_000L
+        // Fresh failures still block.
+        assertTrue(
+            WireProtocol.shouldBlockDowngradeAfterFails(
+                hasLiveSession = false, sessionProven = false, failedEstablishCount = 5,
+                lastFailureAtMs = now - 1_000L, nowMs = now,
+            )
+        )
+        // Failures older than the stale window no longer block.
+        assertFalse(
+            WireProtocol.shouldBlockDowngradeAfterFails(
+                hasLiveSession = false, sessionProven = false, failedEstablishCount = 5,
+                lastFailureAtMs = now - WireProtocol.DOWNGRADE_FAIL_STALE_MS - 1L, nowMs = now,
+            )
+        )
+        // Exactly at the boundary: still blocking (decay is strictly greater-than).
+        assertTrue(
+            WireProtocol.shouldBlockDowngradeAfterFails(
+                hasLiveSession = false, sessionProven = false, failedEstablishCount = 5,
+                lastFailureAtMs = now - WireProtocol.DOWNGRADE_FAIL_STALE_MS, nowMs = now,
+            )
+        )
+        // No recorded timestamp: legacy behavior preserved (count decides).
+        assertTrue(
+            WireProtocol.shouldBlockDowngradeAfterFails(
+                hasLiveSession = false, sessionProven = false, failedEstablishCount = 5,
+                lastFailureAtMs = null, nowMs = now,
+            )
+        )
+    }
+
     // ───────────────────────── ROTv2 rotation anti-replay ─────────────────────────
 
     private fun genP256Signer(): Triple<String, java.security.PrivateKey, String> {
