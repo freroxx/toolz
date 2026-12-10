@@ -190,6 +190,116 @@ class WhisperGroupsTest {
     }
 
     @Test
+    fun `unsigned LEAVE is rejected, self-signed LEAVE passes`() {
+        val base = listOf(create()) + inviteJoin(2, 0, "u2")
+        // u2 leaves with a bogus signature: must fail closed (audit H6).
+        try {
+            applyEvents(gid, base + ev(4, 1, WhisperGroupEventType.LEAVE, "u2", "\"\"", sig = "bogus"), verify, keys2all)
+            fail("must throw")
+        } catch (e: IllegalArgumentException) {
+            assertTrue((e.message ?: "").contains("self-signed"))
+        }
+        // Self-signed leave removes the member.
+        val m = applyEvents(gid, base + ev(4, 1, WhisperGroupEventType.LEAVE, "u2", "\"\""), verify, keys2all)
+        assertTrue(!m.isMember("u2"))
+        assertTrue(m.isMember(admin))
+    }
+
+    @Test
+    fun `epoch jump of two and non-bumping epoch bump are rejected`() {
+        val base = listOf(create()) + inviteJoin(2, 0, "u2") // epoch now 1
+        try {
+            applyEvents(gid, base + ev(4, 3, WhisperGroupEventType.JOIN, "u3", "\"\""), verify, keys2all)
+            fail("must throw")
+        } catch (e: IllegalArgumentException) {
+            assertTrue((e.message ?: "").contains("epoch"))
+        }
+        // SETTINGS never bumps epoch: ev.epoch = current+1 must fail.
+        try {
+            applyEvents(gid, base + ev(4, 2, WhisperGroupEventType.SETTINGS, admin, """{"description":"hi"}"""), verify, keys2all)
+            fail("must throw")
+        } catch (e: IllegalArgumentException) {
+            assertTrue((e.message ?: "").contains("epoch"))
+        }
+    }
+
+    @Test
+    fun `frame log-head seal round-trips and legacy frames omit it`() {
+        val withHead = buildGroupFrameBody(gid, 1, 42L, "hello", headSeq = 7L, headHash = "abc123")
+        val full = openGroupFrameBodyFull(gid, 1, withHead)
+        assertEquals(7L, full?.lh)
+        assertEquals("abc123", full?.hh)
+        assertEquals("hello", openGroupFrameBody(gid, 1, withHead))
+        // Legacy frame (no lh/hh fields): parses with nulls, body intact.
+        val legacy = """{"v":1,"g":"$gid","e":1,"s":42,"body":"hello"}"""
+        val legacyFull = openGroupFrameBodyFull(gid, 1, legacy)
+        assertEquals(null, legacyFull?.lh)
+        assertEquals(null, legacyFull?.hh)
+        assertEquals("hello", openGroupFrameBody(gid, 1, legacy))
+    }
+
+    @Test
+    fun `membership tracks verified log head`() {
+        val log = listOf(create()) + inviteJoin(2, 0, "u2")
+        val m = applyEvents(gid, log, verify, keys2all)
+        assertEquals(3L, m.logHeadSeq)
+        assertEquals(groupEventHash(log.last()), m.logHeadHash)
+    }
+
+    @Test
+    fun `payload wrap unwrap round-trips raw and json payloads`() {
+        for (payload in listOf("\"u2\"", "", """{"name":"Crew"}""", """{"owner":"a","k":[1,2]}""")) {
+            val wrapped = wrapGroupPayload(payload, "prevhash")
+            val (inner, ph) = unwrapGroupPayload(wrapped)
+            assertEquals(payload, inner)
+            assertEquals("prevhash", ph)
+        }
+        // Legacy payloads pass through untouched.
+        assertEquals("\"u2\"" to null, unwrapGroupPayload("\"u2\""))
+        assertEquals("""{"name":"Crew"}""" to null, unwrapGroupPayload("""{"name":"Crew"}"""))
+    }
+
+    @Test
+    fun `hash-chained log verifies end to end`() {
+        val createEv = ev(1, 0, WhisperGroupEventType.CREATE, admin,
+            wrapGroupPayload("""{"name":"Crew"}""", groupGenesisHash(gid)))
+        val inviteEv = ev(2, 0, WhisperGroupEventType.INVITE, admin,
+            wrapGroupPayload("\"u2\"", groupEventHash(createEv)))
+        val joinEv = ev(3, 1, WhisperGroupEventType.JOIN, "u2",
+            wrapGroupPayload("\"\"", groupEventHash(inviteEv)))
+        val m = applyEvents(gid, listOf(createEv, inviteEv, joinEv), verify, keys2all)
+        assertTrue(m.isMember("u2"))
+        assertEquals(3L, m.logHeadSeq)
+        assertEquals(groupEventHash(joinEv), m.logHeadHash)
+    }
+
+    @Test
+    fun `chained log with deleted middle event degrades at successor`() {
+        val createEv = ev(1, 0, WhisperGroupEventType.CREATE, admin,
+            wrapGroupPayload("""{"name":"Crew"}""", groupGenesisHash(gid)))
+        val inviteEv = ev(2, 0, WhisperGroupEventType.INVITE, admin,
+            wrapGroupPayload("\"u2\"", groupEventHash(createEv)))
+        val joinEv = ev(3, 1, WhisperGroupEventType.JOIN, "u2",
+            wrapGroupPayload("\"\"", groupEventHash(inviteEv)))
+        // Middle (INVITE) deleted by the operator: successor seq gaps the chain.
+        val m = applyEventsTolerant(gid, listOf(createEv, joinEv), verify, keys2all)
+        assertTrue(m.degraded)
+        assertEquals(3L, m.badSeq)
+        assertTrue(!m.isMember("u2"))
+    }
+
+    @Test
+    fun `legacy prefix plus chained suffix verifies`() {
+        val createEv = create() // legacy unwrapped CREATE
+        val inviteEv = ev(2, 0, WhisperGroupEventType.INVITE, admin,
+            wrapGroupPayload("\"u2\"", groupEventHash(createEv)))
+        val joinEv = ev(3, 1, WhisperGroupEventType.JOIN, "u2",
+            wrapGroupPayload("\"\"", groupEventHash(inviteEv)))
+        val m = applyEvents(gid, listOf(createEv, inviteEv, joinEv), verify, keys2all)
+        assertTrue(m.isMember("u2"))
+    }
+
+    @Test
     fun `group caps at twelve members`() {
         val log = mutableListOf(create())
         var seq = 2L
@@ -218,7 +328,8 @@ class WhisperGroupsTest {
             applyEvents(gid, stale, verify, keys2all)
             fail("must throw")
         } catch (e: IllegalArgumentException) {
-            assertTrue((e.message ?: "").contains("stale epoch"))
+            // Dec 2026 H6: stale epochs now surface as an epoch-jump reject.
+            assertTrue((e.message ?: "").contains("epoch"))
         }
         val unordered = listOf(create(), ev(3, 1, WhisperGroupEventType.INVITE, admin, "\"u3\""), ev(2, 1, WhisperGroupEventType.INVITE, admin, "\"u2\""))
         try {

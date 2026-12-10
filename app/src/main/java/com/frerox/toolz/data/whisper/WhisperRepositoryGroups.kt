@@ -52,6 +52,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
@@ -89,6 +90,14 @@ object WhisperGroupsConfig {
 
     /** Envelope version written into every inner frame and row map. */
     const val ENVELOPE_VERSION = 1
+
+    /**
+     * Audit H6/B-2: hash-chain PUBLISHING switch. The verifier is dual-mode
+     * (legacy + chained) NOW; publishing flips on in the NEXT release together
+     * with the SQL group-write version floor, so old readers (which would
+     * degrade at the first chained event) are flushed from the fleet first.
+     */
+    const val CHAIN_PUBLISH_ENABLED = false
 
     /** Fan-out quota: 50 msgs/day x MAX_MEMBERS (mirrors SQL v_limit 600). */
     const val DAILY_ENVELOPE_BUDGET = 600
@@ -265,6 +274,13 @@ data class WhisperGroupMembership(
     val degraded: Boolean = false,
     /** Seq of the first unverifiable event, null when the log is fully clean. */
     val badSeq: Long? = null,
+    /**
+     * Verified log head (audit H6/B-1): seq + SHA-256 of the last verified
+     * event's sign bytes. Senders seal this head into every frame's AEAD
+     * plaintext so receivers can DETECT a forked/truncated log view.
+     */
+    val logHeadSeq: Long = 0,
+    val logHeadHash: String = "",
 ) {
     val admins: Set<String> get() = members.filterValues { it == WhisperGroupRole.ADMIN }.keys
     fun isMember(userId: String): Boolean = members.containsKey(userId)
@@ -290,6 +306,11 @@ data class WhisperGroupFrameBody(
     val e: Long,
     val s: Long,
     val body: String,
+    // Audit H6/B-1 log-head seal: sender's verified log head at send time.
+    // Optional + dropped when null (encodeDefaults=false), so old clients
+    // ignore these fields and new clients accept their absence.
+    val lh: Long? = null,
+    val hh: String? = null,
 )
 
 /** Server-row content: one v3 frame per member. */
@@ -331,6 +352,47 @@ internal fun groupSignBytesSha8(bytes: ByteArray): String = runCatching {
         .take(4).joinToString("") { "%02x".format(it) }
 }.getOrDefault("????????")
 
+/** Full SHA-256 hex of an event's stored sign bytes (log-head + chain hash). */
+fun groupEventHash(ev: WhisperGroupEvent): String =
+    java.security.MessageDigest.getInstance("SHA-256")
+        .digest(groupEventSignBytes(ev.groupId, ev.seq, ev.epoch, ev.type, ev.actor, ev.payloadJson))
+        .joinToString("") { "%02x".format(it) }
+
+/** Genesis anchor for hash-chained logs (audit H6/B-2). */
+fun groupGenesisHash(groupId: String): String =
+    java.security.MessageDigest.getInstance("SHA-256")
+        .digest("WG-GENESIS|$groupId".toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+
+/**
+ * Wraps a payload with its predecessor hash: `{"@ph":"<hex64>","p":"<inner>"}`.
+ * The wrapper IS the stored payload, so it is covered by the event signature.
+ */
+fun wrapGroupPayload(payload: String, prevHash: String): String =
+    groupJson.encodeToString(
+        kotlinx.serialization.json.JsonObject.serializer(),
+        kotlinx.serialization.json.buildJsonObject {
+            put("@ph", prevHash)
+            put("p", payload)
+        },
+    )
+
+/**
+ * Inverse of [wrapGroupPayload]: (inner payload, prevHash?) — legacy payloads
+ * (no wrapper) return (stored, null). Only an exact {@ph,p} object unwraps,
+ * so canonical POLICY payloads can never be mistaken for wrappers.
+ */
+fun unwrapGroupPayload(stored: String): Pair<String, String?> {
+    if (!stored.startsWith("{")) return stored to null
+    val obj = runCatching {
+        groupJson.parseToJsonElement(stored) as? kotlinx.serialization.json.JsonObject
+    }.getOrNull() ?: return stored to null
+    if (obj.size != 2) return stored to null
+    val ph = (obj["@ph"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+    val inner = (obj["p"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+    return if (ph != null && inner != null) inner to ph else stored to null
+}
+
 /**
  * Publish-side record of exact sign bytes, keyed `group|seq|type`.
  * Lets a later verify failure print BOTH hashes in one message: equal
@@ -350,6 +412,11 @@ private fun recordPublishedSha8(groupId: String, seq: Long, typeWire: String, si
     publishedEventSha8[publishedShaKey(groupId, seq, typeWire)] = groupSignBytesSha8(signBytes)
 }
 
+/** Audit M12 residual: diagnostics-only sha8 records are account-scoped hygiene. */
+internal fun clearPublishedEventSha8() {
+    publishedEventSha8.clear()
+}
+
 /** Rebuilds membership from seq-ordered events; throws fail-closed on any violation. */
 fun applyEvents(
     groupId: String,
@@ -367,6 +434,13 @@ fun applyEvents(
     var description = ""
     var policy: GroupPolicyV1? = null
     val members = mutableMapOf<String, WhisperGroupRole>()
+    var logHeadSeq = 0L
+    var logHeadHash = ""
+    // Audit H6/B-2 chain state (dual-mode verifier): prevHash tracks the
+    // previous event stored-sign-bytes hash once a chained event anchors.
+    var chainActive = false
+    var chainPrevHash = ""
+    var chainPrevSeq = 0L
     val invited = mutableSetOf<String>()
     val joinEpoch = mutableMapOf<String, Long>()
     val closedRanges = mutableMapOf<String, MutableList<LongRange>>()
@@ -387,9 +461,28 @@ fun applyEvents(
         require((ev.signerCert?.length ?: 0) <= WhisperGroupsConfig.MAX_EVENT_SIGNER_CERT_CHARS) {
             "event signer cert too large"
         }
-        require(ev.epoch >= epoch) { "stale epoch ${ev.epoch} < $epoch" }
+        // Audit H6: epoch may advance by at most one per event (the server
+        // trigger enforces the same bound for honest writes; this is the
+        // operator-side check). Non-bumping types additionally pin
+        // ev.epoch == epoch at their branch heads below.
+        require(ev.epoch in epoch..epoch + 1) { "epoch jump ${ev.epoch} from $epoch" }
+        // Audit H6/B-2 dual-mode chain check: legacy payloads pass through
+        // (inner == stored, ph == null) until the first chained event anchors
+        // the chain; after activation ph is REQUIRED and must equal the
+        // predecessor hash with contiguous seq. Semantic parsing below uses
+        // the unwrapped inner payload; signatures still cover the stored one.
+        val (innerPayload, chainPh) = unwrapGroupPayload(ev.payloadJson)
+        if (chainActive) {
+            require(chainPh != null && chainPh == chainPrevHash) { "broken hash chain" }
+            require(ev.seq == chainPrevSeq + 1) { "seq gap in chained log" }
+        } else if (chainPh != null) {
+            val expected = if (chainPrevSeq == 0L) groupGenesisHash(groupId) else chainPrevHash
+            require(chainPh == expected) { "broken hash chain anchor" }
+            chainActive = true
+        }
         val type = ev.type
         if (type == WhisperGroupEventType.CREATE) {
+            require(ev.epoch == 0L) { "create epoch must be 0" }
             require(members.isEmpty()) { "duplicate create" }
             val signBytes = groupEventSignBytes(ev.groupId, ev.seq, ev.epoch, type, ev.actor, ev.payloadJson)
             val published = publishedSha8Of(ev.groupId, ev.seq, type.wire)
@@ -407,7 +500,7 @@ fun applyEvents(
             members[ev.actor] = WhisperGroupRole.ADMIN
             joinEpoch[ev.actor] = ev.epoch
             val (parsedName, parsedInvite) = runCatching {
-                val obj = groupJson.parseToJsonElement(ev.payloadJson) as? kotlinx.serialization.json.JsonObject
+                val obj = groupJson.parseToJsonElement(innerPayload) as? kotlinx.serialization.json.JsonObject
                 val nm = obj?.get("name")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull } ?: ""
                 val inv = obj?.get("invite")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull } ?: "admins"
                 nm to (inv != "all")
@@ -422,6 +515,10 @@ fun applyEvents(
                     if (parsedInvite) emptySet<WhisperGroupCapability>() else setOf(WhisperGroupCapability.INVITE_MEMBERS),
             )
             epoch = ev.epoch
+            logHeadSeq = ev.seq
+            logHeadHash = groupEventHash(ev)
+            chainPrevHash = logHeadHash
+            chainPrevSeq = ev.seq
             continue
         }
         require(members.isNotEmpty()) { "event before create" }
@@ -436,7 +533,7 @@ fun applyEvents(
                 require(requireNotNull(policy).allows(ev.actor, members, WhisperGroupCapability.REMOVE_MEMBERS)) {
                     "remove not permitted by policy"
                 }
-                val target = targetOf(ev)
+                val target = targetOfPayload(innerPayload)
                 require(members.containsKey(target)) { "remove of non-member" }
                 require(members[target] != WhisperGroupRole.ADMIN || members.count { it.value == WhisperGroupRole.ADMIN } > 1) {
                     "cannot remove last admin"
@@ -450,6 +547,10 @@ fun applyEvents(
                 require(members[ev.actor] != WhisperGroupRole.ADMIN || members.count { it.value == WhisperGroupRole.ADMIN } > 1) {
                     "last admin cannot leave"
                 }
+                // Audit H6: LEAVE must be self-signed like JOIN/DECLINE.
+                // Publishers already sign — only verification was missing,
+                // so an operator could fabricate a victim's LEAVE row.
+                require(memberSignatureValid(ev, verify, signerCertsOf)) { "leave not self-signed" }
                 members.remove(ev.actor)
                 closeSegment(ev.actor, ev.epoch)
                 epoch = ev.epoch
@@ -459,7 +560,7 @@ fun applyEvents(
                 require(requireNotNull(policy).allows(ev.actor, members, WhisperGroupCapability.EDIT_INFO)) {
                     "rename not permitted by policy"
                 }
-                name = targetOf(ev).take(WhisperGroupsConfig.MAX_GROUP_NAME_CHARS)
+                name = targetOfPayload(innerPayload).take(WhisperGroupsConfig.MAX_GROUP_NAME_CHARS)
                 epoch = ev.epoch
             }
             WhisperGroupEventType.PROMOTE -> {
@@ -467,7 +568,7 @@ fun applyEvents(
                 require(requireNotNull(policy).allows(ev.actor, members, WhisperGroupCapability.PROMOTE_DEMOTE)) {
                     "promote not permitted by policy"
                 }
-                val target = targetOf(ev)
+                val target = targetOfPayload(innerPayload)
                 require(members[target] == WhisperGroupRole.MEMBER) { "promote of non-member" }
                 members[target] = WhisperGroupRole.ADMIN
                 epoch = ev.epoch
@@ -477,7 +578,7 @@ fun applyEvents(
                 require(requireNotNull(policy).allows(ev.actor, members, WhisperGroupCapability.PROMOTE_DEMOTE)) {
                     "demote not permitted by policy"
                 }
-                val target = targetOf(ev)
+                val target = targetOfPayload(innerPayload)
                 require(members[target] == WhisperGroupRole.ADMIN) { "demote of non-admin" }
                 require(members.count { it.value == WhisperGroupRole.ADMIN } > 1) {
                     "cannot demote last admin"
@@ -486,11 +587,12 @@ fun applyEvents(
                 epoch = ev.epoch
             }
             WhisperGroupEventType.SETTINGS -> {
+                require(ev.epoch == epoch) { "settings must not bump epoch" }
                 require(isMemberSigned(ev, members, verify, signerCertsOf)) { "settings not admin-signed" }
                 require(requireNotNull(policy).allows(ev.actor, members, WhisperGroupCapability.EDIT_INFO)) {
                     "settings not admin-signed (not permitted by policy)"
                 }
-                val (send, desc, edit) = parseGroupSettings(ev.payloadJson) ?: error("bad settings payload")
+                val (send, desc, edit) = parseGroupSettings(innerPayload) ?: error("bad settings payload")
                 if (send != null) {
                     adminOnlySend = send
                     val current = requireNotNull(policy)
@@ -520,6 +622,7 @@ fun applyEvents(
                 // sends never go stale on a settings change.
             }
             WhisperGroupEventType.INVITE -> {
+                require(ev.epoch == epoch) { "invite must not bump epoch" }
                 require(isMemberSigned(ev, members, verify, signerCertsOf)) { "invite not signed by inviter" }
                 require(members[ev.actor] == WhisperGroupRole.ADMIN || !inviteAdminsOnly) {
                     "invite not admin-signed"
@@ -527,7 +630,7 @@ fun applyEvents(
                 require(requireNotNull(policy).allows(ev.actor, members, WhisperGroupCapability.INVITE_MEMBERS)) {
                     "invite not permitted by policy"
                 }
-                val target = targetOf(ev)
+                val target = targetOfPayload(innerPayload)
                 require(!members.containsKey(target)) { "invite of existing member" }
                 require(!invited.contains(target)) { "already invited" }
                 require(members.size + invited.size < WhisperGroupsConfig.MAX_MEMBERS) { "group full" }
@@ -544,32 +647,38 @@ fun applyEvents(
                 epoch = ev.epoch
             }
             WhisperGroupEventType.DECLINE -> {
+                require(ev.epoch == epoch) { "decline must not bump epoch" }
                 require(invited.contains(ev.actor)) { "decline without invite" }
                 require(memberSignatureValid(ev, verify, signerCertsOf)) { "decline not self-signed" }
                 invited.remove(ev.actor)
             }
             WhisperGroupEventType.CANCEL -> {
+                require(ev.epoch == epoch) { "cancel must not bump epoch" }
                 require(isAdminSigned(ev, members, verify, signerCertsOf)) { "cancel not admin-signed" }
                 require(requireNotNull(policy).allows(ev.actor, members, WhisperGroupCapability.INVITE_MEMBERS)) {
                     "cancel not permitted by policy"
                 }
-                val target = targetOf(ev)
+                val target = targetOfPayload(innerPayload)
                 require(invited.contains(target)) { "cancel without invite" }
                 invited.remove(target)
             }
             WhisperGroupEventType.PICTURE -> {
+                require(ev.epoch == epoch) { "picture must not bump epoch" }
                 require(isMemberSigned(ev, members, verify, signerCertsOf)) { "picture not admin-signed" }
                 require(requireNotNull(policy).allows(ev.actor, members, WhisperGroupCapability.EDIT_PICTURE)) {
                     "picture not admin-signed (not permitted by policy)"
                 }
-                val picUrl = parseGroupPicture(ev.payloadJson) ?: error("bad picture payload")
+                val picUrl = parseGroupPicture(innerPayload) ?: error("bad picture payload")
                 picture = WhisperGroupPicture(url = picUrl, epoch = ev.epoch)
             }
             WhisperGroupEventType.POLICY -> {
                 val current = requireNotNull(policy) { "policy missing after create" }
                 require(ev.actor == current.ownerId) { "policy not signed by current owner" }
                 require(isAdminSigned(ev, members, verify, signerCertsOf)) { "policy not owner-signed" }
-                val next = parseGroupPolicyPayload(ev.payloadJson) ?: error("bad or unsupported policy payload")
+                val next = parseGroupPolicyPayload(innerPayload) ?: error("bad or unsupported policy payload")
+                require(ev.epoch == if (next.ownerId != current.ownerId) epoch + 1 else epoch) {
+                    "policy epoch mismatch"
+                }
                 next.validateFor(members)
                 policy = next
                 inviteAdminsOnly = WhisperGroupCapability.INVITE_MEMBERS !in next.memberCapabilities
@@ -585,6 +694,11 @@ fun applyEvents(
             WhisperGroupEventType.UNKNOWN -> error("unknown event type (newer build?)")
             WhisperGroupEventType.CREATE -> error("unreachable")
         }
+        // Fully verified event: advance the log head (CREATE via continue above).
+        logHeadSeq = ev.seq
+        logHeadHash = groupEventHash(ev)
+        chainPrevHash = logHeadHash
+        chainPrevSeq = ev.seq
     }
     require(members.isNotEmpty()) { "empty group" }
     val ranges = (joinEpoch.keys + closedRanges.keys).associateWith { user ->
@@ -597,6 +711,7 @@ fun applyEvents(
         invited.toSet(), picture, degraded = false, badSeq = null,
         adminOnlySend = adminOnlySend, membersCanEdit = membersCanEdit,
         description = description,
+        logHeadSeq = logHeadSeq, logHeadHash = logHeadHash,
     )
 }
 
@@ -713,7 +828,7 @@ private fun memberSignatureValid(
 }
 
 /** REMOVE/PROMOTE/DEMOTE/INVITE/CANCEL carry the subject user id as the raw payload; RENAME carries the name. */
-private fun targetOf(ev: WhisperGroupEvent): String = ev.payloadJson.trim().trim('"')
+private fun targetOfPayload(payloadJson: String): String = payloadJson.trim().trim('"')
 
 /**
  * Group-picture payload: `{"url","frames":{memberId: sealedKeyFrame}}`.
@@ -774,10 +889,20 @@ fun parseGroupSettings(raw: String): Triple<Boolean?, String?, Boolean?>? = runC
 // ── Envelope helpers ────────────────────────────────────────────────────
 
 /** Builds one member's frame plaintext (sealed next via the 1:1 session). */
-fun buildGroupFrameBody(groupId: String, epoch: Long, seq: Long, plaintext: String): String =
+fun buildGroupFrameBody(
+    groupId: String,
+    epoch: Long,
+    seq: Long,
+    plaintext: String,
+    headSeq: Long? = null,
+    headHash: String? = null,
+): String =
     groupJson.encodeToString(
         WhisperGroupFrameBody.serializer(),
-        WhisperGroupFrameBody(v = WhisperGroupsConfig.ENVELOPE_VERSION, g = groupId, e = epoch, s = seq, body = plaintext),
+        WhisperGroupFrameBody(
+            v = WhisperGroupsConfig.ENVELOPE_VERSION, g = groupId, e = epoch, s = seq,
+            body = plaintext, lh = headSeq, hh = headHash,
+        ),
     )
 
 /**
@@ -785,11 +910,15 @@ fun buildGroupFrameBody(groupId: String, epoch: Long, seq: Long, plaintext: Stri
  * body, or null (fail-closed, no mutation) on ANY mismatch: wrong group,
  * wrong epoch, bad envelope version.
  */
-fun openGroupFrameBody(groupId: String, epoch: Long, framePlaintext: String): String? = runCatching {
+fun openGroupFrameBody(groupId: String, epoch: Long, framePlaintext: String): String? =
+    openGroupFrameBodyFull(groupId, epoch, framePlaintext)?.body
+
+/** Full frame parse incl. the B-1 log-head seal (lh/hh), null on any mismatch. */
+fun openGroupFrameBodyFull(groupId: String, epoch: Long, framePlaintext: String): WhisperGroupFrameBody? = runCatching {
     val body = groupJson.decodeFromString(WhisperGroupFrameBody.serializer(), framePlaintext)
     if (body.v != WhisperGroupsConfig.ENVELOPE_VERSION) return null
     if (body.g != groupId || body.e != epoch) return null
-    body.body
+    body
 }.getOrNull()
 
 fun encodeGroupRow(row: WhisperGroupRowContent): String =
@@ -1472,7 +1601,7 @@ suspend fun WhisperRepository.createGroup(
             }
         }.onFailure { e ->
             if (e.message?.startsWith("Group create did not survive") == true) throw e
-            android.util.Log.w("WhisperGroups", "create round-trip re-read soft-failed: ${e.message}")
+            android.util.Log.w("WhisperGroups", "create round-trip re-read soft-failed: ${e.javaClass.simpleName}")
         }
     } catch (e: Throwable) {
         // No history: tear the whole stub down (group row + member row).
@@ -1480,24 +1609,25 @@ suspend fun WhisperRepository.createGroup(
         runCatching { db.from("whisper_group_members").delete { filter { eq("group_id", groupId); eq("user_id", me) } } }
         throw e
     }
-    var seq = 2L
+    // Audit H6: no local seq counter — a failed invite leg used to burn its
+    // seq forever, leaving a permanent gap. Each leg re-reads the head.
     val failedInvites = mutableListOf<String>()
     others.forEach { uid ->
         try {
             db.from("whisper_group_invites").insert(
                 GroupInviteInsert(groupId = groupId, userId = uid, invitedBy = me, clientVersionCode = groupClientVersion()),
             )
-            publishGroupEvent(groupId, seq, 0, WhisperGroupEventType.INVITE, me, "\"$uid\"").getOrThrow()
+            val (seq, epoch) = nextGroupSeqEpoch(groupId)
+            publishGroupEvent(groupId, seq, epoch, WhisperGroupEventType.INVITE, me, "\"$uid\"").getOrThrow()
         } catch (e: Throwable) {
             // Best-effort per invitee: the group itself is already committed.
             // Withdraw the row this leg wrote (if any) so the friend never sees
             // a phantom invite the log did not record, and let the creator retry
             // from group info.
             failedInvites += uid
-            android.util.Log.w("WhisperGroups", "createGroup: invite leg failed: ${e.message}")
+            android.util.Log.w("WhisperGroups", "createGroup: invite leg failed: ${e.javaClass.simpleName}")
             runCatching { db.from("whisper_group_invites").delete { filter { eq("group_id", groupId); eq("user_id", uid) } } }
         }
-        seq += 1
     }
     // The group is usable even if this closing sync is offline; opening the
     // chat retries the full verified sync.
@@ -1549,7 +1679,27 @@ private suspend fun WhisperRepository.publishGroupEvent(
         }
     }
     repeat(3) { attempt ->
-        val signBytes = groupEventSignBytes(groupId, attemptSeq, attemptEpoch, type, actor, payload)
+        // Audit H6/B-2 publisher (flag-gated, OFF this release): wrap the
+        // payload with the predecessor hash so the stored row is chained.
+        // Flipping CHAIN_PUBLISH_ENABLED requires the SQL group-write floor
+        // raised in the same deploy (see WhisperGroupsConfig).
+        val storedPayload = if (WhisperGroupsConfig.CHAIN_PUBLISH_ENABLED) {
+            val prevHash = if (attemptSeq == 1L) {
+                groupGenesisHash(groupId)
+            } else {
+                val head = db.from("whisper_group_events").select {
+                    filter { eq("group_id", groupId) }
+                    order("seq", Order.DESCENDING)
+                    limit(1)
+                }.decodeSingleOrNull<GroupEventRow>()
+                if (head != null) groupEventHash(head.toModel())
+                else error("Cannot chain event: group head not found.")
+            }
+            wrapGroupPayload(payload, prevHash)
+        } else {
+            payload
+        }
+        val signBytes = groupEventSignBytes(groupId, attemptSeq, attemptEpoch, type, actor, storedPayload)
         val sig = crypto.signProtocol(signBytes)
             ?: error("Could not sign the group event.")
         // Publish-time self-check: the bytes just signed must verify against
@@ -1586,7 +1736,7 @@ private suspend fun WhisperRepository.publishGroupEvent(
                     epoch = attemptEpoch,
                     type = type.wire,
                     actor = actor,
-                    payload = payload,
+                    payload = storedPayload,
                     adminSig = sig,
                     signerCert = selfKey,
                     clientVersionCode = groupClientVersion(),
@@ -2226,7 +2376,7 @@ private suspend fun WhisperRepository.sealAndPublishContent(
         val frames = mutableMapOf<String, String>()
         val failed = mutableListOf<String>()
         for (memberId in targets) {
-            val frame = buildGroupFrameBody(groupId, m.epoch, System.currentTimeMillis(), frameBody)
+            val frame = buildGroupFrameBody(groupId, m.epoch, System.currentTimeMillis(), frameBody, m.logHeadSeq, m.logHeadHash.ifBlank { null })
             // The self leg cannot ride the 1:1 ratchet path (the edge refuses
             // self-bundles); it seals through the per-install self-leg anchor so
             // solo-owner groups and same-device alt-account groups send at all.
@@ -2380,7 +2530,10 @@ internal suspend fun WhisperRepository.openGroupRowToMessage(
     // Own rows open through the self-leg anchor (the ratchet path has no
     // session with myself — see [WhisperSelfLegCrypto]).
     val rowCreatedMs = WhisperMessageEntity.parseSortEpoch(row.createdAt)
-    val vaultKey = "gmsg:${row.id}"
+    // Audit M9: vault key must equal the tombstone key namespace
+    // (gmsg:<clientId>) — previously keyed by row id, so delete-for-me
+    // tombstones never matched the remembered plaintext.
+    val vaultKey = groupTombstoneKey(row.clientId.ifBlank { row.id })
     val inner = if (row.senderId == me) {
         openGroupSelfFrame(me, frame)
     } else {
@@ -2392,7 +2545,24 @@ internal suspend fun WhisperRepository.openGroupRowToMessage(
             runCatching { plaintextVault.recall(me, vaultKey) }.getOrNull()
         }
     } ?: return null
-    val opened = openGroupFrameBody(groupId, row.epoch, inner) ?: return null
+    val fullFrame = openGroupFrameBodyFull(groupId, row.epoch, inner) ?: return null
+    val opened = fullFrame.body
+    // Audit H6/B-1 log-head check: detection only (AEAD-authentic content
+    // still renders). Behind -> resync; same-seq different hash -> fork.
+    val headSeq = fullFrame.lh
+    when {
+        headSeq == null -> ProtocolDiagnostics.increment("group.headAbsent")
+        headSeq > m.logHeadSeq -> {
+            ProtocolDiagnostics.increment("group.headBehind")
+            appScope.launch { runCatching { syncGroup(groupId) } }
+        }
+        headSeq == m.logHeadSeq && fullFrame.hh != m.logHeadHash -> {
+            ProtocolDiagnostics.increment("group.headDivergence")
+            _groupHeadDivergentIds.update { it + groupId }
+            appScope.launch { runCatching { syncGroup(groupId) } }
+        }
+        else -> Unit
+    }
     val content = parseGroupContentBody(opened)
     return WhisperGroupChatMessage(
         id = row.id,
@@ -2460,7 +2630,7 @@ suspend fun WhisperRepository.cachedGroupSystemEvents(groupId: String): List<Gro
     if (groupId.isBlank()) return emptyList()
     return runCatching {
         groupDao.events(groupId).sortedBy { it.seq }
-            .map { GroupSystemRaw(it.seq, it.type, it.actor, it.payload, it.createdAtMs) }
+            .map { GroupSystemRaw(it.seq, it.type, it.actor, unwrapGroupPayload(it.payload).first, it.createdAtMs) }
     }.getOrDefault(emptyList())
 }
 
@@ -2472,6 +2642,8 @@ suspend fun WhisperRepository.deleteGroupMessageForMe(clientId: String) {
     requireGroupsEnabled()
     if (clientId.isBlank()) return
     deletedStore.markMessageDeletedSuspend(groupTombstoneKey(clientId))
+    // Audit M9: forget the vault copy under the aligned tombstone key.
+    runCatching { plaintextVault.forget(myId, groupTombstoneKey(clientId)) }
 }
 
 /** Sender-side wipe: deletes the row for everyone (RLS is sender-only). */
@@ -2484,6 +2656,8 @@ suspend fun WhisperRepository.deleteGroupMessageForEveryone(groupId: String, row
     require(row.senderId == me) { "Only the sender can delete for everyone." }
     require(row.groupId == groupId) { "Message is not in this group." }
     db.from("whisper_group_messages").delete { filter { eq("id", rowId) } }
+    // Audit M9: wipe this device's vault copy with the server delete.
+    runCatching { plaintextVault.forget(me, groupTombstoneKey(row.clientId.ifBlank { row.id })) }
 }
 
 // ── Seen receipts ───────────────────────────────────────────────────────
@@ -2992,7 +3166,7 @@ private suspend fun WhisperRepository.publishPictureFrames(
         val frames = mutableMapOf<String, String>()
         val failed = mutableListOf<String>()
         for (memberId in m.members.keys.sorted()) {
-            val frame = buildGroupFrameBody(groupId, m.epoch, System.currentTimeMillis(), keyB64)
+            val frame = buildGroupFrameBody(groupId, m.epoch, System.currentTimeMillis(), keyB64, m.logHeadSeq, m.logHeadHash.ifBlank { null })
             // Self leg for picture-key frames too — same reason as the chat lane.
             val out = if (memberId == me) sealGroupSelfFrame(me, frame)
             else sealWithRatchet(me, memberId, frame)
@@ -3062,7 +3236,8 @@ private suspend fun WhisperRepository.openGroupPictureInner(
             row.epoch == verifiedPicture.epoch && parsed.first == verifiedPicture.url
         }
         ?: return@runCatching null
-    val (url, frames) = parseGroupPicturePayload(latest.payload) ?: error("Bad picture data.")
+    val (url, frames) = parseGroupPicturePayload(unwrapGroupPayload(latest.payload).first)
+        ?: error("Bad picture data.")
     val frame = frames[me] ?: return@runCatching null
     val keyVaultId = "gpic_key:$groupId:${latest.id}"
     // A picture set by me opens my self-leg frame (no ratchet session with self).

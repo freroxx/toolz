@@ -39,6 +39,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.combine
@@ -241,6 +243,12 @@ class WhisperRepository @Inject constructor(
 
     // Users this account has blocked, kept in memory for flow-level filtering of cached history.
     internal val blockedIds = MutableStateFlow<Set<String>>(emptySet())
+
+    // Audit H6/B-1: groups whose sealed log-head diverged from our verified
+    // head (fork detection). Surfaced via the degraded banner in group chat.
+    internal val _groupHeadDivergentIds = MutableStateFlow<Set<String>>(emptySet())
+    val groupHeadDivergentIds: kotlinx.coroutines.flow.StateFlow<Set<String>> =
+        _groupHeadDivergentIds.asStateFlow()
 
     /** Trusted key first (TOFU): the in-memory fresh server key is only a first-contact fallback. */
     private fun peerKeyFor(userId: String): String? =
