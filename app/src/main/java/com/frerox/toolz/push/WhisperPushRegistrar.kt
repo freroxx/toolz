@@ -70,7 +70,7 @@ class WhisperPushRegistrar @Inject constructor(
                     // realtime; background wake-ups are simply not available.
                 }
             }
-        }.onFailure { Log.w(TAG, "UnifiedPush registration skipped", it) }
+        }.onFailure { Log.w(TAG, "UnifiedPush registration skipped: ${it.javaClass.simpleName}") }
     }
 
     private fun register() {
@@ -91,7 +91,7 @@ class WhisperPushRegistrar @Inject constructor(
                     vapid = vapid,
                 )
             }
-        }.onFailure { Log.w(TAG, "UnifiedPush register() failed", it) }
+        }.onFailure { Log.w(TAG, "UnifiedPush register() failed" + ": ${it.javaClass.simpleName}") }
     }
 
     companion object {

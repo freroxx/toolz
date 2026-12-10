@@ -419,7 +419,7 @@ class WhisperRepository @Inject constructor(
         throw e
     } catch (e: Exception) {
         ProtocolDiagnostics.increment("v3.sealFail")
-        android.util.Log.w("WhisperRepo", "v3 seal failed — fail-closed: no silent downgrade here", e)
+        android.util.Log.w("WhisperRepo", "v3 seal failed — fail-closed: no silent downgrade here" + ": ${e.javaClass.simpleName}")
         null
     }
 
@@ -609,7 +609,7 @@ class WhisperRepository @Inject constructor(
             onSuccess = { true },
             onFailure = {
                 ProtocolDiagnostics.increment("heal.updateFailed")
-                android.util.Log.e("WhisperRepo", "republish failed", it)
+                android.util.Log.e("WhisperRepo", "republish failed" + ": ${it.javaClass.simpleName}")
                 ProtocolDiagnostics.log("heal: update failed: ${it.message}")
                 false
             },
@@ -1319,7 +1319,7 @@ class WhisperRepository @Inject constructor(
                 )
             } catch (e: com.frerox.toolz.data.whisper.session.WhisperRatchetLostMessage) {
                 ProtocolDiagnostics.increment("v3.locked")
-                android.util.Log.w("WhisperRepo", "v3 frame locked (${e.message})")
+                android.util.Log.w("WhisperRepo", "v3 frame locked (${e.javaClass.simpleName})")
                 // Gap overflow (> MAX_SKIPPED) can never catch up — start a fresh
                 // handshake instead of leaving the conversation permanently locked.
                 // Other losses (retired key, bad AEAD) keep the honest placeholder
@@ -2686,7 +2686,7 @@ class WhisperRepository @Inject constructor(
             if (e is kotlinx.coroutines.CancellationException) throw e
             ProtocolDiagnostics.increment("markRead.serverFailed")
             // Keep local as read; server will converge on next sync/heartbeat.
-            android.util.Log.w("WhisperRepo", "markAsRead server update failed, local kept as read", e)
+            android.util.Log.w("WhisperRepo", "markAsRead server update failed, local kept as read" + ": ${e.javaClass.simpleName}")
         }
     }
 
@@ -2955,7 +2955,7 @@ class WhisperRepository @Inject constructor(
                         }
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("WhisperRepo", "Postgres message realtime error: ${e.message}", e)
+                    android.util.Log.e("WhisperRepo", "Postgres message realtime error: ${e.javaClass.simpleName}" + ": ${e.javaClass.simpleName}")
                 }
             }
         }
@@ -2981,7 +2981,7 @@ class WhisperRepository @Inject constructor(
                         }
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("WhisperRepo", "Postgres reaction realtime error: ${e.message}", e)
+                    android.util.Log.e("WhisperRepo", "Postgres reaction realtime error: ${e.javaClass.simpleName}" + ": ${e.javaClass.simpleName}")
                 }
             }
         }
@@ -3102,7 +3102,7 @@ class WhisperRepository @Inject constructor(
                     throw e
                 } catch (e: Exception) {
                     ProtocolDiagnostics.increment("rt.pollError")
-                    android.util.Log.w("WhisperRepo", "chat poll failed: ${e.message}")
+                    android.util.Log.w("WhisperRepo", "chat poll failed: ${e.javaClass.simpleName}")
                 }
             }
         }
@@ -3203,7 +3203,7 @@ class WhisperRepository @Inject constructor(
                         }
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("WhisperRepo", "Realtime collect error: ${e.message}", e)
+                    android.util.Log.e("WhisperRepo", "Realtime collect error: ${e.javaClass.simpleName}" + ": ${e.javaClass.simpleName}")
                 }
             }
         }

@@ -252,7 +252,7 @@ class WhisperSessionFactory @Inject constructor(
         ProtocolDiagnostics.log("x3dh: accepted session from ${peerId.take(6)}…")
         true
     }.getOrElse {
-        Log.w(TAG, "respondToHeader failed", it)
+        Log.w(TAG, "respondToHeader failed: ${it.javaClass.simpleName}")
         ProtocolDiagnostics.increment("x3dh.respondFail")
         false
     }

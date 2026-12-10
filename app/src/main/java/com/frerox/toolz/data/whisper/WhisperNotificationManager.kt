@@ -353,7 +353,7 @@ class WhisperNotificationManager @Inject constructor(
         } catch (e: SecurityException) {
             Log.e(TAG, "Notification permission not granted: ${e.message}")
         } catch (e: Exception) {
-            Log.e(TAG, "Error posting notification", e)
+            Log.e(TAG, "Error posting notification" + ": ${e.javaClass.simpleName}")
         }
     }
 
@@ -405,7 +405,7 @@ class WhisperNotificationManager @Inject constructor(
         } catch (e: SecurityException) {
             Log.e(TAG, "Notification permission not granted: ${e.message}")
         } catch (e: Exception) {
-            Log.e(TAG, "Error posting notification", e)
+            Log.e(TAG, "Error posting notification" + ": ${e.javaClass.simpleName}")
         }
     }
 
@@ -611,7 +611,7 @@ class WhisperNotificationManager @Inject constructor(
         } catch (e: SecurityException) {
             Log.e(TAG, "Notification permission not granted: ${e.message}")
         } catch (e: Exception) {
-            Log.e(TAG, "Error posting notification", e)
+            Log.e(TAG, "Error posting notification" + ": ${e.javaClass.simpleName}")
         }
     }
 
@@ -675,7 +675,7 @@ class WhisperNotificationManager @Inject constructor(
         } catch (e: SecurityException) {
             Log.e(TAG, "Notification permission not granted: ${e.message}")
         } catch (e: Exception) {
-            Log.e(TAG, "Error posting notification", e)
+            Log.e(TAG, "Error posting notification" + ": ${e.javaClass.simpleName}")
         }
     }
 
@@ -727,7 +727,7 @@ class WhisperNotificationManager @Inject constructor(
         } catch (e: SecurityException) {
             Log.e(TAG, "Notification permission not granted: ${e.message}")
         } catch (e: Exception) {
-            Log.e(TAG, "Error posting notification", e)
+            Log.e(TAG, "Error posting notification" + ": ${e.javaClass.simpleName}")
         }
     }
 

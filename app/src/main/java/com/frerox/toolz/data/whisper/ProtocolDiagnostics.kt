@@ -34,7 +34,8 @@ object ProtocolDiagnostics {
             buf.addLast(line)
             while (buf.size > CAP) buf.removeFirst()
         }
-        Log.d(TAG, event)
+        // Diagnostics events embed session/peer prefixes: debug builds only.
+        if (com.frerox.toolz.BuildConfig.DEBUG) Log.d(TAG, event)
     }
 
     /**

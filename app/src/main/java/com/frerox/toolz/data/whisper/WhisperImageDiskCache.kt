@@ -67,7 +67,7 @@ class WhisperImageDiskCache @Inject constructor(
     /** Logs the FIRST cache fault only; afterwards this layer stays fully silent. */
     private fun logFailureOnce(e: Exception) {
         if (failureLogged.compareAndSet(false, true)) {
-            android.util.Log.w(TAG, "Image disk cache disabled for this session after error", e)
+            android.util.Log.w(TAG, "Image disk cache disabled for this session after error" + ": ${e.javaClass.simpleName}")
         }
     }
 
