@@ -103,9 +103,11 @@ These principles explain most specific decisions later in the document.
    placeholder. It does not render as garbage and it does not crash. A group
    whose event log cannot be fully verified is flagged "degraded" in the
    chat and in its info screen.
-4. **Ciphertext on disk.** The local Room database holds ciphertext only.
-   Decryption happens per render or on demand. Ratchet snapshots on disk are
-   wrapped with a hardware-keyed Keystore AES key.
+4. **Ciphertext on disk.** `whisper_messages`/`whisper_outbox` hold ciphertext
+   only; opened incoming messages additionally keep a Keystore-sealed local
+   copy (the plaintext vault, §6.2) that is never uploaded. Decryption happens
+   per render or on demand. Ratchet snapshots on disk are wrapped with a
+   Keystore AES key.
 5. **The server sees topology, not content.** Notifications are wake pings.
    Name keys are stripped on third-party hops. Image hosts receive opaque
    PNGs. Section 2 lists the metadata that remains visible.
@@ -121,7 +123,7 @@ follows from this split.
 
 | Adversary | What the design denies them |
 |---|---|
-| **The backend operator** | Message/poll/story content and keys. The operator can always bypass RLS (they run the database), so the defense against them is cryptography, not policies — sealed payloads and client-verified signatures they cannot forge (§11.1). Two honest residuals the operator *can* do: (a) they serve profiles and key bundles, so for a pair that has never verified safety numbers, first contact is TOFU-pinned *to what the operator serves* — only safety-number verification removes the operator from that path (§3.6); (b) they can withhold, delete, or truncate server rows undetectably — e.g. hide the tail of a group event log so a sender keeps sealing to a removed member. Censoring is a residual, not a confidentiality break (§14.4). |
+| **The backend operator** | Message/poll/story content and keys. The operator can always bypass RLS (they run the database), so the defense against them is cryptography, not policies — sealed payloads and client-verified signatures they cannot forge (§11.1). Honest residuals the operator *can* do (December 2026 internal audit, finding C1): (a) they serve profiles and key bundles; the X3DH identity key (IK) and group signer are **pinned per peer** since the Dec 2026 follow-up (TOFU at first handshake/bundle, fail-closed REJECT on any later change, safety numbers/QR composite over ECDH+IK+signer) — so a re-handshake substitution is detected and blocked. The residual window is first contact (including first bundle after upgrading): pins learned then are TOFU, i.e. pinned to whatever the operator served at that moment; only having verified in person before that moment removes the operator from that path. (b) they can withhold, delete, or truncate server rows undetectably — e.g. hide the tail (or a middle entry) of a group event log so a sender keeps sealing to a removed member. Censoring is a residual, not a confidentiality break (§14.4). |
 | **A network adversary** | Everything on every hop: DB connections run over TLS, edge calls over HTTPS, and push payloads are either Web-Push-encrypted or name-scrubbed to IDs (§9). |
 | **A malicious friend or group member** | A legitimate protocol participant who can read their own copies, screenshot them, and forward them — that is inherent and this design does not pretend otherwise (screenshots are a product surface, §11.7, not a security boundary). What they cannot do is open anyone else's legs (per-member keys), forge group events (signatures), or resurrect content the poster deleted. |
 | **A thief with the device** | Nothing, if the device is unlocked and the app open — the app state *is* the plaintext window. Honest consequence: the ratchet's forward secrecy does not undo already-received traffic from a device compromise, because out-of-order tolerance deliberately persists consumed message keys (§3.4). Keystore-held keys are generated in the TEE and never exportable in plaintext — but the wrapping key has no user-authentication gate, so code running in the app's context while the device is unlocked can unwrap session state. The protection is against *keystore extraction*, not against local app compromise; the latter is the same residual the forward-secrecy honesty above covers. |
@@ -198,9 +200,12 @@ Three nuances worth calling out:
 
 ### 3.1 Keys on a device
 
-Whisper has a deliberately split key hierarchy. Two kinds of hardware
-identity live in AndroidKeyStore (keys generated with hardware-backed entropy
-and never exportable in plaintext):
+Whisper has a deliberately split key hierarchy. Two long-term identities live
+in AndroidKeyStore (generated there and never exportable in plaintext;
+hardware-backed where the device offers a TEE/StrongBox — key generation does
+not require a security level, so on devices without secure hardware these keys
+can be software-backed; the December 2026 audit finding M8 tracks requesting
+StrongBox with fallback and recording `KeyInfo.isInsideSecureHardware`):
 
 - An **ECDH identity** on the P-256 curve — the long-term "envelope identity"
   used to seal and open v2 static envelopes. Rotated on a 30-day schedule
@@ -226,10 +231,11 @@ disk-resident but hardware-gated) sit on top:
 - A pool of up to **50 one-time prekeys (OPKs)** — freshly generated, signed,
   published, and consumed one per session setup.
 
-This division is intentional. Hardware keys guard trust and long-term
+This division is intentional. Keystore keys guard trust and long-term
 identity; software session-level keys cost milliseconds per handshake and gain
 forward secrecy; the wrapper key ensures that nothing on disk is usable
-without the device's secure hardware.
+without the device's Keystore (hardware-backed where the device provides it —
+but the wrapper key has no user-authentication gate, see §2.1).
 
 ### 3.2 Two generations of the protocol
 
@@ -303,8 +309,10 @@ After the handshake, every frame advances a Double Ratchet:
   separating domain tags (`0x01` for the message key, `0x02` for the next
   chain key).
 - Headers carry `{dhPub, pn, n}` and the AEAD rules bind the header bytes plus
-  session and participant IDs — a forged or misrouted header is detected as an
-  authentication failure before any key state moves.
+  participant IDs (sender|receiver — the session id itself is NOT in the AAD;
+  widening it is deferred to a v4 wire version, audit M13) — a forged or
+  misrouted header is detected as an authentication failure before any key
+  state moves.
 - Decryption is **copy-commit**: state is advanced on a trial copy and only
   committed after AEAD verification succeeds. A forged header or tampered
   ciphertext therefore advances no chain and triggers no DH step — the state
@@ -387,12 +395,17 @@ matter more than the hashes they live in:
   an in-app QR exchange, and the verification state is stored durably.
 - **Key change is fail-closed.** If the pinned identity and the current
   published key differ, the chat is read-only with an explicit key-change
-  banner until the user takes action. The one automatic re-acceptance path is
-  a **rotation certificate** — a signed statement `ROTv2:<prev>:<new>:<counter>:<timestamp>`
-  signed by the *old* key, with an anti-replay counter that must strictly
-  increase per peer. Peers the user explicitly verified always re-verify
-  manually even with a valid cert: an automatic acceptance would reduce
-  verification to decoration.
+  banner until the user takes action. Automatic re-acceptance uses a
+  **rotation certificate** — `ROTv2:<prev>:<new>:<counter>:<timestamp>`
+  signed by the peer's stable protocol signer (the ECDH key itself is
+  agree-only and cannot sign), verified against the signer pinned with the
+  peer's ECDH pin, with a monotonic anti-replay counter and a 90-day
+  persisted-cert window. Peers the user explicitly verified always
+  re-verify manually even with a valid cert. (History: the pre-Dec-2026
+  wiring minted signer-domain certs signed by the new signer, never
+  threaded counter/ts, and kept a dead v1 path — all deleted/fixed in the
+  Dec 2026 follow-up; ECDH rotation now mints before switching and
+  publishes key+cert+counter+ts atomically, §3.7.)
 - The same trust store maintains the counters used for anti-replay, so a
   spoofed cert replayed weeks later neither verifies nor advances the counter.
 
@@ -401,14 +414,18 @@ matter more than the hashes they live in:
 The prekey manager publishes the identity binding to the server, rotates the
 signed prekey weekly, tops the OPK pool up to 50, and keeps every private half
 Keystore-wrapped on disk, so process death cannot strand half-prepared
-handshakes. Rotations of the static identity publish a rotation certificate,
-and every peer's policy engine consumes those certificates, so rotation is a
-content-verified event rather than a trust gesture. A process-local
+handshakes. Static-identity rotation publishes a ROTv2 rotation
+certificate (signed by the protocol signer BEFORE the switch, published
+atomically with the new key) consumed by every peer's policy engine —
+see §3.6 for the verifier contract. A process-local
 diagnostics buffer (last 60 protocol events, IDs and key material scrubbed)
-aids support diagnostics without logging secrets. Release builds additionally
-never write a raw exception message: `WhisperErrorMapper` logs only the
-exception class, HTTP status and an error token with URLs, e-mails, JWTs,
-UUIDs and long hashes redacted (debug builds keep the full stack trace).
+aids support diagnostics without logging secrets, and its Logcat mirror is
+debug-builds only. Release-build log hygiene: `WhisperErrorMapper` logs only
+the exception class, HTTP status and a sanitized error token (debug builds
+keep the full stack trace), and Whisper logging sites were swept in
+December 2026 to stop passing throwables/raw exception messages to Logcat
+in release (finding H7) — any new `Log.*(…, throwable)` in `data/whisper`
+is a regression.
 
 ### 3.8 The self-leg: how you receive your own group messages
 
@@ -1927,30 +1944,75 @@ A few design constraints documented as *decisions*, not surprises:
    constant controls it (`DAILY_ENVELOPE_BUDGET` in
    `WhisperRepositoryGroups.kt`). The operator owns the value. Users who hit
    it get a daily-limit message, not a generic error.
-3. **Signup gate (5 signups per day per IP address).** This is the only
-   server-side brake on Sybil accounts (many fake accounts from one source)
-   in the friends-only model. Caveat: carrier-grade NAT (CGNAT) can put
+3. **Signup gate (5 signups per day per IP address).** This is a speed
+   bump, not the only server-side brake it was once described as
+   (December 2026 audit, finding H4): the client check fails open on
+   transport errors, the counting RPC was callable by `anon`, and a modified
+   client can call GoTrue sign-up directly. The edge now keys the budget on
+   the rightmost (proxy-appended) `X-Forwarded-For` entry instead of the
+   client-spoofable leftmost one. Caveat: carrier-grade NAT (CGNAT) can put
    many genuine users behind one IP address. If logs show that problem, the
    fix is a function-side allow-list for that carrier range.
 4. **Group signing keys and reinstalls** were resolved in 1.1.7 by the
    account-owned signer history (§11.1). Residual: the trust boundary of that
    set is served by the *bundle endpoint*, same as 1:1 — the operator is the
-   boundary of last resort; but content forgeries still require signing keys
-   the operator never has. Pre-1.1.7 dev groups may keep unresolvable
-   histories from before the archive trigger existed (accepted: groups were
-   not public before this release). A candidate hardening for a later
-   release, recorded here so it isn't lost: seal the verified log head
-   (sequence number + hash) inside the AEAD plaintext next to groupId and
-   epoch, so members could *detect* a divergent view of the log (the
-   truncation residual §2.1 admits). Not implemented in 1.1.7.
-5. **External review before any "audited" claim.** Whisper uses a custom
-   end-to-end construction; it must not be publicly described as
-   "audited"/"secure" until either a third-party security review or a
-   libsignal production-parity audit happens. Until then the honest copy is
-   "end-to-end encrypted", designed as described above, with its residual
-   limits listed — and an explicit honesty note in-app: uses *custom E2EE,
-   not independently audited*. This document's job is to state the
-   architecture plainly enough that such a review can find its way around.
+   boundary of last resort. Honest qualification (December 2026 audit, C1):
+   peer signer sets are pinned per peer since the Dec 2026 follow-up
+   (TOFU snapshot, then intersected — server-added certs are dropped), so a
+   fresh-signer substitution fails closed. Pre-1.1.7 dev groups may keep
+   unresolvable histories from before the archive trigger existed
+   (accepted: groups were not public before this release). Log-head sealing
+   shipped in Dec 2026: every group frame seals the sender's verified head
+   (seq + SHA-256 of sign bytes) in its AEAD plaintext, and receivers
+   detect divergence (same-seq different hash -> degraded banner + resync;
+   behind -> resync). The December 2026 audit (H6) additionally found and
+   the follow-up fixed: unsigned LEAVE (now self-signed verified), epoch
+   jumps (now bounded to +1 with non-bumping types pinned), createGroup
+   seq burns (now head re-read per invite), and missing hash chaining —
+   the dual-mode chain verifier (`@ph` predecessor hash, contiguous seq
+   after activation) is shipped with PUBLISHING flag-gated off
+   (`CHAIN_PUBLISH_ENABLED`) until the next release flips it together with
+   the SQL group-write version floor, so §11.1's "never trusts the server"
+   holds with that one staged exception.
+5. **Audit status (December 2026) and what it does not mean.** Whisper uses
+   a custom end-to-end construction and received an **internal code audit
+   in December 2026** covering 1:1 v2/v3 crypto and session storage,
+   group/Daily Ups sealing, local persistence, and the Supabase SQL/edge
+   surfaces (plus a Password Vault security review in the app repo). That
+   audit is **not** an independent/third-party audit or certification, and
+   Whisper must not be described as "independently audited" or guaranteed
+   "secure" on its basis; no libsignal production-parity review has been
+   done. The audit's headline findings were then FIXED in the December 2026
+   follow-up pass: X3DH IK + protocol signer are now pinned per peer (TOFU
+   at first handshake/bundle, fail-closed on change, manual accept re-pins)
+   and safety numbers/QR are composite over ECDH+IK+signer (C1, §2.1/§3.6);
+   ECDH rotation mints a real ROTv2 cert signed by the protocol signer and
+   published atomically with the new key, v1 cert path deleted (H2, §3.6);
+   group LEAVE is self-signed, epoch jumps bounded, seq burns fixed, frames
+   seal the verified log head, and the chain verifier is dual-mode with
+   publishing flag-gated for the next release (H6, §11/§14.4); signup RPC is
+   service-role-only with a fail-closed client, username checks quota anon
+   callers by IP hash, bundle-fetch verifies user JWTs with atomic OPK
+   claims and quotas, push endpoints are shape-constrained, story publish
+   requires an ImgBB host + ownership-ledger match, image-delete legacy
+   capability path is denied, and story-sweep pings are budgeted (H4/H5,
+   M4/M5/M6/M11/L4/L9). Earlier cheap fixes also shipped: null/low-order DH
+   hard-fails X3DH (H3), release Logcat throwable hygiene (H7), rightmost-XFF
+   signup budgeting (H4), in-place legacy-token migration (H1), fail-closed
+   X25519 seed handling (M3), composite-PK vault/self-read tables (M9),
+   persisted proven-version/failure state (M2/A-5), and cumulative
+   legacy-AAD counters (A-7, flag NOT yet flipped). Remaining tracked
+   residuals: first-use-after-upgrade pins are TOFU (inherent); chain
+   PUBLISHING flips next release with the SQL write floor (B-2 phase 2);
+   sid widening + AAD binding awaits a v4 wire version (M13); legacy-AAD
+   flag flip awaits fleet counter evidence (M1); profiles presence gating
+   beyond realtime removal is a product decision (M10 Step B); GoTrue
+   signup-hook enforcement and bundle-fetch Phase-2 JWT contract are
+   operator/deploy steps (H4/M5). The plaintext vault + consumed-key
+   retention still bound the forward-secrecy claim (§3.4). Honest copy
+   everywhere else: "custom E2EE protocol, internally code-audited Dec 2026
+   — not independently audited or certified; only v3 messages are designed
+   for forward secrecy, subject to the documented limits."
 6. **Unconditional presence and typing is the design's most debatable
    product stance.** Last-seen, typing, and read receipts are deliberately
    uniform — no per-user opt-out (§8.1). Every serious reviewer will cite

@@ -85,10 +85,11 @@ All imports are staged and published as follows:
 1. Decode and encode one frame at a time into `<id>.tmp/`.
 2. Enforce frame-count, per-set, quota, and free-space limits as bytes land.
 3. Write the cover image (from the first frame) and `fsync` it (flush file
-   contents to device storage). Frames are deliberately **not** fsynced one
-   by one, because they are staging files until publish, so a crash leaves
-   an orphan for cleanup, never a half-published set
-   (`data/livingframes/LivingFrameImporter.kt:717-719,753-757`).
+   contents to device storage). Frames are not fsynced one by one while
+   staging, but at publish every staged file (and the staging directory)
+   is synced **before** the rename, and the root directory is synced after
+   it, so a device power loss cannot leave metadata pointing at
+   zero-length frames.
 4. Move the complete staging directory into place.
 5. Persist metadata atomically; only then does the set appear in the library.
 
@@ -99,7 +100,11 @@ files that were not saved.
 ### GIF / animated images
 
 - Animated GIF/WebP sources are sampled at a stable frame rate and stored as
-  WebP frames.
+  WebP frames. When the codec path (`AnimatedImageDrawable`) is used, the
+  real loop duration is read from the container (GIF frame delays /
+  WebP ANMF durations) and sampled across the full loop, capped at 15 s
+  with a note to the user when a longer animation is truncated. (The
+  `Movie` decoder path seeks by timestamp and needs no sampling.)
 - A single-frame GIF, or an animation whose frames do not actually move, is
   stored as a photo and labelled as such.
 - Transparent animations keep their alpha; unfilled areas let the launcher
@@ -369,9 +374,11 @@ and slideshow-option coverage lives in:
   --tests com.frerox.toolz.widget.LivingFrameEngineTest --console=plain
 ```
 
-Playback-rate coverage should include `playbackFps` (a set captured at 30 fps
-at ×1 with a 60 fps ceiling plays at 30) and `displaySequence` against the
-real flipper interval.
+Coverage includes `playbackFps` (a set captured at 30 fps at ×1 with a 60 fps
+ceiling plays at 30), `displaySequence` against the real flipper interval
+(including the 48/60 fps rates and extreme decimation), the static child
+cap, validation boundaries, storage estimates, byte formatting, slideshow
+next-in parts, and the GIF/WebP duration parser.
 
 For a full build check:
 
@@ -380,6 +387,67 @@ For a full build check:
 ```
 
 ## Release notes
+
+### Living Widgets stability and a11y hardening pass
+
+- Settings edits (sliders, tap actions, interval) now reach placed widgets
+  through `LivingFramesRenderWorker` (600 ms debounce) instead of a
+  ViewModel-scoped direct push, so leaving the screen or process death
+  within the debounce window no longer loses the widget update. The hourly
+  watchdog also heals drift it can now see: each render report
+  (`WidgetInfo`) carries a settings hash, the slideshow position and the
+  paused flag, and the watchdog re-renders when any of them disagrees with
+  current state. Unbound/tombstoned widgets no longer re-render hourly.
+- Launcher backup/restore: `onRestored` migrates the widget→set binding,
+  slideshow position/timer and pause point to the rewritten widget ids.
+- A failed still/slideshow render now retries at halved budgets and ends in
+  the render-failed placeholder with an error report, instead of leaving
+  the previous photo on screen forever.
+- Root-tap pause reconstruction uses the flipper's uptime clock, so taps
+  after overnight sleep or a wall-clock change freeze the visible frame
+  instead of a random one. Slideshow advance/skip is synchronized and
+  committed (`commit()`, not async `apply()`) on every path.
+- Imports can no longer overwrite the library before it loads or while
+  metadata is unreadable; edits made *during* a load are replayed over the
+  loaded snapshot instead of being erased. One damaged set directory no
+  longer bricks the whole library, and load repair counts only files whose
+  names parse as frame indices (junk and zero-length files are dropped).
+  Orphan cleanup re-checks the live library per directory and never deletes
+  a set with an import in flight or a parked rollback copy.
+- Import lifecycle: notification Cancel and dialog Cancel share one
+  user-cancelled flag and report exactly once; picks made during a running
+  import are rejected with a message instead of being silently discarded
+  (a video trim is kept until its import is accepted); failures keep an
+  inline Retry with the identical request (localized messages instead of
+  raw exception text); leaving the screen mid-import asks first; video
+  probing shows progress and is cancellable; the notification permission
+  is requested from the import flow on Android 13+.
+- Video import: the codec path must cover every capture slot or it falls
+  back to the retriever instead of publishing a truncated loop; frame
+  lateness is bounded; only explicit limited-range streams are expanded
+  (range detection samples the crop rect only); unsupported colour
+  standards (e.g. BT.2020/HDR) fall back to the retriever. Short clips are
+  never extended past their real duration. Out-of-memory downscaling no
+  longer stores oversized frames, and a full disk during encoding aborts
+  as a storage error instead of retrying with another decoder.
+- The configuration activity now follows the user's theme settings
+  (dark/light override, dynamic/custom colours, gradient, performance,
+  haptics) and Liquid Glass mode, offers Try again in place after a load
+  failure, keeps the chosen set across rotation, and announces selection
+  to TalkBack. The editor is lifecycle-aware (no background polling while
+  stopped), caps content width on tablets, survives rotation/process
+  death for dialogs, rename drafts, clip trims and preview pause, gives
+  sliders spoken values, merges switch rows and library tiles into single
+  TalkBack nodes, and honours performance mode in the preview. Dialogs
+  use the shared expressive/Liquid Glass dialog container; chips use the
+  expressive (glass-aware) chip.
+- Byte counts and speed multipliers format with the device locale;
+  blank set names render as the localized "untitled" string; slideshow
+  "next in" labels round minutes up and drop a zero minute remainder.
+- `TIME_SET` broadcasts re-arm slideshow timers after clock changes; a
+  one-time watchdog reconcile runs on every app start so force-stop
+  recovery is prompt instead of waiting for the hourly pass; the widget
+  picker gains a pre-API-31 preview image.
 
 ### Living Widgets localization and icon pass
 

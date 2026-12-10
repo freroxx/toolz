@@ -1,6 +1,6 @@
 # Security Policy
 
-Toolz stores private data on the device (vault passwords, notes, and notifications). For Whisper messages, the server stores ciphertext rather than readable message text. Encryption limits differ by message version. [PRIVACY.md](PRIVACY.md) states those limits in the Whisper section.
+Toolz stores private data on the device (vault passwords, notes, and notifications). For Whisper messages, the server stores ciphertext rather than readable message text. Encryption limits differ by message version. Whisper uses a custom E2EE protocol that received an internal code audit in December 2026 — that is not an independent audit or certification, and only v3 ratchet messages are designed for forward secrecy. [PRIVACY.md](PRIVACY.md) states those limits in the Whisper section.
 
 If you find a security problem, report it by email using the steps below. Do not open a public issue first.
 
@@ -33,7 +33,7 @@ I will reply after I read your report and will work on a fix. I cannot promise a
 - Flaws in SQLCipher vault encryption or in how the database key is handled. SQLCipher is the encrypted database library the app uses for local storage.
 - Bypasses in Whisper encryption or leaks of its keys. This includes X3DH (the protocol that establishes the first shared secret between two users), the Double Ratchet (the protocol that updates sending and receiving keys as a conversation continues), AES-GCM (the encryption mode used for message payloads), the legacy v2 envelope fallback (an older format based on static ECDH), and the package and certificate attestation headers (headers that carry the app package name and signing certificate fingerprint).
 - Code execution flaws in media or document parsing (FFmpeg, PDF handling, and ONNX model loading), including flaws that run code inside the app when a crafted file or model is opened.
-- Bypasses of fingerprint, face, or other biometric unlock, or leaks of stored credentials.
+- Bypasses of fingerprint, face, or other biometric unlock (including the device-credential fallback), or leaks of stored credentials.
 - Leaks of sensitive data into system logs (logcat) or into storage that is not encrypted.
 - Bypasses of caller certificate verification, pairing, or origin isolation in Web-to-App Remote Control and the `WebViewCompat` JavaScript bridge. Origin isolation means checking which website sent the message.
 
