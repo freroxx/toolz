@@ -83,6 +83,18 @@ class WhisperSessionFactory @Inject constructor(
 
     // ------------------------------------------------------------------ API
 
+    /**
+     * Drops every in-memory session key and signer-cert cache entry.
+     * The [sessions] map is peer-keyed only, so without this a sign-out
+     * would leak the previous account's unwrappable session keys to the
+     * next account on the same install (the §3.9 class of bug, in RAM).
+     * Persisted per-account session files are untouched (session store).
+     */
+    fun clearMemoryCaches() {
+        sessions.clear()
+        signerCache.clear()
+    }
+
     fun hasSession(peerId: String): Boolean = sessions.containsKey(peerId)
 
     fun sessionKeyFor(peerId: String): ByteArray? =

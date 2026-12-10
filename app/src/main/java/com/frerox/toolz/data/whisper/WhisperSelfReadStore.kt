@@ -49,13 +49,14 @@ import javax.inject.Singleton
  */
 @Entity(
     tableName = "whisper_self_read",
+    primaryKeys = ["ownerId", "messageId"],
     indices = [
         Index(value = ["ownerId", "contentHash"]),
         Index(value = ["ownerId", "createdAtMs"]),
     ],
 )
 data class WhisperSelfReadEntity(
-    @PrimaryKey val messageId: String,
+    val messageId: String,
     val ownerId: String,
     /** SHA-256 of the wire ciphertext — lets conversation previews resolve without an id. */
     val contentHash: String,
@@ -82,11 +83,11 @@ interface WhisperSelfReadDao {
     )
     suspend fun getByContentHash(ownerId: String, contentHash: String): WhisperSelfReadEntity?
 
-    @Query("DELETE FROM whisper_self_read WHERE messageId = :messageId")
-    suspend fun delete(messageId: String)
+    @Query("DELETE FROM whisper_self_read WHERE ownerId = :ownerId AND messageId = :messageId")
+    suspend fun delete(ownerId: String, messageId: String)
 
-    @Query("DELETE FROM whisper_self_read WHERE messageId IN (:messageIds)")
-    suspend fun deleteMany(messageIds: List<String>)
+    @Query("DELETE FROM whisper_self_read WHERE ownerId = :ownerId AND messageId IN (:messageIds)")
+    suspend fun deleteMany(ownerId: String, messageIds: List<String>)
 
     /** Export window for the password-protected backup archive. */
     @Query(
@@ -194,7 +195,7 @@ class WhisperSelfReadStore @Inject constructor(
         if (ownerId.isBlank() || messageId.isBlank()) return null
         val row = runCatching { dao.get(ownerId, messageId) }.getOrNull() ?: return null
         val plain = open(row, ownerId)
-        if (plain == null) runCatching { dao.delete(row.messageId) }
+        if (plain == null) runCatching { dao.delete(row.ownerId, row.messageId) }
         return plain
     }
 
@@ -209,7 +210,7 @@ class WhisperSelfReadStore @Inject constructor(
             val plain = open(row, ownerId)
             if (plain != null) out[row.messageId] = plain else broken += row.messageId
         }
-        if (broken.isNotEmpty()) runCatching { broken.forEach { dao.delete(it) } }
+        if (broken.isNotEmpty()) runCatching { broken.forEach { dao.delete(ownerId, it) } }
         return out
     }
 
@@ -232,10 +233,14 @@ class WhisperSelfReadStore @Inject constructor(
     }
 
     /** Plaintext snapshot for the password-protected backup archive. */
-    suspend fun exportEntries(ownerId: String): List<WhisperHistoryEntry> {
+    suspend fun exportEntries(
+        ownerId: String,
+        excludeIds: Set<String> = emptySet(),
+    ): List<WhisperHistoryEntry> {
         if (ownerId.isBlank()) return emptyList()
         return withContext(Dispatchers.IO) {
             val rows = runCatching { dao.getRecent(ownerId, MAX_PER_OWNER) }.getOrDefault(emptyList())
+                .filterNot { it.messageId in excludeIds }
             rows.mapNotNull { row ->
                 val plain = open(row, ownerId) ?: return@mapNotNull null
                 WhisperHistoryEntry(
@@ -280,19 +285,19 @@ class WhisperSelfReadStore @Inject constructor(
      * Drops the copy for a message the user deleted. Deleted message text must not
      * linger in the self-read table after the row itself is gone.
      */
-    suspend fun forget(messageId: String) {
-        if (messageId.isBlank()) return
+    suspend fun forget(ownerId: String, messageId: String) {
+        if (ownerId.isBlank() || messageId.isBlank()) return
         withContext(Dispatchers.IO) {
-            runCatching { dao.delete(messageId) }
+            runCatching { dao.delete(ownerId, messageId) }
         }
     }
 
     /** Bulk form for clear-history / blocked-partner purge. */
-    suspend fun forgetMany(messageIds: List<String>) {
+    suspend fun forgetMany(ownerId: String, messageIds: List<String>) {
         val valid = messageIds.filter { it.isNotBlank() }
-        if (valid.isEmpty()) return
+        if (ownerId.isBlank() || valid.isEmpty()) return
         withContext(Dispatchers.IO) {
-            valid.chunked(200).forEach { chunk -> runCatching { dao.deleteMany(chunk) } }
+            valid.chunked(200).forEach { chunk -> runCatching { dao.deleteMany(ownerId, chunk) } }
         }
     }
 

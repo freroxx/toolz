@@ -52,7 +52,7 @@ import androidx.room.RoomDatabase
         WhisperSelfReadEntity::class,
         WhisperPlaintextVaultEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class WhisperDatabase : RoomDatabase() {

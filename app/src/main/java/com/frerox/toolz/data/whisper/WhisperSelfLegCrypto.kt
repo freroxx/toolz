@@ -166,6 +166,12 @@ class WhisperSelfLegCrypto @Inject constructor(
      * deletion calls this before the identity keypair is destroyed, so a later
      * account on the same install can never inherit the previous account's
      * self-leg history.
+     *
+     * Audit M12 (Dec 2026) — the per-install anchor private (`anchor_priv_wrapped`)
+     * INTENTIONALLY survives: it is shared by every account on the install, and
+     * deleting it on one account's deletion would orphan every other account's
+     * self frames (open needs anchor + per-user sk). Without [uid]'s sk keys the
+     * surviving anchor alone opens nothing of the deleted account's.
      */
     internal fun clearForUser(uid: String) {
         if (uid.isBlank()) return

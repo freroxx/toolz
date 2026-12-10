@@ -268,7 +268,15 @@ class WhisperKeyTrustStore @Inject constructor(
         // M-7 FIX (reviewwhisper.md): commit() is fsync'd — must never run on Main.
         // V2-FIX (reviewwhisper.md): commit result checked, failure logged once.
         withContext(Dispatchers.IO) {
-            val ok = prefs.edit().remove("known_$userId").remove("verified_$userId").remove("known_ts_$userId").remove("rotation_counter_$userId").commit()
+            val ok = prefs.edit()
+            .remove("known_$userId").remove("verified_$userId").remove("known_ts_$userId")
+            .remove("rotation_counter_$userId")
+            .remove("x3dh_ik_$userId").remove("x3dh_signer_$userId")
+            .remove("x3dh_signer_hist_$userId").remove("x3dh_blocked_$userId")
+            .remove("verified_x3dh_ik_$userId").remove("verified_x3dh_signer_$userId")
+            .remove("proven_$userId").remove("proven_ts_$userId")
+            .remove("x3dh_fails_$userId").remove("x3dh_attempt_$userId")
+            .commit()
             if (!ok) Log.w(TAG, "forgetUser commit failed")
         }
     }
