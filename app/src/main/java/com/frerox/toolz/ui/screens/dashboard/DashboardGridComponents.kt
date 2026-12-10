@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.ui.screens.dashboard
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.pager.HorizontalPager
@@ -154,6 +155,7 @@ import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -453,11 +455,21 @@ class HomeDragCoordinator internal constructor(
     var dropping by mutableStateOf(false)
         private set
 
+    /** Incremented on every pickup; lets the overlay restart per-drag animations. */
+    var dragSession by mutableIntStateOf(0)
+        private set
+
+    /** Incremented on every cancel; cells watch it to revert local drag state. */
+    var cancelEpoch by mutableIntStateOf(0)
+        private set
+
     fun cancel() {
         item = null
         ghost = null
         dropping = false
+        hoverHomeId = null
         hoverSectionId = null
+        cancelEpoch++
         // An overturned edge switch may have left the overlay's cooldown
         // delay cancelled before it cleared these; a stale pageBusy would
         // block every swap probe of the next drag.
@@ -511,6 +523,7 @@ class HomeDragCoordinator internal constructor(
         // stale other-home hover from the previous drag's settled page.
         this.hoverHomeId = item.homeId
         this.hoverSectionId = item.sectionId
+        this.dragSession++
     }
 
     internal fun move(pointer: Offset, tileCenter: Offset) {
@@ -531,11 +544,14 @@ class HomeDragCoordinator internal constructor(
         // The section must belong to the effective target home: hover is
         // sticky and section probes pause at screen edges, so an origin-home
         // section can still be recorded after a page switch. Dropping into
-        // it would silently cancel the cross-home move.
+        // it would silently cancel the cross-home move. An unknown section
+        // (deleted mid-drag, so the host no longer maps it) must not pass
+        // either: dropOnSection would no-op in the repository while the UI
+        // already hid the tile as transferred. Fall back to the home instead.
         val effectiveHome = targetHome ?: held.homeId
         val sectionHome = targetSection?.let { sectionHomeOf(it) }
         val crossedSection = targetSection != null && targetSection != held.sectionId &&
-            (sectionHome == null || sectionHome == effectiveHome)
+            sectionHome != null && sectionHome == effectiveHome
         item = null
         edge = 0
         dwell = 0f
@@ -610,12 +626,16 @@ fun HomeDragOverlay(
 ) {
     val density = LocalDensity.current
     val vibration = LocalVibrationManager.current
+    // Back mid-drag cancels the drag (cells revert via the coordinator's
+    // cancel epoch) instead of leaving the dashboard with a held tile.
+    BackHandler(enabled = coordinator.isDragging) { coordinator.cancel() }
     var origin by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     // Edge zone is measured from the TILE CENTER, not the finger: resting
     // the finger at the last column is a normal drop, not a page switch.
     // 30dp keeps the rightmost column's centre safely outside the zone.
     val zonePx = with(density) { 30.dp.toPx() }
+    val hysteresisPx = with(density) { EdgeHysteresisDp.dp.toPx() }
 
     // Edge dwell: tile centre rests in the zone, ring fills, ONE page switch.
     // The drag never ends on switch. Re-entering the zone after leaving it
@@ -623,13 +643,17 @@ fun HomeDragOverlay(
     // finger at the edge can never auto-traverse homes on its own.
     LaunchedEffect(coordinator.isDragging, size) {
         if (!coordinator.isDragging || size.width == 0) return@LaunchedEffect
+        var previousDir = 0
         snapshotFlow {
-            val x = coordinator.tileCenter.x - origin.x
-            when {
-                x < zonePx -> -1
-                x > size.width - zonePx -> 1
-                else -> 0
-            }
+            val dir = edgeDirForTileCenter(
+                centerX = coordinator.tileCenter.x - origin.x,
+                widthPx = size.width,
+                enterZonePx = zonePx,
+                hysteresisPx = hysteresisPx,
+                previousDir = previousDir,
+            )
+            previousDir = dir
+            dir
         }.distinctUntilChanged().collectLatest { dir ->
             coordinator.edge = dir
             coordinator.dwell = 0f
@@ -639,16 +663,33 @@ fun HomeDragOverlay(
             animate(0f, 1f, animationSpec = tween(EdgeDwellMillis, easing = LinearEasing)) { v, _ ->
                 coordinator.dwell = v
             }
-            if (!coordinator.isDragging) return@collectLatest
+            // Re-validate before switching: the finger may have left the zone
+            // (fast pass across the edge) in the same frame the dwell completed.
+            if (!coordinator.isDragging || coordinator.edge != dir) return@collectLatest
+            val stillInZone = edgeDirForTileCenter(
+                centerX = coordinator.tileCenter.x - origin.x,
+                widthPx = size.width,
+                enterZonePx = zonePx,
+                hysteresisPx = hysteresisPx,
+                previousDir = dir,
+            ) == dir
+            if (!stillInZone) return@collectLatest
             vibration?.vibrateClick()
             // Optimistic hover sync: finish() must see the destination
             // home even when the finger lifts during the page animation.
             coordinator.targetIdFor(dir)?.let { coordinator.hoverHomeId = it }
             coordinator.pageBusy = true
-            coordinator.requestSwitch(dir)
-            coordinator.dwell = 0f
-            delay(EdgeCooldownMillis)
-            coordinator.pageBusy = false
+            try {
+                coordinator.requestSwitch(dir)
+                coordinator.dwell = 0f
+                delay(EdgeCooldownMillis)
+            } finally {
+                // Leaving the zone (the natural move after a switch, finger
+                // pulled in to drop on the new page) cancels this block
+                // mid-delay; pageBusy must still clear or every later swap
+                // probe of this drag is silently blocked.
+                coordinator.pageBusy = false
+            }
             // No loop: dir stays 1 while parked, so collectLatest waits for
             // a genuine exit and re-entry before any further switch.
         }
@@ -658,15 +699,20 @@ fun HomeDragOverlay(
     // held tile trails the finger slightly and tips into fast moves. The
     // animatable is keyed by the held item so pickup starts exactly on the
     // tile instead of springing in from the window corner.
-    val ghostAnimX = remember(coordinator.item?.id) { Animatable(coordinator.tileCenter.x) }
-    val ghostAnimY = remember(coordinator.item?.id) { Animatable(coordinator.tileCenter.y) }
-    val ghostScope = rememberCoroutineScope()
-    LaunchedEffect(coordinator.tileCenter) {
+    // Keyed by drag session (not just item id): re-grabbing the same tile
+    // must start on the tile, not spring in from the previous drop point.
+    val ghostAnimX = remember(coordinator.item?.id, coordinator.dragSession) { Animatable(coordinator.tileCenter.x) }
+    val ghostAnimY = remember(coordinator.item?.id, coordinator.dragSession) { Animatable(coordinator.tileCenter.y) }
+    LaunchedEffect(coordinator.item?.id, coordinator.dragSession) {
         val spec = spring<Float>(dampingRatio = 0.88f, stiffness = 320f)
-        ghostScope.launch { ghostAnimX.animateTo(coordinator.tileCenter.x, spec) }
-        ghostScope.launch { ghostAnimY.animateTo(coordinator.tileCenter.y, spec) }
+        snapshotFlow { coordinator.tileCenter }.collectLatest { center ->
+            coroutineScope {
+                launch { ghostAnimX.animateTo(center.x, spec) }
+                launch { ghostAnimY.animateTo(center.y, spec) }
+            }
+        }
     }
-    var ghostTilt by remember { mutableFloatStateOf(0f) }
+    var ghostTilt by remember(coordinator.dragSession) { mutableFloatStateOf(0f) }
     LaunchedEffect(coordinator) {
         var last = coordinator.tileCenter
         var lastSampleNs = System.nanoTime()
@@ -1458,7 +1504,7 @@ fun HomeGridPage(
             }
 
             val sectionBounds = remember(home.id) { mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
-            LaunchedEffect(dragCoordinator?.isDragging, dragCoordinator?.pointer, dragCoordinator?.edge, scrollState.value) {
+            LaunchedEffect(dragCoordinator?.isDragging, dragCoordinator?.pointer, dragCoordinator?.edge, dragCoordinator?.hoverHomeId, scrollState.value) {
                 val co = dragCoordinator ?: return@LaunchedEffect
                 if (!co.isDragging || co.edge != 0) return@LaunchedEffect
                 // Only the hovered home's sections may claim the hover; the
@@ -2226,9 +2272,11 @@ private fun ControlCenter2DGrid(
                         }
                     }
 
-                    // Landing slot under the tile being dragged.
+                    // Landing slot under the tile being dragged. Over another
+                    // Home the origin slot would falsely suggest the tile
+                    // will land back here, so it hides while crossed.
                     val dragId = gestures.draggingId
-                    if (dragId != null) {
+                    if (dragId != null && coordinator?.isOverOtherHome != true) {
                         placement.placed.firstOrNull { it.item.id == dragId }?.let { p ->
                             drawRoundRect(
                                 color = slotColor.copy(alpha = 0.14f),
@@ -2477,6 +2525,35 @@ private fun BoxScope.GridCell(
     val swapMemory = remember { SwapMemory() }
     var orderChanged by remember { mutableStateOf(false) }
     var swapRetryPending by remember { mutableStateOf(false) }
+
+    // External cancel (back-press via the overlay, edit-mode exit): the
+    // coordinator drops the held item but this cell's local drag state must
+    // revert too — above all the optimistic order override, which otherwise
+    // keeps the band in its cancelled order until an unrelated drop commits
+    // it for real. cancelDrag() clears synchronously before the epoch
+    // changes, so it skips this via the guards below.
+    var lastCancelEpoch by remember { mutableIntStateOf(coordinator?.cancelEpoch ?: 0) }
+    var dragActiveThisCell by remember { mutableStateOf(false) }
+    LaunchedEffect(coordinator?.cancelEpoch) {
+        val co = coordinator ?: return@LaunchedEffect
+        if (co.cancelEpoch == lastCancelEpoch) return@LaunchedEffect
+        lastCancelEpoch = co.cancelEpoch
+        if (dragActiveThisCell) {
+            dragActiveThisCell = false
+            gestures.probe = null
+            if (gestures.draggingId == item.id) gestures.draggingId = null
+            gestures.orderOverride = null
+            orderChanged = false
+            releaseFrom = gestures.dragCenter - baseCenter()
+            vibrationManager?.vibrateError()
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                gestures.settlingId = item.id
+                settle.snapTo(1f)
+                settle.animateTo(0f, spatialSpring())
+                if (gestures.settlingId == item.id) gestures.settlingId = null
+            }
+        }
+    }
     fun probeReorder() {
         val co = coordinator
         if (co != null && (co.pageBusy || co.edge != 0 || co.isOverOtherHome)) return
@@ -2536,6 +2613,8 @@ private fun BoxScope.GridCell(
         // System-cancelled gesture: revert. No finish (no home or section
         // move), no reorder commit; dropping the order override restores
         // host order. The tile animates back to its slot.
+        vibrationManager?.vibrateError()
+        dragActiveThisCell = false
         coordinator?.cancel()
         gestures.probe = null
         gestures.draggingId = null
@@ -2551,9 +2630,11 @@ private fun BoxScope.GridCell(
     }
 
     fun endDrag(openMenuOrOptions: Boolean) {
+        dragActiveThisCell = false
         val crossed = coordinator?.finish(item.id) == true
         gestures.probe = null
         if (crossed) {
+            vibrationManager?.vibrateSuccess()
             transferred = true
             gestures.draggingId = null
             // Persist same-home reorders made earlier in this drag. The
@@ -2633,11 +2714,18 @@ private fun BoxScope.GridCell(
                 gestures.dragCenter = pendingCenter
                 gestures.fingerOffset = pendingDown - Offset(animSize.width / 2f, animSize.height / 2f)
                 gestures.draggingId = item.id
+                dragActiveThisCell = true
                 gestures.probe = { probeReorder() }
                 swapMemory.blockedId = null
                 coordinator?.begin(
                     item = latestItem,
-                    size = IntSize(animSize.width, animSize.height),
+                    // Ghost footprint from the placed span (the same source
+                    // the landing slot draws from), not the still-animating
+                    // cell size, which can lag a layout/span change.
+                    size = IntSize(
+                        latestGeometry.spanPx(latestPlaced.spanX).roundToInt(),
+                        latestGeometry.spanPx(latestPlaced.spanY).roundToInt(),
+                    ),
                     pointer = pointerWindow(),
                     tileCenter = tileWindow(),
                     ghost = ghostContent,

@@ -228,6 +228,100 @@ class DashboardOverhaulTest {
     }
 
     @Test
+    fun `edge direction uses hysteresis so boundary jitter does not reset dwell`() {
+        // width 1080px, 30dp zone at 3x = 90px, 18dp hysteresis = 54px.
+        fun dir(x: Float, prev: Int) = edgeDirForTileCenter(x, 1080, 90f, 54f, prev)
+        assertEquals(0, dir(500f, 0))
+        assertEquals(1, dir(1000f, 0))
+        // Jitter back inside the enter zone but within hysteresis: still dwelling.
+        assertEquals(1, dir(985f, 1))
+        assertEquals(1, dir(945f, 1))
+        // Genuine exit past the hysteresis band clears.
+        assertEquals(0, dir(930f, 1))
+        assertEquals(-1, dir(80f, 0))
+        assertEquals(-1, dir(120f, -1))
+        assertEquals(0, dir(150f, -1))
+        // Straight jump across into the opposite zone switches immediately.
+        assertEquals(-1, dir(50f, 1))
+        assertEquals(1, dir(1030f, -1))
+        // Rightmost column centre of a 4-col phone grid sits ~56dp from the
+        // edge: safely outside the 30dp enter zone, so no phantom switch.
+        assertEquals(0, dir(1080f - 168f, 0))
+        assertEquals(0, dir(500f, 0))
+    }
+
+    @Test
+    fun `edge scroll intensity ramps quadratically and saturates`() {
+        // height 2400px, top zone 504px, bottom zone 720px.
+        fun intensity(y: Float) = edgeScrollIntensity(y, 2400f, 504f, 720f)
+        assertEquals(0f, intensity(1200f), 0.001f)
+        assertEquals(0f, intensity(504f), 0.001f)
+        assertEquals(-0.25f, intensity(252f), 0.001f)
+        assertEquals(-1f, intensity(0f), 0.001f)
+        assertEquals(-1f, intensity(-300f), 0.001f)
+        assertEquals(0.25f, intensity(2040f), 0.001f)
+        assertEquals(1f, intensity(2400f), 0.001f)
+        assertEquals(1f, intensity(3000f), 0.001f)
+        assertEquals(0f, edgeScrollIntensity(100f, 0f, 504f, 720f), 0.001f)
+    }
+
+    @Test
+    fun `drag finish with unknown section falls back instead of dropping into it`() {
+        val drops = mutableListOf<String>()
+        val coordinator = HomeDragCoordinator(
+            canSwitchHome = { true },
+            switchHome = {},
+            dropOnHome = { id, home -> drops += "home:$id->$home" },
+            dropOnSection = { id, sec -> drops += "section:$id->$sec" },
+            titleOf = { it },
+            sectionHomeOf = { null },
+        )
+        val item = DashboardGridItemEntity(
+            "t1", "homeA", GridItemType.TOOL, "timer", 0, spanX = 1, spanY = 1, sectionId = "secA",
+        )
+        // Same home, hovered section no longer resolvable (deleted mid-drag):
+        // not a cross-section drop at all, tile simply lands in place.
+        coordinator.begin(item, IntSize(80, 80), Offset(90f, 90f), Offset(50f, 50f)) {}
+        coordinator.hoverSectionId = "secGone"
+        assertFalse(coordinator.finish("t1"))
+        assertTrue(drops.isEmpty())
+
+        // Cross-home with unresolvable section: falls back to the home drop
+        // rather than calling dropOnSection with a dead section id.
+        coordinator.begin(item, IntSize(80, 80), Offset(90f, 90f), Offset(50f, 50f)) {}
+        coordinator.hoverHomeId = "homeB"
+        coordinator.hoverSectionId = "secGone"
+        assertTrue(coordinator.finish("t1"))
+        assertEquals(listOf("home:t1->homeB"), drops)
+    }
+
+    @Test
+    fun `drag cancel clears busy state and advances cancel and session counters`() {
+        val coordinator = HomeDragCoordinator(
+            canSwitchHome = { true },
+            switchHome = {},
+            dropOnHome = { _, _ -> },
+            titleOf = { it },
+        )
+        val item = DashboardGridItemEntity(
+            "t1", "homeA", GridItemType.TOOL, "timer", 0, spanX = 1, spanY = 1, sectionId = "secA",
+        )
+        coordinator.begin(item, IntSize(80, 80), Offset(90f, 90f), Offset(50f, 50f)) {}
+        val sessionAfterFirstBegin = coordinator.dragSession
+        coordinator.pageBusy = true
+        coordinator.edge = 1
+        coordinator.dwell = 0.5f
+        coordinator.cancel()
+        assertFalse(coordinator.pageBusy)
+        assertEquals(0, coordinator.edge)
+        assertEquals(0f, coordinator.dwell, 0.001f)
+        assertEquals(1, coordinator.cancelEpoch)
+        // Re-grabbing the same tile is a new session for overlay animations.
+        coordinator.begin(item, IntSize(80, 80), Offset(90f, 90f), Offset(50f, 50f)) {}
+        assertEquals(sessionAfterFirstBegin + 1, coordinator.dragSession)
+    }
+
+    @Test
     fun `action registry and params payload round-trip`() {
         assertNotNull(ToolActionRegistry.findById("timer_start_preset"))
         assertNotNull(ToolActionRegistry.findById("music_most_played"))
