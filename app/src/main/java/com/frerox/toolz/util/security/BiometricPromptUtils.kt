@@ -31,6 +31,19 @@ object BiometricPromptUtils {
             BiometricManager.BIOMETRIC_SUCCESS
     }
 
+    /** True when the prompt the vault actually shows can succeed (strong
+     * biometric, or a device credential when that fallback is allowed). */
+    fun canAuthenticateVault(activity: FragmentActivity, allowDeviceCredential: Boolean = true): Boolean {
+        val manager = BiometricManager.from(activity)
+        val authenticators = if (allowDeviceCredential) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG
+        }
+        return manager.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
     fun showBiometricPrompt(
         activity: FragmentActivity,
         @StringRes title: Int = R.string.st_BiometricPromptUtils_title,
