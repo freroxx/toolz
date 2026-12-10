@@ -500,7 +500,11 @@ fun DashboardScreen(
         stopwatchState.isRunning,
         stopwatchState.elapsedTime,
         recordingState.isRecording,
+        recordingState.durationMillis,
+        recordingState.isPaused,
         stepsState.steps,
+        stepsState.goal,
+        todoState.tasks,
         stats,
         offlineState,
         manualOffline,
@@ -517,6 +521,18 @@ fun DashboardScreen(
         // Fresh clock per recomputation (stats refresh every minute keys
         // this remember); a remembered Calendar went stale across midnight.
         val nowCal = java.util.Calendar.getInstance()
+        // Overdue subset of dueTasksCount (due before today, still open):
+        // partitions it exactly, since dueTasksCount = dueDate <= now or
+        // due today, and due-today is startOfToday..endOfToday.
+        val startOfTodayMs = (nowCal.clone() as java.util.Calendar).apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val overdueTasksCount = todoState.tasks.count { task ->
+            !task.isCompleted && task.dueDate != null && task.dueDate < startOfTodayMs
+        }
         com.frerox.toolz.data.dashboard.StatusEvidenceContext(
             userName = userName,
             hourOfDay = nowCal.get(java.util.Calendar.HOUR_OF_DAY),
@@ -534,8 +550,12 @@ fun DashboardScreen(
             isStopwatchRunning = stopwatchState.isRunning,
             stopwatchElapsedMs = stopwatchState.elapsedTime,
             isRecording = recordingState.isRecording,
+            recordingDurationMs = recordingState.durationMillis,
+            isRecordingPaused = recordingState.isPaused,
             stepsToday = stepsState.steps,
+            stepsGoal = stepsState.goal,
             batteryLevel = stats.batteryLevel,
+            batteryTemperatureC = stats.batteryTemperatureC,
             isBatteryCharging = stats.isBatteryCharging,
             storageUsedPct = stats.storageUsedPercentage,
             storageAvailableGb = stats.storageAvailableGb,
@@ -544,6 +564,7 @@ fun DashboardScreen(
             updateAvailable = updateVersion != null,
             unreadNewsCount = newsUnread,
             dueTasksCount = dueTasksCount,
+            overdueTasksCount = overdueTasksCount,
             privilegedMasterEnabled = privilegedMaster,
             shizukuInstalled = shizukuInstalled,
             shizukuRunning = shizukuRunning,

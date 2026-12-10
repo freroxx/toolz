@@ -82,7 +82,7 @@ class DashboardV3UnitTest {
     }
 
     @Test
-    fun `status engine includes music and caps urgent candidates to one`() {
+    fun `status engine includes music and keeps every urgent candidate timer first`() {
         val ctx = StatusEvidenceContext(
             userName = "Alex",
             hourOfDay = 14,
@@ -95,7 +95,9 @@ class DashboardV3UnitTest {
             storageUsedPct = 0.96f,
         )
         val candidates = DashboardStatusEngine.candidates(ctx)
-        assertEquals(1, candidates.count { it.tier == StatusTier.URGENT })
+        // Ringing timer, 8% battery and 96% storage are all urgent
+        // evidence: all three stay in the pool, timer first by weight.
+        assertEquals(3, candidates.count { it.tier == StatusTier.URGENT })
         assertEquals("timer_ringing", candidates.first { it.tier == StatusTier.URGENT }.id)
         assertTrue(candidates.any { it.id == "music_playing" && it.headline == "Midnight City" })
     }
@@ -128,18 +130,16 @@ class DashboardV3UnitTest {
     }
 
     @Test
-    fun `status engine pick keeps urgent on even steps only`() {
+    fun `status engine pick pins urgent on every step`() {
         val ctx = StatusEvidenceContext(
             userName = "Sam",
             hourOfDay = 9,
             isTimerRinging = true,
             batteryLevel = 100,
         )
-        assertEquals("timer_ringing", DashboardStatusEngine.pick(ctx, rotationStep = 0).id)
-        assertEquals("timer_ringing", DashboardStatusEngine.pick(ctx, rotationStep = 2).id)
-        assertFalse(
-            DashboardStatusEngine.pick(ctx, rotationStep = 1).id == "timer_ringing",
-        )
+        for (step in 0..3) {
+            assertEquals("timer_ringing", DashboardStatusEngine.pick(ctx, rotationStep = step).id)
+        }
     }
 
     @Test

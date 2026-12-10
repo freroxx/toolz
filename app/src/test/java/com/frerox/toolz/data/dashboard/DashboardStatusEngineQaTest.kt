@@ -101,7 +101,7 @@ class DashboardStatusEngineQaTest {
     }
 
     @Test
-    fun `activity tier keeps only the heaviest candidate`() {
+    fun `activity tier keeps every live activity ordered by weight`() {
         val recording = ready().copy(
             isRecording = true,
             isMusicPlaying = true,
@@ -111,7 +111,8 @@ class DashboardStatusEngineQaTest {
         )
         val fromRecording = DashboardStatusEngine.candidates(recording)
             .filter { it.tier == StatusTier.ACTIVITY }
-        assertEquals(listOf("recording"), fromRecording.map { it.id })
+        // All three stay reachable via rotation; recording leads the bag.
+        assertEquals(listOf("recording", "pomodoro", "music_playing"), fromRecording.map { it.id })
 
         val pomodoroVsMusic = ready().copy(
             isMusicPlaying = true,
@@ -121,7 +122,8 @@ class DashboardStatusEngineQaTest {
         )
         val tied = DashboardStatusEngine.candidates(pomodoroVsMusic)
             .filter { it.tier == StatusTier.ACTIVITY }
-        assertEquals(listOf("pomodoro"), tied.map { it.id })
+        // Equal weight: pomodoro keeps the pre-existing tie-break lead.
+        assertEquals(listOf("pomodoro", "music_playing"), tied.map { it.id })
     }
 
     @Test
@@ -182,11 +184,23 @@ class DashboardStatusEngineQaTest {
     }
 
     @Test
-    fun `charging headline clamps battery into percent range`() {
-        val candidate = DashboardStatusEngine.candidates(
+    fun `charging headline is exact below full and says fully charged at full`() {
+        val charging = DashboardStatusEngine.candidates(
+            ready().copy(isBatteryCharging = true, batteryLevel = 85),
+        ).single { it.id == "battery_charging" }
+        assertEquals("Battery at 85%", charging.headline)
+
+        // Out-of-range levels clamp into the percent range before the
+        // full check, so 140 reads as fully charged, never "140%".
+        val full = DashboardStatusEngine.candidates(
             ready().copy(isBatteryCharging = true, batteryLevel = 140),
         ).single { it.id == "battery_charging" }
-        assertEquals("Battery at 100%", candidate.headline)
+        assertEquals("Battery fully charged", full.headline)
+
+        val at99 = DashboardStatusEngine.candidates(
+            ready().copy(isBatteryCharging = true, batteryLevel = 99),
+        ).single { it.id == "battery_charging" }
+        assertEquals("Battery at 99%", at99.headline)
     }
 
     @Test
@@ -233,15 +247,15 @@ class DashboardStatusEngineQaTest {
     }
 
     @Test
-    fun `pick keeps urgent on even steps and cycles the rest on odd steps`() {
+    fun `pick pins a sole urgent on every step until its evidence clears`() {
         val ctx = ready().copy(isTimerRinging = true, dueTasksCount = 1)
-        assertEquals("timer_ringing", DashboardStatusEngine.pick(ctx, rotationStep = 0).id)
-        assertEquals("timer_ringing", DashboardStatusEngine.pick(ctx, rotationStep = 2).id)
-        val odd1 = DashboardStatusEngine.pick(ctx, rotationStep = 1)
-        val odd3 = DashboardStatusEngine.pick(ctx, rotationStep = 3)
-        assertNotEquals("timer_ringing", odd1.id)
-        assertNotEquals("timer_ringing", odd3.id)
-        assertNotEquals(odd1, odd3)
+        for (step in 0..5) {
+            assertEquals("timer_ringing", DashboardStatusEngine.pick(ctx, rotationStep = step).id)
+        }
+        // Evidence clears: the same steps now fall through to ambient.
+        val cleared = ctx.copy(isTimerRinging = false)
+        assertEquals("greeting_primary", DashboardStatusEngine.pick(cleared, rotationStep = 0).id)
+        assertEquals("due_tasks", DashboardStatusEngine.pick(cleared, rotationStep = 1).id)
     }
 
     @Test
@@ -250,6 +264,213 @@ class DashboardStatusEngineQaTest {
         assertEquals(
             DashboardStatusEngine.pick(ctx, rotationStep = 0),
             DashboardStatusEngine.pick(ctx, rotationStep = -5),
+        )
+    }
+
+    @Test
+    fun `pick rotates fairly inside the urgent tier until the bag is exhausted`() {
+        val ctx = ready().copy(
+            isTimerRinging = true,
+            batteryLevel = 8,
+            storageUsedPct = 0.96f,
+        )
+        val picks = (0..5).map { DashboardStatusEngine.pick(ctx, rotationStep = it) }
+        assertEquals(
+            listOf("timer_ringing", "battery_low", "storage_critical"),
+            picks.subList(0, 3).map { it.id },
+        )
+        assertEquals(picks[0], picks[3])
+        assertTrue(picks.all { it.tier == StatusTier.URGENT })
+    }
+
+    @Test
+    fun `pick keeps activity ahead of ambient and rotates activities fairly`() {
+        val ctx = ready().copy(
+            isMusicPlaying = true,
+            musicTitle = "Track",
+            isPomodoroRunning = true,
+            pomodoroRemainingMs = 60_000L,
+            dueTasksCount = 2,
+            unreadNewsCount = 3,
+        )
+        val picks = (0..3).map { DashboardStatusEngine.pick(ctx, rotationStep = it) }
+        assertEquals(listOf("pomodoro", "music_playing"), picks.map { it.id }.distinct())
+        assertEquals(picks[0], picks[2])
+        assertTrue(picks.all { it.tier == StatusTier.ACTIVITY })
+    }
+
+    @Test
+    fun `pick exhausts the ambient pool before any repeat`() {
+        val ctx = ready().copy(
+            dueTasksCount = 2,
+            unreadNewsCount = 7,
+            updateAvailable = true,
+            stepsToday = 5_000,
+        )
+        val ambientIds = DashboardStatusEngine.candidates(ctx)
+            .filter { it.tier == StatusTier.AMBIENT }.map { it.id }
+        val picks = ambientIds.indices.map { DashboardStatusEngine.pick(ctx, rotationStep = it) }
+        assertEquals(ambientIds.toSet(), picks.map { it.id }.toSet())
+        assertEquals(picks.size, picks.map { it.id }.distinct().size)
+        assertEquals(picks.first(), DashboardStatusEngine.pick(ctx, rotationStep = ambientIds.size))
+        assertTrue(picks.all { it.tier == StatusTier.AMBIENT })
+    }
+
+    @Test
+    fun `pick is not reseeded by the wall clock`() {
+        val ctx = ready().copy(dueTasksCount = 2)
+        val later = ctx.copy(nowMs = ctx.nowMs + 10 * 60 * 1000L)
+        val muchLater = ctx.copy(nowMs = ctx.nowMs + 24 * 60 * 60 * 1000L)
+        assertEquals(
+            DashboardStatusEngine.pick(ctx, rotationStep = 1),
+            DashboardStatusEngine.pick(later, rotationStep = 1),
+        )
+        assertEquals(
+            DashboardStatusEngine.pick(ctx, rotationStep = 0),
+            DashboardStatusEngine.pick(muchLater, rotationStep = 0),
+        )
+    }
+
+    @Test
+    fun `urgent candidates clear when their evidence clears`() {
+        val low = ready().copy(batteryLevel = 8)
+        assertEquals("battery_low", DashboardStatusEngine.pick(low, rotationStep = 0).id)
+        val chargingLow = low.copy(isBatteryCharging = true)
+        assertFalse(ids(chargingLow).contains("battery_low"))
+        assertEquals("greeting_primary", DashboardStatusEngine.pick(chargingLow, rotationStep = 0).id)
+
+        val fullStorage = ready().copy(storageUsedPct = 0.96f)
+        assertEquals("storage_critical", DashboardStatusEngine.pick(fullStorage, rotationStep = 0).id)
+        val relieved = fullStorage.copy(storageUsedPct = 0.5f)
+        assertFalse(ids(relieved).contains("storage_critical"))
+        assertEquals("greeting_primary", DashboardStatusEngine.pick(relieved, rotationStep = 0).id)
+    }
+
+    @Test
+    fun `recording headline needs a live recording and uses its clock`() {
+        assertFalse(ids(ready().copy(recordingDurationMs = 65_000L)).contains("recording"))
+        assertFalse(ids(ready().copy(isRecordingPaused = true)).contains("recording"))
+
+        val started = DashboardStatusEngine.candidates(ready().copy(isRecording = true))
+            .single { it.id == "recording" }
+        assertEquals("Recording in progress", started.headline)
+
+        val active = DashboardStatusEngine.candidates(
+            ready().copy(isRecording = true, recordingDurationMs = 65_000L),
+        ).single { it.id == "recording" }
+        assertEquals("1:05 elapsed", active.headline)
+
+        val paused = DashboardStatusEngine.candidates(
+            ready().copy(isRecording = true, isRecordingPaused = true, recordingDurationMs = 65_000L),
+        ).single { it.id == "recording" }
+        assertEquals("Recording paused at 1:05", paused.headline)
+
+        val pausedNoClock = DashboardStatusEngine.candidates(
+            ready().copy(isRecording = true, isRecordingPaused = true),
+        ).single { it.id == "recording" }
+        assertEquals("Recording paused", pausedNoClock.headline)
+    }
+
+    @Test
+    fun `overdue tasks split out of the due today ambient count`() {
+        val split = DashboardStatusEngine.candidates(
+            ready().copy(dueTasksCount = 5, overdueTasksCount = 2),
+        )
+        val overdue = split.single { it.id == "overdue_tasks" }
+        assertEquals(StatusTier.ACTIVITY, overdue.tier)
+        assertEquals("Overdue tasks", overdue.eyebrow)
+        assertEquals("2 tasks overdue", overdue.headline)
+        assertEquals("3 tasks ready today", split.single { it.id == "due_tasks" }.headline)
+
+        val singular = DashboardStatusEngine.candidates(
+            ready().copy(dueTasksCount = 2, overdueTasksCount = 1),
+        )
+        assertEquals("1 task overdue", singular.single { it.id == "overdue_tasks" }.headline)
+        assertEquals("1 task ready today", singular.single { it.id == "due_tasks" }.headline)
+
+        // Overdue evidence alone still reports; due-today never goes negative.
+        val overdueOnly = ready().copy(dueTasksCount = 1, overdueTasksCount = 3)
+        assertTrue(ids(overdueOnly).contains("overdue_tasks"))
+        assertFalse(ids(overdueOnly).contains("due_tasks"))
+        assertFalse(ids(ready()).contains("overdue_tasks"))
+    }
+
+    @Test
+    fun `steps headline uses the goal only when a goal is in evidence`() {
+        fun stepsHeadline(steps: Int, goal: Int): String =
+            DashboardStatusEngine.candidates(ready().copy(stepsToday = steps, stepsGoal = goal))
+                .single { it.id == "steps_today" }.headline
+
+        assertEquals("8000 steps today, 2000 to goal", stepsHeadline(8_000, 10_000))
+        assertEquals("10000 steps today, goal reached", stepsHeadline(10_000, 10_000))
+        assertEquals("12000 steps today, goal reached", stepsHeadline(12_000, 10_000))
+        assertEquals("5000 steps today", stepsHeadline(5_000, 0))
+        assertFalse(ids(ready().copy(stepsToday = 999, stepsGoal = 10_000)).contains("steps_today"))
+    }
+
+    @Test
+    fun `hot battery urgent fires only at the overheating threshold`() {
+        assertFalse(ids(ready()).contains("battery_hot"))
+        assertFalse(ids(ready().copy(batteryTemperatureC = 44.9f)).contains("battery_hot"))
+
+        val hot = ready().copy(batteryTemperatureC = 45f)
+        val candidate = DashboardStatusEngine.candidates(hot).single { it.id == "battery_hot" }
+        assertEquals(StatusTier.URGENT, candidate.tier)
+        assertEquals("Battery hot", candidate.eyebrow)
+        assertEquals("45.0°C battery temperature", candidate.headline)
+
+        // Sole urgent pins even over a live activity, on every step.
+        val hotAndPlaying = hot.copy(isMusicPlaying = true, musicTitle = "Track")
+        for (step in 0..3) {
+            assertEquals("battery_hot", DashboardStatusEngine.pick(hotAndPlaying, rotationStep = step).id)
+        }
+    }
+
+    @Test
+    fun `manual offline mode alone is offline evidence`() {
+        assertFalse(ids(ready()).contains("offline"))
+        val manual = DashboardStatusEngine.candidates(ready().copy(manualOffline = true))
+            .single { it.id == "offline" }
+        assertEquals("Offline mode", manual.eyebrow)
+    }
+
+    @Test
+    fun `state signature covers fields that affect candidates`() {
+        val base = ready()
+        val changed = listOf(
+            base.copy(userName = "Sam"),
+            base.copy(hourOfDay = 10),
+            base.copy(musicArtist = "M83"),
+            base.copy(manualOffline = true),
+            base.copy(recentToolTitle = "Timer"),
+            base.copy(pomodoroPhase = "Break"),
+            base.copy(timerRemainingMs = 60_000L),
+            base.copy(pomodoroRemainingMs = 60_000L),
+            base.copy(stopwatchElapsedMs = 60_000L),
+            base.copy(recordingDurationMs = 60_000L),
+            base.copy(isRecordingPaused = true),
+            base.copy(stepsToday = 1_000),
+            base.copy(stepsGoal = 5_000),
+            base.copy(overdueTasksCount = 2),
+            base.copy(batteryTemperatureC = 45f),
+            base.copy(storageUsedPct = 0.96f),
+            base.copy(storageAvailableGb = 2.0),
+        )
+        for (variant in changed) {
+            assertNotEquals("signature ignored $variant", base.stateSignature(), variant.stateSignature())
+        }
+    }
+
+    @Test
+    fun `state signature stays stable inside ticking buckets`() {
+        val base = ready()
+        assertEquals(base.stateSignature(), base.copy(timerRemainingMs = 30_000L).stateSignature())
+        assertEquals(base.stateSignature(), base.copy(stopwatchElapsedMs = 59_000L).stateSignature())
+        assertEquals(base.stateSignature(), base.copy(recordingDurationMs = 30_000L).stateSignature())
+        assertEquals(base.stateSignature(), base.copy(stepsToday = 50).stateSignature())
+        assertEquals(
+            base.copy(batteryTemperatureC = 36.2f).stateSignature(),
+            base.copy(batteryTemperatureC = 36.8f).stateSignature(),
         )
     }
 }

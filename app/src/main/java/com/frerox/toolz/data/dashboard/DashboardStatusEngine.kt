@@ -85,22 +85,65 @@ data class StatusEvidenceContext(
     val shizukuAuthorized: Boolean = false,
     val isSui: Boolean = false,
     val rootSuAvailable: Boolean = false,
+    // Additive evidence (defaults keep every existing construction valid):
+    // overdue subset of [dueTasksCount] (due before today, still open),
+    // the user's step goal, battery temperature, recording clock/paused.
+    val overdueTasksCount: Int = 0,
+    val stepsGoal: Int = 0,
+    val batteryTemperatureC: Float? = null,
+    val recordingDurationMs: Long = 0L,
+    val isRecordingPaused: Boolean = false,
 ) {
+    /**
+     * Stable hash of every field that can change the candidate pool or a
+     * headline within it. Ticking values are bucketed (timer/pomodoro/
+     * stopwatch/recording clocks and step counts by the minute / 100
+     * steps, battery level by 5, storage by its displayed precision) so a
+     * live clock ticking every second does not reshuffle the rotation,
+     * while each discrete threshold that gates a candidate (low battery,
+     * critical storage, hot battery, full battery) is included exactly.
+     *
+     * Excluded on purpose: [dayOfWeek], [activeHomeTitle] and [nowMs] —
+     * no candidate reads them, and the engine no longer seeds selection
+     * from wall-clock time, so including them would only force needless
+     * resets when they change.
+     */
     fun stateSignature(): Int {
         var h = 17
+        h = 31 * h + userName.hashCode()
+        h = 31 * h + hourOfDay
         h = 31 * h + (if (isMusicPlaying) 1 else 0)
         h = 31 * h + (musicTitle?.hashCode() ?: 0)
+        h = 31 * h + (musicArtist?.hashCode() ?: 0)
         h = 31 * h + (if (isTimerRunning) 1 else 0)
         h = 31 * h + (if (isTimerRinging) 1 else 0)
+        h = 31 * h + (timerRemainingMs / 60_000L).toInt()
         h = 31 * h + (if (isPomodoroRunning) 1 else 0)
+        h = 31 * h + (pomodoroPhase?.hashCode() ?: 0)
+        h = 31 * h + (pomodoroRemainingMs / 60_000L).toInt()
         h = 31 * h + (if (isStopwatchRunning) 1 else 0)
+        h = 31 * h + (stopwatchElapsedMs / 60_000L).toInt()
         h = 31 * h + (if (isRecording) 1 else 0)
+        h = 31 * h + (if (isRecordingPaused) 1 else 0)
+        h = 31 * h + (recordingDurationMs / 60_000L).toInt()
+        h = 31 * h + (stepsToday / 100)
+        h = 31 * h + stepsGoal
         h = 31 * h + (batteryLevel / 5)
+        h = 31 * h + (if (batteryLevel in 1..15 && !isBatteryCharging) 1 else 0)
         h = 31 * h + (if (isBatteryCharging) 1 else 0)
+        h = 31 * h + (if (isBatteryCharging && batteryLevel >= 100) 1 else 0)
+        h = 31 * h + (batteryTemperatureC?.toInt() ?: -1)
+        h = 31 * h + (if ((batteryTemperatureC ?: 0f) >= HOT_BATTERY_THRESHOLD_C) 1 else 0)
+        h = 31 * h + (storageUsedPct * 100f).toInt()
+        h = 31 * h + (if (storageUsedPct >= 0.92f) 1 else 0)
+        h = 31 * h + (storageAvailableGb.coerceAtLeast(0.0) * 10.0).toInt()
         h = 31 * h + (if (isOffline) 1 else 0)
+        h = 31 * h + (if (manualOffline) 1 else 0)
         h = 31 * h + (if (updateAvailable) 1 else 0)
         h = 31 * h + unreadNewsCount
         h = 31 * h + dueTasksCount
+        h = 31 * h + overdueTasksCount
+        h = 31 * h + (recentToolTitle?.hashCode() ?: 0)
         h = 31 * h + (if (privilegedMasterEnabled) 1 else 0)
         h = 31 * h + (if (shizukuInstalled) 1 else 0)
         h = 31 * h + (if (shizukuRunning) 1 else 0)
@@ -108,6 +151,11 @@ data class StatusEvidenceContext(
         h = 31 * h + (if (isSui) 1 else 0)
         h = 31 * h + (if (rootSuAvailable) 1 else 0)
         return h
+    }
+
+    companion object {
+        /** Battery temperature at/above which the hot-battery urgent fires. */
+        const val HOT_BATTERY_THRESHOLD_C: Float = 45f
     }
 }
 
@@ -141,7 +189,9 @@ object DashboardStatusEngine {
         val greeting = greetingForHour(ctx.hourOfDay)
         val result = mutableListOf<StatusCandidate>()
 
-        // ── Urgent tier (at most 1 chosen in curated pool) ────────────────────
+        // ── Urgent tier: every evidence-backed urgent stays in the pool.
+        // [pick] pins selection to this tier (rotating fairly inside it)
+        // until its evidence clears; nothing below it can crowd it out.
         val urgent = mutableListOf<StatusCandidate>()
         if (ctx.isTimerRinging) {
             urgent += StatusCandidate(
@@ -180,20 +230,49 @@ object DashboardStatusEngine {
                 evidence = "storagePct=${ctx.storageUsedPct}",
             )
         }
-        urgent.maxByOrNull { it.weight }?.let { result += it }
+        // 40°C is a warm phone under load; 45°C is genuine overheating.
+        // Only the overheating threshold earns an urgent slot.
+        val batteryTempC = ctx.batteryTemperatureC
+        if (batteryTempC != null &&
+            batteryTempC >= StatusEvidenceContext.HOT_BATTERY_THRESHOLD_C
+        ) {
+            val temp = String.format(java.util.Locale.US, "%.1f", batteryTempC)
+            urgent += StatusCandidate(
+                id = "battery_hot",
+                eyebrow = "Battery hot",
+                headline = "$temp°C battery temperature",
+                icon = StatusIconKey.BATTERY,
+                accent = StatusAccent.ERROR,
+                tier = StatusTier.URGENT,
+                weight = 5,
+                evidence = "batteryTempC=$batteryTempC",
+            )
+        }
+        // Highest weight first, stable for ties: step 0 (e.g. after a
+        // signature reset) lands on the most important urgent.
+        result += urgent.sortedByDescending { it.weight }
 
-        // ── Activity tier (at most 1 chosen in curated pool) ──────────────────
+        // ── Activity tier: every live/actionable activity stays in the pool ──
         val activities = mutableListOf<StatusCandidate>()
         if (ctx.isRecording) {
+            val headline = when {
+                ctx.isRecordingPaused && ctx.recordingDurationMs > 0L ->
+                    "Recording paused at ${formatMmSs(ctx.recordingDurationMs)}"
+                ctx.isRecordingPaused -> "Recording paused"
+                ctx.recordingDurationMs > 0L ->
+                    "${formatMmSs(ctx.recordingDurationMs)} elapsed"
+                else -> "Recording in progress"
+            }
             activities += StatusCandidate(
                 id = "recording",
                 eyebrow = "Voice memo",
-                headline = "Recording in progress",
+                headline = headline,
                 icon = StatusIconKey.MIC,
                 accent = StatusAccent.ERROR,
                 tier = StatusTier.ACTIVITY,
                 weight = 9,
-                evidence = "recording=true",
+                evidence = "recording=true,paused=${ctx.isRecordingPaused}," +
+                    "durationMs=${ctx.recordingDurationMs}",
             )
         }
         if (ctx.isPomodoroRunning && ctx.pomodoroRemainingMs > 0L) {
@@ -236,6 +315,24 @@ object DashboardStatusEngine {
                 evidence = "music=${ctx.musicTitle}",
             )
         }
+        // Overdue (due before today, still open) is actionable, unlike
+        // due-today tasks below: it rotates with the live activities
+        // instead of waiting for a quiet ambient slot that music may
+        // never leave free. [dueTasksCount] still includes it, so the
+        // ambient due-today count subtracts it to avoid double-counting.
+        if (ctx.overdueTasksCount > 0) {
+            val taskWord = if (ctx.overdueTasksCount == 1) "task" else "tasks"
+            activities += StatusCandidate(
+                id = "overdue_tasks",
+                eyebrow = "Overdue tasks",
+                headline = "${ctx.overdueTasksCount} $taskWord overdue",
+                icon = StatusIconKey.TASKS,
+                accent = StatusAccent.ERROR,
+                tier = StatusTier.ACTIVITY,
+                weight = 6,
+                evidence = "overdueTasks=${ctx.overdueTasksCount}",
+            )
+        }
         if (ctx.isStopwatchRunning) {
             activities += StatusCandidate(
                 id = "stopwatch",
@@ -248,10 +345,14 @@ object DashboardStatusEngine {
                 evidence = "stopwatch=${ctx.stopwatchElapsedMs}",
             )
         }
-        activities.maxByOrNull { it.weight }?.let { result += it }
+        // Highest weight first, stable for ties (pomodoro stays ahead of
+        // music at equal weight, matching the pre-existing tie-break).
+        result += activities.sortedByDescending { it.weight }
 
         // ── Ambient & truthful context tier ───────────────────────────────────
-        result += StatusCandidate(
+        // Shown only when no urgent or activity evidence exists (see pick).
+        val ambient = mutableListOf<StatusCandidate>()
+        ambient += StatusCandidate(
             id = "greeting_primary",
             eyebrow = greeting,
             headline = displayName,
@@ -262,35 +363,46 @@ object DashboardStatusEngine {
             evidence = "hour=${ctx.hourOfDay}",
         )
 
-        if (ctx.dueTasksCount > 0) {
-            val taskWord = if (ctx.dueTasksCount == 1) "task" else "tasks"
-            result += StatusCandidate(
+        // Due-today excluding the overdue subset already reported above.
+        // Coerced so an inconsistent context (overdue > due) reports the
+        // overdue candidate only, never a negative count.
+        val dueTodayCount = (ctx.dueTasksCount - ctx.overdueTasksCount).coerceAtLeast(0)
+        if (dueTodayCount > 0) {
+            val taskWord = if (dueTodayCount == 1) "task" else "tasks"
+            ambient += StatusCandidate(
                 id = "due_tasks",
                 eyebrow = greeting,
-                headline = "${ctx.dueTasksCount} $taskWord ready today",
+                headline = "$dueTodayCount $taskWord ready today",
                 icon = StatusIconKey.TASKS,
                 accent = StatusAccent.PRIMARY,
                 tier = StatusTier.AMBIENT,
                 weight = 4,
-                evidence = "dueTasks=${ctx.dueTasksCount}",
+                evidence = "dueTasks=$dueTodayCount",
             )
         }
 
         if (ctx.isBatteryCharging) {
-            result += StatusCandidate(
+            // Same id at 100% (full is part of the charging lifecycle, and
+            // the hero keys its charging icon off this id): only the copy
+            // changes, so no second battery line can ever enter the pool.
+            val level = ctx.batteryLevel.coerceIn(0, 100)
+            ambient += StatusCandidate(
                 id = "battery_charging",
                 eyebrow = "Charging",
-                headline = "Battery at ${ctx.batteryLevel.coerceIn(0, 100)}%",
+                headline = if (level >= 100) "Battery fully charged" else "Battery at $level%",
                 icon = StatusIconKey.BATTERY,
                 accent = StatusAccent.SUCCESS,
                 tier = StatusTier.AMBIENT,
                 weight = 3,
-                evidence = "charging=${ctx.batteryLevel}",
+                evidence = "charging=${ctx.batteryLevel},full=${level >= 100}",
             )
         }
 
-        if (ctx.isOffline) {
-            result += StatusCandidate(
+        // Manual offline mode is evidence on its own: the derived offline
+        // state can lag the user's switch, and the eyebrow already
+        // distinguishes the two cases without claiming a lost connection.
+        if (ctx.isOffline || ctx.manualOffline) {
+            ambient += StatusCandidate(
                 id = "offline",
                 eyebrow = if (ctx.manualOffline) "Offline mode" else "No connection",
                 headline = "Local tools ready",
@@ -298,12 +410,12 @@ object DashboardStatusEngine {
                 accent = StatusAccent.SECONDARY,
                 tier = StatusTier.AMBIENT,
                 weight = 4,
-                evidence = "offline=true",
+                evidence = "offline=${ctx.isOffline},manual=${ctx.manualOffline}",
             )
         }
 
         if (ctx.updateAvailable) {
-            result += StatusCandidate(
+            ambient += StatusCandidate(
                 id = "update_available",
                 eyebrow = "Update ready",
                 headline = "A newer Toolz build is available",
@@ -317,7 +429,7 @@ object DashboardStatusEngine {
 
         if (ctx.unreadNewsCount > 0) {
             val itemWord = if (ctx.unreadNewsCount == 1) "story" else "stories"
-            result += StatusCandidate(
+            ambient += StatusCandidate(
                 id = "unread_news",
                 eyebrow = "Briefing",
                 headline = "${ctx.unreadNewsCount} unread $itemWord",
@@ -330,22 +442,31 @@ object DashboardStatusEngine {
         }
 
         if (ctx.stepsToday >= 1000) {
-            result += StatusCandidate(
+            // Goal-aware only when a real goal is in evidence; a
+            // non-positive goal keeps the legacy steps-only headline.
+            val headline = when {
+                ctx.stepsGoal > 0 && ctx.stepsToday >= ctx.stepsGoal ->
+                    "${ctx.stepsToday} steps today, goal reached"
+                ctx.stepsGoal > 0 ->
+                    "${ctx.stepsToday} steps today, ${ctx.stepsGoal - ctx.stepsToday} to goal"
+                else -> "${ctx.stepsToday} steps today"
+            }
+            ambient += StatusCandidate(
                 id = "steps_today",
                 eyebrow = "Movement",
-                headline = "${ctx.stepsToday} steps today",
+                headline = headline,
                 icon = StatusIconKey.STEPS,
                 accent = StatusAccent.SUCCESS,
                 tier = StatusTier.AMBIENT,
                 weight = 3,
-                evidence = "steps=${ctx.stepsToday}",
+                evidence = "steps=${ctx.stepsToday},goal=${ctx.stepsGoal}",
             )
         }
 
-        privilegedSetupCandidate(ctx)?.let { result += it }
+        privilegedSetupCandidate(ctx)?.let { ambient += it }
 
         if (!ctx.recentToolTitle.isNullOrBlank()) {
-            result += StatusCandidate(
+            ambient += StatusCandidate(
                 id = "recent_tool",
                 eyebrow = "Jump back in",
                 headline = ctx.recentToolTitle,
@@ -357,6 +478,10 @@ object DashboardStatusEngine {
             )
         }
 
+        // Highest weight first, stable for ties. [pick] cycles inside
+        // the top tier only, so ambient weight never outvotes an
+        // activity — it only orders the ambient pool itself.
+        result += ambient.sortedByDescending { it.weight }
         return result
     }
 
@@ -401,39 +526,42 @@ object DashboardStatusEngine {
     }
 
     /**
-     * Deterministic pick: a weighted start index is seeded by the 10-minute
-     * bucket + evidence signature (so recomposition never flickers within a
-     * bucket), then each [rotationStep] advances one candidate, cycling the
-     * whole pool. An urgent candidate owns every even step and the ambient
-     * pool cycles on odd steps, so a tap or scheduled rotation always moves
-     * to a different candidate instead of landing back on the same one.
+     * Deterministic, tier-strict pick. Pure function of the evidence pool
+     * and [rotationStep] — no hidden state, no wall-clock seeding:
+     *
+     * 1. If any URGENT candidate exists, selection stays inside the
+     *    urgent tier until that evidence clears (previously an urgent
+     *    was rotated away every other step).
+     * 2. Else if any ACTIVITY candidate exists, selection stays inside
+     *    the activity tier; AMBIENT is shown only when nothing better
+     *    exists (previously greeting/ambient diluted live activities
+     *    to a 1-in-N chance per step).
+     * 3. Else the ambient tier rotates.
+     *
+     * Within the chosen tier, candidates are ordered highest-weight
+     * first by [candidates] and [rotationStep] cycles through that
+     * order, so every block of `tierPool.size` consecutive steps shows
+     * each candidate exactly once — a fair bag with no repeat until
+     * the pool is exhausted and no immediate repeat across the bag
+     * boundary. Step 0 therefore lands on the tier's most important
+     * candidate, which is what a caller resetting the step on a
+     * [StatusEvidenceContext.stateSignature] change wants. Weight
+     * orders the bag; it does not weight frequencies inside it.
+     *
+     * Callers need no shown-history: least-recently-shown is implicit
+     * in the cycle position derived from [rotationStep].
      */
     fun pick(ctx: StatusEvidenceContext, rotationStep: Int = 0): StatusCandidate {
         val pool = candidates(ctx)
-        if (pool.size == 1) return pool.first()
-
-        val step = rotationStep.coerceAtLeast(0)
-        val urgent = pool.firstOrNull { it.tier == StatusTier.URGENT }
-        if (urgent != null && step % 2 == 0) return urgent
-
-        val subPool = if (urgent != null) pool.filter { it.tier != StatusTier.URGENT } else pool
-        if (subPool.isEmpty()) return urgent ?: pool.first()
-
-        val bucket = ctx.nowMs / (10 * 60 * 1000L)
-        val seed = bucket * 31L + ctx.stateSignature().toLong()
-        val totalWeight = subPool.sumOf { it.weight.coerceAtLeast(1) }.toLong()
-        var cursor = Math.floorMod(seed, totalWeight)
-        var startIndex = 0
-        for ((index, candidate) in subPool.withIndex()) {
-            cursor -= candidate.weight.coerceAtLeast(1)
-            if (cursor < 0) {
-                startIndex = index
-                break
-            }
+        val topTier = when {
+            pool.any { it.tier == StatusTier.URGENT } -> StatusTier.URGENT
+            pool.any { it.tier == StatusTier.ACTIVITY } -> StatusTier.ACTIVITY
+            else -> StatusTier.AMBIENT
         }
-
-        val advance = if (urgent != null) step / 2 else step
-        return subPool[(startIndex + advance) % subPool.size]
+        val tierPool = pool.filter { it.tier == topTier }
+        if (tierPool.size <= 1) return tierPool.firstOrNull() ?: pool.first()
+        val step = rotationStep.coerceAtLeast(0)
+        return tierPool[step % tierPool.size]
     }
 
     private fun formatMmSs(ms: Long): String {

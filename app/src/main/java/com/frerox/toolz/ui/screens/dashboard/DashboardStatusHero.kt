@@ -20,7 +20,6 @@ package com.frerox.toolz.ui.screens.dashboard
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -85,10 +84,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -202,20 +204,56 @@ fun DashboardStatusHero(
         DashboardStatusEngine.pick(freshEvidence, rotationStep)
     }
     val isLiveClock = candidate.id == "timer_running" || candidate.id == "pomodoro" ||
-        candidate.id == "stopwatch"
+        candidate.id == "stopwatch" || candidate.id == "recording"
 
-    val (badgeContainer, badgeOnContainer) = when (candidate.accent) {
-        StatusAccent.PRIMARY -> cs.primaryContainer to cs.onPrimaryContainer
-        StatusAccent.SECONDARY -> cs.secondaryContainer to cs.onSecondaryContainer
-        StatusAccent.TERTIARY -> cs.tertiaryContainer to cs.onTertiaryContainer
-        StatusAccent.ERROR -> cs.errorContainer to cs.onErrorContainer
-        StatusAccent.SUCCESS -> cs.primaryContainer to cs.onPrimaryContainer
+    // Tier legibility, kept subtle: URGENT/ACTIVITY carry the engine accent,
+    // plain AMBIENT stays quiet (muted eyebrow + neutral icon well). The
+    // privileged-setup candidate is AMBIENT by tier but actionable, so it
+    // keeps its tertiary accent — distinguishable without looking urgent,
+    // and matching the separate PrivilegedSetupWarningRow treatment.
+    val isPrivilegedSetup = candidate.id == "privileged_setup"
+    val useAccentTreatment = isPrivilegedSetup || candidate.tier != StatusTier.AMBIENT
+
+    val (badgeContainer, badgeOnContainer) = if (useAccentTreatment) {
+        when (candidate.accent) {
+            StatusAccent.PRIMARY -> cs.primaryContainer to cs.onPrimaryContainer
+            StatusAccent.SECONDARY -> cs.secondaryContainer to cs.onSecondaryContainer
+            StatusAccent.TERTIARY -> cs.tertiaryContainer to cs.onTertiaryContainer
+            StatusAccent.ERROR -> cs.errorContainer to cs.onErrorContainer
+            StatusAccent.SUCCESS -> cs.primaryContainer to cs.onPrimaryContainer
+        }
+    } else {
+        cs.surfaceVariant to cs.onSurfaceVariant
     }
-    val eyebrowTarget = when (candidate.accent) {
-        StatusAccent.ERROR -> cs.error
-        StatusAccent.TERTIARY -> cs.tertiary
-        StatusAccent.SECONDARY -> cs.secondary
-        else -> cs.primary
+    val eyebrowTarget = if (useAccentTreatment) {
+        when (candidate.accent) {
+            StatusAccent.ERROR -> cs.error
+            StatusAccent.TERTIARY -> cs.tertiary
+            StatusAccent.SECONDARY -> cs.secondary
+            else -> cs.primary
+        }
+    } else {
+        cs.onSurfaceVariant
+    }
+
+    // Stable text height: eyebrow line + two headline lines, derived from the
+    // Material roles (so font scale scales the reservation too). Reserving
+    // the 2-line block up front means 1-line and 2-line headlines occupy the
+    // same height and rotation never bounces the layout below the hero.
+    val density = LocalDensity.current
+    val typography = MaterialTheme.typography
+    val eyebrowLineHeight = if (typography.labelLarge.lineHeight != TextUnit.Unspecified) {
+        typography.labelLarge.lineHeight
+    } else {
+        typography.labelLarge.fontSize
+    }
+    val headlineLineHeight = if (typography.headlineSmall.lineHeight != TextUnit.Unspecified) {
+        typography.headlineSmall.lineHeight
+    } else {
+        typography.headlineSmall.fontSize
+    }
+    val reservedTextHeight = with(density) {
+        eyebrowLineHeight.toDp() + headlineLineHeight.toDp() * 2
     }
 
     val animatedEyebrow by animateColorAsState(
@@ -234,16 +272,13 @@ fun DashboardStatusHero(
         label = "statusBadgeContent",
     )
 
+    // No animateContentSize: height is reserved stable (see
+    // reservedTextHeight), so there is no size change left to animate and
+    // nothing to bounce — in performance mode or otherwise.
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = DashSpace.Xl, vertical = DashSpace.Xs)
-            .animateContentSize(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
-            ),
+            .padding(horizontal = DashSpace.Xl, vertical = DashSpace.Xs),
     ) {
         Row(
             modifier = Modifier
@@ -277,27 +312,35 @@ fun DashboardStatusHero(
                 )
                 .heightIn(min = 48.dp)
                 .padding(vertical = DashSpace.Xs)
-                .semantics {
+                .semantics(mergeDescendants = !isEditMode) {
+                    // Merged outside edit mode: eyebrow + headline + the
+                    // click/long-press labels read as one hero action.
+                    // In edit mode the lock + hide controls must stay
+                    // separate stops, so descendants are not merged there.
+                    //
                     // Live clocks tick every second; announcing each tick
                     // would spam screen-reader users, so they get no live
                     // region at all (this Compose version has no Off value).
-                    if (!isLiveClock) liveRegion = LiveRegionMode.Polite
+                    if (!isEditMode && !isLiveClock) liveRegion = LiveRegionMode.Polite
                 },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                MorphingStatusText(
+            Box(modifier = Modifier.weight(1f)) {
+                StatusHeroUnit(
                     target = candidate,
                     performanceMode = performanceMode,
                     eyebrowColor = animatedEyebrow,
                     headlineColor = cs.onSurface,
+                    badgeContainer = animatedBadgeContainer,
+                    badgeContentColor = animatedBadgeContent,
+                    reservedTextHeight = reservedTextHeight,
+                    showIconWell = !isEditMode,
                 )
             }
 
-            Spacer(Modifier.width(DashSpace.M))
-
             if (isEditMode) {
+                Spacer(Modifier.width(DashSpace.M))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Rounded.Lock,
@@ -320,37 +363,11 @@ fun DashboardStatusHero(
                         )
                     }
                 }
-            } else if (candidate.tier != StatusTier.AMBIENT || candidate.id != "greeting_primary") {
-                Surface(
-                    shape = DashShape.Tile,
-                    color = animatedBadgeContainer,
-                    contentColor = animatedBadgeContent,
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        AnimatedContent(
-                            targetState = candidate,
-                            contentKey = { it.id },
-                            transitionSpec = {
-                                (fadeIn(tween(200)) + scaleIn(initialScale = 0.8f)) togetherWith
-                                    (fadeOut(tween(140)) + scaleOut(targetScale = 0.8f))
-                            },
-                            label = "statusBadgeIcon",
-                        ) { iconState ->
-                            Icon(
-                                imageVector = resolveStatusIcon(iconState),
-                                // Decorative: the adjacent eyebrow/headline text
-                                // already says this; repeating it as a separate
-                                // TalkBack stop would read the same words twice.
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
             }
+            // Non-edit mode: the icon well is part of StatusHeroUnit (one
+            // animated unit, always-reserved slot) — it must not appear or
+            // disappear as a sibling, or the text column width would jump
+            // between candidates (the old greeting_primary case).
         }
 
         DropdownMenu(
@@ -387,61 +404,115 @@ fun DashboardStatusHero(
     }
 }
 
+/**
+ * Eyebrow + headline + icon well animated as ONE unit on candidate change
+ * (auto-rotate, tap, or evidence change). Previously the text morphed while
+ * the icon scaled on its own timing — and the icon ignored performance mode.
+ *
+ * Performance mode renders the content directly: no AnimatedContent at all,
+ * so the change snaps like other dashboard surfaces (the badge/eyebrow
+ * colours already snap via 0-duration tweens at the call site).
+ */
 @Composable
-private fun MorphingStatusText(
+private fun StatusHeroUnit(
     target: StatusCandidate,
     performanceMode: Boolean,
     eyebrowColor: Color,
     headlineColor: Color,
+    badgeContainer: Color,
+    badgeContentColor: Color,
+    reservedTextHeight: Dp,
+    showIconWell: Boolean,
 ) {
+    if (performanceMode) {
+        StatusHeroUnitContent(
+            state = target,
+            freshHeadline = target.headline,
+            eyebrowColor = eyebrowColor,
+            headlineColor = headlineColor,
+            badgeContainer = badgeContainer,
+            badgeContentColor = badgeContentColor,
+            reservedTextHeight = reservedTextHeight,
+            showIconWell = showIconWell,
+        )
+        return
+    }
+
     AnimatedContent(
         targetState = target,
         contentKey = { state ->
             // Live clocks (timer, pomodoro, stopwatch) tick every second: keep key stable
             // so digits update smoothly in-place with tabular numerals instead of re-popping.
-            if (state.id == "timer_running" || state.id == "pomodoro" || state.id == "stopwatch") {
+            if (state.id == "timer_running" || state.id == "pomodoro" || state.id == "stopwatch" || state.id == "recording") {
                 "${state.id}:${state.eyebrow}"
             } else {
                 "${state.id}:${state.eyebrow}:${state.headline}"
             }
         },
         transitionSpec = {
-            if (performanceMode) {
-                fadeIn(tween(120)) togetherWith fadeOut(tween(80))
-            } else {
-                (slideInVertically(
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                    initialOffsetY = { it / 4 },
-                ) + fadeIn(tween(240, easing = FastOutSlowInEasing)) +
-                    scaleIn(
-                        animationSpec = tween(240, easing = FastOutSlowInEasing),
-                        initialScale = 0.96f,
-                    )) togetherWith (slideOutVertically(
-                    animationSpec = tween(160, easing = FastOutSlowInEasing),
-                    targetOffsetY = { -it / 4 },
-                ) + fadeOut(tween(140)) +
-                    scaleOut(
-                        animationSpec = tween(140),
-                        targetScale = 0.96f,
-                    )) using SizeTransform(clip = false)
-            }
+            (slideInVertically(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+                initialOffsetY = { it / 4 },
+            ) + fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                scaleIn(
+                    animationSpec = tween(240, easing = FastOutSlowInEasing),
+                    initialScale = 0.97f,
+                )) togetherWith (slideOutVertically(
+                animationSpec = tween(160, easing = FastOutSlowInEasing),
+                targetOffsetY = { -it / 4 },
+            ) + fadeOut(tween(140)) +
+                scaleOut(
+                    animationSpec = tween(140),
+                    targetScale = 0.97f,
+                )) using SizeTransform(clip = false)
         },
-        label = "morphingStatusText",
+        label = "statusHeroUnit",
     ) { state ->
-        val liveHeadline = if (state.id == target.id) target.headline else state.headline
-        val isMusic = state.id == "music_playing"
-        val isClock = state.id == "timer_running" || state.id == "pomodoro" || state.id == "stopwatch"
-        val headlineStyle = when {
-            isMusic || liveHeadline.length > 22 -> MaterialTheme.typography.titleLarge
-            else -> MaterialTheme.typography.headlineSmall
-        }.let { base ->
-            if (isClock) base.copy(fontFeatureSettings = "tnum") else base
-        }
+        StatusHeroUnitContent(
+            state = state,
+            // Entering/current content tracks the freshest live headline;
+            // exiting content keeps the snapshot it entered with.
+            freshHeadline = if (state.id == target.id) target.headline else state.headline,
+            eyebrowColor = eyebrowColor,
+            headlineColor = headlineColor,
+            badgeContainer = badgeContainer,
+            badgeContentColor = badgeContentColor,
+            reservedTextHeight = reservedTextHeight,
+            showIconWell = showIconWell,
+        )
+    }
+}
 
-        Column {
+@Composable
+private fun StatusHeroUnitContent(
+    state: StatusCandidate,
+    freshHeadline: String,
+    eyebrowColor: Color,
+    headlineColor: Color,
+    badgeContainer: Color,
+    badgeContentColor: Color,
+    reservedTextHeight: Dp,
+    showIconWell: Boolean,
+) {
+    val isClock = state.id == "timer_running" || state.id == "pomodoro" || state.id == "stopwatch" || state.id == "recording"
+    // One headline style for every candidate. The old length/music-based
+    // style switch (headlineSmall <-> titleLarge) changed the block height
+    // by content, which is exactly the bounce this hero must not have.
+    // Material roles carry the weight — no fontWeight/letterSpacing overrides.
+    val headlineStyle = MaterialTheme.typography.headlineSmall.let { base ->
+        if (isClock) base.copy(fontFeatureSettings = "tnum") else base
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = reservedTextHeight),
+            verticalArrangement = Arrangement.Center,
+        ) {
             Text(
                 text = state.eyebrow,
                 style = MaterialTheme.typography.labelLarge,
@@ -450,12 +521,43 @@ private fun MorphingStatusText(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = liveHeadline,
+                text = freshHeadline,
                 style = headlineStyle,
                 color = headlineColor,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+
+        if (showIconWell) {
+            Spacer(Modifier.width(DashSpace.M))
+            // Hero status icon (not a tool icon): keep the existing flat
+            // tile well — one container colour, no gradient/glow/dot. The
+            // slot is fixed-size and always reserved in non-edit mode so
+            // the text column never reflows when the candidate changes;
+            // the greeting's sun/moon icon now shows (quietly, ambient)
+            // instead of being discarded.
+            Surface(
+                shape = DashShape.Tile,
+                color = badgeContainer,
+                contentColor = badgeContentColor,
+            ) {
+                Box(
+                    modifier = Modifier.size(36.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = resolveStatusIcon(state),
+                        // Decorative: the merged hero semantics already read
+                        // eyebrow + headline, which say what this icon shows.
+                        // A description here would be a second TalkBack stop
+                        // repeating the same words, and tier never needs a
+                        // separate spoken label — the text carries it.
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
         }
     }
 }
