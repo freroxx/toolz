@@ -409,6 +409,184 @@ class DashboardOverhaulTest {
     }
 
     @Test
+    fun `edge direction is pointer based so grab offset cannot hide the zone`() {
+        // width 1080px, 16dp enter zone at 3x = 48px, 18dp hysteresis = 54px.
+        fun dir(x: Float, prev: Int) = edgeDirForPointer(x, 1080, 48f, 54f, prev)
+        // Finger in the zone fires even though the tile centre (grabbed left
+        // of centre, centre ~912px) would be outside a tile-centre zone.
+        assertEquals(1, dir(1040f, 0))
+        assertEquals(-1, dir(40f, 0))
+        // Finger on the rightmost column centre (~56dp from the edge) is a
+        // normal drop, not a page switch.
+        assertEquals(0, dir(1080f - 168f, 0))
+        // Hysteresis holds inside the band, genuine exit clears.
+        assertEquals(1, dir(985f, 1))
+        assertEquals(0, dir(970f, 1))
+        assertEquals(-1, dir(95f, -1))
+        assertEquals(0, dir(110f, -1))
+        // Straight jump across switches immediately.
+        assertEquals(-1, dir(40f, 1))
+        assertEquals(1, dir(1040f, -1))
+    }
+
+    @Test
+    fun `insertion index counts placed centres before pointer excluding dragged`() {
+        fun item(id: String) = DashboardGridItemEntity(id, "homeA", GridItemType.TOOL, id, 0)
+        val placed = listOf(
+            PlacedGridItem(item("a"), 0, 0, 1, 1),
+            PlacedGridItem(item("b"), 1, 0, 1, 1),
+            PlacedGridItem(item("c"), 2, 0, 1, 1),
+            PlacedGridItem(item("d"), 3, 0, 1, 1),
+            PlacedGridItem(item("e"), 0, 1, 1, 1),
+        )
+        // 4 cols, cell 88px, gap 12px, step 100px, band at window origin.
+        val band = BandPlacementSnapshot(
+            bandKey = "secA#0", placed = placed, origin = Offset.Zero,
+            stepPx = 100f, cellPx = 88f, gapPx = 12f, heightPx = 188f, itemsBeforeBand = 0,
+        )
+        // Row 0 centres at x = 44/144/244/344, y = 44. Pointer past c -> 3.
+        assertEquals(3, insertionIndexForPointer(listOf(band), Offset(250f, 50f), null))
+        // Before the first centre -> 0.
+        assertEquals(0, insertionIndexForPointer(listOf(band), Offset(10f, 10f), null))
+        // Dragged excluded from both the count and the index space.
+        assertEquals(2, insertionIndexForPointer(listOf(band), Offset(250f, 50f), "b"))
+        // Second row, past e's centre -> append within the band.
+        assertEquals(5, insertionIndexForPointer(listOf(band), Offset(500f, 150f), null))
+        // No placement available -> null (append fallback, never wrong section).
+        assertEquals(null, insertionIndexForPointer(emptyList(), Offset(250f, 50f), null))
+        // Items from earlier bands (full-width included) offset the index.
+        val band2 = band.copy(bandKey = "secA#1", origin = Offset(0f, 200f), itemsBeforeBand = 7)
+        assertEquals(7, insertionIndexForPointer(listOf(band, band2), Offset(10f, 210f), null))
+        assertEquals(10, insertionIndexForPointer(listOf(band, band2), Offset(250f, 250f), null))
+    }
+
+    @Test
+    fun `drag finish with commit callback carries index origin and order`() {
+        val commits = mutableListOf<List<Any?>>()
+        val oldDrops = mutableListOf<String>()
+        val coordinator = HomeDragCoordinator(
+            canSwitchHome = { true },
+            switchHome = {},
+            dropOnHome = { id, home -> oldDrops += "home:$id->$home" },
+            dropOnSection = { id, sec -> oldDrops += "section:$id->$sec" },
+            titleOf = { it },
+            sectionHomeOf = { sec -> if (sec == "secB" || sec == "secFirstB") "homeB" else "homeA" },
+            commitDragDrop = { id, home, sec, idx, origin, order ->
+                commits += listOf(id, home, sec, idx, origin, order)
+            },
+            firstSectionOf = { home -> if (home == "homeB") "secFirstB" else "secFirstA" },
+        )
+        val item = DashboardGridItemEntity(
+            "t1", "homeA", GridItemType.TOOL, "timer", 0, spanX = 1, spanY = 1, sectionId = "secA",
+        )
+        // Same-home reorder: commits (returns false as before, callers that
+        // used the old callbacks are unaffected; the cell skips its own
+        // onCommit via originOrderedIds/hasCommitDragDrop). The probe
+        // section here is the held tile's own section, which is not a
+        // valid cross-section, so the index must not transfer (null).
+        coordinator.begin(item, IntSize(80, 80), Offset(90f, 90f), Offset(50f, 50f)) {}
+        coordinator.dropIndex = 2
+        coordinator.dropSectionId = "secA"
+        coordinator.originOrderedIds = listOf("t2", "t1", "t3")
+        assertFalse(coordinator.finish("t1"))
+        assertEquals(listOf("t1", "homeA", "secA", null, "homeA", listOf("t2", "t1", "t3")), commits.single())
+        assertTrue(oldDrops.isEmpty())
+
+        // Cross-home into a valid section: probe section+index win verbatim.
+        commits.clear()
+        coordinator.begin(item, IntSize(80, 80), Offset(90f, 90f), Offset(50f, 50f)) {}
+        coordinator.hoverHomeId = "homeB"
+        coordinator.hoverSectionId = "secB"
+        coordinator.dropSectionId = "secB"
+        coordinator.dropIndex = 1
+        assertTrue(coordinator.finish("t1"))
+        assertEquals(listOf("t1", "homeB", "secB", 1, "homeA", null), commits.single())
+
+        // Cross-home with stale origin hover section: a valid probe section
+        // wins over firstSectionOf, with its index.
+        commits.clear()
+        coordinator.begin(item, IntSize(80, 80), Offset(90f, 90f), Offset(50f, 50f)) {}
+        coordinator.hoverHomeId = "homeB"
+        coordinator.hoverSectionId = "secA"
+        coordinator.dropSectionId = "secB"
+        coordinator.dropIndex = 2
+        assertTrue(coordinator.finish("t1"))
+        assertEquals(listOf("t1", "homeB", "secB", 2, "homeA", null), commits.single())
+
+        // Cross-home with an invalid probe section: falls back to the
+        // target home's first section, with a null index (the probed index
+        // belonged to the origin section and must not transfer).
+        commits.clear()
+        coordinator.begin(item, IntSize(80, 80), Offset(90f, 90f), Offset(50f, 50f)) {}
+        coordinator.hoverHomeId = "homeB"
+        coordinator.hoverSectionId = "secA"
+        coordinator.dropSectionId = "secA"
+        coordinator.dropIndex = 3
+        assertTrue(coordinator.finish("t1"))
+        assertEquals(listOf("t1", "homeB", "secFirstB", null, "homeA", null), commits.single())
+
+        // Cross-home with stale origin section: lands in the target home's
+        // first section (the section dropIndex was computed against), not
+        // null/General, and the index is kept.
+        commits.clear()
+        coordinator.begin(item, IntSize(80, 80), Offset(90f, 90f), Offset(50f, 50f)) {}
+        coordinator.hoverHomeId = "homeB"
+        coordinator.hoverSectionId = "secA"
+        coordinator.dropSectionId = "secFirstB"
+        coordinator.dropIndex = 0
+        assertTrue(coordinator.finish("t1"))
+        assertEquals(listOf("t1", "homeB", "secFirstB", 0, "homeA", null), commits.single())
+        assertTrue(oldDrops.isEmpty())
+
+        // Cross-home with no resolvable first section: section and index
+        // both null (safe append fallback).
+        val noFirstCommits = mutableListOf<List<Any?>>()
+        val noFirst = HomeDragCoordinator(
+            canSwitchHome = { true },
+            switchHome = {},
+            dropOnHome = { _, _ -> },
+            titleOf = { it },
+            sectionHomeOf = { sec -> if (sec == "secB") "homeB" else "homeA" },
+            commitDragDrop = { id, home, sec, idx, origin, order ->
+                noFirstCommits += listOf(id, home, sec, idx, origin, order)
+            },
+            firstSectionOf = { null },
+        )
+        noFirst.begin(item, IntSize(80, 80), Offset(90f, 90f), Offset(50f, 50f)) {}
+        noFirst.hoverHomeId = "homeB"
+        noFirst.hoverSectionId = "secA"
+        noFirst.dropIndex = 4
+        assertTrue(noFirst.finish("t1"))
+        assertEquals(listOf("t1", "homeB", null, null, "homeA", null), noFirstCommits.single())
+    }
+
+    @Test
+    fun `drag cancel invokes page switch cancel and clears drop state`() {
+        var switchCancelled = false
+        val coordinator = HomeDragCoordinator(
+            canSwitchHome = { true },
+            switchHome = {},
+            dropOnHome = { _, _ -> },
+            titleOf = { it },
+        )
+        coordinator.cancelPageSwitch = { switchCancelled = true }
+        val item = DashboardGridItemEntity(
+            "t1", "homeA", GridItemType.TOOL, "timer", 0, spanX = 1, spanY = 1, sectionId = "secA",
+        )
+        coordinator.begin(item, IntSize(80, 80), Offset(90f, 90f), Offset(50f, 50f)) {}
+        coordinator.dropIndex = 3
+        coordinator.dropSectionId = "secB"
+        coordinator.originOrderedIds = listOf("t1")
+        coordinator.homeSwitchInFlight = true
+        coordinator.cancel()
+        assertTrue(switchCancelled)
+        assertEquals(null, coordinator.dropIndex)
+        assertEquals(null, coordinator.dropSectionId)
+        assertEquals(null, coordinator.originOrderedIds)
+        assertFalse(coordinator.homeSwitchInFlight)
+    }
+
+    @Test
     fun `action registry and params payload round-trip`() {
         assertNotNull(ToolActionRegistry.findById("timer_start_preset"))
         assertNotNull(ToolActionRegistry.findById("music_most_played"))

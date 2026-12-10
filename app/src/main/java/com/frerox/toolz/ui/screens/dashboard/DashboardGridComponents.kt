@@ -110,6 +110,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
@@ -161,8 +162,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Layout engine (public API unchanged)
@@ -357,10 +360,7 @@ private fun <T> settledSpring(): SpringSpec<T> = spring(dampingRatio = 1f, stiff
 private fun <T> effectsSpring(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 180f)
 
 /** How long the finger has to rest at a screen edge before the Home page changes. */
-private const val EdgeDwellMillis = 480
-
-/** Pause after a page change before the next one can trigger (lets the pager settle). */
-private const val EdgeCooldownMillis = 650L
+private const val EdgeDwellMillis = 220
 
 /**
  * Extra travel beyond the dwell zone that cancels it. Without hysteresis a
@@ -370,8 +370,12 @@ private const val EdgeCooldownMillis = 650L
  */
 private const val EdgeHysteresisDp = 18
 
-private val AutoScrollTopZone = 168.dp
-private val AutoScrollBottomZone = 240.dp
+/** Pointer (finger) enter zone for edge dwell; small so the last column stays droppable. */
+private const val EdgeEnterZoneDp = 16
+
+// Kept small: a wide bottom zone stole drops aimed at the bottom row.
+private val AutoScrollTopZone = 84.dp
+private val AutoScrollBottomZone = 110.dp
 private val AutoScrollMaxSpeed = 440.dp
 
 /**
@@ -395,6 +399,72 @@ internal fun edgeDirForTileCenter(
         previousDir == 1 && centerX > widthPx - enterZonePx - hysteresisPx -> 1
         else -> 0
     }
+}
+
+/**
+ * Screen-edge direction for the finger itself at [pointerX] (overlay-local px).
+ * Pointer-based, not tile-centre-based: grabbing a tile left of its centre
+ * must not make the edge zone unreachable, and releasing at the edge with the
+ * finger in the zone must still count. Same hysteresis as the tile-centre
+ * variant, which existing tests/logic keep using.
+ */
+internal fun edgeDirForPointer(
+    pointerX: Float,
+    widthPx: Int,
+    enterZonePx: Float,
+    hysteresisPx: Float,
+    previousDir: Int,
+): Int = edgeDirForTileCenter(pointerX, widthPx, enterZonePx, hysteresisPx, previousDir)
+
+/**
+ * Latest placement of one grid band, reported to the page probe so a
+ * cross-home drop can compute an insertion index on the destination page:
+ * [placed] grid coords plus the band's window origin and geometry.
+ * [itemsBeforeBand] counts section items in earlier bands (full-width bands
+ * included) excluding the dragged item, so band-local counts lift to
+ * section-local insertion indices.
+ */
+internal data class BandPlacementSnapshot(
+    val bandKey: String,
+    val placed: List<PlacedGridItem>,
+    val origin: Offset,
+    val stepPx: Float,
+    val cellPx: Float,
+    val gapPx: Float,
+    val heightPx: Float,
+    val itemsBeforeBand: Int,
+)
+
+/**
+ * Insertion index of [pointer] (window px) in the section whose bands are
+ * [bands], within that section's item list excluding [draggedItemId]:
+ * counts placed items whose centre precedes the pointer in reading order
+ * (row, then column) in the band under the pointer. Returns null when no
+ * band placement is available (caller falls back to append, never a
+ * wrong-section index).
+ */
+internal fun insertionIndexForPointer(
+    bands: List<BandPlacementSnapshot>,
+    pointer: Offset,
+    draggedItemId: String?,
+): Int? {
+    if (bands.isEmpty()) return null
+    val sorted = bands.sortedWith(compareBy<BandPlacementSnapshot>({ it.origin.y }, { it.origin.x }))
+    val band = sorted.firstOrNull { pointer.y in it.origin.y..(it.origin.y + it.heightPx) }
+        ?: sorted.lastOrNull { it.origin.y <= pointer.y }
+        ?: sorted.first()
+    val tol = band.stepPx * 0.5f
+    var before = 0
+    for (p in band.placed) {
+        if (p.item.id == draggedItemId) continue
+        val w = band.cellPx * p.spanX + band.gapPx * (p.spanX - 1)
+        val h = band.cellPx * p.spanY + band.gapPx * (p.spanY - 1)
+        val cx = band.origin.x + p.gridX * band.stepPx + w / 2f
+        val cy = band.origin.y + p.gridY * band.stepPx + h / 2f
+        val dy = pointer.y - cy
+        if (dy > tol || (kotlin.math.abs(dy) <= tol && cx < pointer.x)) before++
+    }
+    return band.itemsBeforeBand + before
 }
 
 /**
@@ -553,6 +623,8 @@ class HomeDragCoordinator internal constructor(
     private val targetIdOf: (delta: Int) -> String? = { null },
     private val sectionHomeOf: (sectionId: String) -> String? = { null },
     private val sectionTitleOf: (sectionId: String) -> String? = { null },
+    private val commitDragDrop: ((itemId: String, targetHomeId: String, targetSectionId: String?, targetIndex: Int?, originHomeId: String, originOrderedItemIds: List<String>?) -> Unit)? = null,
+    private val firstSectionOf: (homeId: String) -> String? = { null },
 ) {
     /** The tile currently held, or null. */
     var item by mutableStateOf<DashboardGridItemEntity?>(null)
@@ -563,6 +635,33 @@ class HomeDragCoordinator internal constructor(
 
     /** Id of the Section the pointer is currently hovering over (on the same Home). */
     var hoverSectionId by mutableStateOf<String?>(null)
+
+    /**
+     * Insertion position in the hovered section's item list excluding the
+     * dragged item, computed by the hovered page's probe. Null = append.
+     * Not cleared by finish() (endDrag reads origin state after it); cleared
+     * on begin/cancel and when the hover home changes under a settled edge.
+     */
+    internal var dropIndex by mutableStateOf<Int?>(null)
+
+    /**
+     * Section [dropIndex] was computed against, written by the probe
+     * alongside dropIndex (null when no section was indexed). finish()
+     * trusts index+section only as a pair: an index computed for one
+     * section must never transfer to another.
+     */
+    internal var dropSectionId by mutableStateOf<String?>(null)
+
+    /** Optimistic origin-band order from the last successful swap probe this drag. */
+    internal var originOrderedIds by mutableStateOf<List<String>?>(null)
+
+    /** True while a host-driven page switch animation is still running. */
+    internal var homeSwitchInFlight by mutableStateOf(false)
+
+    /** Host hook to abort an in-flight page switch; invoked from cancel(). */
+    var cancelPageSwitch: (() -> Unit)? = null
+
+    internal val hasCommitDragDrop: Boolean get() = commitDragDrop != null
 
     /** Finger position and dragged-tile centre, both in window pixels. */
     var pointer by mutableStateOf(Offset.Zero)
@@ -587,11 +686,16 @@ class HomeDragCoordinator internal constructor(
         private set
 
     fun cancel() {
+        cancelPageSwitch?.invoke()
         item = null
         ghost = null
         dropping = false
         hoverHomeId = null
         hoverSectionId = null
+        dropIndex = null
+        dropSectionId = null
+        originOrderedIds = null
+        homeSwitchInFlight = false
         cancelEpoch++
         // An overturned edge switch may have left the overlay's cooldown
         // delay cancelled before it cleared these; a stale pageBusy would
@@ -642,6 +746,10 @@ class HomeDragCoordinator internal constructor(
         this.edge = 0
         this.dwell = 0f
         this.pageBusy = false
+        this.dropIndex = null
+        this.dropSectionId = null
+        this.originOrderedIds = null
+        this.homeSwitchInFlight = false
         // The grab always happens on the tile's own Home; never inherit a
         // stale other-home hover from the previous drag's settled page.
         this.hoverHomeId = item.homeId
@@ -674,15 +782,67 @@ class HomeDragCoordinator internal constructor(
         val effectiveHome = targetHome ?: held.homeId
         val sectionHome = targetSection?.let { sectionHomeOf(it) }
         val crossedSection = isValidSectionDrop(sectionHome, effectiveHome, targetSection, held.sectionId)
+        // The probe's section+index pair is preferred verbatim when valid:
+        // it is fresher than the sticky hover section and the index was
+        // computed against exactly that section. When it is invalid/absent,
+        // fall back to the logic below but with a null index — an index
+        // computed for another section must not transfer.
+        val probeSec = dropSectionId
+        val probeValid = isValidSectionDrop(
+            probeSec?.let { sectionHomeOf(it) }, effectiveHome, probeSec, held.sectionId,
+        )
+        val sectionCrossed = crossedSection || probeValid
         item = null
         edge = 0
         dwell = 0f
         pageBusy = false
+        homeSwitchInFlight = false
         hoverSectionId = null
+        // dropIndex/originOrderedIds deliberately not cleared here: endDrag
+        // captures them before finish() to decide whether the commit above
+        // already carried the optimistic origin order.
         when {
-            crossedSection -> {
+            commitDragDrop != null && sectionCrossed -> {
                 dropping = true
-                dropOnSection(held.id, targetSection!!)
+                if (probeValid) {
+                    commitDragDrop(held.id, effectiveHome, probeSec, dropIndex, held.homeId, originOrderedIds)
+                } else {
+                    commitDragDrop(held.id, effectiveHome, targetSection, null, held.homeId, originOrderedIds)
+                }
+            }
+            commitDragDrop != null && crossedHome -> {
+                dropping = true
+                // No valid probe section: name the target home's first
+                // section explicitly (a null section would fall back to
+                // General, which may not be first) — with a null index,
+                // since any probed index belonged to another section.
+                val firstSec = firstSectionOf(targetHome!!)
+                if (firstSec != null) {
+                    commitDragDrop(held.id, targetHome!!, firstSec, null, held.homeId, originOrderedIds)
+                } else {
+                    commitDragDrop(held.id, targetHome!!, null, null, held.homeId, originOrderedIds)
+                }
+            }
+            commitDragDrop != null && originOrderedIds != null -> {
+                // Same-home reorder with no section crossing (a valid
+                // cross-section took the sectionCrossed branch above).
+                val sameHomeSection = if (probeValid) {
+                    probeSec
+                } else {
+                    targetSection?.takeIf {
+                        isValidSectionDrop(sectionHomeOf(it), held.homeId, it, held.sectionId)
+                    } ?: held.sectionId
+                }
+                commitDragDrop(
+                    held.id, held.homeId, sameHomeSection,
+                    if (probeValid) dropIndex else null,
+                    held.homeId, originOrderedIds,
+                )
+                ghost = null
+            }
+            sectionCrossed -> {
+                dropping = true
+                dropOnSection(held.id, if (probeValid) probeSec!! else targetSection!!)
             }
             crossedHome -> {
                 dropping = true
@@ -692,7 +852,7 @@ class HomeDragCoordinator internal constructor(
                 ghost = null
             }
         }
-        return crossedHome || crossedSection
+        return crossedHome || sectionCrossed
     }
 
     internal fun clearGhost() {
@@ -712,6 +872,9 @@ fun rememberHomeDragCoordinator(
     targetHomeId: (delta: Int) -> String? = { null },
     sectionHome: (sectionId: String) -> String? = { null },
     sectionTitle: (sectionId: String) -> String? = { null },
+    onCommitDragDrop: ((itemId: String, targetHomeId: String, targetSectionId: String?, targetIndex: Int?, originHomeId: String, originOrderedItemIds: List<String>?) -> Unit)? = null,
+    onCancelPageSwitch: (() -> Unit)? = null,
+    firstSectionOf: ((String) -> String?)? = null,
 ): HomeDragCoordinator {
     val canSwitch by rememberUpdatedState(canSwitchHome)
     val switch by rememberUpdatedState(onSwitchHome)
@@ -722,7 +885,11 @@ fun rememberHomeDragCoordinator(
     val targetId by rememberUpdatedState(targetHomeId)
     val secHome by rememberUpdatedState(sectionHome)
     val secTitle by rememberUpdatedState(sectionTitle)
-    return remember {
+    val commit by rememberUpdatedState(onCommitDragDrop)
+    val cancelSwitch by rememberUpdatedState(onCancelPageSwitch)
+    val firstSec by rememberUpdatedState(firstSectionOf)
+    val hasCommit = onCommitDragDrop != null
+    return remember(hasCommit) {
         HomeDragCoordinator(
             canSwitchHome = { canSwitch(it) },
             switchHome = { switch(it) },
@@ -733,7 +900,13 @@ fun rememberHomeDragCoordinator(
             targetIdOf = { targetId(it) },
             sectionHomeOf = { secHome(it) },
             sectionTitleOf = { secTitle(it) },
-        )
+            commitDragDrop = if (hasCommit) {
+                { id, home, sec, idx, origin, order -> commit?.invoke(id, home, sec, idx, origin, order) }
+            } else {
+                null
+            },
+            firstSectionOf = { homeId -> firstSec?.invoke(homeId) },
+        ).also { it.cancelPageSwitch = { cancelSwitch?.invoke() } }
     }
 }
 
@@ -753,27 +926,26 @@ fun HomeDragOverlay(
     BackHandler(enabled = coordinator.isDragging) { coordinator.cancel() }
     var origin by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
-    // Edge zone is measured from the TILE CENTER, not the finger: resting
-    // the finger at the last column is a normal drop, not a page switch.
-    // 30dp keeps the rightmost column's centre safely outside the zone.
-    val zonePx = with(density) { 30.dp.toPx() }
+    // Edge zone is measured from the POINTER: grabbing a tile left of its
+    // centre must not make the zone unreachable (tile-centre based dwell
+    // needed the centre inside 30dp, past the last column's centre).
+    val zonePx = with(density) { EdgeEnterZoneDp.dp.toPx() }
     val hysteresisPx = with(density) { EdgeHysteresisDp.dp.toPx() }
 
-    // Edge dwell: tile centre rests in the zone, ring fills, ONE page switch.
-    // The drag never ends on switch. Re-entering the zone after leaving it
-    // (dir 1 -> 0 -> 1) is required for the next switch, so parking the
-    // finger at the edge can never auto-traverse homes on its own.
+    // Edge dwell: pointer rests in the zone, ring fills, page switches.
+    // Parking at the edge loops leg by leg (wait for the host switch to
+    // settle, re-dwell), never traversing past the first/last home.
     LaunchedEffect(coordinator.isDragging, size) {
         if (!coordinator.isDragging || size.width == 0) return@LaunchedEffect
         var previousDir = 0
         // Hysteresis state advances in map(), i.e. once per collected sample
         // in the collector coroutine — never inside snapshotFlow's block,
         // which the snapshot system may execute outside that sequencing.
-        snapshotFlow { coordinator.tileCenter.x - origin.x }
+        snapshotFlow { coordinator.pointer.x - origin.x }
             .distinctUntilChanged()
-            .map { centerX ->
-                val dir = edgeDirForTileCenter(
-                    centerX = centerX,
+            .map { pointerX ->
+                val dir = edgeDirForPointer(
+                    pointerX = pointerX,
                     widthPx = size.width,
                     enterZonePx = zonePx,
                     hysteresisPx = hysteresisPx,
@@ -788,39 +960,61 @@ fun HomeDragOverlay(
             coordinator.dwell = 0f
             if (dir == 0) return@collectLatest
             if (!coordinator.canSwitch(dir)) return@collectLatest
-            vibration?.vibrateTick()
-            animate(0f, 1f, animationSpec = tween(EdgeDwellMillis, easing = LinearEasing)) { v, _ ->
-                coordinator.dwell = v
-            }
-            // Re-validate before switching: the finger may have left the zone
-            // (fast pass across the edge) in the same frame the dwell completed.
-            if (!coordinator.isDragging || coordinator.edge != dir) return@collectLatest
-            val stillInZone = edgeDirForTileCenter(
-                centerX = coordinator.tileCenter.x - origin.x,
-                widthPx = size.width,
-                enterZonePx = zonePx,
-                hysteresisPx = hysteresisPx,
-                previousDir = dir,
-            ) == dir
-            if (!stillInZone) return@collectLatest
-            vibration?.vibrateClick()
-            // Optimistic hover sync: finish() must see the destination
-            // home even when the finger lifts during the page animation.
-            coordinator.targetIdFor(dir)?.let { coordinator.hoverHomeId = it }
-            coordinator.pageBusy = true
-            try {
-                coordinator.requestSwitch(dir)
+            val legDir = dir
+            while (true) {
                 coordinator.dwell = 0f
-                delay(EdgeCooldownMillis)
-            } finally {
-                // Leaving the zone (the natural move after a switch, finger
-                // pulled in to drop on the new page) cancels this block
-                // mid-delay; pageBusy must still clear or every later swap
-                // probe of this drag is silently blocked.
-                coordinator.pageBusy = false
+                vibration?.vibrateTick()
+                animate(0f, 1f, animationSpec = tween(EdgeDwellMillis, easing = LinearEasing)) { v, _ ->
+                    coordinator.dwell = v
+                }
+                // Re-validate before switching: the finger may have left the zone
+                // (fast pass across the edge) in the same frame the dwell completed.
+                if (!coordinator.isDragging || coordinator.edge != legDir) return@collectLatest
+                val stillInZone = edgeDirForPointer(
+                    pointerX = coordinator.pointer.x - origin.x,
+                    widthPx = size.width,
+                    enterZonePx = zonePx,
+                    hysteresisPx = hysteresisPx,
+                    previousDir = legDir,
+                ) == legDir
+                if (!stillInZone) return@collectLatest
+                if (!coordinator.canSwitch(legDir)) return@collectLatest
+                vibration?.vibrateClick()
+                // Optimistic hover sync: finish() must see the destination
+                // home even when the finger lifts during the page animation.
+                // The origin home's sticky section/index must not leak into it.
+                coordinator.targetIdFor(legDir)?.let { coordinator.hoverHomeId = it }
+                coordinator.hoverSectionId = null
+                coordinator.dropIndex = null
+                coordinator.dropSectionId = null
+                coordinator.pageBusy = true
+                try {
+                    coordinator.requestSwitch(legDir)
+                    coordinator.dwell = 0f
+                } finally {
+                    // collectLatest cancels this block on zone exit / lift;
+                    // pageBusy must still clear or every later swap probe
+                    // of this drag is silently blocked.
+                    coordinator.pageBusy = false
+                }
+                // Wait for the host switch animation (cancellable via
+                // coordinator.cancelPageSwitch), then re-dwell for the next
+                // leg only if the pointer is still parked in the zone.
+                withTimeoutOrNull(1200L) {
+                    snapshotFlow { coordinator.homeSwitchInFlight }.first { !it }
+                }
+                delay(60)
+                if (!coordinator.isDragging || coordinator.edge != legDir) return@collectLatest
+                val parkedDir = edgeDirForPointer(
+                    pointerX = coordinator.pointer.x - origin.x,
+                    widthPx = size.width,
+                    enterZonePx = zonePx,
+                    hysteresisPx = hysteresisPx,
+                    previousDir = legDir,
+                )
+                if (parkedDir != legDir || !coordinator.canSwitch(parkedDir)) return@collectLatest
+                coordinator.dwell = 0f
             }
-            // No loop: dir stays 1 while parked, so collectLatest waits for
-            // a genuine exit and re-entry before any further switch.
         }
     }
 
@@ -848,7 +1042,7 @@ fun HomeDragOverlay(
         val spec: AnimationSpec<Offset> = if (performanceMode) {
             snap()
         } else {
-            spring(0.88f, 320f, Offset.VisibilityThreshold)
+            spring(0.9f, 1000f, Offset.VisibilityThreshold)
         }
         snapshotFlow { coordinator.tileCenter }.collect { center ->
             if (coordinator.item == null && !coordinator.dropping) return@collect
@@ -861,13 +1055,19 @@ fun HomeDragOverlay(
     // animation frame off the ghost value; smoothed by its own spring.
     val tiltAnim = remember(ghostItemId, coordinator.dragSession) { Animatable(0f) }
     LaunchedEffect(ghostItemId, coordinator.dragSession, performanceMode) {
+        var lastTiltTarget = Float.NaN
         snapshotFlow { ghostAnim.value }.collect {
             val target = if (performanceMode || !coordinator.isDragging) {
                 0f
             } else {
-                (ghostAnim.velocity.x * 0.004f).coerceIn(-7f, 7f)
+                // Divisor rescaled for the stiffer follow spring (320 -> 1000
+                // stiffness raises peak velocity ~1.8x); clamp unchanged.
+                (ghostAnim.velocity.x * 0.0022f).coerceIn(-7f, 7f)
             }
-            ghostScope.launch { tiltAnim.animateTo(target, effectsSpring()) }
+            if (lastTiltTarget.isNaN() || kotlin.math.abs(target - lastTiltTarget) > 0.02f) {
+                lastTiltTarget = target
+                ghostScope.launch { tiltAnim.animateTo(target, effectsSpring()) }
+            }
         }
     }
 
@@ -925,7 +1125,11 @@ fun HomeDragOverlay(
                         shape = TileShape
                         clip = false
                     },
-            ) { ghost() }
+            ) {
+                // Solid (non-glass) ghost: liquid glass re-renders every
+                // frame under the finger and costs the most while dragging.
+                CompositionLocalProvider(LocalLiquidGlassEnabled provides false) { ghost() }
+            }
 
         }
     }
@@ -1058,7 +1262,7 @@ private fun DashboardWidgetContent(
     isEditMode: Boolean = false,
 ) {
     when (refId) {
-        DashboardWidgetRef.STATS -> StatsRow(data.stats, onNavigate)
+        DashboardWidgetRef.STATS -> StatsRow(data.stats, onNavigate, isEditMode)
         DashboardWidgetRef.FEATURED -> FeaturedForYouSection(
             suggestions = data.featuredSuggestions,
             showReasons = data.showFeaturedReasons,
@@ -1451,6 +1655,9 @@ fun HomeEditTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer { alpha = ((progress.value - 0.4f) / 0.45f).coerceIn(0f, 1f) }
+                // Row alpha is 0 until progress passes 0.4: keep the invisible
+                // buttons out of hit-testing and the semantics tree meanwhile.
+                .then(if (progress.value <= 0.4f) Modifier.clearAndSetSemantics { } else Modifier)
                 .padding(start = 18.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1470,18 +1677,19 @@ fun HomeEditTopBar(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            FilledTonalIconButton(onClick = onAddClick) {
+            FilledTonalIconButton(onClick = onAddClick, enabled = progress.value > 0.4f) {
                 Icon(Icons.Rounded.Add, "Add to home", modifier = Modifier.size(20.dp))
             }
-            IconButton(onClick = onManageHomesClick) {
+            IconButton(onClick = onManageHomesClick, enabled = progress.value > 0.4f) {
                 Icon(Icons.Rounded.ViewCarousel, "Manage homes", modifier = Modifier.size(20.dp))
             }
-            IconButton(onClick = onActionsClick) {
+            IconButton(onClick = onActionsClick, enabled = progress.value > 0.4f) {
                 Icon(Icons.Rounded.Tune, "Customize control bar", modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(4.dp))
             Button(
                 onClick = onDoneClick,
+                enabled = progress.value > 0.4f,
                 shape = CircleShape,
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
             ) {
@@ -1613,23 +1821,29 @@ fun HomeGridPage(
     // (and the states below) must not leak across homes.
     val scrollState = remember(home.id) { ScrollState(0) }
 
-    val widgetData = DashboardWidgetData(
-        featuredSuggestions = featuredSuggestions,
-        showFeaturedReasons = showFeaturedReasons,
-        stats = stats,
-        recentTools = recentTools,
-        recentToolsRows = recentToolsRows,
-        notes = notes,
-        categories = categories,
-        timerState = timerState,
-        stopwatchState = stopwatchState,
-        pomodoroState = pomodoroState,
-        recordingState = recordingState,
-        musicState = musicState,
-        musicViewModel = musicViewModel,
-        pdfViewModel = pdfViewModel,
-        showToolLabels = showToolLabels,
-    )
+    val widgetData = remember(
+        featuredSuggestions, showFeaturedReasons, stats, recentTools, recentToolsRows,
+        notes, categories, timerState, stopwatchState, pomodoroState, recordingState,
+        musicState, musicViewModel, pdfViewModel, showToolLabels,
+    ) {
+        DashboardWidgetData(
+            featuredSuggestions = featuredSuggestions,
+            showFeaturedReasons = showFeaturedReasons,
+            stats = stats,
+            recentTools = recentTools,
+            recentToolsRows = recentToolsRows,
+            notes = notes,
+            categories = categories,
+            timerState = timerState,
+            stopwatchState = stopwatchState,
+            pomodoroState = pomodoroState,
+            recordingState = recordingState,
+            musicState = musicState,
+            musicViewModel = musicViewModel,
+            pdfViewModel = pdfViewModel,
+            showToolLabels = showToolLabels,
+        )
+    }
 
     // Hide-when-empty inputs, resolved the same way the widgets render:
     // recent routes must resolve to a live tool, notes are shown unfiltered
@@ -1651,7 +1865,8 @@ fun HomeGridPage(
         modifier = Modifier
             .fillMaxSize()
             .let {
-                if (performanceMode) it
+                // fadingEdges repaints every frame; skip it while a tile is held.
+                if (performanceMode || dragCoordinator?.isDragging == true) it
                 else it.fadingEdges(scrollState, top = 22.dp, bottom = 36.dp)
             }
             .verticalScroll(scrollState, enabled = dragCoordinator?.isDragging != true)
@@ -1715,26 +1930,99 @@ fun HomeGridPage(
             }
 
             val sectionBounds = remember(home.id) { mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
-            LaunchedEffect(dragCoordinator?.isDragging, dragCoordinator?.pointer, dragCoordinator?.edge, dragCoordinator?.hoverHomeId, scrollState.value) {
+            // Bumped only when a section rect actually changes (scroll/settle/
+            // layout), so the probe below re-runs after the page settles under
+            // a still finger without recomposing on every pointer move.
+            var sectionBoundsVersion by remember(home.id) { mutableIntStateOf(0) }
+            // Latest placement per grid band (keyed "<sectionId>#<bandIndex>"),
+            // reported by ControlCenter2DGrid; read only inside the probe
+            // collector, never during composition.
+            val bandSnapshots = remember(home.id) { mutableStateMapOf<String, BandPlacementSnapshot>() }
+            val currentItemsBySection by rememberUpdatedState(itemsBySection)
+            val currentOrderedSections by rememberUpdatedState(orderedSections)
+            LaunchedEffect(home.id, dragCoordinator) {
                 val co = dragCoordinator ?: return@LaunchedEffect
-                if (!co.isDragging || co.edge != 0) return@LaunchedEffect
-                // Only the hovered home's sections may claim the hover; the
-                // neighbouring pager page runs the same probe and must not
-                // fight over stale sections from the previous home. A null
-                // hover (mid-teardown) claims nothing either.
-                if (co.hoverHomeId != home.id) return@LaunchedEffect
-                val ptr = co.pointer
-                // Bounds are only ever written for composed sections; guard
-                // against a stale rect outliving its section anyway.
-                val validSectionIds = orderedSections.mapTo(HashSet()) { it.id }
-                val hit = sectionBounds.entries.firstOrNull { (id, rect) ->
-                    id in validSectionIds && rect.contains(ptr)
-                }?.key
-                // Sticky hover: gaps between sections keep the last section
-                // instead of clearing it, so releasing just past a section
-                // edge still lands in that section.
-                if (hit != null && co.hoverSectionId != hit) {
-                    co.hoverSectionId = hit
+                snapshotFlow {
+                    Triple(co.pointer, co.hoverHomeId, co.edge) to (sectionBoundsVersion to co.homeSwitchInFlight)
+                }
+                    .collect { (triple, _) ->
+                    val (ptr, hoverHome, edge) = triple
+                    if (!co.isDragging || edge != 0) {
+                        if (hoverHome == home.id) {
+                            co.dropIndex = null
+                            co.dropSectionId = null
+                        }
+                        return@collect
+                    }
+                    // Only the hovered home's sections may claim the hover; the
+                    // neighbouring pager page runs the same probe and must not
+                    // fight over stale sections from the previous home. A null
+                    // hover (mid-teardown) claims nothing either.
+                    if (hoverHome != home.id) return@collect
+                    // Mid page-switch the geometry is in flight: clear any
+                    // index from the previous page and write nothing until
+                    // the switch settles (bounds/inFlight changes re-emit).
+                    if (co.homeSwitchInFlight) {
+                        co.dropIndex = null
+                        co.dropSectionId = null
+                        return@collect
+                    }
+                    val ordSecs = currentOrderedSections
+                    // Bounds are only ever written for composed sections; guard
+                    // against a stale rect outliving its section anyway.
+                    val validSectionIds = ordSecs.mapTo(HashSet()) { it.id }
+                    val hit = sectionBounds.entries.firstOrNull { (id, rect) ->
+                        id in validSectionIds && rect.contains(ptr)
+                    }?.key
+                    // The captured triple may be stale by the time this runs
+                    // (switch settled, drag ended): recheck live state
+                    // before writing anything.
+                    if (!co.isDragging || co.hoverHomeId != home.id) return@collect
+                    // Drop a sticky section owned by another home: the edge
+                    // switch nulls it, but a settle-probe before that must
+                    // not resurrect it either.
+                    if (hit == null && ordSecs.isNotEmpty()) {
+                        val sticky = co.hoverSectionId
+                        if (sticky != null) {
+                            val stickyHome = co.sectionHomeFor(sticky)
+                            if (stickyHome != null && stickyHome != home.id) co.hoverSectionId = null
+                        }
+                    }
+                    // Sticky hover: gaps between sections keep the last section
+                    // instead of clearing it, so releasing just past a section
+                    // edge still lands in that section.
+                    if (hit != null && co.hoverSectionId != hit) {
+                        co.hoverSectionId = hit
+                    }
+                    val draggedId = co.item?.id
+                    val targetSectionId = when {
+                        ordSecs.isEmpty() -> null
+                        hit != null -> hit
+                        else -> co.hoverSectionId?.takeIf { it in validSectionIds }
+                    }
+                    // Cross-home with no section hovered indexes into the
+                    // first section (see finish()'s commit contract).
+                    val indexSectionId = targetSectionId ?: ordSecs.firstOrNull()?.id
+                    val prefix = "${indexSectionId ?: "_"}#"
+                    val snaps = bandSnapshots.entries
+                        .filter { it.key.startsWith(prefix) }
+                        .map { it.value }
+                    val computedIndex = if (snaps.isNotEmpty()) {
+                        insertionIndexForPointer(snaps, ptr, draggedId)
+                    } else {
+                        val secItems = when {
+                            ordSecs.isEmpty() -> currentItemsBySection["default"].orEmpty()
+                            indexSectionId != null -> currentItemsBySection[indexSectionId].orEmpty()
+                            else -> emptyList()
+                        }
+                        // Empty section: index 0. Items but no placement
+                        // (e.g. only full-width bands): null = append.
+                        if (secItems.none { it.id != draggedId }) 0 else null
+                    }
+                    // Final live recheck before the paired writes.
+                    if (!co.isDragging || co.hoverHomeId != home.id) return@collect
+                    co.dropSectionId = indexSectionId
+                    co.dropIndex = computedIndex
                 }
             }
 
@@ -1819,7 +2107,11 @@ fun HomeGridPage(
                                 .then(
                                     if (section != null) {
                                         Modifier.onGloballyPositioned { coords ->
-                                            sectionBounds[section.id] = coords.boundsInWindow()
+                                            val rect = coords.boundsInWindow()
+                                            if (sectionBounds[section.id] != rect) {
+                                                sectionBounds[section.id] = rect
+                                                sectionBoundsVersion++
+                                            }
                                         }
                                     } else Modifier
                                 )
@@ -1947,7 +2239,11 @@ fun HomeGridPage(
                                     result
                                 }
 
-                                bands.forEach { (isFullBand, bandItems) ->
+                                var itemsBeforeBand = 0
+                                val dragNowId = dragCoordinator?.item?.id
+                                bands.forEachIndexed { bandIdx, (isFullBand, bandItems) ->
+                                    val beforeThisBand = itemsBeforeBand
+                                    itemsBeforeBand += bandItems.count { it.id != dragNowId }
                                     if (isFullBand) {
                                         val item = bandItems.first()
                                         key(item.id) {
@@ -1991,6 +2287,13 @@ fun HomeGridPage(
                                                     onReorderItems(home.id, newOrder.map { it.id })
                                                 }
                                             },
+                                            bandKey = "${section?.id ?: "_"}#$bandIdx",
+                                            itemsBeforeBand = beforeThisBand,
+                                            onBandSnapshot = { snap ->
+                                                if (bandSnapshots[snap.bandKey] != snap) {
+                                                    bandSnapshots[snap.bandKey] = snap
+                                                }
+                                            },
                                             onAddItem = { onAddItem(section?.id) },
                                             onRemoveItem = onRemoveItem,
                                             onInspectItem = onInspectItem,
@@ -2004,7 +2307,11 @@ fun HomeGridPage(
                     }
                 }
 
-                if (isEditMode) {
+                AnimatedVisibility(
+                    visible = isEditMode,
+                    enter = expandVertically(animationSpec = settledSpring()) + fadeIn(tween(220)),
+                    exit = shrinkVertically(animationSpec = settledSpring()) + fadeOut(tween(160)),
+                ) {
                     OutlinedButton(
                         onClick = {
                             newSectionTitle = ""
@@ -2359,6 +2666,9 @@ private fun ControlCenter2DGrid(
     onResizeItem: (itemId: String, spanX: Int, spanY: Int) -> Unit,
     onSwapItems: (firstId: String, secondId: String) -> Unit,
     onCommitOrder: (List<String>) -> Unit,
+    bandKey: String = "",
+    itemsBeforeBand: Int = 0,
+    onBandSnapshot: ((BandPlacementSnapshot) -> Unit)? = null,
     onAddItem: () -> Unit = {},
     onRemoveItem: (itemId: String) -> Unit,
     onInspectItem: (DashboardGridItemEntity) -> Unit,
@@ -2412,9 +2722,20 @@ private fun ControlCenter2DGrid(
 
     val guideColor = MaterialTheme.colorScheme.onSurface
     val performanceMode = LocalPerformanceMode.current
-    val jigglePhase: State<Float> = if (performanceMode || !isEditMode) {
-        remember { mutableFloatStateOf(0f) }
-    } else {
+    // Amplitude ramps in/out with edit mode (read in each tile's draw phase),
+    // so neither entering nor exiting teleports the wobble angle.
+    val jiggleProgress: State<Float> = animateFloatAsState(
+        targetValue = if (isEditMode) 1f else 0f,
+        animationSpec = effectsSpring(),
+        label = "gridJiggleProgress",
+    )
+    // The infinite transition only exists while editing idle (never ticks
+    // forever outside edit mode). Outside edit the phase is frozen at its
+    // last editing value, so exit rotation = sin(frozen) * ramp decays
+    // monotonically to 0 as jiggleProgress -> 0 instead of teleporting.
+    val idleEdit = isEditMode && !performanceMode
+    val frozenJigglePhase = remember { mutableFloatStateOf(0f) }
+    val jigglePhase: State<Float> = if (idleEdit) {
         rememberInfiniteTransition(label = "gridJiggle").animateFloat(
             initialValue = 0f,
             targetValue = (PI * 2.0).toFloat(),
@@ -2424,6 +2745,11 @@ private fun ControlCenter2DGrid(
             ),
             label = "gridJigglePhase",
         )
+    } else {
+        frozenJigglePhase
+    }
+    SideEffect {
+        if (idleEdit) frozenJigglePhase.floatValue = jigglePhase.value
     }
     val slotColor = MaterialTheme.colorScheme.primary
     val guideAlpha by animateFloatAsState(
@@ -2483,6 +2809,22 @@ private fun ControlCenter2DGrid(
             placeItemsOn2DGrid(effectiveItems, effectiveCols, data.recentToolsRows)
         }
 
+        fun bandSnapshot(origin: Offset): BandPlacementSnapshot = BandPlacementSnapshot(
+            bandKey = bandKey,
+            placed = placement.placed,
+            origin = origin,
+            stepPx = geometry.stepPx,
+            cellPx = geometry.cellPx,
+            gapPx = geometry.gapPx,
+            heightPx = if (placement.totalRows > 0) {
+                geometry.cellPx * placement.totalRows + geometry.gapPx * (placement.totalRows - 1)
+            } else {
+                0f
+            },
+            itemsBeforeBand = itemsBeforeBand,
+        )
+        SideEffect { onBandSnapshot?.invoke(bandSnapshot(gestures.gridOrigin)) }
+
         val targetHeightPx = run {
             // In edit mode reserve one extra row for the "add tile" ghost so
             // the dashed plus is always reachable at the end of the grid.
@@ -2507,6 +2849,7 @@ private fun ControlCenter2DGrid(
                         if (shift.getDistance() > 0.5f) gestures.dragCenter += shift
                     }
                     gestures.gridOrigin = o
+                    onBandSnapshot?.invoke(bandSnapshot(o))
                 }
                 .layout { measurable, constraints ->
                     val h = totalHeightPx.roundToInt().coerceAtLeast(0)
@@ -2556,6 +2899,7 @@ private fun ControlCenter2DGrid(
                         isEditMode = isEditMode,
                         showToolLabels = showToolLabels,
                         jigglePhase = jigglePhase,
+                        jiggleProgress = jiggleProgress,
                         jiggleIndex = index,
                         tool = toolsByRoute[placedItem.item.refId],
                         action = actionsById[placedItem.item.refId],
@@ -2576,7 +2920,11 @@ private fun ControlCenter2DGrid(
                     )
                 }
             }
-            if (isEditMode) {
+            AnimatedVisibility(
+                visible = isEditMode,
+                enter = fadeIn(tween(200)) + scaleIn(fastSpatialSpring()),
+                exit = fadeOut(tween(160)) + scaleOut(tween(160)),
+            ) {
                 val ghostRow = placement.totalRows
                 val strokeWidth = 1.5.dp
                 Box(
@@ -2623,6 +2971,7 @@ private fun BoxScope.GridCell(
     isEditMode: Boolean,
     showToolLabels: Boolean,
     jigglePhase: State<Float>,
+    jiggleProgress: State<Float>,
     jiggleIndex: Int,
     tool: ToolItem?,
     action: CustomActionEntity?,
@@ -2662,11 +3011,6 @@ private fun BoxScope.GridCell(
     val currentOnInspect by rememberUpdatedState(onInspectItem)
     val currentOnRemove by rememberUpdatedState(onRemoveItem)
 
-    val wasEditMode = remember { mutableStateOf(isEditMode) }
-    val isExitingEdit = wasEditMode.value && !isEditMode
-    LaunchedEffect(isEditMode) {
-        wasEditMode.value = isEditMode
-    }
     LaunchedEffect(coordinator?.item?.id) {
         if (gestures.draggingId == item.id && coordinator?.item?.id != item.id) {
             gestures.probe = null
@@ -2682,12 +3026,19 @@ private fun BoxScope.GridCell(
         geometry.spanPx(placed.spanX).roundToInt(),
         geometry.spanPx(placed.spanY).roundToInt(),
     )
-    val positionSpec: AnimationSpec<IntOffset> =
-        if (isDragging || isExitingEdit || !isEditMode) snap() else spatialSpring()
+    // Spatial spring in both directions (edit entry and exit morph instead
+    // of snapping); snap only while this cell itself is dragged/resized.
+    // Neighbours of a dragged tile use the fast spring so the visual
+    // landing tracks the logical order sooner.
+    val positionSpec: AnimationSpec<IntOffset> = when {
+        isDragging || isResizing -> snap()
+        gestures.draggingId != null -> fastSpatialSpring()
+        else -> spatialSpring()
+    }
     val animOffset by animateIntOffsetAsState(targetOffset, positionSpec, label = "cellOffset")
     val animSize by animateIntSizeAsState(
         targetSize,
-        if (isExitingEdit) snap() else settledSpring(),
+        if (isDragging || isResizing) snap() else settledSpring(),
         label = "cellSize",
     )
 
@@ -2757,7 +3108,8 @@ private fun BoxScope.GridCell(
     // edge auto-scroll loop (and the blocked host sync) alive forever.
     DisposableEffect(item.id) {
         onDispose {
-            if (gestures.draggingId == item.id) {
+            val wasDragging = gestures.draggingId == item.id
+            if (wasDragging) {
                 gestures.probe = null
                 gestures.draggingId = null
                 // Disposed mid-drag: finish() below resolves home/section
@@ -2771,7 +3123,9 @@ private fun BoxScope.GridCell(
                 gestures.resizePreview = null
             }
             if (gestures.settlingId == item.id) gestures.settlingId = null
-            currentCoordinator?.finish(item.id)
+            if (wasDragging && currentCoordinator?.item?.id == item.id) {
+                currentCoordinator?.finish(item.id)
+            }
         }
     }
 
@@ -2799,6 +3153,7 @@ private fun BoxScope.GridCell(
     // apart from a lift after an external cancel already reverted state.
     var cancelEpochAtDragStart by remember { mutableIntStateOf(coordinator?.cancelEpoch ?: 0) }
     var probeRetryPending by remember { mutableStateOf(false) }
+    var probeRetryCount by remember { mutableIntStateOf(0) }
     LaunchedEffect(coordinator?.cancelEpoch) {
         val co = coordinator ?: return@LaunchedEffect
         if (co.cancelEpoch == lastCancelEpoch) return@LaunchedEffect
@@ -2822,20 +3177,22 @@ private fun BoxScope.GridCell(
     fun probeReorder() {
         val co = coordinator
         if (co != null && !canProbeReorder(co.pageBusy, co.edge, co.isOverOtherHome)) {
-            // Gated by the page-switch cooldown / edge dwell / other-home
-            // hover: a still finger produces no further drag events once
-            // the gate clears, so re-probe shortly instead of dropping
-            // the swap until the finger next moves.
-            if (!probeRetryPending) {
+            // Gated by page-switch busy / edge dwell / other-home hover: a
+            // still finger produces no further drag events once the gate
+            // clears, so re-probe shortly (bounded: 4 x 200ms) instead of
+            // dropping the swap until the finger next moves.
+            if (!probeRetryPending && probeRetryCount < 4 && gestures.draggingId == item.id) {
                 probeRetryPending = true
+                probeRetryCount++
                 scope.launch {
-                    delay(250)
+                    delay(200)
                     probeRetryPending = false
                     if (gestures.draggingId == item.id) probeReorder()
                 }
             }
             return
         }
+        probeRetryCount = 0
         val g = latestGeometry
         // Use the user's finger position so large multi-column/multi-row cards target accurately.
         val c = gestures.dragCenter + gestures.fingerOffset
@@ -2871,6 +3228,7 @@ private fun BoxScope.GridCell(
                 reordered.removeAt(from)
                 reordered.add(to.coerceIn(0, reordered.size), item.id)
                 orderChanged = true
+                co?.originOrderedIds = reordered
                 currentOnReorder(reordered)
             }
         } else if (!swapRetryPending) {
@@ -2940,6 +3298,11 @@ private fun BoxScope.GridCell(
             return
         }
         dragActiveThisCell = false
+        // Captured before finish(): the commitDragDrop path (when present)
+        // already carried this origin order, so committing it again below
+        // would double-write the reorder.
+        val commitHandledOrder = coordinator?.originOrderedIds != null &&
+            coordinator?.hasCommitDragDrop == true
         val crossed = coordinator?.finish(item.id) == true
         gestures.probe = null
         if (crossed) {
@@ -2952,7 +3315,7 @@ private fun BoxScope.GridCell(
             // and other tiles keep their new order either way round.
             if (orderChanged) {
                 orderChanged = false
-                currentOnCommit()
+                if (!commitHandledOrder) currentOnCommit()
             }
             return
         }
@@ -2966,7 +3329,7 @@ private fun BoxScope.GridCell(
         gestures.draggingId = null
         if (orderChanged) {
             orderChanged = false
-            currentOnCommit()
+            if (!commitHandledOrder) currentOnCommit()
         }
         if (openMenuOrOptions) {
             if (latestEditMode) {
@@ -3003,6 +3366,7 @@ private fun BoxScope.GridCell(
     val reorderModifier = if (GridItemCapabilities.forItem(item.itemType, item.refId).canMove) {
         Modifier.pointerInput(item.id) {
             var moved = false
+            var attemptedMove = false
             var wasEditModeOnStart = false
             var dragBegun = false
             var startCenter = Offset.Zero
@@ -3019,6 +3383,7 @@ private fun BoxScope.GridCell(
                 if (gestures.resizingId != null) return false
                 if (coordinator?.isDragging == true && coordinator.item?.id != item.id) return false
                 dragBegun = true
+                probeRetryCount = 0
                 transferred = false
                 gestures.dragCenter = pendingCenter
                 gestures.fingerOffset = pendingDown - Offset(animSize.width / 2f, animSize.height / 2f)
@@ -3047,6 +3412,7 @@ private fun BoxScope.GridCell(
                 onDragStart = { down ->
                     vibrationManager?.vibrateLongClick()
                     moved = false
+                    attemptedMove = false
                     dragBegun = false
                     wasEditModeOnStart = latestEditMode
                     startCenter = baseCenter()
@@ -3055,16 +3421,17 @@ private fun BoxScope.GridCell(
                     if (wasEditModeOnStart) {
                         beginActiveDrag()
                     } else {
-                        // Android Home Screen flow: long-press enters edit mode & opens menu;
-                        // if user keeps finger down and drags, menu closes and drag begins.
+                        // Long-press enters edit mode but does NOT open the
+                        // menu yet: onDragEnd opens it only if the drag never
+                        // began (lift without move). Opening it here made menu
+                        // and drag fight over the same lift.
                         onEnterEditMode()
-                        showContextMenu = true
                     }
                 },
                 onDragEnd = {
                     if (dragBegun) {
-                        endDrag(openMenuOrOptions = !moved && wasEditModeOnStart)
-                    } else if (!wasEditModeOnStart) {
+                        endDrag(openMenuOrOptions = !moved && !attemptedMove && wasEditModeOnStart)
+                    } else if (!wasEditModeOnStart && !attemptedMove) {
                         showContextMenu = true
                     }
                 },
@@ -3078,9 +3445,15 @@ private fun BoxScope.GridCell(
                     if (dragBegun && gestures.draggingId != item.id) return@detectDragGesturesAfterLongPress
                     pendingCenter += dragAmount
                     if (!moved && (pendingCenter - startCenter).getDistance() > viewConfiguration.touchSlop) {
-                        moved = true
-                        showContextMenu = false
-                        beginActiveDrag()
+                        // Attempted move is tracked independently of begin
+                        // success (menu gating uses it); moved/menu-dismiss
+                        // only once the drag actually began, and a failed
+                        // begin retries on the next onDrag.
+                        attemptedMove = true
+                        if (beginActiveDrag()) {
+                            moved = true
+                            showContextMenu = false
+                        }
                     }
                     if (dragBegun && gestures.draggingId == item.id) {
                         gestures.dragCenter = pendingCenter
@@ -3170,9 +3543,18 @@ private fun BoxScope.GridCell(
                     translationX = t.x
                     translationY = t.y
                     val entrance = appear.value
-                    val idleEdit = isEditMode && gestures.draggingId == null &&
-                        gestures.resizingId == null && !performanceMode
-                    val wobble = if (idleEdit) sin(jigglePhase.value + jiggleIndex * 0.85f) else 0f
+                    // Jiggle amplitude ramped by the grid: starts at 0 on edit
+                    // entry and fades out on exit instead of teleporting.
+                    // Phase is only read while the ramp is non-zero, so idle
+                    // tiles outside edit mode pay no draw invalidation.
+                    val jiggleAmp = jiggleProgress.value
+                    val idleEdit = gestures.draggingId == null &&
+                        gestures.resizingId == null && !performanceMode && jiggleAmp > 0.001f
+                    val wobble = if (idleEdit) {
+                        sin(jigglePhase.value + jiggleIndex * 0.85f) * jiggleAmp
+                    } else {
+                        0f
+                    }
                     rotationZ = wobble * 0.35f
                     val s = tileScale * (1f + wobble * 0.004f) *
                         (0.92f + 0.08f * entrance) * (0.8f + 0.2f * removeProgress)
