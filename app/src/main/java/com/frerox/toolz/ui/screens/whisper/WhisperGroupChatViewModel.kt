@@ -464,7 +464,7 @@ class WhisperGroupChatViewModel @Inject constructor(
                         pending = it.pending.filterNot { p -> p.localId in deliveredClientIds },
                         isLoading = false,
                         hasMore = list.size >= PAGE_SIZE,
-                        degraded = m.degraded,
+                        degraded = m.degraded || groupId in repository.groupHeadDivergentIds.value,
                         isSending = false,
                         isUploadingImage = false,
                         receipts = receipts,
@@ -483,7 +483,7 @@ class WhisperGroupChatViewModel @Inject constructor(
             }.onFailure { e ->
                 _uiState.update {
                     it.copy(
-                        membership = m, isLoading = false, degraded = m.degraded,
+                        membership = m, isLoading = false, degraded = m.degraded || groupId in repository.groupHeadDivergentIds.value,
                         isSending = false, isUploadingImage = false, error = err(e),
                     )
                 }
