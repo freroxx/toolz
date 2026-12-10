@@ -184,7 +184,7 @@ Whisper is Toolz's built-in messenger: a friend-gated, end-to-end encrypted chat
 - **Offline-first:** messages sealed and queued (Room outbox, FIFO ≤100) while offline, auto-flushed by WorkManager when back online.
 - **Rich features:** read receipts, typing indicators, replies, reactions, image sharing, delete for everyone, hide chats, mute & block.
 
-> **Beta notice:** Whisper uses a custom end-to-end encryption construction. It received an internal code audit in December 2026 (crypto/session, groups, Daily Ups, local persistence, Supabase SQL/edge); that audit is not a third-party security certification, and Whisper must not be described as independently audited or guaranteed secure. Only v3 ratchet messages are designed for forward secrecy, subject to the documented limits (consumed-key retention, on-device plaintext caches, v2 fallback). See [`WHISPER.md`](WHISPER.md) §3.4/§14 and [`PRIVACY.md`](PRIVACY.md) for residuals.
+> **Beta notice:** Whisper uses a custom end-to-end encryption construction. It received an internal code audit in December 2026 (crypto/session, groups, Daily Ups, local persistence, Supabase SQL/edge); that audit is not a third-party security certification, and Whisper must not be described as independently audited or guaranteed secure. Only v3 ratchet messages are designed for forward secrecy, subject to the documented limits (consumed-key retention, on-device plaintext caches, v2 fallback). See [`WHISPER.md`](docs/WHISPER.md) §3.4/§14 and [`PRIVACY.md`](PRIVACY.md) for residuals.
 
 ---
 

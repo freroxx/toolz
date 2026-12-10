@@ -31,7 +31,7 @@ import javax.inject.Singleton
  * FirebaseMessagingService.onMessageReceived so the UnifiedPush push service —
  * and any future transport — shares a single implementation (F-Droid swap).
  *
- * Privacy contract (WHISPER.md §11): the payload carries NO message content.
+ * Privacy contract (docs/WHISPER.md §11): the payload carries NO message content.
  * On webpush targets the ping travels as an RFC 8291-encrypted blob and may
  * include human names (senderName, groupName, actorName, posterName). On PLAIN
  * targets (ntfy/NextPush) the edge function scrubs every name key — that

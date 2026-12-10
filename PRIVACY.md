@@ -18,7 +18,7 @@ scheduled yourself.
 Processing in this section happens on this device. If a feature needs a network step first, the bullet says so.
 
 - **Background Remover** — ONNX Runtime Mobile 1.32.0 inference on your photos.
-  Models download once from GitHub Releases (see `BR-MODELS.md`), then inference,
+  Models download once from GitHub Releases (see `docs/BR-MODELS.md`), then inference,
   guided-filter matting, and PNG export are fully offline.
 - **Scanner / barcodes** — ZXing (`com.google.zxing:core` 3.5.4) on-device.
   No ML Kit, no cloud vision.
@@ -143,7 +143,7 @@ Processing in this section happens on this device. If a feature needs a network 
 - `https://github.com/danielgatis/rembg/releases/download/v0.0.0/…` (u2netp, ISNet,
   BiRefNet) + `https://github.com/PeterL1n/RobustVideoMatting/releases/…` (RVM).
   Trigger: Model Hub → Download (Pro/Ultra ask for Wi-Fi consent on metered
-  connections). Verified by size + SHA-256 (see `BR-MODELS.md`); quarantine on mismatch.
+  connections). Verified by size + SHA-256 (see `docs/BR-MODELS.md`); quarantine on mismatch.
 
 ### Updates
 - `https://api.github.com/repos/freroxx/toolz/releases/latest` (GitHub Release API) +
@@ -243,7 +243,7 @@ Processing in this section happens on this device. If a feature needs a network 
   on its basis. The audit's headline findings (X3DH identity/signer pinning,
   rotation-certificate minting, group-log integrity, signup/username/bundle
   metering) were fixed in the December 2026 follow-up pass; remaining
-  residuals are documented in `WHISPER.md` §14 (first-contact TOFU windows,
+  residuals are documented in `docs/WHISPER.md` §14 (first-contact TOFU windows,
   group-chain publishing scheduled next release, legacy-AAD flag pending
   fleet counters, profiles presence product decision).
   The server and the push relay can see who talks to whom (usernames and IDs,
@@ -268,7 +268,7 @@ Processing in this section happens on this device. If a feature needs a network 
   username-availability checks move to the `whisper_check_username_available()`
   RPC (30 checks/hour for signed-in callers, 1-bit boolean answer; the
   December 2026 audit found the anon path insufficiently metered — tracked
-  residual, see `WHISPER.md` §14); profile search keeps its
+  residual, see `docs/WHISPER.md` §14); profile search keeps its
   2-character minimum query gate.
 - Delete-for-everyone writes a sender-only tombstone that the server content
   guard explicitly allows (all other payload edits stay immutable).

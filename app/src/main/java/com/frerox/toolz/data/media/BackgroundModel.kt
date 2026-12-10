@@ -21,7 +21,7 @@ package com.frerox.toolz.data.media
  * Curated lineup for Background Removal (2026 revamp).
  *
  * All models are downloaded on-demand through the Model Hub — nothing ships in the APK.
- * See BR-MODELS.md (repo root) for the full audit trail: source, license, SHA-256.
+ * See docs/BR-MODELS.md for the full audit trail: source, license, SHA-256.
  *
  * Tiers:
  * - FAST    — U²-Net+ ONNX: general subjects, small download, CPU-friendly.
