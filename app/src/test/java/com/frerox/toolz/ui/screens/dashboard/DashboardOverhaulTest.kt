@@ -322,6 +322,93 @@ class DashboardOverhaulTest {
     }
 
     @Test
+    fun `section drop validity requires resolvable section on effective home`() {
+        // Same-home cross-section and cross-home into the hovered section pass.
+        assertTrue(isValidSectionDrop("homeA", "homeA", "secB", "secA"))
+        assertTrue(isValidSectionDrop("homeB", "homeB", "secB", "secA"))
+        // Held tile with no section may drop into any valid section.
+        assertTrue(isValidSectionDrop("homeA", "homeA", "secB", null))
+        // Foreign-home sticky section (probes pause at edges after a switch).
+        assertFalse(isValidSectionDrop("homeA", "homeB", "secA", "secC"))
+        // Unknown/deleted section must not pass (finish falls back to home).
+        assertFalse(isValidSectionDrop(null, "homeA", "secGone", "secA"))
+        // Same section is not a cross-section move; nulls never pass.
+        assertFalse(isValidSectionDrop("homeA", "homeA", "secA", "secA"))
+        assertFalse(isValidSectionDrop("homeA", "homeA", null, "secA"))
+        assertFalse(isValidSectionDrop("homeA", null, "secB", "secA"))
+    }
+
+    @Test
+    fun `reorder probe gates on page busy edge and other-home hover`() {
+        assertTrue(canProbeReorder(pageBusy = false, edge = 0, isOverOtherHome = false))
+        assertFalse(canProbeReorder(pageBusy = true, edge = 0, isOverOtherHome = false))
+        assertFalse(canProbeReorder(pageBusy = false, edge = 1, isOverOtherHome = false))
+        assertFalse(canProbeReorder(pageBusy = false, edge = -1, isOverOtherHome = false))
+        assertFalse(canProbeReorder(pageBusy = false, edge = 0, isOverOtherHome = true))
+    }
+
+    @Test
+    fun `edge hysteresis fold needs genuine exit before a second switch`() {
+        // Mirrors the overlay: previousDir advances once per collected
+        // centre sample, then distinct dirs drive the dwell.
+        fun dirsFor(samples: List<Float>): List<Int> {
+            var previousDir = 0
+            val out = mutableListOf<Int>()
+            for (x in samples) {
+                val dir = edgeDirForTileCenter(x, 1080, 90f, 54f, previousDir)
+                previousDir = dir
+                if (out.lastOrNull() != dir) out += dir
+            }
+            return out
+        }
+        // Jitter inside the hysteresis band does not re-trigger or cancel.
+        assertEquals(
+            listOf(0, 1),
+            dirsFor(listOf(500f, 1000f, 945f, 1000f, 950f)),
+        )
+        // Genuine exit past the band, then band-only re-entry stays 0:
+        // a second switch requires hitting the enter zone again.
+        assertEquals(
+            listOf(0, 1, 0, 1),
+            dirsFor(listOf(500f, 1000f, 930f, 945f, 1000f)),
+        )
+        // Fast pass straight through the zone and back out within samples.
+        assertEquals(
+            listOf(0, 1, 0),
+            dirsFor(listOf(500f, 1000f, 500f)),
+        )
+    }
+
+    @Test
+    fun `finish does not advance cancel epoch but cancel does`() {
+        val coordinator = HomeDragCoordinator(
+            canSwitchHome = { true },
+            switchHome = {},
+            dropOnHome = { _, _ -> },
+            titleOf = { it },
+        )
+        val item = DashboardGridItemEntity(
+            "t1", "homeA", GridItemType.TOOL, "timer", 0, spanX = 1, spanY = 1, sectionId = "secA",
+        )
+        coordinator.begin(item, IntSize(80, 80), Offset(90f, 90f), Offset(50f, 50f)) {}
+        assertEquals(0, coordinator.cancelEpoch)
+        coordinator.finish("t1")
+        // A normal lift must not look like an external cancel to cells.
+        assertEquals(0, coordinator.cancelEpoch)
+
+        coordinator.begin(item, IntSize(80, 80), Offset(90f, 90f), Offset(50f, 50f)) {}
+        coordinator.cancel()
+        assertEquals(1, coordinator.cancelEpoch)
+        // BackHandler + system-cancel racing to cancel the same drag:
+        // a second cancel is a harmless no-op beyond the epoch bump.
+        coordinator.cancel()
+        assertEquals(2, coordinator.cancelEpoch)
+        assertFalse(coordinator.isDragging)
+        assertFalse(coordinator.pageBusy)
+        assertEquals(null, coordinator.hoverHomeId)
+    }
+
+    @Test
     fun `action registry and params payload round-trip`() {
         assertNotNull(ToolActionRegistry.findById("timer_start_preset"))
         assertNotNull(ToolActionRegistry.findById("music_most_played"))
