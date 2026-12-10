@@ -35,10 +35,20 @@ class BackupWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         return try {
             NotificationHelper.createAllChannels(appContext)
-            // Scheduled backups run unattended without a user password, so exclude
-            // WHISPER_HISTORY which requires password-protected encryption.
+            // Scheduled backups run unattended without a user password, so
+            // exclude everything that must never be written unprotected:
+            // WHISPER_HISTORY (readable messages), PASSWORDS + AI_KEYS
+            // (credentials) and WHISPER_ACCESS (access files, some legacy
+            // ones readable). The result lands in public Documents.
+            val excluded = setOf(
+                com.frerox.toolz.data.backup.BackupItem.WHISPER_HISTORY,
+                com.frerox.toolz.data.backup.BackupItem.PASSWORDS,
+                com.frerox.toolz.data.backup.BackupItem.AI_KEYS,
+                com.frerox.toolz.data.backup.BackupItem.WHISPER_ACCESS,
+                com.frerox.toolz.data.backup.BackupItem.CLIPBOARD,
+            )
             val scheduledItems = com.frerox.toolz.data.backup.BackupItem.entries
-                .filter { it != com.frerox.toolz.data.backup.BackupItem.WHISPER_HISTORY }
+                .filter { it !in excluded }
                 .toSet()
             val result = backupManager.exportReusableBackup(
                 reason = "scheduled",

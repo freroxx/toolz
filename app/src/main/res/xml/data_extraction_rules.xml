@@ -32,6 +32,11 @@
         <exclude domain="sharedpref" path="whisper_self_leg.xml" />
         <exclude domain="sharedpref" path="whisper_story_seen.xml" />
         <exclude domain="sharedpref" path="whisper_undo_buffer.xml" />
+        <exclude domain="sharedpref" path="toolz_vault_prefs.xml" />
+        <exclude domain="sharedpref" path="whisper_saved_accounts.xml" />
+        <exclude domain="sharedpref" path="whisper_daily_ups_prefs.xml" />
+        <exclude domain="sharedpref" path="whisper_device_identity.xml" />
+        <exclude domain="sharedpref" path="whisper_notified_msg_ids.xml" />
         <exclude domain="file" path="whisper_sessions" />
     </cloud-backup>
     <device-transfer>
@@ -58,6 +63,11 @@
         <exclude domain="sharedpref" path="whisper_self_leg.xml" />
         <exclude domain="sharedpref" path="whisper_story_seen.xml" />
         <exclude domain="sharedpref" path="whisper_undo_buffer.xml" />
+        <exclude domain="sharedpref" path="toolz_vault_prefs.xml" />
+        <exclude domain="sharedpref" path="whisper_saved_accounts.xml" />
+        <exclude domain="sharedpref" path="whisper_daily_ups_prefs.xml" />
+        <exclude domain="sharedpref" path="whisper_device_identity.xml" />
+        <exclude domain="sharedpref" path="whisper_notified_msg_ids.xml" />
         <exclude domain="file" path="whisper_sessions" />
     </device-transfer>
     <!--
