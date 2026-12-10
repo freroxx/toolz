@@ -262,9 +262,9 @@
     <string name="st_Whisper_Public">Público</string>
     <string name="st_Whisper_Fingerprint_Title">Minha impressão digital de criptografia</string>
     <string name="st_Whisper_Fingerprint_Desc">Compartilhe com seus amigos para que possam verificar sua identidade. A impressão digital é gerada a partir da chave deste dispositivo e nunca sai dele.</string>
-        <string name="st_Whisper_Badge_Fs">E2EE · Sigilo perfeito</string>
-    <string name="st_Whisper_Fs_Title">Sigilo perfeito ativo</string>
-    <string name="st_Whisper_Fs_Desc">Cada mensagem é selada com sua própria chave de uso único, destruída logo após o uso — nem mesmo uma chave de identidade comprometida pode decifrar suas mensagens anteriores.</string>
+        <string name="st_Whisper_Badge_Fs">E2EE · Sigilo perfeito (v3)</string>
+    <string name="st_Whisper_Fs_Title">Sigilo perfeito (mensagens v3)</string>
+    <string name="st_Whisper_Fs_Desc">Mensagens v3 mais recentes usam chaves por mensagem que avançam, então uma chave de identidade comprometida depois não deve expor mensagens v3 anteriores. O fallback antigo v2 não tem sigilo perfeito.</string>
     <string name="st_Whisper_Locked_Message">Esta mensagem não pode mais ser decifrada neste aparelho</string>
     <string name="st_Whisper_Aubup_PermissionNeeded_Title">Acesso a arquivos necessário</string>
     <string name="st_Whisper_Aubup_PermissionNeeded_Desc">O Whisper precisa de acesso a todos os arquivos para encontrar seu arquivo de acesso nos Downloads automaticamente. Conceda e escaneie novamente.</string>
@@ -414,7 +414,7 @@
     <string name="st_Whisper_Error_AubupEncryptionFailed">Falha ao criptografar o arquivo de acesso com o código Whisper fornecido.</string>
     <string name="st_Whisper_Beta_Badge">BETA</string>
     <string name="st_Whisper_Beta_Warning_Title">Whisper Beta</string>
-    <string name="st_Whisper_Beta_Warning_Desc">O Whisper está em desenvolvimento ativo. As mensagens são criptografadas de ponta a ponta com sigilo perfeito: cada mensagem usa uma chave de uso único destruída após o uso. Recursos podem mudar enquanto aprimoramos a experiência — seu feedback é bem-vindo!</string>
+    <string name="st_Whisper_Beta_Warning_Desc">O Whisper está em desenvolvimento ativo. As mensagens são criptografadas de ponta a ponta com um protocolo personalizado (auditado internamente em dez. de 2026 — não auditado de forma independente nem certificado). Apenas mensagens v3 têm sigilo perfeito; o fallback antigo v2 não tem. Recursos podem mudar enquanto aprimoramos a experiência — seu feedback é bem-vindo!</string>
     <string name="st_Whisper_Beta_Warning_Confirm">Eu Entendo</string>
     <!-- Whisper: Onboarding -->
     <string name="st_Whisper_Onboarding_Title1">Converse livremente</string>
@@ -422,7 +422,7 @@
     <string name="st_Whisper_Onboarding_Title2">Encontre sua gente</string>
     <string name="st_Whisper_Onboarding_Desc2">Encontre pessoas pelo nome del Whisper ou navegue por sugestões baseadas em amigos em comum — nunca pela sua lista de contatos. Se ocultar do descobrimento é um botão, e sempre funciona.</string>
     <string name="st_Whisper_Onboarding_Title3">Trancado, depois esquecido</string>
-    <string name="st_Whisper_Onboarding_Desc3">Suas mensagens são protegidas com criptografia de ponta a ponta e sigilo perfeito: cada mensagem recebe sua própria chave de uso único, criada no seu aparelho e destruída assim que usada. Nem mesmo uma chave de identidade roubada pode revelar suas conversas anteriores.</string>
+    <string name="st_Whisper_Onboarding_Desc3">Suas mensagens são seladas com criptografia de ponta a ponta no seu aparelho. Mensagens v3 mais recentes também têm sigilo perfeito; mensagens antigas de fallback, não.</string>
     <string name="st_Whisper_Onboarding_Title4">Seja dono da sua identidade</string>
     <string name="st_Whisper_Onboarding_Desc4">Sua conta é um token aleatório gerado neste aparelho — sem e-mail, sem número, sem senha para vazar. Guarde-o uma vez no cofre e o acesso é seu para sempre.</string>
     <string name="st_Whisper_Onboarding_GetStarted">Comece sua Jornada</string>
@@ -4788,7 +4788,7 @@
     <string name="lw_back_and_forth">Ida e volta</string>
     <string name="lw_loop_transition">Transição do loop</string>
     <string name="lw_none">Nenhuma</string>
-    <string name="lw_fade">Fade</string>
+    <string name="lw_fade">Esmaecimento</string>
     <string name="lw_soft_blur">Desfoque suave</string>
     <string name="lw_tap_open_widgets">Abrir Widgets vivos</string>
     <string name="lw_tap_open_tool">Abrir uma ferramenta</string>
@@ -4816,6 +4816,23 @@
     <string name="lw_next_under_minute">menos de um minuto</string>
     <string name="lw_next_min">%1$d min</string>
     <string name="lw_next_hours_min">%1$d h %2$d min</string>
+    <string name="lw_next_hours">%1$d h</string>
+    <string name="lw_already_importing">Uma importação já está em andamento</string>
+    <string name="lw_import_retry">Tentar novamente</string>
+    <string name="lw_video_loading">Lendo o vídeo…</string>
+    <string name="lw_photo_skipped">Próxima foto mostrada</string>
+    <string name="lw_name_required">Dê um nome a este widget</string>
+    <string name="lw_untitled">Sem título</string>
+    <string name="lw_duration_ms">%1$d ms</string>
+    <string name="lw_leave_title">Parar esta importação?</string>
+    <string name="lw_leave_body">Se sair agora, a importação em andamento será cancelada.</string>
+    <string name="lw_leave_keep">Continuar importando</string>
+    <string name="lw_leave_anyway">Sair e cancelar</string>
+    <string name="lw_import_note_animation_truncated">Apenas os primeiros %1$d segundos foram mantidos.</string>
+    <plurals name="lw_preview_skipped">
+        <item quantity="one">Não foi possível carregar %1$d quadro para a prévia</item>
+        <item quantity="other">Não foi possível carregar %1$d quadros para a prévia</item>
+    </plurals>
     <string name="lw_import_reading_gif">Lendo GIF</string>
     <string name="lw_import_adding_photo">Adicionando foto</string>
     <string name="lw_import_adding_photos">Adicionando fotos</string>

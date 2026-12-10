@@ -262,9 +262,9 @@
     <string name="st_Whisper_Public">Público</string>
     <string name="st_Whisper_Fingerprint_Title">Mi huella de cifrado</string>
     <string name="st_Whisper_Fingerprint_Desc">Compártela con tus amigos para que puedan verificar tu identidad. La huella se genera a partir de la clave de este dispositivo y nunca lo abandona.</string>
-        <string name="st_Whisper_Badge_Fs">E2EE · Secreto perfecto</string>
-    <string name="st_Whisper_Fs_Title">Secreto perfecto activo</string>
-    <string name="st_Whisper_Fs_Desc">Cada mensaje se sella con su propia clave de un solo uso que se destruye tras usarla — ni siquiera una clave de identidad comprometida puede descifrar tus mensajes anteriores.</string>
+        <string name="st_Whisper_Badge_Fs">E2EE · Secreto perfecto (v3)</string>
+    <string name="st_Whisper_Fs_Title">Secreto perfecto (mensajes v3)</string>
+    <string name="st_Whisper_Fs_Desc">Los mensajes v3 más recientes usan claves por mensaje que avanzan, por lo que una clave de identidad comprometida más tarde no debería exponer los mensajes v3 anteriores. El respaldo heredado v2 no tiene secreto perfecto.</string>
     <string name="st_Whisper_Locked_Message">Este mensaje ya no se puede descifrar en este dispositivo</string>
     <string name="st_Whisper_Aubup_PermissionNeeded_Title">Se necesita acceso a archivos</string>
     <string name="st_Whisper_Aubup_PermissionNeeded_Desc">Whisper necesita acceso a todos los archivos para encontrar automáticamente tu archivo de acceso en Descargas. Concédelo y vuelve a escanear.</string>
@@ -414,7 +414,7 @@
     <string name="st_Whisper_Error_AubupEncryptionFailed">No se pudo cifrar el archivo de acceso con el código Whisper proporcionado.</string>
     <string name="st_Whisper_Beta_Badge">BETA</string>
     <string name="st_Whisper_Beta_Warning_Title">Whisper Beta</string>
-    <string name="st_Whisper_Beta_Warning_Desc">Whisper está en desarrollo activo. Los mensajes están cifrados de extremo a extremo con confidencialidad anticipada: cada mensaje usa una clave de un solo uso que se destruye tras usarla. Las funciones pueden cambiar mientras pulimos la experiencia — ¡tus comentarios son bienvenidos!</string>
+    <string name="st_Whisper_Beta_Warning_Desc">Whisper está en desarrollo activo. Los mensajes están cifrados de extremo a extremo con un protocolo personalizado (auditado internamente en dic. de 2026 — no auditado de forma independiente ni certificado). Solo los mensajes v3 tienen secreto perfecto; el respaldo heredado v2 no. Las funciones pueden cambiar mientras pulimos la experiencia — ¡tus comentarios son bienvenidos!</string>
     <string name="st_Whisper_Beta_Warning_Confirm">Entiendo</string>
     <!-- Whisper: Onboarding -->
     <string name="st_Whisper_Onboarding_Title1">Chatea libremente</string>
@@ -422,7 +422,7 @@
     <string name="st_Whisper_Onboarding_Title2">Encuentra a tu gente</string>
     <string name="st_Whisper_Onboarding_Desc2">Encuentra personas por su nombre de Whisper o explora sugerencias basadas en amigos en común — nunca desde tu lista de contactos. Ocultarte del descubrimiento es un interruptor, y siempre funciona.</string>
     <string name="st_Whisper_Onboarding_Title3">Bloqueado y olvidado</string>
-    <string name="st_Whisper_Onboarding_Desc3">Tus mensajes están protegidos con cifrado de extremo a extremo y secreto perfecto: cada mensaje recibe su propia clave de un solo uso, creada en tu dispositivo y destruida en cuanto se usa. Ni siquiera una clave de identidad robada puede revelar tus conversaciones anteriores.</string>
+    <string name="st_Whisper_Onboarding_Desc3">Tus mensajes se sellan con cifrado de extremo a extremo en tu dispositivo. Los mensajes v3 más recientes también tienen secreto perfecto; los mensajes heredados no.</string>
     <string name="st_Whisper_Onboarding_Title4">Eres dueño de tu identidad</string>
     <string name="st_Whisper_Onboarding_Desc4">Tu cuenta es un token aleatorio generado en este dispositivo — sin correo, sin número, sin contraseña que filtrar. Guárdalo una vez en tu bóveda y el inicio de sesión es tuyo para siempre.</string>
     <string name="st_Whisper_Onboarding_GetStarted">Comienza tu viaje</string>
@@ -4846,6 +4846,23 @@
     <string name="lw_next_under_minute">menos de un minuto</string>
     <string name="lw_next_min">%1$d min</string>
     <string name="lw_next_hours_min">%1$d h %2$d min</string>
+    <string name="lw_next_hours">%1$d h</string>
+    <string name="lw_already_importing">Ya hay una importación en curso</string>
+    <string name="lw_import_retry">Reintentar</string>
+    <string name="lw_video_loading">Leyendo el video…</string>
+    <string name="lw_photo_skipped">Foto siguiente mostrada</string>
+    <string name="lw_name_required">Ponle un nombre a este widget</string>
+    <string name="lw_untitled">Sin título</string>
+    <string name="lw_duration_ms">%1$d ms</string>
+    <string name="lw_leave_title">¿Detener esta importación?</string>
+    <string name="lw_leave_body">Si sales ahora, se cancelará la importación en curso.</string>
+    <string name="lw_leave_keep">Seguir importando</string>
+    <string name="lw_leave_anyway">Salir y cancelar</string>
+    <string name="lw_import_note_animation_truncated">Solo se conservaron los primeros %1$d segundos.</string>
+    <plurals name="lw_preview_skipped">
+        <item quantity="one">No se pudo cargar %1$d fotograma para la vista previa</item>
+        <item quantity="other">No se pudieron cargar %1$d fotogramas para la vista previa</item>
+    </plurals>
     <string name="lw_import_reading_gif">Leyendo GIF</string>
     <string name="lw_import_adding_photo">Añadiendo foto</string>
     <string name="lw_import_adding_photos">Añadiendo fotos</string>

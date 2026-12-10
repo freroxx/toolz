@@ -263,9 +263,9 @@
     <string name="st_Whisper_Public">Public</string>
     <string name="st_Whisper_Fingerprint_Title">My Encryption Fingerprint</string>
     <string name="st_Whisper_Fingerprint_Desc">Share this with friends so they can verify your identity. The fingerprint is generated from the key on this device and never leaves it.</string>
-        <string name="st_Whisper_Badge_Fs">E2EE · Forward secrecy</string>
-    <string name="st_Whisper_Fs_Title">Forward secrecy active</string>
-    <string name="st_Whisper_Fs_Desc">Every message is sealed with its own one-time key that is destroyed right after use — even a compromised identity key cannot decrypt your past messages.</string>
+        <string name="st_Whisper_Badge_Fs">E2EE · Forward secrecy (v3)</string>
+    <string name="st_Whisper_Fs_Title">Forward secrecy (v3 messages)</string>
+    <string name="st_Whisper_Fs_Desc">Newer v3 ratchet messages use advancing per-message keys, so a later identity-key compromise should not expose earlier v3 messages. The legacy v2 fallback has no forward secrecy.</string>
     <string name="st_Whisper_Locked_Message">This message can no longer be decrypted on this device</string>
     <string name="st_Whisper_Aubup_PermissionNeeded_Title">File access needed</string>
     <string name="st_Whisper_Aubup_PermissionNeeded_Desc">Whisper needs All-files access to find your Access File in Downloads automatically. Grant it, then rescan.</string>
@@ -358,6 +358,7 @@
     <string name="st_Whisper_QrMismatchTitle">Possible impersonation!</string>
     <string name="st_Whisper_QrMismatchDesc">The scanned code does NOT match the safety number computed on this device for %s\'s encryption key. Someone may be impersonating them or intercepting your messages. Do NOT accept this key.</string>
     <string name="st_Whisper_Error_QrInvalid">That is not a Whisper verification code.</string>
+    <string name="st_Whisper_Error_QrLegacy">This code uses the old format. Ask them to show a new verification code from the updated app.</string>
     <string name="st_Whisper_AcceptAnyway">Accept anyway</string>
     <string name="st_Whisper_FriendRequestSent">Friend request sent</string>
     <string name="st_Whisper_FriendRequestReceived">Friend request received</string>
@@ -420,7 +421,7 @@
     <string name="st_Whisper_Error_AubupEncryptionFailed">Failed to encrypt access file with the provided Whisper Code.</string>
     <string name="st_Whisper_Beta_Badge">BETA</string>
     <string name="st_Whisper_Beta_Warning_Title">Whisper Beta</string>
-    <string name="st_Whisper_Beta_Warning_Desc">Whisper is in active development. Messages are end-to-end encrypted with per-message forward secrecy: each message uses a one-time key that is destroyed after use. Features may change while we polish the experience — feedback is welcome! Uses custom E2EE, not independently audited. Only v3 ratchet messages have forward secrecy.</string>
+    <string name="st_Whisper_Beta_Warning_Desc">Whisper is in active development. Messages are end-to-end encrypted with a custom protocol (internally code-audited Dec 2026 — not independently audited or certified). Only v3 ratchet messages have forward secrecy; the legacy v2 fallback does not. Features may change while we polish the experience — feedback is welcome!</string>
     <string name="st_Whisper_Beta_Warning_Confirm">I Understand</string>
     <!-- Whisper: Onboarding -->
     <string name="st_Whisper_Onboarding_Title1">Chat Without Limits</string>
@@ -428,7 +429,7 @@
     <string name="st_Whisper_Onboarding_Title2">Intuitive Discovery</string>
     <string name="st_Whisper_Onboarding_Desc2">Find people by their Whisper name, or browse suggestions built from mutual friends — never from your contact list. Hiding from discovery is one switch, and it always works.</string>
     <string name="st_Whisper_Onboarding_Title3">Locked, Then Forgotten</string>
-    <string name="st_Whisper_Onboarding_Desc3">Messages are sealed with end-to-end encryption and forward secrecy: every message gets its own one-time key, created on your device and destroyed the moment it is used. Even a stolen identity key cannot reveal your past conversations.</string>
+    <string name="st_Whisper_Onboarding_Desc3">Messages are sealed with end-to-end encryption on your device. Newer (v3) ratchet messages also have forward secrecy; older fallback messages do not.</string>
     <string name="st_Whisper_Onboarding_Title4">You Own Your Identity</string>
     <string name="st_Whisper_Onboarding_Desc4">Your account is a random token generated on this device — no email, no phone number, no password to leak. Save it once in your vault and you own your login forever.</string>
     <string name="st_Whisper_Onboarding_GetStarted">Begin Your Journey</string>
@@ -1915,6 +1916,7 @@
     <string name="st_Backup_Progress_WhisperHistory">Whisper message history…</string>
     <string name="st_Backup_History_RequiresPassword">Whisper history can only be exported with password protection.</string>
     <string name="st_Backup_History_RequiresPasswordHint">Whisper history contains readable messages, so a password is required.</string>
+    <string name="st_Backup_Credentials_RequireSecretHint">Password Vault and AI keys are credentials, so this backup must be PIN- or password-protected.</string>
     <string name="st_Backup_Protect_Title">Protect this backup?</string>
     <string name="st_Backup_Protect_Desc">Password protection encrypts the whole archive, including the Password Vault and database key it contains.</string>
     <string name="st_Backup_Protect_Pin">6-digit PIN</string>
@@ -2097,12 +2099,20 @@
     <string name="st_PasswordVaultScreen_c3d4">Autofill is active ✓</string>
     <string name="st_PasswordVaultScreen_e5f6">Autofill settings</string>
     <string name="st_PasswordVaultScreen_g7h8">Import CSV</string>
+    <string name="st_PasswordVaultScreen_export_csv">Export CSV</string>
+    <string name="st_PasswordVaultScreen_export_warning_title">Export plaintext CSV?</string>
+    <string name="st_PasswordVaultScreen_export_warning_text">This file will contain every password in plain text. Anyone who opens it can read your vault. Store it somewhere encrypted and delete it when you are done.</string>
+    <string name="st_PasswordVaultScreen_export_done">Vault exported</string>
     <string name="st_PasswordVaultScreen_i9j0">Vault actions</string>
     <string name="st_PasswordVaultScreen_k1l2">Password Generator</string>
     <string name="st_PasswordVaultScreen_m3n4">Add Credential</string>
     <string name="st_PasswordVaultScreen_o5p6">Total</string>
     <string name="st_PasswordVaultScreen_q7r8">Breached</string>
     <string name="st_PasswordVaultScreen_s9t0">Weak</string>
+    <string name="st_PasswordVaultScreen_gate_unavailable">No strong biometric or device credential is available on this device. Set a screen lock or enrol a fingerprint in system Settings, then try again.</string>
+    <string name="st_PasswordVaultScreen_duplicate_account">This account is already in your vault</string>
+    <string name="st_PasswordVaultScreen_reused_banner">%1$d passwords are reused across entries. Reuse means one breach exposes several accounts — give each entry its own password.</string>
+    <string name="st_PasswordVaultScreen_reused_badge">Reused</string>
     <string name="st_PasswordVaultScreen_u1v2">Search vault…</string>
     <string name="st_PasswordVaultScreen_w3x4">Clear search</string>
     <string name="st_PasswordVaultScreen_y5z6">Scan vault</string>
@@ -4940,6 +4950,23 @@
     <string name="lw_next_under_minute">under a minute</string>
     <string name="lw_next_min">%1$d min</string>
     <string name="lw_next_hours_min">%1$d h %2$d min</string>
+    <string name="lw_next_hours">%1$d h</string>
+    <string name="lw_already_importing">An import is already running</string>
+    <string name="lw_import_retry">Retry</string>
+    <string name="lw_video_loading">Reading video…</string>
+    <string name="lw_photo_skipped">Next photo shown</string>
+    <string name="lw_name_required">Give this widget a name</string>
+    <string name="lw_untitled">Untitled</string>
+    <string name="lw_duration_ms">%1$d ms</string>
+    <string name="lw_leave_title">Stop this import?</string>
+    <string name="lw_leave_body">Leaving now cancels the import in progress.</string>
+    <string name="lw_leave_keep">Keep importing</string>
+    <string name="lw_leave_anyway">Leave and cancel</string>
+    <string name="lw_import_note_animation_truncated">Only the first %1$d seconds were kept.</string>
+    <plurals name="lw_preview_skipped">
+        <item quantity="one">%1$d frame couldn’t be loaded for the preview</item>
+        <item quantity="other">%1$d frames couldn’t be loaded for the preview</item>
+    </plurals>
     <string name="lw_import_reading_gif">Reading GIF</string>
     <string name="lw_import_adding_photo">Adding photo</string>
     <string name="lw_import_adding_photos">Adding photos</string>

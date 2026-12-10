@@ -262,9 +262,9 @@
     <string name="st_Whisper_Public">Public</string>
     <string name="st_Whisper_Fingerprint_Title">Mon empreinte de chiffrement</string>
     <string name="st_Whisper_Fingerprint_Desc">Partagez-la avec vos amis pour qu\'ils puissent vérifier votre identité. L\'empreinte est générée à partir de la clé de cet appareil et ne la quitte jamais.</string>
-        <string name="st_Whisper_Badge_Fs">E2EE · Secret parfait</string>
-    <string name="st_Whisper_Fs_Title">Secret parfait actif</string>
-    <string name="st_Whisper_Fs_Desc">Chaque message est scellé avec sa propre clé à usage unique, détruite juste après usage — même une clé d\'identité compromise ne peut pas déchiffrer vos messages passés.</string>
+        <string name="st_Whisper_Badge_Fs">E2EE · Secret parfait (v3)</string>
+    <string name="st_Whisper_Fs_Title">Secret parfait (messages v3)</string>
+    <string name="st_Whisper_Fs_Desc">Les messages v3 récents utilisent des clés par message qui avancent, donc une clé d\'identité compromise plus tard ne devrait pas exposer les messages v3 antérieurs. L\'ancien repli v2 n\'a pas de secret parfait.</string>
     <string name="st_Whisper_Locked_Message">Ce message ne peut plus être déchiffré sur cet appareil</string>
     <string name="st_Whisper_Aubup_PermissionNeeded_Title">Accès aux fichiers requis</string>
     <string name="st_Whisper_Aubup_PermissionNeeded_Desc">Whisper a besoin de l\'accès à tous les fichiers pour trouver automatiquement votre fichier d\'accès dans Téléchargements. Accordez-le, puis relancez l\'analyse.</string>
@@ -414,7 +414,7 @@
     <string name="st_Whisper_Error_AubupEncryptionFailed">Échec du chiffrement du fichier d\'accès avec le code Whisper fourni.</string>
     <string name="st_Whisper_Beta_Badge">BÊTA</string>
     <string name="st_Whisper_Beta_Warning_Title">Whisper Bêta</string>
-    <string name="st_Whisper_Beta_Warning_Desc">Whisper est en developpement actif. Les messages sont chiffres de bout en bout avec confidentialite prospective : chaque message utilise une cle a usage unique detruite apres usage. Des fonctionnalites peuvent evoluer pendant que nous peaufinons l\'experience — vos retours sont les bienvenus !</string>
+    <string name="st_Whisper_Beta_Warning_Desc">Whisper est en développement actif. Les messages sont chiffrés de bout en bout avec un protocole personnalisé (audité en interne en déc. 2026 — ni audité de façon indépendante, ni certifié). Seuls les messages v3 ont le secret parfait ; l\'ancien repli v2 ne l\'a pas. Des fonctionnalités peuvent évoluer pendant que nous peaufinons l\'expérience — vos retours sont les bienvenus !</string>
     <string name="st_Whisper_Beta_Warning_Confirm">Je comprends</string>
     <!-- Whisper: Onboarding -->
     <string name="st_Whisper_Onboarding_Title1">Discutez librement</string>
@@ -422,7 +422,7 @@
     <string name="st_Whisper_Onboarding_Title2">Trouvez vos proches</string>
     <string name="st_Whisper_Onboarding_Desc2">Trouvez les gens par leur nom Whisper ou parcourez les suggestions basées sur vos amis communs — jamais votre liste de contacts. Se masquer de la découverte tient en un interrupteur, et ça marche toujours.</string>
     <string name="st_Whisper_Onboarding_Title3">Verrouillé, puis oublié</string>
-    <string name="st_Whisper_Onboarding_Desc3">Vos messages sont protégés par un chiffrement de bout en bout à secret parfait : chaque message reçoit sa propre clé à usage unique, créée sur votre appareil et détruite dès qu\'elle est utilisée. Même une clé d\'identité volée ne peut pas révéler vos conversations passées.</string>
+    <string name="st_Whisper_Onboarding_Desc3">Vos messages sont scellés par un chiffrement de bout en bout sur votre appareil. Les messages v3 récents ont aussi le secret parfait ; les anciens messages de repli ne l\'ont pas.</string>
     <string name="st_Whisper_Onboarding_Title4">Possédez votre identité</string>
     <string name="st_Whisper_Onboarding_Desc4">Votre compte est un jeton aléatoire généré sur cet appareil — pas d\'e-mail, pas de numéro, pas de mot de passe à fuiter. Sauvegardez-le une fois dans votre coffre et il est à vous pour toujours.</string>
     <string name="st_Whisper_Onboarding_GetStarted">Commencer votre voyage</string>
@@ -4823,6 +4823,23 @@ La plupart des optimisations nécessitent Shizuku pour un accès shell privilég
     <string name="lw_next_under_minute">moins d’une minute</string>
     <string name="lw_next_min">%1$d min</string>
     <string name="lw_next_hours_min">%1$d h %2$d min</string>
+    <string name="lw_next_hours">%1$d h</string>
+    <string name="lw_already_importing">Une importation est déjà en cours</string>
+    <string name="lw_import_retry">Réessayer</string>
+    <string name="lw_video_loading">Lecture de la vidéo…</string>
+    <string name="lw_photo_skipped">Photo suivante affichée</string>
+    <string name="lw_name_required">Donnez un nom à ce widget</string>
+    <string name="lw_untitled">Sans titre</string>
+    <string name="lw_duration_ms">%1$d ms</string>
+    <string name="lw_leave_title">Arrêter cet import ?</string>
+    <string name="lw_leave_body">Si vous partez maintenant, l’importation en cours sera annulée.</string>
+    <string name="lw_leave_keep">Continuer l’importation</string>
+    <string name="lw_leave_anyway">Quitter et annuler</string>
+    <string name="lw_import_note_animation_truncated">Seules les %1$d premières secondes ont été conservées.</string>
+    <plurals name="lw_preview_skipped">
+        <item quantity="one">Impossible de charger %1$d image pour l’aperçu</item>
+        <item quantity="other">Impossible de charger %1$d images pour l’aperçu</item>
+    </plurals>
     <string name="lw_import_reading_gif">Lecture du GIF</string>
     <string name="lw_import_adding_photo">Ajout de la photo</string>
     <string name="lw_import_adding_photos">Ajout des photos</string>
