@@ -165,10 +165,12 @@ class WhisperAuthManager @Inject constructor(
 
     /**
      * Sybil gate for account creation (20261005): asks `whisper-signup-gate`
-     * whether this IP may create another account (5/day). Fail-open on
-     * transport errors (edge not deployed yet, offline) so a broken gate
-     * never bricks signup; fail-closed ONLY on an explicit 429, which
-     * means the quota service is healthy and the caller is over budget.
+     * whether this IP may create another account (5/day). Fail-CLOSED
+     * (audit H4, Dec 2026): transport errors, unexpected codes and the
+     * unofficial-build 428 all block signup with a retryable message.
+     * Login paths never call this gate, so a gate outage blocks only NEW
+     * signups, never existing accounts. (A modified client can still call
+     * GoTrue directly — true enforcement needs a server auth hook.)
      */
     private suspend fun checkSignupAllowed(): Result<Unit> = runCatching {
         val response = runCatching {
@@ -182,9 +184,16 @@ class WhisperAuthManager @Inject constructor(
                     readTimeoutMs = 15_000,
                 ),
             )
-        }.getOrElse { return@runCatching }
-        if (response.code == 429) {
-            error("Too many signups from your network right now. Please try again tomorrow.")
+        }.getOrElse {
+            error("Could not verify signup availability. Check your connection and try again.")
+        }
+        when {
+            response.code == 429 ->
+                error("Too many signups from your network right now. Please try again tomorrow.")
+            response.isUnofficialBuildBlocked ->
+                error("Unofficial build blocked - install official Toolz APK")
+            response.code !in 200..299 ->
+                error("Signup verification unavailable right now. Please try again in a moment.")
         }
     }
 

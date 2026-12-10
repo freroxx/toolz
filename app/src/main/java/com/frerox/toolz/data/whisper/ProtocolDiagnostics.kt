@@ -57,6 +57,12 @@ object ProtocolDiagnostics {
         counters.merge(counter, 1L, Long::plus)
     }
 
+    /** Seeds a counter with a persisted cumulative total (audit A-7). */
+    fun addToCounter(counter: String, delta: Long) {
+        if (delta == 0L) return
+        counters.merge(counter, delta, Long::plus)
+    }
+
     fun snapshot(): List<String> = synchronized(buf) { buf.toList() }
 
     fun clear() {

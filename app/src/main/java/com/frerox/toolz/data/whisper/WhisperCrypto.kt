@@ -464,6 +464,11 @@ class WhisperCrypto @Inject constructor(
         if (LEGACY_AAD_FALLBACK_ENABLED && legacyFallbackRetireAllowed()) {
             ProtocolDiagnostics.log("crypto: legacy-AAD fallback retire window OPEN — evaluate counters, then flip")
         }
+        // Audit A-7: seed the diagnostics counters from the persisted totals so
+        // an export shows cumulative legacy-AAD usage, not just this process.
+        for ((key, total) in legacyAadFallbackTotals()) {
+            if (total > 0) ProtocolDiagnostics.addToCounter(key, total)
+        }
 
         // V5 canary — see notes above for the no-implicit-reset contract.
         if (activeAliasPrefSet()) {
@@ -679,18 +684,18 @@ class WhisperCrypto @Inject constructor(
                 // Legacy rows predating AAD binding: decrypt without it. Gated by
                 // LEGACY_AAD_FALLBACK_ENABLED — see the H-3 note in the companion — and
                 // V3-FIX: additionally scoped to pre-cutoff rows only.
-                // P0 TELEMETRY: retirement gate for LEGACY_AAD_FALLBACK_ENABLED — the
-                // flip may only happen once this counter reads ~0 across the fleet.
-                ProtocolDiagnostics.increment("crypto.legacyAadFallback.message")
+                // Audit A-7: count only AFTER a successful legacy open (and
+                // persist cumulatively) — the retirement flip needs successes.
                 val legacyCipher = Cipher.getInstance("AES/GCM/NoPadding")
                 legacyCipher.init(Cipher.DECRYPT_MODE, secretKey, gcmSpec)
                 val legacyPlainBytes = legacyCipher.doFinal(cipherBytes)
+                recordLegacyAadFallback("message")
                 String(legacyPlainBytes, Charsets.UTF_8)
             } else {
                 null
             }
         } catch (e: Exception) {
-            android.util.Log.e("WhisperCrypto", "Decryption failed: ${e.message}")
+            android.util.Log.e("WhisperCrypto", "Decryption failed: ${e.javaClass.simpleName}")
             null
         }
     }
@@ -745,14 +750,14 @@ class WhisperCrypto @Inject constructor(
             }.getOrNull()
             if (bound != null) return bound
             if (!LEGACY_AAD_FALLBACK_ENABLED || !legacyFallbackAllowed(messageCreatedAtEpochMs)) return null
-            // P0 TELEMETRY: see decryptMessage — retirement gate for the flag flip.
-            ProtocolDiagnostics.increment("crypto.legacyAadFallback.attachment")
             val legacy = Cipher.getInstance("AES/GCM/NoPadding")
             legacy.init(Cipher.DECRYPT_MODE, secretKey, gcmSpec)
             legacy.updateAAD(ATTACHMENT_AAD)
-            legacy.doFinal(cipherBytes)
+            val legacyPlain = legacy.doFinal(cipherBytes)
+            recordLegacyAadFallback("attachment")
+            legacyPlain
         } catch (e: Exception) {
-            android.util.Log.w("WhisperCrypto", "Attachment decryption failed: ${e.message}")
+            android.util.Log.w("WhisperCrypto", "Attachment decryption failed: ${e.javaClass.simpleName}")
             null
         }
     }
@@ -762,6 +767,27 @@ class WhisperCrypto @Inject constructor(
     // silently bound AAD to senderId="" receiverId="", producing replayable ciphertext.
     // They had no remaining callers and have been deleted — every caller must pass the
     // real (senderId, receiverId) pair.
+
+    // Audit A-7: cumulative persisted legacy-AAD fallback successes — the
+    // fleet-retirement evidence for LEGACY_AAD_FALLBACK_ENABLED. Counts only
+    // successful legacy opens (see decryptMessage/decryptAttachment).
+    private fun recordLegacyAadFallback(kind: String) {
+        ProtocolDiagnostics.increment("crypto.legacyAadFallback.$kind")
+        runCatching {
+            val prefs = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+            val key = "legacy_aad_fallback_${kind}_total"
+            prefs.edit().putLong(key, prefs.getLong(key, 0L) + 1).apply()
+        }
+    }
+
+    /** Persisted cumulative legacy-AAD fallback totals, keyed by diagnostics counter name. */
+    fun legacyAadFallbackTotals(): Map<String, Long> = runCatching {
+        val prefs = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+        mapOf(
+            "crypto.legacyAadFallback.message" to prefs.getLong("legacy_aad_fallback_message_total", 0L),
+            "crypto.legacyAadFallback.attachment" to prefs.getLong("legacy_aad_fallback_attachment_total", 0L),
+        )
+    }.getOrDefault(emptyMap())
 
     fun isCurrentPublicKey(publicKeyBase64: String?): Boolean =
         !publicKeyBase64.isNullOrBlank() && publicKeyBase64 == getPublicKeyBase64()

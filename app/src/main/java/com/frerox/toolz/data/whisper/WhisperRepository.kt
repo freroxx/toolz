@@ -757,18 +757,32 @@ class WhisperRepository @Inject constructor(
         receiverId: String,
         receiverPubKey: String?,
         senderId: String,
+        // Audit M11: story descriptors must seal ONLY to the recipient's
+        // current server key (or a cert-chained successor) — never to a
+        // pinned key the peer has rotated away from (dead private half =
+        // permanently unreadable leg that still publishes).
+        currentServerKeyOnly: Boolean = false,
     ): String? {
         val raw = recipientKeyCandidates(receiverId).toMutableMap()
         receiverPubKey?.let { raw.putIfAbsent(WhisperEnvelope.keyId(it), it) }
         val pinned = keyTrustStore.knownKey(receiverId)
-        // Explicit loop (not associateWith): rotationCertFor is suspend.
+        // Explicit loop (not associateWith): record fetch is suspend.
         // The pinned key needs no cert — the chain filter keeps it
         // unconditionally — so skip its round trip on the send hot path.
-        val certs = LinkedHashMap<String, String?>(raw.size)
+        val records = LinkedHashMap<String, WireProtocol.RotationCertRecord?>(raw.size)
         for (pub in raw.values) {
-            certs[pub] = if (pub == pinned) null else rotationCertFor(pub)
+            records[pub] = if (pub == pinned) null else rotationCertRecordFor(pub)
         }
-        val candidates = filterKeysChainedToPinned(pinned, raw, certs).toMutableMap()
+        val candidates = filterKeysChainedToPinned(
+            pinned, raw, records,
+            pinnedSignerB64 = keyTrustStore.pinnedSigner(receiverId),
+            lastCounter = lastRotationCounterFor(receiverId),
+        ).toMutableMap()
+        if (currentServerKeyOnly && receiverPubKey != null && receiverPubKey != pinned) {
+            // The pinned leg is dead weight: the peer destroyed that private
+            // half at rotation. Seal only to the current/chained key.
+            candidates.remove(WhisperEnvelope.keyId(pinned ?: ""))
+        }
         val droppedUnchained = raw.size - candidates.size
         if (droppedUnchained > 0) {
             ProtocolDiagnostics.increment("send.unchainedKeyDropped")
@@ -806,16 +820,49 @@ class WhisperRepository @Inject constructor(
      * publishing cannot establish, advance or disturb any session state.
      * Null means "no trusted key for this recipient" — callers fail closed.
      */
-    internal suspend fun sealStaticEnvelope(content: String, toUserId: String): String? {
-        val freshPubKey = if (recipientKeyCandidates(toUserId).isEmpty()) {
-            getProfile(toUserId).getOrNull()?.publicKey
+    /**
+     * Audit M11 preflight: true only when a story descriptor for [userId]
+     * would seal to a READABLE key — the server's current key, chained to
+     * the pin by a valid ROTv2 cert (verified against the pinned signer).
+     * A pinned-but-rotated-away key (dead private half) must fail here,
+     * before any upload, instead of publishing an unreadable leg.
+     */
+    internal suspend fun storyRecipientKeyFor(userId: String): String? {
+        val fresh = getProfile(userId, forceRefresh = true).getOrNull()?.publicKey
+        val pinned = keyTrustStore.knownKey(userId)
+        val chained = if (!fresh.isNullOrBlank() && fresh != pinned) {
+            val record = rotationCertRecordFor(fresh)
+            val signer = keyTrustStore.pinnedSigner(userId)
+            record != null && !signer.isNullOrBlank() && WireProtocol.verifyRotationCert(
+                pinned ?: "", fresh, record.certB64,
+                record.counter, record.tsMs, lastRotationCounterFor(userId),
+                signer, maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
+            )
         } else {
-            null
+            false
+        }
+        return WireProtocol.storyRecipientKey(pinned, fresh, chained)
+    }
+
+    internal suspend fun canSealStaticTo(userId: String): Boolean =
+        storyRecipientKeyFor(userId) != null
+
+    internal suspend fun sealStaticEnvelope(content: String, toUserId: String): String? {
+        // Audit M11: always resolve the CURRENT server key and require a
+        // readable recipient (see storyRecipientKeyFor). Null fails closed
+        // and publishes nothing.
+        val recipientKey = storyRecipientKeyFor(toUserId) ?: run {
+            ProtocolDiagnostics.increment("story.sealDeadPin")
+            val freshKid = getProfile(toUserId, forceRefresh = true).getOrNull()?.publicKey
+                ?.let { WhisperEnvelope.keyId(it) } ?: "?"
+            if (receiveKeyNotified.add("$toUserId|$freshKid")) _receiveKeyChanged.tryEmit(toUserId)
+            return null
         }
         return buildEnvelopeString(
             content = content,
             receiverId = toUserId,
-            receiverPubKey = freshPubKey,
+            receiverPubKey = recipientKey,
+            currentServerKeyOnly = true,
             senderId = myId,
         )
     }

@@ -176,7 +176,9 @@ class WhisperSessionFactory @Inject constructor(
                 SessionCrypto.sharedSecret(ikPriv, spkPub),
                 SessionCrypto.sharedSecret(ekPriv, ikB),
                 SessionCrypto.sharedSecret(ekPriv, spkPub),
-                SessionCrypto.sharedSecret(ekPriv, opkPubBytes),
+                requireNotNull(SessionCrypto.sharedSecret(ekPriv, opkPubBytes)) {
+                    "null OPK DH result (low-order peer key)"
+                },
             )
         } else {
             kdf(
@@ -233,7 +235,9 @@ class WhisperSessionFactory @Inject constructor(
                 SessionCrypto.sharedSecret(spkPriv, ikAPub),
                 SessionCrypto.sharedSecret(ikMe, ekAPub),
                 SessionCrypto.sharedSecret(spkPriv, ekAPub),
-                SessionCrypto.sharedSecret(opkPriv, ekAPub),
+                requireNotNull(SessionCrypto.sharedSecret(opkPriv, ekAPub)) {
+                    "null OPK DH result (low-order peer key)"
+                },
             )
         } else {
             kdf(
@@ -381,7 +385,10 @@ class WhisperSessionFactory @Inject constructor(
                 EdgeFunctionClient.Request(
                     function = "whisper-bundle-fetch",
                     jsonBody = """{"account":"$peerId","consume_opk":$consumeOpk}""",
-                    authMode = EdgeFunctionClient.AuthMode.ANON,
+                    // USER (signed-in) JWT: the edge verifies caller identity
+                    // for quotas + OPK consumption (audit M5). Old edges
+                    // accepted any bearer, so this is upgrade-safe.
+                    authMode = EdgeFunctionClient.AuthMode.USER,
                     connectTimeoutMs = 10_000,
                     readTimeoutMs = 15_000,
                 ),
@@ -484,8 +491,14 @@ class WhisperSessionFactory @Inject constructor(
     /** Signal-spec framing: 0xFF pad ‖ concat(DHs) → HKDF-SHA256(32). */
     private fun kdf(vararg dh: ByteArray?): ByteArray {
         require(dh.isNotEmpty()) { "no DH inputs" }
-        // Trailing null = absent OPK slot (legitimate); skip it.
-        val parts = dh.filterNotNull()
+        // A null DH result means a low-order/invalid peer public key was
+        // rejected by SessionCrypto. Only the trailing slot may be null
+        // (absent OPK); a null anywhere else is a crafted bundle/header
+        // and must hard-fail — silently dropping a DH factor would derive
+        // a divergent, weakened session key.
+        val slots = dh.toList()
+        require(slots.dropLast(1).none { it == null }) { "null DH result (low-order peer key)" }
+        val parts = slots.filterNotNull()
         require(parts.isNotEmpty()) { "no DH inputs" }
         val ikm = ByteArray(32) { 0xFF.toByte() } + parts.reduce { acc, b -> acc + b }
         return SessionCrypto.hkdfSha256(ikm, ByteArray(32), "WhisperX3DH-v1".toByteArray(), 32)

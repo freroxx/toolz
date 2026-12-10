@@ -281,6 +281,14 @@ suspend fun WhisperRepository.publishDailyUp(
             "audience too large (${audience.size})"
         }
 
+        // Audit M11 preflight: every audience leg must seal to a READABLE
+        // current key BEFORE upload — a friend who rotated their ECDH key
+        // (pin now dead) would otherwise receive a permanently locked
+        // descriptor while the story still publishes. Draft is kept.
+        for (friendId in audience) {
+            check(canSealStaticTo(friendId)) { "locked story" }
+        }
+
         val prep = preprocessDailyUpPhoto(appContext, photoBytes, mimeType)
         val photo = when (prep) {
             is DailyUpPhotoPreparation.Ready -> prep.photo
@@ -773,7 +781,7 @@ suspend fun WhisperRepository.deleteDailyUp(storyId: String): Result<Unit> = run
     // Local row dies regardless: the server row is now delete_pending and any
     // later sync would prune it anyway.
     storyLocalDao.delete(storyId)
-    runCatching { plaintextVault.forget("own_story_desc:$storyId") }
+    runCatching { plaintextVault.forget(me, "own_story_desc:$storyId") }
     runCatching {
         val local = ownCopy ?: return@runCatching
         storyIo(WhisperDailyUpsConfig.IMAGE_TIMEOUT_MS) {
