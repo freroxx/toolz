@@ -5,6 +5,7 @@ import com.frerox.toolz.data.dashboard.DashboardGridItemEntity
 import com.frerox.toolz.data.dashboard.DashboardWidgetRef
 import com.frerox.toolz.data.dashboard.GridItemType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -196,5 +197,94 @@ class DashboardPlacementQaTest {
         assertEquals(Color.White, onAccent(Color(0xFF1E3A8A)))
         assertEquals(Color.White, onAccent(Color(0xFF8534CE)))
         assertEquals(Color.White, onAccent(Color.Black))
+    }
+
+    @Test
+    fun `hide-when-empty widgets drop out in normal view only`() {
+        val stats = item("s", type = GridItemType.WIDGET, ref = DashboardWidgetRef.STATS, spanX = 4, spanY = 1)
+        val recent = item("r", type = GridItemType.WIDGET, ref = DashboardWidgetRef.RECENT_TOOLS, spanX = 4, spanY = 1)
+        val notesWidget = item("n", type = GridItemType.WIDGET, ref = DashboardWidgetRef.QUICK_NOTES, spanX = 4, spanY = 2)
+        val tool = item("t")
+        val featured = item("f", type = GridItemType.WIDGET, ref = DashboardWidgetRef.FEATURED, spanX = 4, spanY = 2)
+        val all = listOf(stats, recent, notesWidget, tool, featured)
+
+        fun visible(isEdit: Boolean, hasRecent: Boolean, hasNotes: Boolean) =
+            visibleDashboardGridItems(all, isEdit, hasRecent, hasNotes).map { it.id }
+
+        // Both empty: only the two hide-when-empty widgets go; order kept.
+        assertEquals(listOf("s", "t", "f"), visible(false, hasRecent = false, hasNotes = false))
+        // Each widget hides independently of the other.
+        assertEquals(listOf("s", "r", "t", "f"), visible(false, hasRecent = true, hasNotes = false))
+        assertEquals(listOf("s", "n", "t", "f"), visible(false, hasRecent = false, hasNotes = true))
+        // Data present: nothing filtered.
+        assertEquals(listOf("s", "r", "n", "t", "f"), visible(false, hasRecent = true, hasNotes = true))
+        // Edit mode keeps every item so empty widgets stay reachable.
+        assertEquals(listOf("s", "r", "n", "t", "f"), visible(true, hasRecent = false, hasNotes = false))
+    }
+
+    @Test
+    fun `hide-when-empty predicate never hides tools or other widgets`() {
+        val recent = item("r", type = GridItemType.WIDGET, ref = DashboardWidgetRef.RECENT_TOOLS)
+        val notesWidget = item("n", type = GridItemType.WIDGET, ref = DashboardWidgetRef.QUICK_NOTES)
+
+        assertTrue(isHideWhenEmptyWidget(recent, hasVisibleRecentTools = false, hasNotes = true))
+        assertFalse(isHideWhenEmptyWidget(recent, hasVisibleRecentTools = true, hasNotes = false))
+        assertTrue(isHideWhenEmptyWidget(notesWidget, hasVisibleRecentTools = true, hasNotes = false))
+        assertFalse(isHideWhenEmptyWidget(notesWidget, hasVisibleRecentTools = false, hasNotes = true))
+
+        assertFalse(isHideWhenEmptyWidget(item("t"), hasVisibleRecentTools = false, hasNotes = false))
+        assertFalse(
+            isHideWhenEmptyWidget(
+                item("s", type = GridItemType.WIDGET, ref = DashboardWidgetRef.STATS),
+                hasVisibleRecentTools = false, hasNotes = false,
+            ),
+        )
+        assertFalse(
+            isHideWhenEmptyWidget(
+                item("f", type = GridItemType.WIDGET, ref = DashboardWidgetRef.FEATURED),
+                hasVisibleRecentTools = false, hasNotes = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `recent visibility follows resolved routes, not the raw list`() {
+        val routes = setOf("timer", "notepad")
+
+        assertFalse(hasVisibleRecentTool(emptyList(), routes))
+        // Stale routes only: the widget would render nothing, so it hides.
+        assertFalse(hasVisibleRecentTool(listOf("gone", "also_gone"), routes))
+        assertTrue(hasVisibleRecentTool(listOf("gone", "timer"), routes))
+        assertTrue(hasVisibleRecentTool(listOf("notepad"), routes))
+        // No live tools at all (e.g. categories not loaded/filtered away).
+        assertFalse(hasVisibleRecentTool(listOf("timer"), emptySet()))
+    }
+
+    @Test
+    fun `hidden widget takes no grid rows and neighbours reflow`() {
+        val notesWidget = item(
+            "n", type = GridItemType.WIDGET, ref = DashboardWidgetRef.QUICK_NOTES, spanX = 2, spanY = 2,
+        )
+        val a = item("a")
+        val b = item("b")
+        val items = listOf(notesWidget, a, b)
+
+        // Unfiltered, the 2x2 notes widget forces a second row.
+        assertEquals(2, placeItemsOn2DGrid(items, maxCols = 4).totalRows)
+
+        val visible = visibleDashboardGridItems(
+            items, isEditMode = false, hasVisibleRecentTools = true, hasNotes = false,
+        )
+        val placed = placeItemsOn2DGrid(visible, maxCols = 4)
+        assertEquals(listOf("a", "b"), placed.placed.map { it.item.id })
+        assertEquals(1, placed.totalRows)
+        assertNoOverlaps(placed, maxCols = 4)
+
+        // A section holding only hidden widgets filters to nothing.
+        val onlyNotes = visibleDashboardGridItems(
+            listOf(notesWidget), isEditMode = false, hasVisibleRecentTools = true, hasNotes = false,
+        )
+        assertEquals(emptyList<DashboardGridItemEntity>(), onlyNotes)
+        assertEquals(0, placeItemsOn2DGrid(onlyNotes, maxCols = 4).totalRows)
     }
 }

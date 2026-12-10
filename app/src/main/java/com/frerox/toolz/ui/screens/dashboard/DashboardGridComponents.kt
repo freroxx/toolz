@@ -247,6 +247,53 @@ fun placeItemsOn2DGrid(
 }
 
 /**
+ * Whether [recentTools] resolves to anything the dashboard would actually
+ * show, given the tool routes currently available (the same category list
+ * `RecentSection` resolves against). Stale routes for removed/filtered
+ * tools do not count: a widget holding only those renders nothing.
+ */
+fun hasVisibleRecentTool(recentTools: List<String>, availableRoutes: Set<String>): Boolean =
+    recentTools.any { it in availableRoutes }
+
+/**
+ * Whether [item] is a hide-when-empty widget (Quick notes / Recently used)
+ * with nothing to show. The widget stays in the stored layout: it is only
+ * dropped at render time, so it reappears as soon as a note is created or a
+ * tool is opened. Every other item type is never hidden by this check.
+ */
+fun isHideWhenEmptyWidget(
+    item: DashboardGridItemEntity,
+    hasVisibleRecentTools: Boolean,
+    hasNotes: Boolean,
+    hasStats: Boolean = true,
+): Boolean = item.itemType == GridItemType.WIDGET && when (item.refId) {
+    DashboardWidgetRef.RECENT_TOOLS -> !hasVisibleRecentTools
+    DashboardWidgetRef.QUICK_NOTES -> !hasNotes
+    // StatsRow collapses both cards when battery/storage evidence is
+    // absent; the widget must not leave an empty cell behind either.
+    DashboardWidgetRef.STATS -> !hasStats
+    else -> false
+}
+
+/**
+ * Items a grid section should render. In normal view, hide-when-empty
+ * widgets with no data are removed before banding/placement, so they take
+ * no span rows and leave no gap (a section holding only such widgets
+ * becomes empty and is not rendered at all). In edit mode every item is
+ * kept, so the widget stays reachable for drag, resize and its options.
+ */
+fun visibleDashboardGridItems(
+    items: List<DashboardGridItemEntity>,
+    isEditMode: Boolean,
+    hasVisibleRecentTools: Boolean,
+    hasNotes: Boolean,
+    hasStats: Boolean = true,
+): List<DashboardGridItemEntity> {
+    if (isEditMode || (hasVisibleRecentTools && hasNotes && hasStats)) return items
+    return items.filterNot { isHideWhenEmptyWidget(it, hasVisibleRecentTools, hasNotes, hasStats) }
+}
+
+/**
  * Valid size presets for a given [DashboardGridItemEntity] clamped to its span limits.
  */
 fun validSizePresetsFor(item: DashboardGridItemEntity, maxCols: Int): List<Pair<Int, Int>> {
@@ -924,6 +971,7 @@ private fun DashboardWidgetContent(
     spanY: Int,
     data: DashboardWidgetData,
     onNavigate: (String) -> Unit,
+    isEditMode: Boolean = false,
 ) {
     when (refId) {
         DashboardWidgetRef.STATS -> StatsRow(data.stats, onNavigate)
@@ -934,7 +982,15 @@ private fun DashboardWidgetContent(
             onNavigate = onNavigate,
         )
         DashboardWidgetRef.RECENT_TOOLS -> {
-            if (data.recentTools.isNotEmpty()) {
+            // Resolved emptiness, matching RecentSection: raw routes that no
+            // longer resolve to a live tool must hide the widget too.
+            val availableRoutes = remember(data.categories) {
+                data.categories.asSequence().flatMap { it.items }.map { it.route }.toSet()
+            }
+            val hasVisibleRecentTools = remember(data.recentTools, availableRoutes) {
+                hasVisibleRecentTool(data.recentTools, availableRoutes)
+            }
+            if (hasVisibleRecentTools) {
                 RecentSection(
                     recentTools = data.recentTools,
                     categories = data.categories,
@@ -943,14 +999,67 @@ private fun DashboardWidgetContent(
                     showHeader = false,
                     showToolLabels = data.showToolLabels,
                 )
+            } else if (isEditMode) {
+                EmptyDashboardWidgetGhost(
+                    title = "Recently used",
+                    icon = Icons.Rounded.History,
+                    height = (56 * data.recentToolsRows.coerceIn(1, 4)).dp,
+                )
             }
         }
         DashboardWidgetRef.QUICK_NOTES -> {
             if (data.notes.isNotEmpty()) {
                 NotesSection(data.notes, onNavigate, data.musicViewModel, data.pdfViewModel)
+            } else if (isEditMode) {
+                EmptyDashboardWidgetGhost(
+                    title = "Quick notes",
+                    icon = Icons.Rounded.StickyNote2,
+                    height = (60 * spanY.coerceIn(1, 2)).dp,
+                )
             }
         }
         else -> {}
+    }
+}
+
+/**
+ * Edit-mode-only placeholder for a hide-when-empty widget with no data.
+ * Normal view filters these widgets out entirely (see
+ * [visibleDashboardGridItems]); while editing, the ghost keeps the widget
+ * tappable/draggable so its options sheet stays reachable.
+ */
+@Composable
+private fun EmptyDashboardWidgetGhost(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    height: Dp,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().height(height),
+        shape = DashShape.Tile,
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        ),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -1436,6 +1545,22 @@ fun HomeGridPage(
         showToolLabels = showToolLabels,
     )
 
+    // Hide-when-empty inputs, resolved the same way the widgets render:
+    // recent routes must resolve to a live tool, notes are shown unfiltered
+    // (already excluding trashed notes upstream) capped at 12.
+    val availableToolRoutes = remember(categories) {
+        categories.asSequence().flatMap { it.items }.map { it.route }.toSet()
+    }
+    val hasVisibleRecentTools = remember(recentTools, availableToolRoutes) {
+        hasVisibleRecentTool(recentTools, availableToolRoutes)
+    }
+    val hasNotes = notes.isNotEmpty()
+    // Mirrors StatsRow's evidence gates so an all-sentinel stats read
+    // (fresh start / unsupported battery) hides the STATS widget too.
+    val hasStats = stats.batteryLevel in 1..100 ||
+        stats.storageTotalGb > 0 || stats.storageAvailableGb > 0 ||
+        stats.storageUsedPercentage > 0f
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1536,14 +1661,21 @@ fun HomeGridPage(
                     }
 
                 renderGroups.forEachIndexed { secIdx, (section, secItems) ->
-                    val isEmptyRecentOnly = !isEditMode &&
-                        recentTools.isEmpty() &&
-                        secItems.isNotEmpty() &&
-                        secItems.all { it.itemType == GridItemType.WIDGET && it.refId == DashboardWidgetRef.RECENT_TOOLS }
+                    // Filtering before banding/placement is what makes a
+                    // hidden widget take no space and leave no gap; when
+                    // every item is hidden the section (header included)
+                    // is omitted entirely. Edit mode keeps all items.
+                    val visibleSecItems = visibleDashboardGridItems(
+                        items = secItems,
+                        isEditMode = isEditMode,
+                        hasVisibleRecentTools = hasVisibleRecentTools,
+                        hasNotes = hasNotes,
+                        hasStats = hasStats,
+                    )
                     val shouldRenderSection = when {
+                        !isEditMode && secItems.isNotEmpty() && visibleSecItems.isEmpty() -> false
                         section == null -> true
                         !section.isEnabled && !isEditMode -> false
-                        isEmptyRecentOnly -> false
                         secItems.isEmpty() && !isEditMode && orderedSections.size > 1 -> false
                         else -> true
                     }
@@ -1576,7 +1708,7 @@ fun HomeGridPage(
                         if (section != null && (orderedSections.size > 1 || !section.title.equals("General", ignoreCase = true) || isEditMode)) {
                             DashboardSectionHeader(
                                 title = section.title,
-                                count = secItems.size,
+                                count = visibleSecItems.size,
                                 isEnabled = section.isEnabled,
                                 isCollapsed = section.isCollapsed,
                                 isEditMode = isEditMode,
@@ -1612,7 +1744,7 @@ fun HomeGridPage(
                                     renameInput = section.title
                                 },
                                 onDelete = if (orderedSections.size > 1 && !section.title.equals("General", ignoreCase = true)) {
-                                    { deletingSection = section to secItems.size }
+                                    { deletingSection = section to visibleSecItems.size }
                                 } else null,
                                 modifier = Modifier.padding(top = 6.dp),
                             )
@@ -1640,7 +1772,7 @@ fun HomeGridPage(
                                 ),
                             ) + fadeOut(tween(160, easing = FastOutSlowInEasing)),
                         ) {
-                        if (secItems.isEmpty() && isEditMode && section != null) {
+                        if (visibleSecItems.isEmpty() && isEditMode && section != null) {
                             Surface(
                                 onClick = { onAddItem(section.id) },
                                 shape = DashShape.Tile,
@@ -1669,15 +1801,15 @@ fun HomeGridPage(
                                     )
                                 }
                             }
-                        } else if (secItems.isNotEmpty()) {
+                        } else if (visibleSecItems.isNotEmpty()) {
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier.graphicsLayer { alpha = bodyAlpha },
                             ) {
-                                val bands = remember(secItems) {
+                                val bands = remember(visibleSecItems) {
                                     val result = mutableListOf<Pair<Boolean, List<DashboardGridItemEntity>>>()
                                     var currentGrid = mutableListOf<DashboardGridItemEntity>()
-                                    for (item in secItems) {
+                                    for (item in visibleSecItems) {
                                         val isFullBand = item.itemType == GridItemType.SECTION_HEADER ||
                                             (item.itemType == GridItemType.WIDGET && item.spanX >= 4)
                                         if (isFullBand) {
@@ -2042,6 +2174,7 @@ private fun FullWidthBandItem(
                 onNavigate = { route ->
                     if (isEditMode) onInspectItem(item) else onNavigate(route)
                 },
+                isEditMode = isEditMode,
             )
         }
 
@@ -3169,6 +3302,7 @@ private fun GridTileContent(
                         spanY = item.spanY,
                         data = data,
                         onNavigate = onNavigate,
+                        isEditMode = isEditMode,
                     )
                 }
             }

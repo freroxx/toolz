@@ -2768,6 +2768,8 @@ fun NotesSection(
     val vibrationManager = LocalVibrationManager.current
     // Header badge must describe what the carousel actually shows.
     val displayedNotes = notes.take(12)
+    // Hide-when-empty: no notes, no section (header included, zero height).
+    if (displayedNotes.isEmpty()) return
     Column(modifier = Modifier.fillMaxWidth().padding(bottom = DashSpace.S)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = DashSpace.Section, bottom = DashSpace.M),
