@@ -1598,7 +1598,7 @@ fun PinnedCarouselItem(
                 modifier = Modifier.fillMaxSize().padding(DashSpace.L),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                ToolIconTile(tool, size = 48.dp, iconSize = 24.dp)
+                ToolIconTile(tool, size = 48.dp, iconSize = toolIconSizeForWell(48.dp))
                 Text(
                     stringResource(tool.titleRes),
                     style = MaterialTheme.typography.labelLarge,
@@ -2146,7 +2146,7 @@ private fun SearchRow(
     ) {
         Surface(Modifier.size(40.dp), DashShape.Tile, color = tool.color.copy(alpha = 0.12f)) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(20.dp))
+                Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(toolIconSizeForWell(40.dp)))
             }
         }
         Spacer(Modifier.width(DashSpace.M))
@@ -2659,18 +2659,26 @@ private fun RecentCard(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
       Box(modifier = Modifier.fillMaxWidth()) {
-        Column(
+        // Width is definite (weighted row slot) while height wraps content,
+        // so the well derives from maxWidth only, never maxHeight.
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+          val wellSize = minOf(
+              maxWidth * if (showToolLabels) TOOL_COMPACT_LABELLED_WELL_FRACTION else TOOL_COMPACT_WELL_FRACTION,
+              ToolIconWellMaxSize,
+          )
+          Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(DashSpace.S),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-        ) {
-            Icon(
-                tool.icon,
-                contentDescription = if (showToolLabels) null else title,
+          ) {
+            ToolIconWell(
+                icon = tool.icon,
+                wellSize = wellSize,
                 tint = tool.color,
-                modifier = Modifier.size(28.dp),
+                wellColor = tool.color.copy(alpha = 0.15f),
+                contentDescription = if (showToolLabels) null else title,
             )
             if (showToolLabels) {
                 Spacer(Modifier.height(6.dp))
@@ -2750,11 +2758,12 @@ private fun PinnedItem(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(Modifier.size(40.dp), DashShape.Tile, color = tool.color.copy(alpha = 0.16f)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(20.dp))
-                    }
-                }
+                ToolIconWell(
+                    icon = tool.icon,
+                    wellSize = 40.dp,
+                    tint = tool.color,
+                    wellColor = tool.color.copy(alpha = 0.16f),
+                )
                 if (isRouteSandboxed(tool.route)) {
                     SpoofSandboxStar()
                 }
@@ -3337,7 +3346,7 @@ fun ToolGridCard(
             ) {
                 Surface(Modifier.size(40.dp), DashShape.Tile, color = item.color.copy(alpha = 0.15f)) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(item.icon, null, tint = item.color, modifier = Modifier.size(20.dp))
+                        Icon(item.icon, null, tint = item.color, modifier = Modifier.size(toolIconSizeForWell(40.dp)))
                     }
                 }
                 Text(
@@ -3402,7 +3411,7 @@ fun ToolListCard(
         ) {
             Surface(Modifier.size(48.dp), DashShape.Tile, color = item.color.copy(alpha = 0.15f)) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(item.icon, null, tint = item.color, modifier = Modifier.size(24.dp))
+                    Icon(item.icon, null, tint = item.color, modifier = Modifier.size(toolIconSizeForWell(48.dp)))
                 }
             }
             Spacer(Modifier.width(DashSpace.L))
@@ -4889,7 +4898,7 @@ fun ToolDetailSheet(
                 Box {
                     Surface(Modifier.size(64.dp), DashShape.Card, color = tool.color.copy(alpha = 0.13f)) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(32.dp))
+                            Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(toolIconSizeForWell(64.dp)))
                         }
                     }
                     if (isRouteSandboxed(tool.route)) {

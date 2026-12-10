@@ -3513,17 +3513,40 @@ private fun ResizableToolTile(
         interactionSource = interactionSource,
         onClick = onClick,
     ) {
-        when (tileLayoutFor(spanX, spanY)) {
+      // Measured tile size drives the icon well, so the glyph scales with the
+      // tile span (1x1/2x1/2x2/4x2) instead of a fixed 26-28dp everywhere.
+      // The drag ghost renders through this same content, so it inherits this.
+      BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val tileLayout = tileLayoutFor(spanX, spanY)
+        val wellSize = toolTileIconWellSize(
+            tileWidth = maxWidth,
+            tileHeight = maxHeight,
+            placement = when (tileLayout) {
+                TileLayout.Compact -> ToolIconWellPlacement.Compact
+                TileLayout.Wide -> ToolIconWellPlacement.Wide
+                TileLayout.Large -> ToolIconWellPlacement.Large
+            },
+            labelled = showToolLabels || isLive,
+        )
+        val wellColor by animateColorAsState(
+            targetValue = if (isLive) liveInk.copy(alpha = 0.18f) else tool.color.copy(alpha = 0.15f),
+            animationSpec = effectsSpring(),
+            label = "toolWell",
+        )
+        when (tileLayout) {
             TileLayout.Compact -> {
                 Box(modifier = Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(DashSpace.S),
+                            // Trimmed vertical padding (was DashSpace.S) so the
+                            // labelled well + label fit small 1x1 tiles; the
+                            // well sizing in ToolIconWell.kt reserves for this.
+                            .padding(horizontal = DashSpace.S, vertical = DashSpace.Xs),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(tool.icon, null, tint = iconTint, modifier = Modifier.size(28.dp))
+                        ToolIconWell(icon = tool.icon, wellSize = wellSize, tint = iconTint, wellColor = wellColor)
                         if (showToolLabels || isLive) {
                             Spacer(Modifier.height(6.dp))
                             AutoMarqueeText(
@@ -3560,7 +3583,7 @@ private fun ResizableToolTile(
                         .padding(horizontal = DashSpace.L),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(tool.icon, null, tint = iconTint, modifier = Modifier.size(26.dp))
+                    ToolIconWell(icon = tool.icon, wellSize = wellSize, tint = iconTint, wellColor = wellColor)
                     Spacer(Modifier.width(DashSpace.M))
                     Column(modifier = Modifier.weight(1f)) {
                         AutoMarqueeText(
@@ -3605,7 +3628,7 @@ private fun ResizableToolTile(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Top,
                     ) {
-                        Icon(tool.icon, null, tint = iconTint, modifier = Modifier.size(28.dp))
+                        ToolIconWell(icon = tool.icon, wellSize = wellSize, tint = iconTint, wellColor = wellColor)
                         if (isLive) {
                             Surface(
                                 shape = CircleShape,
@@ -3651,6 +3674,7 @@ private fun ResizableToolTile(
               }
             }
         }
+      }
     }
 }
 
@@ -3722,7 +3746,7 @@ private fun ResizableActionTile(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Icon(icon, null, tint = ink, modifier = Modifier.size(26.dp))
+                            Icon(icon, null, tint = ink, modifier = Modifier.size(34.dp))
                             Spacer(Modifier.height(6.dp))
                             // One line only at 1x1: live text replaces the
                             // title, matching ResizableToolTile compact.
@@ -3751,7 +3775,7 @@ private fun ResizableActionTile(
                                 .padding(horizontal = DashSpace.L),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(icon, null, tint = ink, modifier = Modifier.size(26.dp))
+                            Icon(icon, null, tint = ink, modifier = Modifier.size(32.dp))
                             Spacer(Modifier.width(DashSpace.M))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -3792,7 +3816,7 @@ private fun ResizableActionTile(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(icon, null, tint = ink, modifier = Modifier.size(28.dp))
+                                Icon(icon, null, tint = ink, modifier = Modifier.size(36.dp))
                                 Surface(
                                     shape = CircleShape,
                                     color = ink.copy(alpha = 0.22f),
@@ -4445,7 +4469,9 @@ private fun PickerTile(
                         imageVector = icon,
                         contentDescription = null,
                         tint = color,
-                        modifier = Modifier.size(20.dp),
+                        // Well above is a fixed 38dp, so the glyph is the
+                        // shared fraction of that well (23.6dp, was 20dp).
+                        modifier = Modifier.size(toolIconSizeForWell(38.dp)),
                     )
                 }
                 Spacer(Modifier.height(7.dp))
