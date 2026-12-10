@@ -359,6 +359,60 @@ private const val EdgeDwellMillis = 480
 /** Pause after a page change before the next one can trigger (lets the pager settle). */
 private const val EdgeCooldownMillis = 650L
 
+/**
+ * Extra travel beyond the dwell zone that cancels it. Without hysteresis a
+ * tile resting within a pixel of the zone boundary toggles in/out on finger
+ * jitter, and every toggle restarts the dwell timer — the switch never fires
+ * however still the user holds.
+ */
+private const val EdgeHysteresisDp = 18
+
+private val AutoScrollTopZone = 168.dp
+private val AutoScrollBottomZone = 240.dp
+private val AutoScrollMaxSpeed = 440.dp
+
+/**
+ * Screen-edge direction for a dragged tile centre at [centerX] (overlay-local px).
+ * Enters at [enterZonePx] from either edge; once inside, the tile must travel
+ * [hysteresisPx] back out before the direction clears. A jump straight across
+ * into the opposite zone still switches immediately.
+ */
+internal fun edgeDirForTileCenter(
+    centerX: Float,
+    widthPx: Int,
+    enterZonePx: Float,
+    hysteresisPx: Float,
+    previousDir: Int,
+): Int {
+    if (widthPx <= 0 || enterZonePx <= 0f) return 0
+    return when {
+        centerX < enterZonePx -> -1
+        centerX > widthPx - enterZonePx -> 1
+        previousDir == -1 && centerX < enterZonePx + hysteresisPx -> -1
+        previousDir == 1 && centerX > widthPx - enterZonePx - hysteresisPx -> 1
+        else -> 0
+    }
+}
+
+/**
+ * Quadratic-ramped auto-scroll intensity in [-1, 1] for a finger at [fingerY]:
+ * 0 outside the top/bottom zones, saturating at the screen extremes.
+ */
+internal fun edgeScrollIntensity(
+    fingerY: Float,
+    screenHeightPx: Float,
+    topZonePx: Float,
+    bottomZonePx: Float,
+): Float {
+    if (screenHeightPx <= 0f || topZonePx <= 0f || bottomZonePx <= 0f) return 0f
+    val linear = when {
+        fingerY < topZonePx -> -((topZonePx - fingerY) / topZonePx)
+        fingerY > screenHeightPx - bottomZonePx -> (fingerY - (screenHeightPx - bottomZonePx)) / bottomZonePx
+        else -> 0f
+    }.coerceIn(-1f, 1f)
+    return linear * kotlin.math.abs(linear)
+}
+
 /** Everything the dashboard widgets / live tiles need, bundled so internal composables stay readable. */
 @Stable
 private data class DashboardWidgetData(
@@ -1520,6 +1574,8 @@ fun HomeGridPage(
 ) {
     val performanceMode = LocalPerformanceMode.current
     val vibrationManager = LocalVibrationManager.current
+    val density = LocalDensity.current
+    val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
     val toolsByRoute = remember(allTools) { allTools.associateBy { it.route } }
     val actionsById = remember(customActions) { customActions.associateBy { it.id } }
     // Keyed by home: pager pages are indexed, so a deleted/reordered home
@@ -1649,6 +1705,31 @@ fun HomeGridPage(
                 // edge still lands in that section.
                 if (hit != null && co.hoverSectionId != hit) {
                     co.hoverSectionId = hit
+                }
+            }
+
+            // Cross-home auto-scroll: the origin grid's loop scrolls the
+            // (now invisible) origin page, so the page actually under the
+            // finger must scroll itself while it is the hover home. The
+            // finger stays put in window space; this page's sections slide
+            // under it and the probe above re-runs on scrollState.value.
+            LaunchedEffect(dragCoordinator?.isDragging, dragCoordinator?.hoverHomeId, dragCoordinator?.item?.homeId) {
+                val co = dragCoordinator ?: return@LaunchedEffect
+                if (!co.isDragging || co.hoverHomeId != home.id || co.item?.homeId == home.id) {
+                    return@LaunchedEffect
+                }
+                val topZone = with(density) { AutoScrollTopZone.toPx() }
+                val bottomZone = with(density) { AutoScrollBottomZone.toPx() }
+                val maxSpeedPxPerSec = with(density) { AutoScrollMaxSpeed.toPx() }
+                var last = withFrameNanos { it }
+                while (true) {
+                    val now = withFrameNanos { it }
+                    val dt = ((now - last) / 1_000_000_000f).coerceAtMost(0.05f)
+                    last = now
+                    val intensity = edgeScrollIntensity(co.pointer.y, screenHeightPx, topZone, bottomZone)
+                    if (intensity != 0f) {
+                        scrollState.scrollBy(intensity * maxSpeedPxPerSec * dt)
+                    }
                 }
             }
 
@@ -2317,22 +2398,20 @@ private fun ControlCenter2DGrid(
     val draggingId = gestures.draggingId
     LaunchedEffect(draggingId) {
         if (draggingId == null) return@LaunchedEffect
-        val topZone = with(density) { 168.dp.toPx() }
-        val bottomZone = with(density) { 240.dp.toPx() }
-        val maxSpeedPxPerSec = with(density) { 440.dp.toPx() }
+        val topZone = with(density) { AutoScrollTopZone.toPx() }
+        val bottomZone = with(density) { AutoScrollBottomZone.toPx() }
+        val maxSpeedPxPerSec = with(density) { AutoScrollMaxSpeed.toPx() }
         var last = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
             val dt = ((now - last) / 1_000_000_000f).coerceAtMost(0.05f)
             last = now
             val fingerY = gestures.gridOrigin.y + gestures.dragCenter.y + gestures.fingerOffset.y
-            val linear = when {
-                fingerY < topZone -> -((topZone - fingerY) / topZone)
-                fingerY > screenHeightPx - bottomZone -> (fingerY - (screenHeightPx - bottomZone)) / bottomZone
-                else -> 0f
-            }.coerceIn(-1f, 1f)
-            val intensity = linear * kotlin.math.abs(linear)
-            if (intensity != 0f) {
+            val intensity = edgeScrollIntensity(fingerY, screenHeightPx, topZone, bottomZone)
+            // Over another Home the destination page scrolls itself (see
+            // HomeGridPage); scrolling this invisible origin page would
+            // leave it scrolled somewhere the user never saw.
+            if (intensity != 0f && coordinator?.isOverOtherHome != true) {
                 val consumed = scrollState?.scrollBy(intensity * maxSpeedPxPerSec * dt) ?: 0f
                 if (consumed != 0f) {
                     gestures.gridOrigin -= Offset(0f, consumed)
@@ -2350,8 +2429,12 @@ private fun ControlCenter2DGrid(
             .fillMaxWidth()
             .zIndex(if (gestures.draggingId != null || gestures.settlingId != null) 5f else 0f),
     ) {
-        val effectiveCols = if (maxWidth >= 600.dp) maxOf(gridColumns, 6) else gridColumns.coerceIn(3, 4)
-        val cellSizeDp = (maxWidth - gapDp * (effectiveCols - 1)) / effectiveCols
+        val effectiveCols = DashboardAdaptive.dashboardGridColumns(
+            availableWidthDp = maxWidth,
+            preferredColumns = gridColumns,
+            gapDp = gapDp,
+        )
+        val cellSizeDp = DashboardAdaptive.cellSizeDp(maxWidth, effectiveCols, gapDp)
         val geometry = remember(effectiveCols, cellSizeDp, density) {
             with(density) { GridGeometry(effectiveCols, cellSizeDp.toPx(), gapDp.toPx()) }
         }

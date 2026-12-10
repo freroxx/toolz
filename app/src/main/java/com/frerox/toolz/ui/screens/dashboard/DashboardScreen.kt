@@ -1032,6 +1032,7 @@ fun DashboardContent(
     onPagerPositionChanged: (Float) -> Unit = {},
 ) {
     val performanceMode = LocalPerformanceMode.current
+    val dashboardContentWidth = rememberDashboardContentWidth()
 
     var toolForDetail    by remember { mutableStateOf<ToolItem?>(null) }
 
@@ -1161,6 +1162,22 @@ fun DashboardContent(
                                 }
                                 .sortedBy { it.sortOrder }
                         }
+                        // Cap + centre the page on tablet/foldable widths (and keep it on
+                        // the first pane across a separating vertical hinge) without
+                        // changing the pager page itself, so page swipes are unaffected.
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = if (dashboardContentWidth.hasVerticalSeparatingHinge) {
+                                Alignment.TopStart
+                            } else {
+                                Alignment.TopCenter
+                            },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(max = dashboardContentWidth.maxWidthDp)
+                                    .fillMaxHeight(),
+                            ) {
                         HomeGridPage(
                             home = home,
                             items = homeItems,
@@ -1354,16 +1371,47 @@ fun HomeTabContent(
 ) {
     val performanceMode = LocalPerformanceMode.current
     var toolForDetail by remember { mutableStateOf<ToolItem?>(null) }
+    val listState = rememberLazyListState()
+    val dashboardContentWidth = rememberDashboardContentWidth()
+    val centeredInset = DashSpace.Xl +
+        ((dashboardContentWidth.windowWidthDp - dashboardContentWidth.maxWidthDp) / 2)
+            .coerceAtLeast(0.dp)
+    val contentStartInset = if (dashboardContentWidth.hasVerticalSeparatingHinge) {
+        DashSpace.Xl
+    } else {
+        centeredInset
+    }
+    val contentEndInset = if (dashboardContentWidth.hasVerticalSeparatingHinge) {
+        (dashboardContentWidth.windowWidthDp - dashboardContentWidth.maxWidthDp - DashSpace.Xl)
+            .coerceAtLeast(DashSpace.Xl)
+    } else {
+        centeredInset
+    }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .let { if (performanceMode) it else it.fadingEdges(top = 12.dp, bottom = 120.dp) },
-        contentPadding = PaddingValues(horizontal = DashSpace.Xl, vertical = DashSpace.S),
+            // Scroll-aware edges: the always-on variant faded the header at
+            // rest and dissolved 120dp of content above the pill even at
+            // the end of the list (the 160dp bottom spacer already clears
+            // the floating pill).
+            .let {
+                if (performanceMode) it
+                else it.fadingEdges(listState, top = DashSpace.M, bottom = DashSpace.Section)
+            },
+        contentPadding = PaddingValues(
+            start = contentStartInset,
+            top = DashSpace.S,
+            end = contentEndInset,
+            bottom = DashSpace.S,
+        ),
     ) {
         if (updateVersion != null) {
             item(key = "update_banner") {
-                UpdateBanner(updateVersion, { onNavigate(Screen.Update.route) }, onDismissUpdate)
+                Box(Modifier.animateItem()) {
+                    UpdateBanner(updateVersion, { onNavigate(Screen.Update.route) }, onDismissUpdate)
+                }
             }
         }
 
@@ -1476,14 +1524,40 @@ fun TabGridContent(
     onViewToggle: () -> Unit,
 ) {
     val performanceMode = LocalPerformanceMode.current
+    val listState = rememberLazyListState()
+    val dashboardContentWidth = rememberDashboardContentWidth()
+    val centeredInset = DashSpace.Xl +
+        ((dashboardContentWidth.windowWidthDp - dashboardContentWidth.maxWidthDp) / 2)
+            .coerceAtLeast(0.dp)
+    val contentStartInset = if (dashboardContentWidth.hasVerticalSeparatingHinge) {
+        DashSpace.Xl
+    } else {
+        centeredInset
+    }
+    val contentEndInset = if (dashboardContentWidth.hasVerticalSeparatingHinge) {
+        (dashboardContentWidth.windowWidthDp - dashboardContentWidth.maxWidthDp - DashSpace.Xl)
+            .coerceAtLeast(DashSpace.Xl)
+    } else {
+        centeredInset
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .let { if (performanceMode) it else it.fadingEdges(top = 12.dp, bottom = 120.dp) },
-            contentPadding = PaddingValues(horizontal = DashSpace.Xl, vertical = DashSpace.M),
+                // Scroll-aware edges only (see HomeTabContent): no fade at rest.
+                .let {
+                    if (performanceMode) it
+                    else it.fadingEdges(listState, top = DashSpace.M, bottom = DashSpace.Section)
+                },
+            contentPadding = PaddingValues(
+                start = contentStartInset,
+                top = DashSpace.M,
+                end = contentEndInset,
+                bottom = DashSpace.M,
+            ),
         ) {
             categories.forEach { cat ->
                 item(key = "cat_header_${cat.titleRes}") { SectionHeader(stringResource(cat.titleRes)) }
@@ -3207,7 +3281,7 @@ fun ToolGridSection(
     onLongClick: (ToolItem) -> Unit = {},
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val cols = if (maxWidth >= 600.dp) 3 else 2
+        val cols = DashboardAdaptive.toolGridColumns(maxWidth)
         val rows = remember(items, cols) { items.chunked(cols) }
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DashSpace.M)) {
             rows.forEachIndexed { ri, row ->
