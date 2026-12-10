@@ -130,6 +130,7 @@ class MusicPlayerViewModel @Inject constructor(
     private var sandboxSleepRemainingMs: Long? = null
     private var sandboxLastRemoved: Pair<Int, QueueEntry>? = null
     private var lastSandboxStartPositionSecs: Int? = null
+    private var lastAppliedSandboxParamsKey: List<Any?>? = null
     private var sandboxVolume = 1f
 
     // Exposed flows delegating to controllers (public API identical). The DEV-SPOOF
@@ -448,16 +449,43 @@ class MusicPlayerViewModel @Inject constructor(
         // DEV-SPOOF: with the music sandbox on, never bind a media session, never
         // wire the DB or MediaStore observer — the fake track stream runs instead.
         // Leaving the sandbox wires the real pipeline up (idempotent guard below).
-        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.MUSIC)) {
-            sandboxSessionActive = true
-            startMusicSandbox()
+        if (gate.ready.value) {
+            if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.MUSIC)) {
+                sandboxSessionActive = true
+                startMusicSandbox()
+            } else {
+                realMusicPipelineStarted = true
+                connectToMediaController()
+                observeSettings()
+                observeLibrary()
+                repository.startLiveObserver(viewModelScope)
+                if (player.isPlaying) playbackTransport.startProgressUpdate()
+            }
         } else {
-            realMusicPipelineStarted = true
-            connectToMediaController()
-            observeSettings()
-            observeLibrary()
-            repository.startLiveObserver(viewModelScope)
-            if (player.isPlaying) playbackTransport.startProgressUpdate()
+            // Cold start: the hot gate flows still hold placeholder defaults
+            // until the first DataStore snapshot lands (SpoofGate.ready), so a
+            // synchronous read can pick the wrong branch and thrash (real
+            // pipeline up, then torn down when the snapshot flips it). Wait
+            // for the snapshot — awaitSandboxed also ensures params are the
+            // real fixture values — then take the same branch. The
+            // gate.active collector below is edge-guarded on
+            // sandboxSessionActive/realMusicPipelineStarted, so whichever
+            // runs first wins and the other becomes a no-op.
+            viewModelScope.launch {
+                if (gate.awaitSandboxed(com.frerox.toolz.data.developer.DevToolId.MUSIC)) {
+                    if (!sandboxSessionActive) {
+                        sandboxSessionActive = true
+                        startMusicSandbox()
+                    }
+                } else if (!sandboxSessionActive && !realMusicPipelineStarted) {
+                    realMusicPipelineStarted = true
+                    connectToMediaController()
+                    observeSettings()
+                    observeLibrary()
+                    repository.startLiveObserver(viewModelScope)
+                    if (player.isPlaying) playbackTransport.startProgressUpdate()
+                }
+            }
         }
         viewModelScope.launch {
             gate.active(com.frerox.toolz.data.developer.DevToolId.MUSIC).collect { spoofed ->
@@ -511,6 +539,7 @@ class MusicPlayerViewModel @Inject constructor(
         sandboxLastRemoved = null
         val p = gate.params.value
         lastSandboxStartPositionSecs = p.musicStartPositionSecs
+        lastAppliedSandboxParamsKey = sandboxMusicKey(p)
         val tracks = com.frerox.toolz.data.developer.FakeMusicSandbox.library(p)
         val startPosition = (p.musicStartPositionSecs * 1000L).coerceIn(0L, tracks[0].duration - 1_000L)
         val fixtureQueue = tracks.map { QueueEntry("spoof-${it.uri}", it) }
@@ -585,7 +614,10 @@ class MusicPlayerViewModel @Inject constructor(
                         sandboxTrackEnded()
                     } else {
                         _sandboxPosition.value = next
-                        _uiState.update { it.copy(playbackPosition = next) }
+                        // No _uiState mirror: nothing reads
+                        // MusicUiState.playbackPosition (the real transport's
+                        // progress loop only writes its own flow), and copying
+                        // the whole state every 250ms recomposes the screen.
                     }
                     _sandboxVisualizer.value = com.frerox.toolz.data.developer.SpoofSim
                         .visualizerBins(SystemClock.elapsedRealtime(), 32)
@@ -678,8 +710,19 @@ class MusicPlayerViewModel @Inject constructor(
         }
     }
 
+    /** The only SpoofParams fields the fake music library reads. */
+    private fun sandboxMusicKey(p: com.frerox.toolz.data.developer.SpoofParams): List<Any?> =
+        listOf(p.musicTrack, p.musicArtist, p.musicAlbum, p.musicDurationSecs, p.musicStartPositionSecs, p.musicLyrics)
+
     /** DEV-SPOOF: live configurator edits replace fixture track data in place. */
     private fun applySandboxParams(p: com.frerox.toolz.data.developer.SpoofParams) {
+        // Params edits for other tools (and the collector's immediate first
+        // emission) must not rebuild the fixture library: FakeMusicSandbox
+        // only reads the music fields, and rebuilding swaps every track
+        // instance (fresh lastPlayed), refiring currentTrack effects.
+        val key = sandboxMusicKey(p)
+        if (key == lastAppliedSandboxParamsKey) return
+        lastAppliedSandboxParamsKey = key
         val fresh = com.frerox.toolz.data.developer.FakeMusicSandbox.library(p)
         val byUri = fresh.associateBy { it.uri }
         fun remap(track: MusicTrack): MusicTrack =
@@ -1043,6 +1086,16 @@ class MusicPlayerViewModel @Inject constructor(
                 player.removeListener(playerListener)
                 controller?.addListener(playerListener)
 
+                if (sandboxSessionActive) {
+                    // Sandbox took over while the binder was connecting:
+                    // connection bookkeeping above stands (and the listener
+                    // callbacks are sandbox-guarded), but the dying real
+                    // pipeline must not overwrite fixture state below, and
+                    // queued real intents are discarded with the session.
+                    synchronized(pendingActions) { pendingActions.clear() }
+                    return@runCatching
+                }
+
                 val dur = controller?.duration?.coerceAtLeast(0L) ?: 0L
                 val currentMediaItem = controller?.currentMediaItem
                 val mediaId = currentMediaItem?.mediaId ?: currentMediaItem?.requestMetadata?.mediaUri?.toString()
@@ -1328,13 +1381,18 @@ class MusicPlayerViewModel @Inject constructor(
     // ─────────────────────────────────────────────────────────────────────────
 
     fun onSliderChange(position: Long) {
-        // DEV-SPOOF: sandboxed → scrub through the fake track directly.
-        if (musicSandboxed) { seekTo(position); return }
+        // DEV-SPOOF: mirror the real transport — stage the scrub position in
+        // the slider flow during the drag, seek the fake track on release.
+        if (musicSandboxed) { _sandboxSlider.value = position; return }
         playbackTransport.onSliderChange(position)
     }
     fun onSliderChangeFinished() {
-        // DEV-SPOOF: scrub commits already landed in seekTo; never seek the real player.
-        if (musicSandboxed) return
+        // DEV-SPOOF: commit the staged scrub to the fake track only.
+        if (musicSandboxed) {
+            _sandboxSlider.value?.let { seekTo(it) }
+            _sandboxSlider.value = null
+            return
+        }
         playbackTransport.onSliderChangeFinished()
     }
 

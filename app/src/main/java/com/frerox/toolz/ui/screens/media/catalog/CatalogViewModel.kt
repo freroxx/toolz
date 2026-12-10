@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -173,18 +174,30 @@ class CatalogViewModel @Inject constructor(
     private var lastRefreshTime = 0L
     private val REFRESH_THRESHOLD = 30_000L // 30 seconds
     private var storefrontJob: Job? = null
+    private var lastSandboxParamsKey: List<Any?>? = null
     private val networkSemaphore = kotlinx.coroutines.sync.Semaphore(8)
 
     init {
         // DEV-SPOOF: refresh fixture rows when the sandbox toggles or params edit.
         viewModelScope.launch {
-            gate.active(DevToolId.MUSIC).collect { spoofed ->
+            // distinctUntilChanged: combine() re-emits the same Boolean when
+            // an unrelated tool toggles; rebuilding fixtures per emission
+            // would swap every row for no reason.
+            gate.active(DevToolId.MUSIC).distinctUntilChanged().collect { spoofed ->
                 if (spoofed) applySandboxCatalog(_uiState.value.query)
             }
         }
         viewModelScope.launch {
-            gate.params.collect {
-                if (musicSandboxed) applySandboxCatalog(_uiState.value.query)
+            gate.params.collect { p ->
+                if (musicSandboxed) {
+                    // Only rebuild when a music field changed; params edits
+                    // for other tools leave the fixture catalog identical.
+                    val key = listOf(p.musicTrack, p.musicArtist, p.musicAlbum, p.musicDurationSecs, p.musicStartPositionSecs, p.musicLyrics)
+                    if (key != lastSandboxParamsKey) {
+                        lastSandboxParamsKey = key
+                        applySandboxCatalog(_uiState.value.query)
+                    }
+                }
             }
         }
 
@@ -305,7 +318,17 @@ class CatalogViewModel @Inject constructor(
                 }
         }
 
-        loadStorefront()
+        // Cold start: don't trust the synchronous gate read inside
+        // loadStorefront (see SpoofGate.ready) — a not-yet-warm gate would
+        // launch the real network storefront under the sandbox. Once warm,
+        // awaitSandboxed returns immediately, so warmed paths are unchanged.
+        viewModelScope.launch {
+            if (gate.awaitSandboxed(DevToolId.MUSIC)) {
+                applySandboxCatalog(_uiState.value.query)
+            } else {
+                loadStorefront()
+            }
+        }
     }
 
     fun refreshOnOpen(currentTrack: MusicTrack?, force: Boolean = false) {
@@ -350,6 +373,10 @@ class CatalogViewModel @Inject constructor(
                     val quickPicks = quickPicksDeferred.await()
                     val trending = trendingDeferred.await()
 
+                    // Sandbox flipped on while loading: fixtures own the
+                    // state now — don't overwrite them with real results.
+                    if (musicSandboxed) return@coroutineScope
+
                     _uiState.update { state ->
                         state.copy(
                             quickPicks = quickPicks,
@@ -365,12 +392,14 @@ class CatalogViewModel @Inject constructor(
                 // Ignore cancellation
             } catch (t: Throwable) {
                 android.util.Log.e("CatalogVM", "Storefront load failed: ${t.message}")
-                _uiState.update { state ->
-                    state.copy(
-                        isLoading = if (state.query.isBlank()) false else state.isLoading,
-                        isLoadingRecommendations = false,
-                        error = "Unable to reach extraction engine. Search might still work."
-                    )
+                if (!musicSandboxed) {
+                    _uiState.update { state ->
+                        state.copy(
+                            isLoading = if (state.query.isBlank()) false else state.isLoading,
+                            isLoadingRecommendations = false,
+                            error = "Unable to reach extraction engine. Search might still work."
+                        )
+                    }
                 }
             } finally {
                 _uiState.update { it.copy(isRefreshing = false) }
