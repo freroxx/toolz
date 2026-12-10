@@ -34,9 +34,13 @@ Processing in this section happens on this device. If a feature needs a network 
   settings in DataStore `settings`, AI keys in `EncryptedSharedPreferences`
   (`ai_settings`; on devices where the encrypted-preferences stack is unavailable
   the app falls back to private plaintext storage `ai_settings_plain` and flags
-  this in the UI). `allowBackup=false`. Note: if you export a backup archive
-  in-app, it can contain plaintext passwords and the SQLCipher passphrase (the
-  app warns you before export) — treat that file as a secret.
+  this in the UI). `allowBackup=false`. Note: an unprotected backup archive
+  is a plain zip, and when database items are included it contains readable
+  exports plus the plaintext SQLCipher passphrase
+  (`security/sqlcipher_passphrase.txt`) — treat that file as a secret (the
+  app warns you before export). PIN/password protection wraps the whole
+  archive; a 6-digit PIN is only 1,000,000 offline guesses, so use a real
+  password for sensitive backups.
 - **Whisper keys:** The P-256 ECDH identity key pair (ECDH is a method for two
   devices to agree on a shared secret) and the P-256 signing key are held in
   Android Keystore. The X25519 identity seed, the SPK and OPK private keys (the
@@ -106,12 +110,15 @@ Processing in this section happens on this device. If a feature needs a network 
   "Live model catalog updates" is enabled (on by default). No AI keys are bundled
   with the app.
 
-### Password breach check (optional)
-- When you save a password in Password Vault or tap the breach check, the app
-  sends the first 5 hex characters of the SHA-1 hash of that password to
-  `https://api.pwnedpasswords.com/range/…` (Have I Been Pwned k-anonymity range
-  API, `util/password/PwnedCheck.kt`) and matches the remainder locally. The
-  password itself never leaves the device; only the 5-character hash prefix does.
+### Password breach check
+- The app runs the breach check when you save a new or changed password, tap
+  a card's check, or run a manual vault Scan (paced, never automatic on
+  launch). It sends only the first 5 hex characters of the SHA-1 hash of
+  that password to `https://api.pwnedpasswords.com/range/…` (Have I Been
+  Pwned k-anonymity range API, `util/password/PwnedCheck.kt`) and matches
+  the remainder locally. The password itself never leaves the device; only
+  the 5-character hash prefix does. Saving still succeeds if the check
+  cannot reach the network.
 
 ### Music / lyrics / catalog
 - Lyrics: `https://lrclib.net/api/`, with Lyrist (`lyrist.vericatch.com`) and
@@ -214,15 +221,31 @@ Processing in this section happens on this device. If a feature needs a network 
 - Images: plaintext is AES-256-GCM sealed on-device, PNG-wrapped
   (`WhisperImageCipherTransport`, magic `WZ1` + CRC32), uploaded via
   `whisper-image-upload` (ImgBB host `i.ibb.co`/`ibb.co`) or Supabase Storage for
-  avatars. Downloads allowlisted to those two hosts only (SSRF guard).
+  avatars. Downloads are allowlisted to those hosts (SSRF guard; the single
+  permitted redirect is re-validated, with the project's own Storage host
+  accepted on redirect).
 - Encryption: long-term identity is P-256 ECDH (AndroidKeyStore) + P-256 signing
   for prekeys; sessions use X3DH (X25519) → Double Ratchet (X25519 + HKDF (a key
   derivation function) + AES-256-GCM, `WhisperX3DH-v1` / `WhisperRatchetRoot` info
   strings, direction-bound AAD (additional authenticated data tied to the sending or
-  receiving direction)). Version 3 (v3) ratchet messages provide per-message forward
-  secrecy. Forward secrecy means a later key compromise should not expose earlier
-  messages. The v2 multi-key envelope fallback (static ECDH) does not provide forward
-  secrecy. Earlier wording that claimed forward secrecy for every message was wrong.
+  receiving direction)). Version 3 (v3) ratchet messages are designed for per-message
+  forward secrecy, within these limits: consumed v3 keys are retained in a bounded
+  on-device window (≤400 per session) and opened incoming messages keep a
+  Keystore-sealed local copy (up to 20,000 per account, same SQLCipher database,
+  never uploaded), so a snapshot of the unlocked app/device can still expose
+  already-opened history. The v2 multi-key envelope fallback (static ECDH) has no
+  forward secrecy. Earlier wording that claimed forward secrecy for every message
+  was wrong. Whisper uses a custom end-to-end encryption protocol. It received an
+  internal code audit in December 2026 (1:1 v2/v3 crypto and session storage,
+  group/Daily Ups sealing, local persistence, Supabase SQL/edge surfaces); that
+  audit is not an independent or third-party security audit or certification, and
+  Whisper must not be described as "independently audited" or guaranteed secure
+  on its basis. The audit's headline findings (X3DH identity/signer pinning,
+  rotation-certificate minting, group-log integrity, signup/username/bundle
+  metering) were fixed in the December 2026 follow-up pass; remaining
+  residuals are documented in `WHISPER.md` §14 (first-contact TOFU windows,
+  group-chain publishing scheduled next release, legacy-AAD flag pending
+  fleet counters, profiles presence product decision).
   The server and the push relay can see who talks to whom (usernames and IDs,
   timestamps, and ciphertext). They do not receive readable message text.
   Auth: `username@u.whisper.local`
@@ -233,8 +256,9 @@ Processing in this section happens on this device. If a feature needs a network 
   the current full-hash derivation; on a miss it probes the three legacy
   derivations once each, signs a legacy hit straight back out, and first tries
   to migrate automatically via the `whisper-legacy-migrate` edge function
-  (Auth admin API, records the retired identity in `whisper_legacy_disabled`;
-  the new credential keeps your chats). Only if that server migration is
+  (Auth admin API, records the retired identity in `whisper_legacy_disabled`
+  and re-keys the same account in place, preserving its UUID, profile,
+  friends, and history). Only if that server migration is
   unreachable does it fall back to the manual "Legacy account found — tap
   Migrate" prompt (30-day window).
 - Presence/typing (same for everyone): `last_seen_at` stamps update while the
@@ -242,7 +266,9 @@ Processing in this section happens on this device. If a feature needs a network 
   directly; typing signals are always sent while typing (8-second freshness).
 - Enumeration hardening: discover paging stays quota-guarded (60 pages/hour);
   username-availability checks move to the `whisper_check_username_available()`
-  RPC (10 checks/hour/caller, 1-bit boolean answer); profile search keeps its
+  RPC (30 checks/hour for signed-in callers, 1-bit boolean answer; the
+  December 2026 audit found the anon path insufficiently metered — tracked
+  residual, see `WHISPER.md` §14); profile search keeps its
   2-character minimum query gate.
 - Delete-for-everyone writes a sender-only tombstone that the server content
   guard explicitly allows (all other payload edits stay immutable).
@@ -288,7 +314,10 @@ Processing in this section happens on this device. If a feature needs a network 
 - **All-files access + media access (Cleaner / Converter / Music / PDF):** finding
   leftovers/junk, indexing local media you picked. Each requested with an in-app
   explanation; features degrade gracefully without optional grants.
-- **Autofill + Biometric (Password Vault):** credential filling and unlock, local only.
+- **Autofill + biometric/device-credential (Password Vault):** credential
+  filling and unlock run locally and require strong biometrics or the device
+  credential — no secret is filled before authentication succeeds. The
+  vault's only network use is the optional breach check above.
 - **Alarms / boot / notifications:** `SCHEDULE_EXACT_ALARM`/`USE_EXACT_ALARM`,
   `RECEIVE_BOOT_COMPLETED`, `POST_NOTIFICATIONS`, foreground-service types
   (camera/specialUse, health, microphone, mediaPlayback, dataSync) for timers,

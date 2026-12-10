@@ -139,7 +139,7 @@ Toolz includes **52 tools**, grouped below into 9 sections. In the app, 51 of th
 
 | Tool | Description |
 |---|---|
-| **Password Vault** | SQLCipher-encrypted credential storage with biometric unlock and Autofill |
+| **Password Vault** | SQLCipher-encrypted credential storage with biometric-or-device-credential unlock, reuse detection, and Autofill |
 | **Password Generator** | High-entropy random key generator with customizable complexity rules |
 | **Clipboard History** | Local archive for managing and retrieving past clipboard segments |
 | **Notification Vault** | Searchable local log of system notifications for privacy auditing |
@@ -167,7 +167,7 @@ Toolz includes **52 tools**, grouped below into 9 sections. In the app, 51 of th
 
 | Tool | Description |
 |---|---|
-| **Whisper** | End-to-end encrypted, friends-only messenger with email-free sign-in and offline delivery (beta) |
+| **Whisper** | Custom-protocol end-to-end encrypted, friends-only messenger with email-free sign-in and offline delivery (beta; v3 messages forward-secret) |
 
 </details>
 
@@ -184,7 +184,7 @@ Whisper is Toolz's built-in messenger: a friend-gated, end-to-end encrypted chat
 - **Offline-first:** messages sealed and queued (Room outbox, FIFO ≤100) while offline, auto-flushed by WorkManager when back online.
 - **Rich features:** read receipts, typing indicators, replies, reactions, image sharing, delete for everyone, hide chats, mute & block.
 
-> **Beta notice:** Uses custom E2EE, not independently audited. Only v3 ratchet messages have forward secrecy. See [`WHISPER.md`](WHISPER.md) and [`PRIVACY.md`](PRIVACY.md) for the full architecture.
+> **Beta notice:** Whisper uses a custom end-to-end encryption construction. It received an internal code audit in December 2026 (crypto/session, groups, Daily Ups, local persistence, Supabase SQL/edge); that audit is not a third-party security certification, and Whisper must not be described as independently audited or guaranteed secure. Only v3 ratchet messages are designed for forward secrecy, subject to the documented limits (consumed-key retention, on-device plaintext caches, v2 fallback). See [`WHISPER.md`](WHISPER.md) §3.4/§14 and [`PRIVACY.md`](PRIVACY.md) for residuals.
 
 ---
 
@@ -275,14 +275,14 @@ All permissions are requested with in-app explanations and degrade gracefully if
 | **Notification Vault** | `BIND_NOTIFICATION_LISTENER_SERVICE` | Local notification log, stored on-device |
 | **Cleaner** | `BIND_ACCESSIBILITY_SERVICE`, `QUERY_ALL_PACKAGES`, `KILL_BACKGROUND_PROCESSES`, `rikka.shizuku.permission.API_V23` (Shizuku) | Clear cache automation, read-only obb listing |
 | **Purge Shot** | `BIND_ACCESSIBILITY_SERVICE`, screenshot observer | Auto-expiring screenshot queue |
-| **Password Vault** | `USE_BIOMETRIC`, `BIND_AUTOFILL_SERVICE` | Biometric unlock, credential filling (SQLCipher) |
+| **Password Vault** | `USE_BIOMETRIC`, `BIND_AUTOFILL_SERVICE` | Biometric-or-device-credential unlock, credential filling (SQLCipher) |
 | **Updates / Sharing** | `REQUEST_INSTALL_PACKAGES`, `REQUEST_DELETE_PACKAGES`, `QUERY_ALL_PACKAGES` | In-app updates, share/intent handlers |
 | **Whisper Push** | UnifiedPush service | Wake pings only (senderId/messageId, no content) |
 | **System Extras** | `WRITE_SETTINGS`, `BLUETOOTH`/`BLUETOOTH_CONNECT` | Caffeinate screen timeout, accessories |
 
 </details>
 
-> **Privacy principles:** Background Remover (after its one-time model download), OCR, QR, FFmpeg, calculator, PDF, vault, clipboard, and notifications run fully on-device. Connected features (AI providers, web search, media downloads, Web-to-App remote control, updates, Whisper, and Background Remover model downloads) require network access. No analytics SDKs. No ads. See [`PRIVACY.md`](PRIVACY.md) for endpoint-by-endpoint details.
+> **Privacy principles:** Background Remover (after its one-time model download), OCR, QR, FFmpeg, calculator, PDF, the vault (except the breach check's hash-prefix lookup on save/scan), clipboard, and notifications run fully on-device. Connected features (AI providers, web search, media downloads, Web-to-App remote control, updates, Whisper, and Background Remover model downloads) require network access. No analytics SDKs. No ads. See [`PRIVACY.md`](PRIVACY.md) for endpoint-by-endpoint details.
 
 ---
 
@@ -291,7 +291,7 @@ All permissions are requested with in-app explanations and degrade gracefully if
 1. **Pin favorites:** Long-press any tool on the dashboard to keep it front and center.
 2. **Use Smart Search:** Type what you want to do in plain language. Search routes you to the matching tool or the browser.
 3. **Add a Living Widget:** Place animated GIF/video frames, photos, or photo slideshows on your homescreen. (The Music, Pomodoro, Stopwatch, and Quick Actions Glance widgets are declared in the manifest but currently disabled.)
-4. **Set up your vault:** Configure biometric unlock for Password Vault Autofill.
+4. **Set up your vault:** Configure biometric-or-device-credential unlock for Password Vault Autofill.
 5. **Set a Focus Flow app limit:** Track app usage and set a per-app limit in Focus Flow.
 6. **Back up your data:** Export notes, passwords, and settings to a backup file.
 
