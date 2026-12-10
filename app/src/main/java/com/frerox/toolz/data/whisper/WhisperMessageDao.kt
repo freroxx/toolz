@@ -41,6 +41,14 @@ interface WhisperMessageDao {
     @Query("DELETE FROM whisper_messages WHERE id = :messageId")
     suspend fun deleteMessage(messageId: String)
 
+    /**
+     * Server-tombstoned message ids involving [ownerId] (audit M9 export
+     * exclusion): every conversation row where the owner is sender or
+     * receiver and the sender-side delete-for-everyone flag is set.
+     */
+    @Query("SELECT id FROM whisper_messages WHERE isDeletedForEveryone = 1 AND (senderId = :ownerId OR receiverId = :ownerId)")
+    suspend fun tombstonedIds(ownerId: String): List<String>
+
     @Query("SELECT * FROM whisper_messages WHERE id = :messageId LIMIT 1")
     suspend fun getMessageById(messageId: String): WhisperMessageEntity?
 

@@ -35,23 +35,25 @@ class WhisperPlaintextVaultTest {
     private class FakeDao : WhisperPlaintextVaultDao {
         val rows = ConcurrentHashMap<String, WhisperPlaintextVaultEntity>()
 
+        private fun key(ownerId: String, messageId: String) = "$ownerId\u0000$messageId"
+
         override suspend fun upsert(entry: WhisperPlaintextVaultEntity) {
-            rows[entry.messageId] = entry
+            rows[key(entry.ownerId, entry.messageId)] = entry
         }
 
         override suspend fun get(ownerId: String, messageId: String): WhisperPlaintextVaultEntity? =
-            rows[messageId]?.takeIf { it.ownerId == ownerId }
+            rows[key(ownerId, messageId)]
 
         override suspend fun getByContentHash(ownerId: String, contentHash: String): WhisperPlaintextVaultEntity? =
             rows.values.filter { it.ownerId == ownerId && it.contentHash == contentHash }
                 .maxByOrNull { it.createdAtMs }
 
-        override suspend fun delete(messageId: String) {
-            rows.remove(messageId)
+        override suspend fun delete(ownerId: String, messageId: String) {
+            rows.remove(key(ownerId, messageId))
         }
 
-        override suspend fun deleteMany(messageIds: List<String>) {
-            messageIds.forEach { rows.remove(it) }
+        override suspend fun deleteMany(ownerId: String, messageIds: List<String>) {
+            messageIds.forEach { rows.remove(key(ownerId, it)) }
         }
 
         override suspend fun getRecent(ownerId: String, limit: Int): List<WhisperPlaintextVaultEntity> =
@@ -64,7 +66,7 @@ class WhisperPlaintextVaultTest {
                 .filter { it.ownerId == ownerId }
                 .sortedByDescending { it.createdAtMs }
                 .drop(keep)
-                .forEach { rows.remove(it.messageId) }
+                .forEach { rows.remove(key(it.ownerId, it.messageId)) }
         }
 
         override suspend fun clearAll() {
@@ -107,7 +109,7 @@ class WhisperPlaintextVaultTest {
         val sealer = FakeSealer()
         val store = WhisperPlaintextVault(dao, sealer)
         val foreign = checkNotNull(sealer.seal("PV1|m1|secret for m1".toByteArray()))
-        dao.rows["m2"] = WhisperPlaintextVaultEntity(
+        dao.rows["owner-a\u0000m2"] = WhisperPlaintextVaultEntity(
             messageId = "m2",
             ownerId = "owner-a",
             contentHash = "hash-m2",
@@ -116,7 +118,7 @@ class WhisperPlaintextVaultTest {
         )
 
         assertNull(store.recall("owner-a", "m2"))
-        assertNull(dao.rows["m2"])
+        assertNull(dao.rows["owner-a\u0000m2"])
     }
 
     @Test
@@ -164,12 +166,26 @@ class WhisperPlaintextVaultTest {
     }
 
     @Test
+    fun `same message id under two owners coexists (composite PK)`() = runTest {
+        val store = store()
+        store.remember("owner-a", "m1", "A copy", "wire-a")
+        store.remember("owner-b", "m1", "B copy", "wire-b")
+
+        assertEquals("A copy", store.recall("owner-a", "m1"))
+        assertEquals("B copy", store.recall("owner-b", "m1"))
+
+        store.forget("owner-a", "m1")
+        assertNull(store.recall("owner-a", "m1"))
+        assertEquals("B copy", store.recall("owner-b", "m1"))
+    }
+
+    @Test
     fun `delete and clear remove plaintext`() = runTest {
         val store = store()
         store.remember("owner-a", "m1", "one", "wire-1")
         store.remember("owner-a", "m2", "two", "wire-2")
 
-        store.forget("m1")
+        store.forget("owner-a", "m1")
         assertNull(store.recall("owner-a", "m1"))
 
         store.clearAll()

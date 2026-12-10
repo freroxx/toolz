@@ -1689,8 +1689,8 @@ class WhisperRepository @Inject constructor(
     /** Drops the memo + sealed copies for a message the user deleted. */
     private suspend fun forgetSelfRead(messageId: String) {
         synchronized(sentV3PlaintextMemo) { sentV3PlaintextMemo.remove(messageId) }
-        runCatchingCE { selfReadStore.forget(messageId) }
-        runCatchingCE { plaintextVault.forget(messageId) }
+        runCatchingCE { selfReadStore.forget(myId, messageId) }
+        runCatchingCE { plaintextVault.forget(myId, messageId) }
     }
 
     /**
@@ -1722,6 +1722,9 @@ class WhisperRepository @Inject constructor(
                     currentId,
                     entities.filter { it.senderId == currentId }.map { it.id },
                 )
+                // Audit M9: tombstoned rows observed in cache forget their
+                // sealed copies centrally (idempotent per emission).
+                entities.filter { it.isDeletedForEveryone }.forEach { forgetSelfRead(it.id) }
                 entities
                     // Never resurrect delete-for-me tombstones from the Room cache.
                     .filterNot { deletedStore.isMessageDeleted(it.id) }
@@ -1807,6 +1810,15 @@ class WhisperRepository @Inject constructor(
         val visibleRaw = rawMessages
             .filter { msg -> (!isBlocked || msg.senderId == currentId) && !deletedStore.isMessageDeleted(msg.id) }
 
+        // Audit M9: server tombstones forget sealed copies AND are evicted
+        // from the Room cache instead of being re-cached below.
+        val tombstonedFetched = visibleRaw.filter { it.isDeletedForEveryone }
+        tombstonedFetched.forEach { msg ->
+            forgetSelfRead(msg.id)
+            runCatchingCE { messageDao.deleteMessage(msg.id) }
+        }
+        val liveRaw = visibleRaw.filterNot { it.isDeletedForEveryone }
+
         // Decrypt with the trusted key only (never a changed fresh server key), falling
         // back to a neutral marker instead of leaking raw ciphertext.
         // Entrance lag fix: batch decrypt off Main (P-256 ECDH per row is heavy).
@@ -1816,7 +1828,7 @@ class WhisperRepository @Inject constructor(
         // Decrypt in chronological (oldest-first) order so handshake frames and
         // earlier DH ratchet chains are always processed before newer frames;
         // decrypting newest-first would hit v3.noSession or retire older DH keys.
-        val chronologicalRaw = visibleRaw.asReversed()
+        val chronologicalRaw = liveRaw.asReversed()
         val ownIds = chronologicalRaw.filter { it.senderId == currentId }.map { it.id }
         val selfRead = selfReadCopies(currentId, ownIds)
         val decryptedMessages = withContext(Dispatchers.Default) {
@@ -1857,10 +1869,10 @@ class WhisperRepository @Inject constructor(
         }
         
         // Cache fetched messages as ciphertext only (never the decrypted plaintext)
-        if (visibleRaw.isNotEmpty()) {
+        if (liveRaw.isNotEmpty()) {
             // V6-R7 (#cache): persist last-known reactions alongside the rows so the
             // Room flow renders them instantly on re-entry.
-            messageDao.insertMessages(visibleRaw.map { msg ->
+            messageDao.insertMessages(liveRaw.map { msg ->
                 msg.copy(reactions = reactionsMap[msg.id] ?: msg.reactions).toEntity()
             })
         }
@@ -3293,8 +3305,8 @@ class WhisperRepository @Inject constructor(
             deletedStore.markMessagesDeletedSuspend(toDeleteIds)
             runCatchingCE { syncDeletedTombstonesRemote(toDeleteIds) }
             toDeleteIds.forEach { messageDao.deleteMessage(it) }
-            runCatchingCE { selfReadStore.forgetMany(toDeleteIds) }
-            runCatchingCE { plaintextVault.forgetMany(toDeleteIds) }
+            runCatchingCE { selfReadStore.forgetMany(currentId, toDeleteIds) }
+            runCatchingCE { plaintextVault.forgetMany(currentId, toDeleteIds) }
         }
         invalidateConversationsCache()
         allToDelete
@@ -4203,6 +4215,14 @@ class WhisperRepository @Inject constructor(
         // must never cross accounts is dropped.
         synchronized(sentV3PlaintextMemo) { sentV3PlaintextMemo.clear() }
         sessionStore.clearMemory()
+        // Audit M12: the factory's peer-keyed in-memory session keys +
+        // signer cache, and the per-account handshake rate-limit stamps,
+        // must not cross accounts either. peerProtocolFloors stays: it is
+        // a property of the peer's client, like the install-wide trust pins.
+        sessionFactory.clearMemoryCaches()
+        clearPublishedEventSha8()
+        establishAttemptAtMs.clear()
+        lastGapHandshakeAtMs.clear()
         clearFriendNamesCache()
         avatarLoader.clear() // V6-R7: account switch must not serve old avatars
         // H-2: channels are torn down asynchronously on the app scope — sign-out must
@@ -4274,6 +4294,15 @@ class WhisperRepository @Inject constructor(
         recentlyEmittedMessageIds.clear()
         receiveKeyNotified.clear()
         synchronized(decryptMemo) { decryptMemo.clear() }
+        // Audit M12: account deletion must also drop the factory's in-memory
+        // session keys/signer cache, the sent-plaintext memo, and every
+        // protocol-attempt/floor map — none may survive into a new account.
+        sessionFactory.clearMemoryCaches()
+        clearPublishedEventSha8()
+        synchronized(sentV3PlaintextMemo) { sentV3PlaintextMemo.clear() }
+        peerProtocolFloors.clear()
+        establishAttemptAtMs.clear()
+        lastGapHandshakeAtMs.clear()
         avatarLoader.clear()
         // V6-R7 AVATARS: best-effort removal of the ImgBB-hosted avatar before the
         // identity is destroyed (after this, the URL fragment handle is all that

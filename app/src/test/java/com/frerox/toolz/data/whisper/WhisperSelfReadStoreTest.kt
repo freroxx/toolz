@@ -41,26 +41,28 @@ class WhisperSelfReadStoreTest {
     private class FakeDao : WhisperSelfReadDao {
         val rows = ConcurrentHashMap<String, WhisperSelfReadEntity>()
 
+        private fun key(ownerId: String, messageId: String) = "$ownerId\u0000$messageId"
+
         override suspend fun upsert(entry: WhisperSelfReadEntity) {
-            rows[entry.messageId] = entry
+            rows[key(entry.ownerId, entry.messageId)] = entry
         }
 
         override suspend fun get(ownerId: String, messageId: String): WhisperSelfReadEntity? =
-            rows[messageId]?.takeIf { it.ownerId == ownerId }
+            rows[key(ownerId, messageId)]
 
         override suspend fun getMany(ownerId: String, messageIds: List<String>): List<WhisperSelfReadEntity> =
-            messageIds.mapNotNull { rows[it] }.filter { it.ownerId == ownerId }
+            messageIds.mapNotNull { rows[key(ownerId, it)] }
 
         override suspend fun getByContentHash(ownerId: String, contentHash: String): WhisperSelfReadEntity? =
             rows.values.filter { it.ownerId == ownerId && it.contentHash == contentHash }
                 .maxByOrNull { it.createdAtMs }
 
-        override suspend fun delete(messageId: String) {
-            rows.remove(messageId)
+        override suspend fun delete(ownerId: String, messageId: String) {
+            rows.remove(key(ownerId, messageId))
         }
 
-        override suspend fun deleteMany(messageIds: List<String>) {
-            messageIds.forEach { rows.remove(it) }
+        override suspend fun deleteMany(ownerId: String, messageIds: List<String>) {
+            messageIds.forEach { rows.remove(key(ownerId, it)) }
         }
 
         override suspend fun getRecent(ownerId: String, limit: Int): List<WhisperSelfReadEntity> =
@@ -73,7 +75,7 @@ class WhisperSelfReadStoreTest {
                 .filter { it.ownerId == ownerId }
                 .sortedByDescending { it.createdAtMs }
                 .drop(keep)
-                .forEach { rows.remove(it.messageId) }
+                .forEach { rows.remove(key(it.ownerId, it.messageId)) }
         }
 
         override suspend fun clearAll() {
@@ -118,7 +120,7 @@ class WhisperSelfReadStoreTest {
         val store = WhisperSelfReadStore(dao, sealer)
         // Seal a payload for m1, then store it under m2 (local tampering / DB swap).
         val foreign = checkNotNull(sealer.seal("SR1|m1|secret for m1".toByteArray()))
-        dao.rows["m2"] = WhisperSelfReadEntity(
+        dao.rows["owner-a\u0000m2"] = WhisperSelfReadEntity(
             messageId = "m2",
             ownerId = "owner-a",
             contentHash = "hash-m2",
@@ -127,16 +129,30 @@ class WhisperSelfReadStoreTest {
         )
 
         assertNull(store.recall("owner-a", "m2"))
-        assertNull(dao.rows["m2"])
+        assertNull(dao.rows["owner-a\u0000m2"])
     }
 
     @Test
     fun `delete forgets the copy`() = runTest {
         val store = store()
         store.remember("owner-a", "m1", "to be deleted", "cipher-m1")
-        store.forget("m1")
+        store.forget("owner-a", "m1")
 
         assertNull(store.recall("owner-a", "m1"))
+    }
+
+    @Test
+    fun `same message id under two owners coexists (composite PK)`() = runTest {
+        val store = store()
+        store.remember("owner-a", "m1", "A copy", "cipher-a")
+        store.remember("owner-b", "m1", "B copy", "cipher-b")
+
+        assertEquals("A copy", store.recall("owner-a", "m1"))
+        assertEquals("B copy", store.recall("owner-b", "m1"))
+
+        store.forget("owner-a", "m1")
+        assertNull(store.recall("owner-a", "m1"))
+        assertEquals("B copy", store.recall("owner-b", "m1"))
     }
 
     @Test

@@ -1021,6 +1021,46 @@ object DatabaseModule {
     }
 
     /**
+     * v3->v4 (Dec 2026 audit M9): self-read/plaintext-vault primary keys become
+     * composite (ownerId, messageId). The old messageId-only PK let one
+     * account's row overwrite (REPLACE) another account's copy on the same
+     * install, and deletes by messageId alone destroyed the other owner's
+     * row. Rebuild both tables (create-copy-drop-rename) in one transaction;
+     * old PK uniqueness is a subset of the new, so plain INSERT is safe.
+     * Downgrade note: fallbackToDestructiveMigrationOnDowngrade wipes this
+     * database - ciphertext rebuilds from the server, sealed copies do not.
+     */
+    internal val WHISPER_MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            for (table in listOf("whisper_self_read", "whisper_plaintext_vault")) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `${table}_new` (" +
+                        "`messageId` TEXT NOT NULL, " +
+                        "`ownerId` TEXT NOT NULL, " +
+                        "`contentHash` TEXT NOT NULL, " +
+                        "`sealed` TEXT NOT NULL, " +
+                        "`createdAtMs` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`ownerId`, `messageId`))",
+                )
+                db.execSQL(
+                    "INSERT INTO `${table}_new` (`messageId`, `ownerId`, `contentHash`, `sealed`, `createdAtMs`) " +
+                        "SELECT `messageId`, `ownerId`, `contentHash`, `sealed`, `createdAtMs` FROM `$table`",
+                )
+                db.execSQL("DROP TABLE `$table`")
+                db.execSQL("ALTER TABLE `${table}_new` RENAME TO `$table`")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_${table}_ownerId_contentHash` " +
+                        "ON `$table` (`ownerId`, `contentHash`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_${table}_ownerId_createdAtMs` " +
+                        "ON `$table` (`ownerId`, `createdAtMs`)",
+                )
+            }
+        }
+    }
+
+    /**
      * Dedicated encrypted Whisper store. Depends on [AppDatabase] so the v69
      * migration has already run before [WhisperLegacyImporter] reads the legacy
      * tables; the import itself is idempotent and safe to retry.
@@ -1047,7 +1087,7 @@ object DatabaseModule {
             dbName,
         )
             .openHelperFactory(factory)
-            .addMigrations(WHISPER_MIGRATION_1_2, WHISPER_MIGRATION_2_3)
+            .addMigrations(WHISPER_MIGRATION_1_2, WHISPER_MIGRATION_2_3, WHISPER_MIGRATION_3_4)
             .fallbackToDestructiveMigrationOnDowngrade()
             // Privacy: a messenger deletes messages, tombstones, expired stories
             // and soon-expired self-read copies. secure_delete makes SQLite

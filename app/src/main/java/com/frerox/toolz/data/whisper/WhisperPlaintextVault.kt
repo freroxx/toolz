@@ -60,13 +60,14 @@ data class WhisperHistoryEntry(
  */
 @Entity(
     tableName = "whisper_plaintext_vault",
+    primaryKeys = ["ownerId", "messageId"],
     indices = [
         Index(value = ["ownerId", "contentHash"]),
         Index(value = ["ownerId", "createdAtMs"]),
     ],
 )
 data class WhisperPlaintextVaultEntity(
-    @PrimaryKey val messageId: String,
+    val messageId: String,
     val ownerId: String,
     /** SHA-256 of the wire ciphertext, for previews that carry no message id. */
     val contentHash: String,
@@ -90,11 +91,11 @@ interface WhisperPlaintextVaultDao {
     )
     suspend fun getByContentHash(ownerId: String, contentHash: String): WhisperPlaintextVaultEntity?
 
-    @Query("DELETE FROM whisper_plaintext_vault WHERE messageId = :messageId")
-    suspend fun delete(messageId: String)
+    @Query("DELETE FROM whisper_plaintext_vault WHERE ownerId = :ownerId AND messageId = :messageId")
+    suspend fun delete(ownerId: String, messageId: String)
 
-    @Query("DELETE FROM whisper_plaintext_vault WHERE messageId IN (:messageIds)")
-    suspend fun deleteMany(messageIds: List<String>)
+    @Query("DELETE FROM whisper_plaintext_vault WHERE ownerId = :ownerId AND messageId IN (:messageIds)")
+    suspend fun deleteMany(ownerId: String, messageIds: List<String>)
 
     /** Export window for the password-protected backup archive. */
     @Query(
@@ -181,7 +182,7 @@ class WhisperPlaintextVault @Inject constructor(
         if (ownerId.isBlank() || messageId.isBlank()) return null
         val row = runCatching { dao.get(ownerId, messageId) }.getOrNull() ?: return null
         val plain = open(row, ownerId)
-        if (plain == null) runCatching { dao.delete(row.messageId) }
+        if (plain == null) runCatching { dao.delete(row.ownerId, row.messageId) }
         return plain
     }
 
@@ -193,16 +194,16 @@ class WhisperPlaintextVault @Inject constructor(
         return open(row, ownerId)
     }
 
-    suspend fun forget(messageId: String) {
-        if (messageId.isBlank()) return
-        withContext(Dispatchers.IO) { runCatching { dao.delete(messageId) } }
+    suspend fun forget(ownerId: String, messageId: String) {
+        if (ownerId.isBlank() || messageId.isBlank()) return
+        withContext(Dispatchers.IO) { runCatching { dao.delete(ownerId, messageId) } }
     }
 
-    suspend fun forgetMany(messageIds: List<String>) {
+    suspend fun forgetMany(ownerId: String, messageIds: List<String>) {
         val valid = messageIds.filter { it.isNotBlank() }
-        if (valid.isEmpty()) return
+        if (ownerId.isBlank() || valid.isEmpty()) return
         withContext(Dispatchers.IO) {
-            valid.chunked(200).forEach { chunk -> runCatching { dao.deleteMany(chunk) } }
+            valid.chunked(200).forEach { chunk -> runCatching { dao.deleteMany(ownerId, chunk) } }
         }
     }
 
@@ -215,10 +216,14 @@ class WhisperPlaintextVault @Inject constructor(
      * Plaintext snapshot for the password-protected backup archive. Only rows
      * this device can actually open are returned; broken blobs are skipped.
      */
-    suspend fun exportEntries(ownerId: String): List<WhisperHistoryEntry> {
+    suspend fun exportEntries(
+        ownerId: String,
+        excludeIds: Set<String> = emptySet(),
+    ): List<WhisperHistoryEntry> {
         if (ownerId.isBlank()) return emptyList()
         return withContext(Dispatchers.IO) {
             val rows = runCatching { dao.getRecent(ownerId, MAX_PER_OWNER) }.getOrDefault(emptyList())
+                .filterNot { it.messageId in excludeIds }
             rows.mapNotNull { row ->
                 val plain = open(row, ownerId) ?: return@mapNotNull null
                 WhisperHistoryEntry(

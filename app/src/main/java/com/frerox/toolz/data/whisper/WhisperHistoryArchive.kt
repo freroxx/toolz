@@ -40,6 +40,9 @@ class WhisperHistoryArchive @Inject constructor(
     private val vault: WhisperPlaintextVault,
     private val sealer: WhisperSelfReadSealer,
     private val accountStore: WhisperAccountStore,
+    // Audit M9: tombstoned messages must never re-enter an exported archive.
+    private val messageDao: WhisperMessageDao,
+    private val deletedStore: WhisperDeletedMessagesStore,
 ) {
     companion object {
         /** Entry name inside the `.tzbk` zip for the active account. */
@@ -109,7 +112,12 @@ class WhisperHistoryArchive @Inject constructor(
      */
     suspend fun exportAccountTo(ownerId: String, output: OutputStream): Int = withContext(Dispatchers.IO) {
         if (ownerId.isBlank()) return@withContext 0
-        val entries = vault.exportEntries(ownerId) + selfReadStore.exportEntries(ownerId)
+        // Audit M9: exclude delete-for-me tombstones AND server tombstones
+        // (delete-for-everyone rows still cached) from the exported archive.
+        val excludeIds = deletedStore.deletedIds.value +
+            runCatching { messageDao.tombstonedIds(ownerId) }.getOrDefault(emptyList()).toSet()
+        val entries = vault.exportEntries(ownerId, excludeIds) +
+            selfReadStore.exportEntries(ownerId, excludeIds)
         if (entries.isEmpty()) return@withContext 0
 
         val writer = output.bufferedWriter(Charsets.UTF_8)
