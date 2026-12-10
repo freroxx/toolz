@@ -5,6 +5,7 @@ import com.frerox.toolz.BuildConfig
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -44,6 +45,38 @@ internal fun isAllowedImageUrl(rawUrl: String, supabaseHost: String?): Boolean {
         u.path.startsWith("/storage/v1/object/public/whisper-avatars/")
 }
 
+/** Parsed outcome of a whisper-image-upload call (direct or queue poll). */
+internal sealed interface UploadOutcome {
+    data class Done(val url: String, val id: String?) : UploadOutcome
+    data class Queued(val jobId: String) : UploadOutcome
+    data class Failed(val message: String) : UploadOutcome
+}
+
+/**
+ * Pure classifier for upload/poll responses. The server answers in three
+ * shapes: direct success `{url, id}` (200), queued `{queued:true, job_id}`
+ * (202), and poll states `{status: done|pending|processing|failed, ...}`.
+ * Anything else non-2xx is a terminal failure carrying the server's error.
+ */
+internal fun parseUploadResponse(code: Int, body: String): UploadOutcome {
+    val obj = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull()
+    val status = obj?.get("status")?.jsonPrimitive?.content
+    val queued = obj?.get("queued")?.jsonPrimitive?.content == "true"
+    val jobId = obj?.get("job_id")?.jsonPrimitive?.content
+    val url = obj?.get("url")?.jsonPrimitive?.content
+    val id = obj?.get("id")?.jsonPrimitive?.content
+    val errorText = obj?.get("error")?.jsonPrimitive?.content
+    return when {
+        status == "done" && !url.isNullOrBlank() -> UploadOutcome.Done(url, id)
+        status == "failed" -> UploadOutcome.Failed(errorText ?: "Encrypted image upload failed")
+        queued || status == "pending" || status == "processing" ->
+            if (!jobId.isNullOrBlank()) UploadOutcome.Queued(jobId)
+            else UploadOutcome.Failed(errorText ?: "HTTP $code")
+        code in 200..299 && !url.isNullOrBlank() -> UploadOutcome.Done(url, id)
+        else -> UploadOutcome.Failed(errorText ?: body.take(200).ifBlank { "HTTP $code" })
+    }
+}
+
 /** Calls the authenticated Edge Function with automatic Supabase Storage fallback. */
 @Singleton
 class WhisperEncryptedImageHost @Inject constructor(
@@ -72,11 +105,11 @@ class WhisperEncryptedImageHost @Inject constructor(
 
         // P2: helper now delegates to the shared edge-function client. Same headers,
         // same status handling, same error strings; timeouts preserved (15s/45s).
-        suspend fun executeUpload(token: String): Pair<Int, String> {
+        suspend fun executeUpload(token: String, jsonBody: String): Pair<Int, String> {
             val response = edgeFunctions.execute(
                 EdgeFunctionClient.Request(
                     function = "whisper-image-upload",
-                    jsonBody = body,
+                    jsonBody = jsonBody,
                     authMode = EdgeFunctionClient.AuthMode.TOKEN,
                     bearerToken = token,
                     connectTimeoutMs = CONNECT_TIMEOUT_MS,
@@ -88,27 +121,48 @@ class WhisperEncryptedImageHost @Inject constructor(
 
         // Try with current token, if 401 refresh token and retry once
         var token = getValidAccessToken(forceRefresh = false)
-        var (code, response) = executeUpload(token)
-        
+        var (code, response) = executeUpload(token, body)
+
         if (code == 401) {
             android.util.Log.w("WhisperEncryptedImageHost", "Edge upload returned 401 Unauthorized, refreshing session and retrying...")
             token = getValidAccessToken(forceRefresh = true)
-            val retryResult = executeUpload(token)
+            val retryResult = executeUpload(token, body)
             code = retryResult.first
             response = retryResult.second
         }
 
-        if (code !in 200..299) {
-            val errorMsg = runCatching {
-                Json.parseToJsonElement(response).jsonObject["error"]?.jsonPrimitive?.content
-            }.getOrNull() ?: response.take(200).ifBlank { "HTTP $code" }
-            error("Encrypted image upload failed: $errorMsg")
+        when (val outcome = parseUploadResponse(code, response)) {
+            is UploadOutcome.Done -> outcome.url to outcome.id
+            is UploadOutcome.Failed -> error("Encrypted image upload failed: ${outcome.message}")
+            is UploadOutcome.Queued -> {
+                // ImgBB keys exhausted right now: the server queued the job and
+                // drains it with backoff. Poll (each poll also drives a drain
+                // pass server-side) until it completes or the budget expires.
+                val pollBody = buildJsonObject { put("job_id", outcome.jobId) }.toString()
+                val deadline = System.currentTimeMillis() + QUEUE_POLL_BUDGET_MS
+                var pollToken = token
+                var done: Pair<String, String?>? = null
+                while (done == null) {
+                    if (System.currentTimeMillis() >= deadline) {
+                        error("Encrypted image upload timed out waiting in queue. Try sending again later.")
+                    }
+                    delay(QUEUE_POLL_INTERVAL_MS)
+                    var (pcode, pbody) = executeUpload(pollToken, pollBody)
+                    if (pcode == 401) {
+                        pollToken = getValidAccessToken(forceRefresh = true)
+                        val retryResult = executeUpload(pollToken, pollBody)
+                        pcode = retryResult.first
+                        pbody = retryResult.second
+                    }
+                    when (val pollOutcome = parseUploadResponse(pcode, pbody)) {
+                        is UploadOutcome.Done -> done = pollOutcome.url to pollOutcome.id
+                        is UploadOutcome.Failed -> error("Encrypted image upload failed: ${pollOutcome.message}")
+                        is UploadOutcome.Queued -> Unit // still draining server-side; keep polling
+                    }
+                }
+                done
+            }
         }
-
-        val json = Json.parseToJsonElement(response).jsonObject
-        val url = json["url"]?.jsonPrimitive?.content ?: error("Image host returned an invalid response.")
-        val id = json["id"]?.jsonPrimitive?.content
-        url to id
     }
 
     override suspend fun delete(url: String, attachmentId: String?): Result<Unit> = runCatching {
@@ -245,5 +299,9 @@ class WhisperEncryptedImageHost @Inject constructor(
         const val DOWNLOAD_MAX_BYTES = 7 * 1024 * 1024
         const val CONNECT_TIMEOUT_MS = 15_000
         const val READ_TIMEOUT_MS = 45_000
+        // Server-side queue polling: each poll also triggers a drain pass, so
+        // completion lands within one interval of a key recovering.
+        const val QUEUE_POLL_INTERVAL_MS = 5_000L
+        const val QUEUE_POLL_BUDGET_MS = 600_000L
     }
 }
