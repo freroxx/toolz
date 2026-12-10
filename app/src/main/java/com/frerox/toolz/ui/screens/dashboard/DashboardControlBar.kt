@@ -46,7 +46,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -76,6 +75,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import com.frerox.toolz.ui.components.fadingEdges
+import com.frerox.toolz.ui.components.horizontalFadingEdges
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -92,7 +92,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.settings.SettingsRepository
@@ -147,25 +146,32 @@ fun DashboardControlBar(
             .take(SettingsRepository.CONTROL_BAR_MAX_ITEMS)
     }
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val needsScroll = screenWidthDp < 340
+    // Scroll only when the buttons genuinely do not fit: the old fixed
+    // <340dp screen-width threshold let 6 buttons overflow (clipped) on
+    // 340-360dp screens. Rail width = screen - page padding (DashSpace.Xl
+    // per side); each button is a fixed 48dp touch target.
+    val editAddCount = if (isEditMode && actions.size < SettingsRepository.CONTROL_BAR_MAX_ITEMS) 1 else 0
+    val needsScroll = (actions.size + editAddCount) * 48 + 16 > screenWidthDp - 40
     val railShape = CircleShape
+    val railScrollState = rememberScrollState()
 
     val railContent: @Composable () -> Unit = {
         val rowMod = if (needsScroll) {
             Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .horizontalScroll(railScrollState)
+                .horizontalFadingEdges(railScrollState, left = DashSpace.L, right = DashSpace.L)
+                .padding(horizontal = DashSpace.S, vertical = DashSpace.Xs)
         } else {
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .padding(horizontal = DashSpace.S, vertical = DashSpace.Xs)
         }
 
         Row(
             modifier = rowMod,
             horizontalArrangement = if (needsScroll) {
-                Arrangement.spacedBy(8.dp)
+                Arrangement.spacedBy(DashSpace.S)
             } else {
                 Arrangement.SpaceEvenly
             },
@@ -196,7 +202,9 @@ fun DashboardControlBar(
                     isActive = isActive,
                     hasBadge = hasBadge && !isEditMode,
                     badgeDescription = when (action) {
-                        ControlBarAction.NEWS -> if (newsUnread > 0) "unread news" else null
+                        ControlBarAction.NEWS -> if (newsUnread > 0) {
+                            "$newsUnread unread news ${if (newsUnread == 1) "story" else "stories"}"
+                        } else null
                         ControlBarAction.UPDATER -> if (updateAvailable) "update available" else null
                         ControlBarAction.DEVELOPER -> if (developerModeActive) "developer mode active" else null
                         else -> null
@@ -247,7 +255,7 @@ fun DashboardControlBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = DashSpace.Xl, vertical = DashSpace.Xs),
+            .padding(horizontal = DashSpace.Xl, vertical = DashSpace.S),
     ) {
         if (liquidGlass) {
             GlassCard(
@@ -334,6 +342,10 @@ private fun ControlBarButton(
                 },
             contentAlignment = Alignment.Center,
         ) {
+            // No badge dot: every badged state (unread news, update, dev
+            // mode) already turns the button's container primary, so a red
+            // dot on top marked the same thing twice. The state is still
+            // announced via the semantics contentDescription above.
             Box {
                 Icon(
                     imageVector = icon,
@@ -341,15 +353,6 @@ private fun ControlBarButton(
                     tint = tintColor,
                     modifier = Modifier.size(21.dp),
                 )
-                if (hasBadge) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(cs.error),
-                    )
-                }
             }
         }
 
@@ -432,7 +435,6 @@ fun ControlBarEditorSheet(
                     Text(
                         text = "Control bar",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Black,
                     )
                     Text(
                         text = "${activeActions.size} of ${SettingsRepository.CONTROL_BAR_MAX_ITEMS} max buttons",
@@ -440,9 +442,12 @@ fun ControlBarEditorSheet(
                         color = if (isFull) cs.primary else cs.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = onResetDefaults) {
+                TextButton(
+                    onClick = onResetDefaults,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(DashSpace.Xs))
                     Text("Reset")
                 }
             }
@@ -457,7 +462,7 @@ fun ControlBarEditorSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = DashSpace.M, vertical = 10.dp),
+                        .padding(horizontal = DashSpace.M, vertical = DashSpace.S),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -471,7 +476,9 @@ fun ControlBarEditorSheet(
                         ) {
                             Icon(
                                 imageVector = action.icon,
-                                contentDescription = action.label,
+                                // Decorative preview (not tappable): no label,
+                                // so TalkBack does not stop on fake buttons.
+                                contentDescription = null,
                                 tint = cs.onPrimaryContainer,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -483,19 +490,18 @@ fun ControlBarEditorSheet(
             Text(
                 text = "Active buttons",
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
                 color = cs.onSurfaceVariant,
             )
 
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = DashShape.Tile,
                 color = cs.surfaceContainer,
             ) {
                 Column {
                     activeActions.forEachIndexed { index, action ->
                         ListItem(
                             headlineContent = {
-                                Text(action.label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(action.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             leadingContent = {
                                 Icon(action.icon, null, tint = cs.primary)
@@ -553,17 +559,16 @@ fun ControlBarEditorSheet(
                 Text(
                     text = if (isFull) "Remove a button to add another (${SettingsRepository.CONTROL_BAR_MAX_ITEMS} max)" else "Available to add",
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
                     color = if (isFull) cs.error else cs.onSurfaceVariant,
                 )
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = DashShape.Tile,
                     color = cs.surfaceContainer,
                 ) {
                     Column {
                         availableExtras.forEachIndexed { idx, action ->
                             ListItem(
-                                headlineContent = { Text(action.label, fontWeight = FontWeight.Medium) },
+                                headlineContent = { Text(action.label) },
                                 leadingContent = { Icon(action.icon, null, tint = cs.onSurfaceVariant) },
                                 trailingContent = {
                                     IconButton(

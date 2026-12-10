@@ -45,7 +45,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -89,10 +88,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -143,7 +140,7 @@ fun DashboardStatusHero(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = DashSpace.Xl, vertical = DashSpace.Xs),
-            shape = RoundedCornerShape(16.dp),
+            shape = DashShape.Tile,
             color = cs.surfaceContainerLow,
             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
             onClick = {
@@ -195,6 +192,10 @@ fun DashboardStatusHero(
             hourOfDay = now.get(java.util.Calendar.HOUR_OF_DAY),
             dayOfWeek = now.get(java.util.Calendar.DAY_OF_WEEK),
             nowMs = System.currentTimeMillis(),
+            // A level outside 1..100 is the "not loaded / unsupported" sentinel
+            // (stats start at 0): never claim "Battery at 0%" from it.
+            isBatteryCharging = evidenceContext.isBatteryCharging &&
+                evidenceContext.batteryLevel in 1..100,
         )
     }
     val candidate = remember(freshEvidence, rotationStep) {
@@ -236,7 +237,7 @@ fun DashboardStatusHero(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = DashSpace.Xl, vertical = DashSpace.S)
+            .padding(horizontal = DashSpace.Xl, vertical = DashSpace.Xs)
             .animateContentSize(
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioNoBouncy,
@@ -247,8 +248,13 @@ fun DashboardStatusHero(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(DashShape.Tile)
                 .combinedClickable(
+                    onClickLabel = if (candidate.id == "privileged_setup") {
+                        "Open privileged access setup"
+                    } else {
+                        "Show next status"
+                    },
                     onLongClickLabel = "Status bar options",
                     onClick = {
                         if (!isEditMode) {
@@ -270,7 +276,7 @@ fun DashboardStatusHero(
                     },
                 )
                 .heightIn(min = 48.dp)
-                .padding(vertical = 6.dp)
+                .padding(vertical = DashSpace.Xs)
                 .semantics {
                     // Live clocks tick every second; announcing each tick
                     // would spam screen-reader users, so they get no live
@@ -316,7 +322,7 @@ fun DashboardStatusHero(
                 }
             } else if (candidate.tier != StatusTier.AMBIENT || candidate.id != "greeting_primary") {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = DashShape.Tile,
                     color = animatedBadgeContainer,
                     contentColor = animatedBadgeContent,
                 ) {
@@ -335,7 +341,10 @@ fun DashboardStatusHero(
                         ) { iconState ->
                             Icon(
                                 imageVector = resolveStatusIcon(iconState),
-                                contentDescription = iconState.eyebrow,
+                                // Decorative: the adjacent eyebrow/headline text
+                                // already says this; repeating it as a separate
+                                // TalkBack stop would read the same words twice.
+                                contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -426,14 +435,8 @@ private fun MorphingStatusText(
         val isMusic = state.id == "music_playing"
         val isClock = state.id == "timer_running" || state.id == "pomodoro" || state.id == "stopwatch"
         val headlineStyle = when {
-            isMusic || liveHeadline.length > 22 -> MaterialTheme.typography.titleLarge.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.3).sp,
-            )
-            else -> MaterialTheme.typography.headlineSmall.copy(
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.5).sp,
-            )
+            isMusic || liveHeadline.length > 22 -> MaterialTheme.typography.titleLarge
+            else -> MaterialTheme.typography.headlineSmall
         }.let { base ->
             if (isClock) base.copy(fontFeatureSettings = "tnum") else base
         }
@@ -442,7 +445,6 @@ private fun MorphingStatusText(
             Text(
                 text = state.eyebrow,
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
                 color = eyebrowColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

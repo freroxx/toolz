@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -757,7 +758,7 @@ fun DashboardScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(top = 64.dp, start = DashSpace.Xl, end = DashSpace.Xl),
+                .padding(top = DashSpace.Section * 2, start = DashSpace.Xl, end = DashSpace.Xl),
         )
 
         // News popup hosts LAST (topmost z-order) so its scrim blocks the
@@ -1271,6 +1272,8 @@ fun DashboardContent(
                                 null
                             },
                         )
+                            }
+                        }
                     }
                     HomeDragOverlay(dragCoordinator)
                 }
@@ -1279,10 +1282,20 @@ fun DashboardContent(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    ExpressiveCircularProgressIndicator(
-                        modifier = Modifier.size(32.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(DashSpace.M),
+                    ) {
+                        ExpressiveCircularProgressIndicator(
+                            modifier = Modifier.size(32.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Loading your dashboard…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             } else {
                 HomeTabContent(
@@ -1481,16 +1494,29 @@ fun HomeTabContent(
         // Smart Flow tools — long-press opens ToolDetailSheet
         if (tabCategories.isEmpty()) {
             item(key = "tools_empty_state") {
-                Text(
-                    text = if (searchQuery.isNotBlank()) {
-                        "No tools match \u201C${searchQuery.trim()}\u201D"
-                    } else {
-                        "No tools available"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Column(
                     modifier = Modifier.padding(top = DashSpace.Section, bottom = DashSpace.M),
-                )
+                    verticalArrangement = Arrangement.spacedBy(DashSpace.Xs),
+                ) {
+                    Text(
+                        text = if (searchQuery.isNotBlank()) {
+                            "No tools match \u201C${searchQuery.trim()}\u201D"
+                        } else {
+                            "No tools available"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = if (searchQuery.isNotBlank()) {
+                            "Try a different spelling or a shorter search."
+                        } else {
+                            "Turn off Offline mode or clear the search above to see tools."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         tabCategories.forEach { cat ->
@@ -1744,35 +1770,11 @@ fun SmartSearchBar(
     val isAiActive = isAiSearching || isAiThinking || aiResponse != null || aiRoutes.isNotEmpty()
     val showGlow = isAiActive && !performanceMode
 
-    // The glow phase is kept as a State and read ONLY inside drawBehind
-    // below (draw phase). Reading it during composition recomposed this
-    // entire bar — field, dropdowns, hits — on every animation frame.
-    val glowTransition = if (showGlow) rememberInfiniteTransition(label = "aiGlow") else null
-    val glowValue = glowTransition?.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "glowIntensity"
-    )
     val glowPrimary = MaterialTheme.colorScheme.primary
     val glowTertiary = MaterialTheme.colorScheme.tertiary
 
     Column(modifier = modifier) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (showGlow) Modifier.shadow(
-                        elevation = 12.dp,
-                        shape = DashShape.Card,
-                        spotColor = MaterialTheme.colorScheme.primary,
-                        ambientColor = MaterialTheme.colorScheme.primary
-                    ) else Modifier
-                )
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
             ExpressiveSearchField(
                 query = query,
                 onQueryChange = onQueryChange,
@@ -1781,17 +1783,10 @@ fun SmartSearchBar(
                     .then(
                         if (showGlow) Modifier
                             .clip(DashShape.Card)
+                            // AI-active cue is the border only: the animated
+                            // radial wash + shadow halo marked nothing the
+                            // border/spinner/primary icon don't already say.
                             .drawBehind {
-                                val g = glowValue?.value ?: 1f
-                                drawRect(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            glowPrimary.copy(alpha = 0.15f * g),
-                                            Color.Transparent,
-                                        ),
-                                        radius = 500f,
-                                    ),
-                                )
                                 drawRect(
                                     brush = Brush.sweepGradient(
                                         listOf(
@@ -1845,8 +1840,8 @@ fun SmartSearchBar(
                 },
                 trailingIcon = {
                     PopVisibility(visible = query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.Close, "Clear search", modifier = Modifier.size(16.dp))
+                        IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Rounded.Close, "Clear search", modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -2029,11 +2024,11 @@ fun AiSearchResponseDropdown(
                     )
                 }
                 PopVisibility(visible = !isThinking) {
-                    IconButton(onClick = onTransfer, modifier = Modifier.size(24.dp)) {
+                    IconButton(onClick = onTransfer, modifier = Modifier.size(48.dp)) {
                         Icon(
                             Icons.AutoMirrored.Rounded.OpenInNew, "Continue in AI Assistant",
                             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -2200,7 +2195,7 @@ private fun PrivilegedSetupWarningRow(
             vibrationManager?.vibrateTick()
             onOpenPrivilegedAccess()
         },
-        shape = RoundedCornerShape(16.dp),
+        shape = DashShape.Tile,
         color = cs.tertiaryContainer,
         contentColor = cs.onTertiaryContainer,
         modifier = Modifier
@@ -2221,7 +2216,6 @@ private fun PrivilegedSetupWarningRow(
                 Text(
                     text = candidate.eyebrow,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -2235,7 +2229,6 @@ private fun PrivilegedSetupWarningRow(
             Text(
                 text = "Set up",
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
             )
         }
     }
@@ -2267,7 +2260,7 @@ fun DashboardHeader(
     }
 
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = DashSpace.S, bottom = DashSpace.L),
+        modifier = Modifier.fillMaxWidth().padding(bottom = DashSpace.L),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2275,17 +2268,13 @@ fun DashboardHeader(
             Text(
                 text = greeting,
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = cs.primary.copy(alpha = 0.7f),
-                letterSpacing = 1.sp,
+                color = cs.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = if (userName.isBlank()) "Explorer" else userName,
                 style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Black,
-                letterSpacing = (-1.0).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -2369,13 +2358,13 @@ private fun HeaderChip(
         DashMotion.effects(), label = "chipTint"
     )
     Surface(onClick = onClick, shape = CircleShape, color = container) {
-        Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             Crossfade(targetState = icon, animationSpec = DashMotion.effects(180), label = "chipIcon") { ic ->
                 Icon(ic, contentDescription = description, tint = tint, modifier = Modifier.size(20.dp))
             }
             PopVisibility(
                 visible = badge,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = DashSpace.S, end = DashSpace.S),
             ) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(cs.error))
             }
@@ -2404,6 +2393,19 @@ fun StatsRow(
         stats.isBatteryCharging -> stringResource(R.string.st_DashboardScreen_a7b8)
         else -> stringResource(R.string.st_DashboardScreen_c9d0)
     }
+    // DashboardStats starts at all-zero sentinels and battery capacity can
+    // be unsupported (level stuck at 0): collapse an absent stat instead
+    // of showing a fake "0%" / "0 GB". Storage counts as loaded when any
+    // of its fields is non-zero (older callers may not set the total).
+    val hasBattery = stats.batteryLevel in 1..100
+    val hasStorage = stats.storageTotalGb > 0 ||
+        stats.storageAvailableGb > 0 || stats.storageUsedPercentage > 0f
+    if (!hasBattery && !hasStorage) return
+    val storageValue = if (stats.storageAvailableGb % 1.0 == 0.0) {
+        "${stats.storageAvailableGb.toInt()} GB"
+    } else {
+        String.format(Locale.US, "%.1f GB", stats.storageAvailableGb)
+    }
 
     Row(
         modifier = Modifier
@@ -2411,30 +2413,34 @@ fun StatsRow(
             .padding(bottom = DashSpace.S),
         horizontalArrangement = Arrangement.spacedBy(DashSpace.M),
     ) {
-        ExpressiveStatCard(
-            modifier = Modifier.weight(1f),
-            label = stringResource(R.string.st_DashboardScreen_u1v2),
-            value = "${stats.batteryLevel}%",
-            sub = battSub,
-            icon = if (stats.isBatteryCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
-            accentColor = battAccent,
-            containerTint = if (isLow) cs.errorContainer else if (stats.isBatteryCharging) cs.primaryContainer else null,
-            progress = stats.batteryLevel / 100f,
-            isEditMode = isEditMode,
-            onClick = { onNavigate(Screen.BatteryInfo.route) },
-        )
-        ExpressiveStatCard(
-            modifier = Modifier.weight(1f),
-            label = stringResource(R.string.st_DashboardScreen_w3x4),
-            value = "${stats.storageAvailableGb.toInt()} GB",
-            sub = stringResource(R.string.st_DashboardScreen_y5z6),
-            icon = Icons.Rounded.Storage,
-            accentColor = cs.tertiary,
-            containerTint = null,
-            progress = (1f - stats.storageUsedPercentage).coerceIn(0f, 1f),
-            isEditMode = isEditMode,
-            onClick = { onNavigate(Screen.DeviceInfo.route) },
-        )
+        if (hasBattery) {
+            ExpressiveStatCard(
+                modifier = Modifier.weight(1f),
+                label = stringResource(R.string.st_DashboardScreen_u1v2),
+                value = "${stats.batteryLevel}%",
+                sub = battSub,
+                icon = if (stats.isBatteryCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
+                accentColor = battAccent,
+                containerTint = if (isLow) cs.errorContainer else if (stats.isBatteryCharging) cs.primaryContainer else null,
+                progress = stats.batteryLevel / 100f,
+                isEditMode = isEditMode,
+                onClick = { onNavigate(Screen.BatteryInfo.route) },
+            )
+        }
+        if (hasStorage) {
+            ExpressiveStatCard(
+                modifier = Modifier.weight(1f),
+                label = stringResource(R.string.st_DashboardScreen_w3x4),
+                value = storageValue,
+                sub = stringResource(R.string.st_DashboardScreen_y5z6),
+                icon = Icons.Rounded.Storage,
+                accentColor = cs.tertiary,
+                containerTint = null,
+                progress = (1f - stats.storageUsedPercentage).coerceIn(0f, 1f),
+                isEditMode = isEditMode,
+                onClick = { onNavigate(Screen.DeviceInfo.route) },
+            )
+        }
     }
 }
 
@@ -2486,8 +2492,6 @@ private fun ExpressiveStatCard(
                     Text(
                         text = label.uppercase(),
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 1.sp,
                         color = accentColor.copy(alpha = 0.86f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -2495,7 +2499,6 @@ private fun ExpressiveStatCard(
                     Text(
                         text = value,
                         style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.Black,
                         color = cs.onSurface,
                         maxLines = 1,
                         softWrap = false,
@@ -2503,7 +2506,6 @@ private fun ExpressiveStatCard(
                     Text(
                         text = sub,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
                         color = cs.onSurfaceVariant.copy(alpha = 0.72f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -2640,8 +2642,9 @@ private fun RecentCard(
 ) {
     val vibrationManager = LocalVibrationManager.current
     val title = stringResource(tool.titleRes)
-    // Same tile as All Tools compact tiles: one neutral surface, colour in
-    // the glyph only. Label shows only when tool labels are enabled.
+    // Same tile as the compact grid tiles: neutral surface, a tinted well
+    // sized from the tile width behind a full-colour glyph. Label shows only
+    // when tool labels are enabled.
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -2695,6 +2698,7 @@ private fun RecentCard(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+          }
         }
         if (isRouteSandboxed(tool.route)) {
             SpoofSandboxStar(Modifier.align(Alignment.TopEnd).padding(4.dp))
@@ -3187,7 +3191,7 @@ fun AllToolsHeader(
         }
         FilledTonalIconButton(
             onClick = onViewToggle,
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(48.dp),
             shape = CircleShape,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -5144,6 +5148,10 @@ private fun PreviewScaffold() {
             ToolItem(R.string.st_Tool_Altimeter, Icons.Rounded.Terrain, "alt", R.string.st_Tool_Altimeter_Desc, Color(0xFF795548)),
         )),
     )
+    // Preview-only view toggle state so AllToolsHeader's button is wired
+    // (it was a no-op lambda with a fixed "DEFAULT" label).
+    var previewView by rememberSaveable { mutableStateOf("DEFAULT") }
+    val previewListState = rememberLazyListState()
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Column(modifier = Modifier.fillMaxSize()) {
             DashboardTopBar(
@@ -5160,7 +5168,10 @@ private fun PreviewScaffold() {
                 onSettingsClick = {},
             )
             LazyColumn(
-                modifier = Modifier.weight(1f).fadingEdges(bottom = 100.dp),
+                state = previewListState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fadingEdges(previewListState, top = 0.dp, bottom = DashSpace.Section),
                 contentPadding = PaddingValues(horizontal = DashSpace.Xl, vertical = DashSpace.S),
             ) {
                 item { DashboardHeader("Explorer", OfflineState.ONLINE, {}, {}) }
@@ -5174,10 +5185,24 @@ private fun PreviewScaffold() {
                         ), {}
                     )
                 }
-                item { AllToolsHeader(cats.sumOf { it.items.size }, "DEFAULT", {}) }
+                item {
+                    AllToolsHeader(
+                        totalTools = cats.sumOf { it.items.size },
+                        currentView = previewView,
+                        onViewToggle = {
+                            previewView = if (previewView == "LIST") "DEFAULT" else "LIST"
+                        },
+                    )
+                }
                 cats.forEach { cat ->
                     item { SectionHeader(stringResource(cat.titleRes)) }
-                    item { ToolGridSection(cat.items, {}) }
+                    item {
+                        if (previewView == "LIST") {
+                            ToolListSection(cat.items, {})
+                        } else {
+                            ToolGridSection(cat.items, {})
+                        }
+                    }
                 }
                 item { Spacer(Modifier.height(120.dp)) }
             }
