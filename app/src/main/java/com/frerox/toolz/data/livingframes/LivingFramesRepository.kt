@@ -44,6 +44,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.text.NumberFormat
 import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
@@ -106,6 +107,18 @@ class LivingFramesRepository @Inject constructor(
     @Volatile private var loadFailed = false
     @Volatile private var usedBackup = false
 
+    /**
+     * True while [loadInternal] is running. Mutations landing in that window
+     * are applied to the live list immediately AND recorded as [loadOps], then
+     * replayed over the loaded snapshot by [finishLoad] — otherwise the load's
+     * unconditional setFrames would erase an edit made seconds earlier.
+     */
+    @Volatile private var loading = false
+    private val loadOps = LinkedHashMap<String, (LivingFrame?) -> LivingFrame?>()
+
+    /** Import ids with a live staging/publish in flight; orphan cleanup must skip them. */
+    private val activeImports = HashSet<String>()
+
     private val _frames = MutableStateFlow<List<LivingFrame>>(emptyList())
     val frames: Flow<List<LivingFrame>> = _frames.asStateFlow()
 
@@ -136,6 +149,7 @@ class LivingFramesRepository @Inject constructor(
 
     private suspend fun loadInternal() = withContext(Dispatchers.IO) {
         usedBackup = false
+        synchronized(stateLock) { loading = true }
         try {
             if (!root.exists() && !root.mkdirs()) {
                 throw IOException("Couldn't create the Living Widgets folder")
@@ -145,7 +159,7 @@ class LivingFramesRepository @Inject constructor(
             }
             runCatching { File(root, ".nomedia").createNewFile() }
             if (!metaFile.exists() && !backupFile.exists()) {
-                setFrames(emptyList())
+                finishLoad(emptyList())
                 loaded = true
                 loadFailed = false
                 return@withContext
@@ -157,7 +171,7 @@ class LivingFramesRepository @Inject constructor(
                 // recoverable, a bulk file delete is not.
                 Log.e(TAG, "Living Widgets metadata is unreadable; keeping files on disk")
                 loadFailed = true
-                setFrames(emptyList())
+                finishLoad(emptyList())
                 loaded = true
                 return@withContext
             }
@@ -168,7 +182,17 @@ class LivingFramesRepository @Inject constructor(
             for (candidate in decoded) {
                 val frame = LivingFrameValidation.normalize(candidate) ?: continue
                 if (!seen.add(frame.id)) continue
-                val actual = repairFrameFiles(frame)
+                // One damaged set must not take the whole library down with it:
+                // drop only that set and keep loading the rest.
+                val actual = try {
+                    repairFrameFiles(frame)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Dropping metadata for ${frame.id}: ${e.message}")
+                    repaired = true
+                    continue
+                }
                 if (actual == null) {
                     Log.w(TAG, "Dropping metadata for ${frame.id}: no frame files")
                     repaired = true
@@ -189,24 +213,47 @@ class LivingFramesRepository @Inject constructor(
                     repaired = true
                 }
             }
-            setFrames(valid.sortedByDescending { it.createdAt })
+            val hadOps = synchronized(stateLock) { loadOps.isNotEmpty() }
+            finishLoad(valid)
             loaded = true
             // Only a successful read may clear the failure flag. A canceled
             // recovery retry must leave the UI/workers in the safe state.
             loadFailed = false
-            if (repaired || usedBackup) writeNow()
+            if (repaired || usedBackup || hadOps) writeNow()
         } catch (e: CancellationException) {
+            synchronized(stateLock) {
+                loading = false
+                loadOps.clear()
+            }
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to load Living Widgets", e)
             loadFailed = true
-            setFrames(emptyList())
+            finishLoad(emptyList())
             loaded = true
         }
     }
 
-    private fun setFrames(frames: List<LivingFrame>) {
-        synchronized(stateLock) { _frames.value = frames }
+    /**
+     * Publishes a loaded snapshot, replaying any mutations made while the load
+     * was in flight so a slider edit or delete from that window survives.
+     */
+    private fun finishLoad(valid: List<LivingFrame>) {
+        synchronized(stateLock) {
+            val byId = valid.associateBy { it.id }.toMutableMap()
+            loadOps.forEach { (id, op) ->
+                val next = op(byId[id])
+                if (next == null) byId.remove(id) else byId[id] = next
+            }
+            loadOps.clear()
+            _frames.value = byId.values.sortedByDescending { it.createdAt }
+            loading = false
+        }
+    }
+
+    /** True when a mutation must be refused: never loaded yet, or metadata unreadable. */
+    private fun mutationsBlocked(): Boolean = synchronized(stateLock) {
+        loadFailed || (!loaded && !loading)
     }
 
     private fun readMetadata(): List<LivingFrame>? {
@@ -275,16 +322,50 @@ class LivingFramesRepository @Inject constructor(
     private fun repairFrameFiles(frame: LivingFrame): LivingFrame? {
         val dir = frameDir(frame.id)
         if (!dir.exists()) return null
-        if (!dir.isDirectory) throw IOException("Frame path is not a folder: ${frame.id}")
+        if (!dir.isDirectory) return null
         // A process kill between the two rename phases below leaves frames
         // under `.repair_N.tmp`. Put them back before listing, otherwise the
         // set would look empty and its metadata would be dropped.
         recoverRepairTemps(dir)
-        val files = dir.listFiles { f ->
+        val listed = dir.listFiles { f ->
             f.isFile && f.name.startsWith("frame_") && f.name.endsWith(".webp")
-        }?.sortedBy { it.name }
-            ?: throw IOException("Couldn't list frames for ${frame.id}")
-        if (files.isEmpty()) return null
+        } ?: return null
+        if (listed.isEmpty()) return null
+
+        // Count only files whose suffix parses as a frame index (legacy files
+        // may use locale digits). Junk names and zero-length files are not
+        // frames: counting them used to invent a set from garbage bytes.
+        val parsed = listed.mapNotNull { file ->
+            val index = parseFrameIndex(file.name)
+            when {
+                index == null -> {
+                    runCatching { file.delete() }
+                    null
+                }
+                file.length() <= 0L -> {
+                    runCatching { file.delete() }
+                    null
+                }
+                else -> index to file
+            }
+        }.sortedBy { it.first }
+        if (parsed.isEmpty()) return null
+
+        // De-duplicate by index, preferring the canonical ASCII name so a
+        // legacy-locale twin cannot shift or duplicate a frame.
+        val byIndex = LinkedHashMap<Int, File>()
+        for ((index, file) in parsed) {
+            val existing = byIndex[index]
+            when {
+                existing == null -> byIndex[index] = file
+                file.name == frameName(index) && existing.name != frameName(index) -> {
+                    runCatching { existing.delete() }
+                    byIndex[index] = file
+                }
+                else -> runCatching { file.delete() }
+            }
+        }
+        val files = byIndex.values.toList()
 
         val max = when (frame.type) {
             LivingFrameType.SLIDESHOW -> MAX_SLIDES
@@ -312,10 +393,28 @@ class LivingFramesRepository @Inject constructor(
         // Verify the contiguous sequence that decoding will actually use.
         // Counting every frame_* file could overstate the set after a failed
         // rename or a failed delete, leaving metadata pointing at holes.
-        val actual = (0 until max).takeWhile { frameFile(frame.id, it).exists() }.size
+        val actual = (0 until max).takeWhile { index ->
+            val f = frameFile(frame.id, index)
+            f.exists() && f.length() > 0L
+        }.size
         if (actual <= 0) return null
         Log.w(TAG, "Compacted ${frame.id} to $actual frames")
         return frame.copy(frameCount = actual)
+    }
+
+    /** Parses "frame_0007.webp" (ASCII or legacy locale digits) to 7, else null. */
+    private fun parseFrameIndex(name: String): Int? {
+        if (!name.startsWith("frame_") || !name.endsWith(".webp")) return null
+        val digits = name.substring(6, name.length - 5)
+        if (digits.isEmpty() || digits.length > 10) return null
+        var value = 0
+        for (c in digits) {
+            val d = Character.digit(c, 10)
+            if (d < 0) return null
+            value = value * 10 + d
+            if (value > MAX_FRAMES) return null
+        }
+        return value
     }
 
     /** Restores frames parked by an interrupted compaction. */
@@ -337,9 +436,21 @@ class LivingFramesRepository @Inject constructor(
 
     // -- paths -----------------------------------------------------------
 
-    fun frameDir(id: String): File = File(root, id)
+    private fun requireValidId(id: String) {
+        require(LivingFrameValidation.isValidId(id)) { "Invalid Living Widget id" }
+    }
+
+    fun frameDir(id: String): File {
+        requireValidId(id)
+        return File(root, id)
+    }
+
     fun ensureFrameDir(id: String): File = frameDir(id).apply { mkdirs() }
-    fun stagingDir(id: String): File = File(root, "$id.tmp")
+
+    fun stagingDir(id: String): File {
+        requireValidId(id)
+        return File(root, "$id.tmp")
+    }
 
     /** Canonical name; legacy files may use locale digits, so check both. */
     fun frameFile(id: String, index: Int): File {
@@ -364,6 +475,7 @@ class LivingFramesRepository @Inject constructor(
      */
     suspend fun decodeAtLeast(id: String, index: Int, minSide: Int): Bitmap? =
         withContext(Dispatchers.IO) {
+            val target = minSide.coerceAtLeast(1)
             try {
                 val f = frameFile(id, index)
                 if (!f.exists()) return@withContext null
@@ -372,7 +484,7 @@ class LivingFramesRepository @Inject constructor(
                 if (bounds.outWidth <= 0) return@withContext null
                 val longest = maxOf(bounds.outWidth, bounds.outHeight)
                 var sample = 1
-                while (longest / (sample * 2) >= minSide) sample *= 2
+                while (longest / (sample * 2) >= target) sample *= 2
                 BitmapFactory.decodeFile(
                     f.absolutePath,
                     BitmapFactory.Options().apply { inSampleSize = sample }
@@ -391,6 +503,12 @@ class LivingFramesRepository @Inject constructor(
 
     /** Insert or replace, flushed to disk before returning. */
     suspend fun upsert(frame: LivingFrame) {
+        // Never persist an in-memory guess over the real library: before the
+        // first successful load (or while metadata is unreadable) the list
+        // does not contain the existing sets yet.
+        if (mutationsBlocked()) {
+            throw IOException(context.getString(R.string.lw_library_failed))
+        }
         val valid = LivingFrameValidation.normalize(frame)
             ?: throw IllegalArgumentException("Invalid Living Widget metadata")
         val replaced = synchronized(stateLock) {
@@ -398,6 +516,7 @@ class LivingFramesRepository @Inject constructor(
             val existing = previous.firstOrNull { it.id == valid.id }
             _frames.value = (previous.filterNot { it.id == valid.id } + valid)
                 .sortedByDescending { it.createdAt }
+            if (loading) loadOps[valid.id] = { valid }
             existing
         }
         val saved = withContext(Dispatchers.IO) { writeNow() }
@@ -415,9 +534,15 @@ class LivingFramesRepository @Inject constructor(
                     }
                     _frames.value = restored.sortedByDescending { it.createdAt }
                 }
+                if (loading) {
+                    if (replaced == null) loadOps.remove(valid.id) else loadOps[valid.id] = { replaced }
+                }
             }
-            // A debounced writer may have persisted the rolled-back frame just
-            // before this write failed; persist the corrected list too.
+            // The corrected list must be durable BEFORE the caller acts on
+            // this failure (the importer deletes/restores files next), so
+            // write it synchronously instead of queueing a debounced save
+            // that a process kill could lose.
+            withContext(Dispatchers.IO) { writeNow() }
             persistSignal.trySend(Unit)
             throw IOException("Couldn't save the Living Widget library")
         }
@@ -425,6 +550,7 @@ class LivingFramesRepository @Inject constructor(
 
     /** In-memory immediately, persisted shortly after. Safe to call per slider tick. */
     fun update(id: String, transform: (LivingFrame) -> LivingFrame) {
+        if (mutationsBlocked()) return
         val changed = synchronized(stateLock) {
             var edited = false
             val next = _frames.value.map { frame ->
@@ -437,20 +563,32 @@ class LivingFramesRepository @Inject constructor(
                 }
             }
             if (edited) _frames.value = next
+            // During a load the snapshot is replaced wholesale at the end;
+            // record the transform so it replays over the loaded frame.
+            if (loading) {
+                loadOps[id] = { current ->
+                    current?.let { LivingFrameValidation.normalize(transform(it)) ?: it }
+                }
+            }
             edited
         }
         if (changed) persistSignal.trySend(Unit)
     }
 
-    suspend fun flush() = withContext(Dispatchers.IO) { writeNow() }
+    suspend fun flush(): Boolean {
+        if (mutationsBlocked() || loading) return false
+        return withContext(Dispatchers.IO) { writeNow() }
+    }
 
     /** Returns false without touching files if the metadata write fails. */
     suspend fun delete(id: String): Boolean {
         if (!LivingFrameValidation.isValidId(id)) return false
+        if (mutationsBlocked()) return false
         val removed = synchronized(stateLock) {
             val previous = _frames.value
             val existing = previous.firstOrNull { it.id == id }
             _frames.value = previous.filterNot { it.id == id }
+            if (loading) loadOps[id] = { null }
             existing
         }
         val saved = withContext(Dispatchers.IO) { writeNow() }
@@ -462,19 +600,26 @@ class LivingFramesRepository @Inject constructor(
                     _frames.value = (_frames.value + removed)
                         .sortedByDescending { it.createdAt }
                 }
+                if (loading && removed != null) loadOps[id] = { removed }
             }
-            // Correct any debounced save that ran while delete's own write
-            // was failing.
+            // Make the restored list durable synchronously; a debounced
+            // write firing after a kill could otherwise resurrect the
+            // half-deleted state. The queued signal retries if this fails too.
+            withContext(Dispatchers.IO) { writeNow() }
             persistSignal.trySend(Unit)
             return false
         }
         markFrameWidgetsDeleted(id)
-        withContext(Dispatchers.IO) {
+        val gone = withContext(Dispatchers.IO) {
             // Remove after metadata is durable: an interrupted delete leaves
             // an orphan (cleaned later), never a metadata entry without files.
-            runCatching { frameDir(id).deleteRecursively() }
+            runCatching { frameDir(id).deleteRecursively() }.getOrDefault(false) &&
+                !frameDir(id).exists()
         }
-        return true
+        if (!gone) {
+            Log.w(TAG, "Deleted metadata for $id but files remain; orphan cleanup will reclaim them")
+        }
+        return gone
     }
 
     fun newId(): String = UUID.randomUUID().toString().replace("-", "").take(12)
@@ -563,13 +708,14 @@ class LivingFramesRepository @Inject constructor(
         // If metadata failed to load, every real frame directory looks like
         // an orphan. Reporting (or deleting) them would be catastrophic.
         val now = System.currentTimeMillis()
+        val active = synchronized(stateLock) { activeImports.toSet() }
         val orphanDirs = if (loadFailed || !loaded) emptyList() else dirs.filter {
             val orphan = it.name.endsWith(".tmp") ||
                 it.name.startsWith(".trash-") ||
                 (!it.name.startsWith(".") && it.name !in known)
             // Match cleanupOrphans: very recent staging may belong to an
             // import that is still running, so do not offer it for deletion.
-            orphan && now - it.lastModified() > ORPHAN_AGE_MS
+            orphan && importBaseId(it.name) !in active && now - it.lastModified() > ORPHAN_AGE_MS
         }
         return LivingFramesStorage(
             usedBytes = directorySize(root),
@@ -590,7 +736,14 @@ class LivingFramesRepository @Inject constructor(
 
     fun checkStorage(extraBytes: Long = 0L): StorageCheck {
         val stats = storage()
-        val projected = stats.usedBytes + extraBytes.coerceAtLeast(0L)
+        val extra = extraBytes.coerceAtLeast(0L)
+        // Saturating addition: a wrapped-around negative projection must
+        // never pass the quota check.
+        val projected = if (extra > Long.MAX_VALUE - stats.usedBytes) {
+            Long.MAX_VALUE
+        } else {
+            stats.usedBytes + extra
+        }
         if (projected > MAX_STORE_BYTES) {
             return StorageCheck(
                 false,
@@ -619,25 +772,55 @@ class LivingFramesRepository @Inject constructor(
             return@withContext 0L
         }
         var freed = 0L
-        val known = synchronized(stateLock) { _frames.value.map { it.id }.toSet() }
         val now = System.currentTimeMillis()
         root.listFiles()?.forEach { f ->
             if (!f.isDirectory) return@forEach
+            val baseId = importBaseId(f.name)
+            // Never touch a set with an import in flight, nor anything the
+            // CURRENT library knows about (re-read per directory: a set
+            // published after the snapshot above must not be deleted).
+            if (baseId != null && synchronized(stateLock) { baseId in activeImports }) {
+                return@forEach
+            }
+            val knownNow = synchronized(stateLock) { _frames.value.map { it.id }.toSet() }
             val isStaging = f.name.endsWith(".tmp")
             val isTrash = f.name.startsWith(".trash-")
-            val isOrphan = f.name !in known && !isStaging && !isTrash && !f.name.startsWith(".")
+            val isOrphan = f.name !in knownNow && !isStaging && !isTrash && !f.name.startsWith(".")
             if ((isStaging || isTrash || isOrphan) && now - f.lastModified() > ORPHAN_AGE_MS) {
-                freed += directorySize(f)
-                runCatching { f.deleteRecursively() }
+                val size = directorySize(f)
+                val gone = runCatching { f.deleteRecursively() }.getOrDefault(false) && !f.exists()
+                if (gone) {
+                    freed += size
+                } else {
+                    Log.w(TAG, "Orphan cleanup could not delete ${f.name}")
+                }
             }
         }
         freed
+    }
+
+    /** Set id a root directory belongs to, for staging/trash/live names. */
+    private fun importBaseId(dirName: String): String? = when {
+        dirName.endsWith(".tmp") -> dirName.removeSuffix(".tmp")
+        dirName.startsWith(".trash-") -> dirName.removePrefix(".trash-").substringBeforeLast("-")
+        else -> dirName
+    }
+
+    /** Marks [id] as having a live import; cleanup skips these directories. */
+    fun trackImport(id: String) {
+        synchronized(stateLock) { activeImports.add(id) }
+    }
+
+    fun untrackImport(id: String) {
+        synchronized(stateLock) { activeImports.remove(id) }
     }
 
     // -- import staging --------------------------------------------------
 
     /** Creates a fresh staging directory. Metadata is only published after every frame is written. */
     suspend fun beginImport(id: String): File = withContext(Dispatchers.IO) {
+        requireValidId(id)
+        trackImport(id)
         val dir = stagingDir(id)
         runCatching { dir.deleteRecursively() }
         dir.mkdirs()
@@ -651,21 +834,35 @@ class LivingFramesRepository @Inject constructor(
      * the returned folder after a successful metadata write.
      */
     suspend fun publishImport(id: String): File? = withContext(Dispatchers.IO) {
+        requireValidId(id)
         val staging = stagingDir(id)
         require(staging.isDirectory) { "Import staging folder is missing" }
         require(File(staging, frameName(0)).exists()) { "Import staging folder is incomplete" }
+        // Power-loss durability: a process kill leaves an orphan, but only
+        // fsynced frame contents survive a device power cut. Sync every
+        // staged file (and the staging directory entry) BEFORE the rename,
+        // so metadata can never point at zero-length frames.
+        staging.walkTopDown().filter { it.isFile }.forEach { file ->
+            runCatching {
+                java.io.RandomAccessFile(file, "rw").use { it.channel.force(true) }
+            }.onFailure { Log.w(TAG, "Could not sync ${file.name} before publish", it) }
+        }
+        runCatching {
+            FileOutputStream(staging, true).use { it.fd.sync() }
+        }
         val target = frameDir(id)
         val trash = File(root, ".trash-$id-${System.nanoTime()}")
         var oldMoved = false
         if (target.exists()) {
+            // Touch BEFORE the rename: a renamed directory keeps its old
+            // mtime, and a cleanup listing in the rename window must see a
+            // fresh timestamp, not the parked set's original age.
+            runCatching { target.setLastModified(System.currentTimeMillis()) }
             // Never delete the live set before the new one is safely in place.
             if (!target.renameTo(trash)) {
                 throw IOException("Couldn't replace the existing Living Widget files")
             }
             oldMoved = true
-            // A renamed directory keeps its old mtime. Touch the parked set so
-            // a concurrent orphan cleanup cannot delete it before metadata is
-            // committed or rolled back.
             runCatching { trash.setLastModified(System.currentTimeMillis()) }
         }
         try {
@@ -680,6 +877,12 @@ class LivingFramesRepository @Inject constructor(
                 "Couldn't finalise the Living Widget files"
             }
             runCatching { target.setLastModified(System.currentTimeMillis()) }
+            // Sync the root directory so the rename itself is durable.
+            runCatching {
+                java.nio.channels.FileChannel.open(
+                    root.toPath(), java.nio.file.StandardOpenOption.READ
+                ).use { it.force(true) }
+            }
             if (oldMoved) trash else null
         } catch (t: Throwable) {
             // Roll back to the previous set if the new files did not land.
@@ -694,6 +897,8 @@ class LivingFramesRepository @Inject constructor(
     }
 
     suspend fun discardImport(id: String) = withContext(Dispatchers.IO) {
+        requireValidId(id)
+        untrackImport(id)
         runCatching { stagingDir(id).deleteRecursively() }
     }
 
@@ -710,7 +915,25 @@ class LivingFramesRepository @Inject constructor(
 
     fun unbindWidget(appWidgetId: Int) {
         if (appWidgetId <= 0) return
-        bindings.edit().remove("w_$appWidgetId").apply()
+        // commit(): a queued apply() lost to an instant kill would resurrect
+        // the binding of a widget the launcher already deleted.
+        bindings.edit().remove("w_$appWidgetId").commit()
+    }
+
+    /**
+     * Moves a binding to a new widget id after launcher backup/restore
+     * rewrites ids. Copies the raw value (including the deleted tombstone)
+     * and drops the old key in the same commit.
+     */
+    fun migrateBinding(oldWidgetId: Int, newWidgetId: Int): Boolean {
+        if (oldWidgetId <= 0 || newWidgetId <= 0 || oldWidgetId == newWidgetId) return false
+        val value = bindings.getString("w_$oldWidgetId", null) ?: return false
+        return runCatching {
+            bindings.edit()
+                .putString("w_$newWidgetId", value)
+                .remove("w_$oldWidgetId")
+                .commit()
+        }.getOrDefault(false)
     }
 
     fun boundFrame(appWidgetId: Int): String? = bindings.getString("w_$appWidgetId", null)
@@ -730,13 +953,15 @@ class LivingFramesRepository @Inject constructor(
         bindings.all.forEach { (k, v) ->
             if (v == frameId && k.startsWith("w_")) ed.putString(k, DELETED_WIDGET_BINDING)
         }
-        ed.apply()
+        // commit(): the tombstone exists precisely to survive process death;
+        // an async apply() could lose it and let the widget re-attach elsewhere.
+        ed.commit()
     }
 
     /** Marks one widget as pointing at a set that no longer exists. */
     fun markWidgetDeleted(appWidgetId: Int) {
         if (appWidgetId <= 0) return
-        bindings.edit().putString("w_$appWidgetId", DELETED_WIDGET_BINDING).apply()
+        bindings.edit().putString("w_$appWidgetId", DELETED_WIDGET_BINDING).commit()
     }
 
     /** Drops bindings for widgets the launcher no longer has. */
@@ -760,7 +985,7 @@ class LivingFramesRepository @Inject constructor(
         if (stale.isNotEmpty()) {
             val ed = bindings.edit()
             stale.forEach { ed.remove("w_$it") }
-            ed.apply()
+            ed.commit()
         }
         return stale
     }
@@ -790,11 +1015,28 @@ class LivingFramesRepository @Inject constructor(
         const val MAX_SET_BYTES = 640L * 1024 * 1024
         private const val ORPHAN_AGE_MS = 60L * 60 * 1000
 
-        fun formatBytes(bytes: Long): String = when {
-            bytes >= 1024L * 1024 * 1024 -> String.format(Locale.US, "%.1f GB", bytes / (1024f * 1024 * 1024))
-            bytes >= 1024L * 1024 -> String.format(Locale.US, "%.1f MB", bytes / (1024f * 1024))
-            bytes >= 1024L -> String.format(Locale.US, "%.0f KB", bytes / 1024f)
-            else -> "$bytes B"
+        /**
+         * Locale-aware byte count: the number follows the user's decimal
+         * separator (comma in es/fr/pt-BR) instead of a forced US dot.
+         */
+        fun formatBytes(bytes: Long): String {
+            val b = bytes.coerceAtLeast(0L)
+            val oneDecimal = NumberFormat.getNumberInstance().apply {
+                minimumFractionDigits = 1
+                maximumFractionDigits = 1
+            }
+            val whole = NumberFormat.getNumberInstance().apply {
+                minimumFractionDigits = 0
+                maximumFractionDigits = 0
+            }
+            return when {
+                b >= 1024L * 1024 * 1024 ->
+                    "${oneDecimal.format(b / (1024f * 1024 * 1024))} GB"
+                b >= 1024L * 1024 ->
+                    "${oneDecimal.format(b / (1024f * 1024))} MB"
+                b >= 1024L -> "${whole.format(b / 1024f)} KB"
+                else -> "$b B"
+            }
         }
 
         private fun directorySize(file: File): Long =
