@@ -75,22 +75,14 @@ object PwnedCheck {
                 else -> PwnedResult.Failed("http-${connection.responseCode}")
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Breach check failed", e)
+            // Class name only: exception messages can embed the request URL
+            // (hash prefix). Never log the throwable for a credential check.
+            Log.w(TAG, "Breach check failed: ${e.javaClass.simpleName}")
             PwnedResult.Failed(e.javaClass.simpleName)
         } finally {
             connection?.disconnect()
         }
     }
-
-    /**
-     * Legacy helper kept for existing call sites: returns the breach count,
-     * or 0 when the check fails. Prefer [checkPwned] for new code.
-     */
-    suspend fun isPwned(password: String): Int =
-        when (val r = checkPwned(password)) {
-            is PwnedResult.Checked -> r.count
-            is PwnedResult.Failed -> 0
-        }
 
     private fun sha1(input: String): String {
         val bytes = MessageDigest.getInstance("SHA-1").digest(input.toByteArray(StandardCharsets.UTF_8))

@@ -28,6 +28,10 @@ import java.nio.charset.StandardCharsets
 
 object CsvEngine {
     const val MAX_IMPORT_ROWS = 5000
+    const val MAX_PASSWORD_CHARS = 1024
+    const val MAX_URL_CHARS = 2048
+    const val MAX_USERNAME_CHARS = 500
+    const val MAX_NAME_CHARS = 200
 
     data class ImportResult(
         val imported: List<PasswordEntity>,
@@ -75,14 +79,14 @@ object CsvEngine {
                         val parts = parseLine(raw)
                         val passwordText = parts.getOrNull(passIdx) ?: ""
                         // Never trim secrets: leading/trailing spaces can be significant.
-                        if (passwordText.isEmpty()) {
+                        if (passwordText.isEmpty() || passwordText.length > MAX_PASSWORD_CHARS) {
                             skipped++
                             continue
                         }
-                        val name = parts.getOrNull(nameIdx)
-                            ?.takeIf { it.isNotBlank() } ?: "Unknown"
-                        val url = parts.getOrNull(urlIdx)?.takeIf { it.isNotBlank() }
-                        val username = parts.getOrNull(userIdx) ?: ""
+                        val name = (parts.getOrNull(nameIdx)
+                            ?.takeIf { it.isNotBlank() } ?: "Unknown").take(MAX_NAME_CHARS)
+                        val url = parts.getOrNull(urlIdx)?.takeIf { it.isNotBlank() }?.take(MAX_URL_CHARS)
+                        val username = (parts.getOrNull(userIdx) ?: "").take(MAX_USERNAME_CHARS)
                         passwords.add(
                             PasswordEntity(
                                 name = name,

@@ -80,13 +80,27 @@ object VaultPasswordEngine {
         "admin", "monkey", "dragon", "master", "abc123"
     )
 
+    // 48x48 wordlists: at the default 4 segments (Adj+Noun+number each) this
+    // is ~71 bits before the number, vs ~57 bits for the old 14x14 lists.
     private val memorableAdjectives = listOf(
         "Swift", "Silent", "Neon", "Crimson", "Azure", "Golden", "Shadow",
-        "Crystal", "Electric", "Velvet", "Lunar", "Solar", "Cosmic", "Mystic"
+        "Crystal", "Electric", "Velvet", "Lunar", "Solar", "Cosmic", "Mystic",
+        "Rapid", "Quiet", "Bright", "Dark", "Wild", "Calm", "Bold", "Gentle",
+        "Hidden", "Frozen", "Burning", "Floating", "Sparkling", "Restless",
+        "Ancient", "Modern", "Rustic", "Urban", "Coastal", "Desert", "Alpine",
+        "Ocean", "River", "Forest", "Meadow", "Harbor", "Summit", "Valley",
+        "Ember", "Frost", "Storm", "Breeze", "Thorn", "Willow", "Juniper",
+        "Maple", "Cedar", "Birch"
     )
     private val memorableNouns = listOf(
         "Tiger", "Dragon", "Phoenix", "Wolf", "Eagle", "Falcon", "Panther",
-        "Fox", "Bear", "Lion", "Shark", "Whale", "Hawk", "Cobra"
+        "Fox", "Bear", "Lion", "Shark", "Whale", "Hawk", "Cobra",
+        "Otter", "Badger", "Lynx", "Puma", "Raven", "Owl", "Heron", "Viper",
+        "Moose", "Bison", "Quartz", "Onyx", "Topaz", "Opal", "Jasper",
+        "Compass", "Lantern", "Mirror", "Prism", "Atlas", "Monsoon",
+        "Cinder", "Lagoon", "Glacier", "Canyon", "Summit", "Blossom",
+        "Harvest", "Tempest", "Zodiac", "Meridian", "Horizon", "Cascade",
+        "Pinnacle", "Quest"
     )
 
     fun buildPool(spec: PasswordSpec): String {
@@ -95,9 +109,11 @@ object VaultPasswordEngine {
         if (spec.includeLowercase) pool.append(LOWERCASE)
         if (spec.includeUppercase) pool.append(UPPERCASE)
         if (spec.includeNumbers) pool.append(NUMBERS)
+        // Custom symbols are deduplicated (and against class chars) so a
+        // repeated character cannot silently skew the pool distribution.
         val symbols = spec.customSymbols.ifEmpty { if (spec.includeSymbols) SYMBOLS else "" }
         pool.append(symbols)
-        var out = pool.toString()
+        var out = pool.toString().toSet().joinToString("")
         if (spec.excludeAmbiguous) out = out.filterNot { it in AMBIGUOUS }
         return out
     }
@@ -120,6 +136,14 @@ object VaultPasswordEngine {
         } else {
             classes += NUMBERS
         }
+
+        // A length shorter than the enabled class count cannot honour the
+        // per-class guarantee; fail loudly instead of silently dropping it.
+        if (spec.length < classes.size) return Result.failure(
+            IllegalArgumentException(
+                "length ${spec.length} is shorter than the ${classes.size} enabled character classes"
+            )
+        )
 
         val output = CharArray(spec.length) { pool[secureRandom.nextInt(pool.length)] }
         val used = mutableSetOf<Int>()
@@ -163,15 +187,34 @@ object VaultPasswordEngine {
         if (digit) pool += 10
         if (symbol) pool += 24
         if (pool == 0) pool = 26
-        var bits = password.length * (Math.log(pool.toDouble()) / Math.log(2.0))
+        val bitsPerChar = Math.log(pool.toDouble()) / Math.log(2.0)
         val reasons = mutableListOf<Reason>()
         val suggestions = mutableListOf<String>()
 
+        // Pattern-aware entropy: a string built by repeating a short block
+        // ("aaaa…", "abcdabcd…", "passwordpassword") has only the block's
+        // entropy, no matter how long the repetition is. Length alone
+        // must not certify it as strong.
+        val period = smallestPeriod(password)
+        val effectiveLength = if (period != null && period < password.length) {
+            reasons += Reason.REPEATS
+            suggestions += "Avoid repeating the same pattern"
+            period
+        } else {
+            password.length
+        }
+        var bits = effectiveLength * bitsPerChar
+
         val distinct = password.toSet().size
         if (distinct < password.length / 2) {
-            bits -= 15.0
-            reasons += Reason.REPEATS
-            suggestions += "Avoid repeating the same characters"
+            // Scale with how repetitive it is instead of one flat penalty:
+            // a single repeated character earns almost no entropy.
+            val ratio = distinct.toDouble() / password.length
+            bits *= (0.15 + 0.85 * ratio)
+            if (Reason.REPEATS !in reasons) reasons += Reason.REPEATS
+            if (suggestions.none { it.contains("repeating") }) {
+                suggestions += "Avoid repeating the same characters"
+            }
         }
         if (hasSequence(password)) {
             bits -= 12.0
@@ -184,7 +227,7 @@ object VaultPasswordEngine {
             reasons += Reason.COMMON
             suggestions += "Avoid common words and patterns"
         }
-        if (password.length >= 16) {
+        if (effectiveLength >= 16) {
             bits += 8.0
             reasons += Reason.GOOD_LENGTH
         }
@@ -226,6 +269,31 @@ object VaultPasswordEngine {
     private fun filterClass(cls: String, spec: PasswordSpec): String? {
         val filtered = if (spec.excludeAmbiguous) cls.filterNot { it in AMBIGUOUS } else cls
         return filtered.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Smallest block whose exact repetition forms the whole string, or
+     * null when the string is not fully periodic. O(n^2) worst case on
+     * strings capped well below vault limits; passwords here are short.
+     */
+    private fun smallestPeriod(password: String): Int? {
+        val n = password.length
+        if (n < 4) return null
+        for (period in 1 until n) {
+            if (n % period != 0) continue
+            val block = password.substring(0, period)
+            if (block.repeat(n / period) == password) return period
+        }
+        return null
+    }
+
+    /** True entropy of a memorable passphrase from this engine's wordlists. */
+    fun memorableEntropyBits(wordCount: Int): Double {
+        val segments = wordCount.coerceIn(2, 8)
+        val perSegment = Math.log(
+            (memorableAdjectives.size * memorableNouns.size * 100).toDouble()
+        ) / Math.log(2.0)
+        return segments * perSegment
     }
 
     private fun hasSequence(password: String): Boolean {

@@ -32,12 +32,15 @@ class VaultClipboardClearWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result {
-        val expected = inputData.getString(KEY_VALUE) ?: return Result.success()
-        if (expected.isEmpty()) return Result.success()
+        // Only a SHA-256 hash of the copied secret is persisted (inputData
+        // lands in WorkManager's database). The plaintext itself must never
+        // be stored there.
+        val expectedHash = inputData.getString(KEY_VALUE_HASH) ?: return Result.success()
+        if (expectedHash.isEmpty()) return Result.success()
         withContext(Dispatchers.Main) {
             val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return@withContext
             val current = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
-            if (current == expected) {
+            if (current != null && hashValue(current) == expectedHash) {
                 clipboard.setPrimaryClip(ClipData.newPlainText(null, ""))
             }
         }
@@ -45,17 +48,23 @@ class VaultClipboardClearWorker @AssistedInject constructor(
     }
 
     companion object {
-        const val KEY_VALUE = "vault_clip_value"
+        const val KEY_VALUE_HASH = "vault_clip_value_sha256"
         private const val UNIQUE_PREFIX = "vault_clip_clear_"
 
         fun schedule(context: Context, copiedValue: String, timeoutSeconds: Long = 30) {
             if (copiedValue.isEmpty()) return
             val request = OneTimeWorkRequestBuilder<VaultClipboardClearWorker>()
                 .setInitialDelay(timeoutSeconds.coerceIn(10, 300), TimeUnit.SECONDS)
-                .setInputData(workDataOf(KEY_VALUE to copiedValue))
+                .setInputData(workDataOf(KEY_VALUE_HASH to hashValue(copiedValue)))
                 .addTag(UNIQUE_PREFIX + copiedValue.hashCode())
                 .build()
             WorkManager.getInstance(context).enqueue(request)
+        }
+
+        private fun hashValue(value: String): String {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(value.toByteArray(Charsets.UTF_8))
+            return digest.joinToString("") { "%02x".format(it) }
         }
     }
 }

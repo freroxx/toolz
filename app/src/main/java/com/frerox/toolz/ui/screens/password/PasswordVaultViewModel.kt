@@ -20,6 +20,7 @@ package com.frerox.toolz.ui.screens.password
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.frerox.toolz.R
 import com.frerox.toolz.data.password.PasswordDao
 import com.frerox.toolz.data.password.PasswordEntity
 import com.frerox.toolz.util.password.CsvEngine
@@ -76,9 +77,18 @@ class PasswordVaultViewModel @Inject constructor(
         val total: Int = 0,
         val breached: Int = 0,
         val weak: Int = 0,
+        /** Entries whose non-empty password is shared with at least one other entry. */
+        val reused: Int = 0,
         val averageStrength: Float = 0f,
         val tierCounts: List<Int> = listOf(0, 0, 0, 0, 0)
     )
+
+    private val _userMessage = MutableStateFlow<Int?>(null)
+    val userMessage = _userMessage.asStateFlow()
+
+    fun consumeUserMessage() {
+        _userMessage.value = null
+    }
 
     data class ImportMessage(
         val imported: Int,
@@ -123,6 +133,7 @@ class PasswordVaultViewModel @Inject constructor(
                 total = list.size,
                 breached = list.count { (it.pwnedCount ?: 0) > 0 },
                 weak = list.count { it.password.isNotEmpty() && it.strength < 2 },
+                reused = reusedPasswordIdsOf(list).size,
                 averageStrength = list.filter { it.password.isNotEmpty() }
                     .map { it.strength }.average()
                     .let { if (it.isNaN()) 0f else it.toFloat() },
@@ -170,8 +181,20 @@ class PasswordVaultViewModel @Inject constructor(
         ).filter { it.value.isNotEmpty() }
     }
 
+    /** Ids of entries sharing a non-empty password with another entry. */
+    val reusedPasswordIds: StateFlow<Set<Int>> = allPasswords.map { list ->
+        reusedPasswordIdsOf(list)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
     fun onSearchQueryChange(query: String) {
         _searchQuery.value = query
+    }
+
+    /** Records a copy/use so autofill ranking and "recently used" stay honest. */
+    fun markUsed(id: Int) {
+        viewModelScope.launch {
+            passwordDao.updateLastUsed(id, System.currentTimeMillis())
+        }
     }
 
     fun consumeImportMessage() {
@@ -190,6 +213,14 @@ class PasswordVaultViewModel @Inject constructor(
     }
 
     companion object {
+        /** Pure reuse detection, unit-tested without a DAO. */
+        fun reusedPasswordIdsOf(list: List<PasswordEntity>): Set<Int> {
+            val counts = list.filter { it.password.isNotEmpty() }
+                .groupingBy { it.password }.eachCount()
+            return list.filter { it.password.isNotEmpty() && (counts[it.password] ?: 0) > 1 }
+                .map { it.id }.toSet()
+        }
+
         fun settingsFromSpec(s: VaultPasswordEngine.PasswordSpec): GeneratorSettings =
             GeneratorSettings(
                 length = s.length.toFloat(),
@@ -220,6 +251,18 @@ class PasswordVaultViewModel @Inject constructor(
         val cleanUser = user.trim()
         if (cleanName.isBlank() || cleanUser.isBlank()) return
         viewModelScope.launch {
+            // Refuse an exact second copy of the same account; the entries
+            // would be indistinguishable in autofill and the list.
+            val cleanUrl = url?.trim()?.lowercase()
+            val duplicate = passwordDao.getAllPasswordsSync().any {
+                it.name.trim().equals(cleanName, ignoreCase = true) &&
+                    it.username.trim().equals(cleanUser, ignoreCase = true) &&
+                    (it.url?.trim()?.lowercase() == cleanUrl)
+            }
+            if (duplicate) {
+                _userMessage.value = R.string.st_PasswordVaultScreen_duplicate_account
+                return@launch
+            }
             val pwnedCount = if (pass.isNotEmpty()) {
                 when (val r = PwnedCheck.checkPwned(pass)) {
                     is PwnedCheck.PwnedResult.Checked -> r.count
@@ -255,7 +298,9 @@ class PasswordVaultViewModel @Inject constructor(
                 newHistory = newHistory.take(PasswordEntity.MAX_HISTORY)
             }
 
-            // Skip the network check when the secret did not change.
+            // Skip the network check when the secret did not change. When
+            // it did change and the check fails, the count becomes null
+            // (unknown) — never carry the old secret's count onto the new one.
             val pwnedCount = if (entity.password.isEmpty()) {
                 null
             } else if (oldEntity.password == entity.password) {
@@ -263,7 +308,7 @@ class PasswordVaultViewModel @Inject constructor(
             } else {
                 when (val r = PwnedCheck.checkPwned(entity.password)) {
                     is PwnedCheck.PwnedResult.Checked -> r.count
-                    is PwnedCheck.PwnedResult.Failed -> oldEntity.pwnedCount
+                    is PwnedCheck.PwnedResult.Failed -> null
                 }
             }
             val updatedEntity = entity.copy(
@@ -307,18 +352,23 @@ class PasswordVaultViewModel @Inject constructor(
             try {
                 val current = passwordDao.getAllPasswords().first()
                     .filter { it.password.isNotEmpty() }
+                // One prefix request per distinct password: duplicates share
+                // a hash, so rechecking them only leaks timing and wastes
+                // the rate-limit budget.
+                val byPassword = current.groupBy { it.password }
                 var done = 0
-                current.forEach { password ->
-                    if (!scanJob?.isActive!!) return@forEach
-                    when (val r = PwnedCheck.checkPwned(password.password)) {
+                byPassword.forEach { (secret, entries) ->
+                    if (scanJob?.isActive != true) return@forEach
+                    when (val r = PwnedCheck.checkPwned(secret)) {
                         is PwnedCheck.PwnedResult.Checked ->
-                            passwordDao.updatePwnedCount(password.id, r.count)
+                            entries.forEach { passwordDao.updatePwnedCount(it.id, r.count) }
                         is PwnedCheck.PwnedResult.Failed -> Unit
                     }
                     done++
-                    _scanProgress.value = done to current.size
-                    // Gentle pacing to respect HIBP rate limits.
-                    kotlinx.coroutines.delay(350)
+                    _scanProgress.value = done to byPassword.size
+                    // Gentle pacing to respect HIBP rate limits (not after
+                    // the final entry, where it is pure wasted time).
+                    if (done < byPassword.size) kotlinx.coroutines.delay(350)
                 }
             } finally {
                 _isScanning.value = false
@@ -337,28 +387,63 @@ class PasswordVaultViewModel @Inject constructor(
         viewModelScope.launch {
             val result = CsvEngine.importCsvDetailed(context, uri)
             if (result.imported.isNotEmpty()) {
+                fun keyOf(name: String, user: String, url: String?): Triple<String, String, String?> =
+                    Triple(
+                        name.trim().lowercase(),
+                        user.trim().lowercase(),
+                        // Host-normalized so "github.com" and
+                        // "https://github.com/login" dedupe as the same site.
+                        PasswordUtils.normalizeHost(url) ?: url?.trim()?.lowercase()
+                    )
                 val existing = passwordDao.getAllPasswordsSync()
-                    .map { Triple(it.name.trim().lowercase(), it.username.trim().lowercase(), it.url?.trim()?.lowercase()) }
+                    .map { keyOf(it.name, it.username, it.url) }
                     .toSet()
+                // Dedup against the vault AND within the file itself.
                 val fresh = result.imported
-                    .filterNot {
-                        Triple(
-                            it.name.trim().lowercase(),
-                            it.username.trim().lowercase(),
-                            it.url?.trim()?.lowercase()
-                        ) in existing
-                    }
+                    .filterNot { keyOf(it.name, it.username, it.url) in existing }
+                    .distinctBy { keyOf(it.name, it.username, it.url) }
                     .map { it.copy(id = 0) }
-                if (fresh.isNotEmpty()) {
-                    runCatching { passwordDao.insertPasswordsTx(fresh) }
+                // insertPasswordsTx is all-or-nothing (ABORT): report what
+                // actually landed, not what was attempted.
+                val inserted = if (fresh.isEmpty()) {
+                    0
+                } else {
+                    runCatching { passwordDao.insertPasswordsTx(fresh) }.fold(
+                        onSuccess = { fresh.size },
+                        onFailure = { 0 }
+                    )
                 }
                 _importMessage.value = ImportMessage(
-                    imported = fresh.size,
-                    skipped = result.skipped + (result.imported.size - fresh.size),
+                    imported = inserted,
+                    skipped = result.skipped +
+                        (result.imported.size - fresh.size) +
+                        (fresh.size - inserted),
                     truncated = result.truncated
                 )
+                if (inserted > 0) checkImportedPwned()
             } else {
                 _importMessage.value = ImportMessage(0, result.skipped, result.truncated)
+            }
+        }
+    }
+
+    /**
+     * Breach-checks just-imported passwords, deduplicated by distinct
+     * password value (one prefix request per distinct secret, paced).
+     * Imported rows keep pwnedCount=null until this fills it in.
+     */
+    private suspend fun checkImportedPwned() {
+        val rows = passwordDao.getAllPasswordsSync()
+            .filter { it.password.isNotEmpty() && it.pwnedCount == null }
+        val byPassword = rows.groupBy { it.password }
+        var first = true
+        for ((password, entries) in byPassword) {
+            if (!first) kotlinx.coroutines.delay(350)
+            first = false
+            when (val r = PwnedCheck.checkPwned(password)) {
+                is PwnedCheck.PwnedResult.Checked ->
+                    entries.forEach { passwordDao.updatePwnedCount(it.id, r.count) }
+                is PwnedCheck.PwnedResult.Failed -> Unit
             }
         }
     }

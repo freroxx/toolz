@@ -17,9 +17,11 @@
 
 package com.frerox.toolz.ui.screens.password
 
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -66,10 +68,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.saveable.rememberSaveable
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
+import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.R
 import com.frerox.toolz.data.password.PasswordEntity
 import com.frerox.toolz.ui.components.*
@@ -102,7 +107,8 @@ fun PasswordVaultScreen(
     val vaultStats by viewModel.vaultStats.collectAsState()
     val importMessage by viewModel.importMessage.collectAsState()
 
-    var isUnlocked by rememberSaveable { mutableStateOf(false) }
+    // Not saveable: a restored saved-state must never re-enter unlocked.
+    var isUnlocked by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var editingPassword by remember { mutableStateOf<PasswordEntity?>(null) }
     var passwordToDelete by remember { mutableStateOf<PasswordEntity?>(null) }
@@ -114,10 +120,36 @@ fun PasswordVaultScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) isUnlocked = false
+            if (event == Lifecycle.Event.ON_STOP) {
+                isUnlocked = false
+                // Dialogs/sheets compose outside the lock gate: relocking
+                // must also drop any revealed-secret surface they hold.
+                showAddDialog = false
+                editingPassword = null
+                passwordToDelete = null
+                showGenerator = false
+                prefillPassword = ""
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // No screenshots or recents thumbnail can capture vault contents while
+    // this screen is composed (gate included).
+    DisposableEffect(Unit) {
+        val window = (context as? Activity)?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+
+    val userMessage by viewModel.userMessage.collectAsState()
+    val reusedPasswordIds by viewModel.reusedPasswordIds.collectAsState()
+    LaunchedEffect(userMessage) {
+        userMessage?.let { res ->
+            Toast.makeText(context, context.getString(res), Toast.LENGTH_LONG).show()
+            viewModel.consumeUserMessage()
+        }
     }
 
     LaunchedEffect(importMessage) {
@@ -137,6 +169,31 @@ fun PasswordVaultScreen(
     val csvPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri -> uri?.let { viewModel.importCsv(it, context) } }
+
+    val composeScope = rememberCoroutineScope()
+    var showExportWarning by remember { mutableStateOf(false) }
+    val csvExportSaver = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            composeScope.launch {
+                val text = viewModel.exportCsvText()
+                val ok = runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(text.toByteArray(Charsets.UTF_8))
+                    }
+                }.isSuccess
+                Toast.makeText(
+                    context,
+                    context.getString(
+                        if (ok) R.string.st_PasswordVaultScreen_export_done
+                        else R.string.st_PasswordVaultScreen_a1b2
+                    ),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -168,12 +225,14 @@ fun PasswordVaultScreen(
                     searchQuery = searchQuery,
                     isScanning = isScanning,
                     vaultStats = vaultStats,
+                    reusedPasswordIds = reusedPasswordIds,
                     onAddClick = { showAddDialog = true },
                     onGeneratorClick = { showGenerator = true },
                     onEditPassword = { editingPassword = it },
                     onDeletePassword = { passwordToDelete = it },
                     onBackClick = onBackClick,
                     onCsvImport = { csvPicker.launch("*/*") },
+                    onCsvExport = { showExportWarning = true },
                 )
             } else {
                 BiometricGate(onSuccess = { isUnlocked = true })
@@ -202,12 +261,16 @@ fun PasswordVaultScreen(
     editingPassword?.let { password ->
         AddPasswordDialog(
             initialEntity = password,
-            onDismiss = { editingPassword = null },
+            onDismiss = {
+                editingPassword = null
+                prefillPassword = ""
+            },
             onConfirm = { name, url, user, pass ->
                 viewModel.updatePassword(
                     password.copy(name = name, url = url, username = user, password = pass),
                 )
                 editingPassword = null
+                prefillPassword = ""
             },
             onGeneratorClick = { showGenerator = true }
         )
@@ -221,6 +284,45 @@ fun PasswordVaultScreen(
                 passwordToDelete = null
             },
             onDismiss = { passwordToDelete = null },
+        )
+    }
+
+    if (showExportWarning) {
+        AlertDialog(
+            onDismissRequest = { showExportWarning = false },
+            shape = ExtraLargeExpressiveShape,
+            icon = {
+                Icon(
+                    Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            title = {
+                Text(stringResource(R.string.st_PasswordVaultScreen_export_warning_title))
+            },
+            text = {
+                Text(stringResource(R.string.st_PasswordVaultScreen_export_warning_text))
+            },
+            confirmButton = {
+                ToolzExpressiveButton(
+                    onClick = {
+                        showExportWarning = false
+                        csvExportSaver.launch("toolz-vault.csv")
+                    },
+                    shape = MediumExpressiveShape,
+                ) {
+                    Text(stringResource(R.string.st_PasswordVaultScreen_export_csv), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                ToolzOutlinedExpressiveButton(
+                    onClick = { showExportWarning = false },
+                    shape = MediumExpressiveShape,
+                ) {
+                    Text(stringResource(R.string.st_Common_Cancel), fontWeight = FontWeight.Bold)
+                }
+            },
         )
     }
 
@@ -253,12 +355,14 @@ private fun VaultMainContent(
     searchQuery: String,
     isScanning: Boolean,
     vaultStats: PasswordVaultViewModel.VaultStats,
+    reusedPasswordIds: Set<Int>,
     onAddClick: () -> Unit,
     onGeneratorClick: () -> Unit,
     onEditPassword: (PasswordEntity) -> Unit,
     onDeletePassword: (PasswordEntity) -> Unit,
     onBackClick: () -> Unit,
     onCsvImport: () -> Unit,
+    onCsvExport: () -> Unit,
 ) {
     val context = LocalContext.current
     val vibrationManager = LocalVibrationManager.current
@@ -337,6 +441,19 @@ private fun VaultMainContent(
                         shape = MediumExpressiveShape,
                     ) {
                         Icon(Icons.Rounded.FileUpload, contentDescription = stringResource(R.string.st_PasswordVaultScreen_g7h8))
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    ToolzExpressiveIconButton(
+                        onClick = {
+                            vibrationManager?.vibrateTick()
+                            onCsvExport()
+                        },
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ),
+                        shape = MediumExpressiveShape,
+                    ) {
+                        Icon(Icons.Rounded.FileDownload, contentDescription = stringResource(R.string.st_PasswordVaultScreen_export_csv))
                     }
                     Spacer(Modifier.width(4.dp))
                 },
@@ -458,6 +575,39 @@ private fun VaultMainContent(
                 ScanButton(isScanning = isScanning, onClick = { viewModel.scanVault() })
             }
 
+            // ── Reused-password warning (only when there is something to fix)
+            AnimatedVisibility(
+                visible = vaultStats.reused > 0,
+                enter = expandVertically(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)) + fadeIn(tween(300)),
+                exit = shrinkVertically() + fadeOut(tween(200)),
+            ) {
+                Surface(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    shape = LargeExpressiveShape,
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Text(
+                            stringResource(R.string.st_PasswordVaultScreen_reused_banner, vaultStats.reused),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                    }
+                }
+            }
+
             // ── Password list ─────────────────────────────────────────────────
             Box(modifier = Modifier.weight(1f)) {
                 LazyColumn(
@@ -480,6 +630,8 @@ private fun VaultMainContent(
                                     onDelete = { onDeletePassword(password) },
                                     onCheckPwned = { viewModel.checkPwned(password) },
                                     onEdit = onEditPassword,
+                                    isReused = password.id in reusedPasswordIds,
+                                    onCopied = { viewModel.markUsed(password.id) },
                                 )
                         }
                     }
@@ -504,6 +656,24 @@ private fun VaultMainContent(
 fun BiometricGate(onSuccess: () -> Unit) {
     val context = LocalContext.current
     val vibrationManager = LocalVibrationManager.current
+    val reducedMotion = rememberReducedMotionEnabled()
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    var authError by remember { mutableStateOf<String?>(null) }
+    val activity = context as? FragmentActivity
+    val authAvailable = remember(activity) {
+        activity != null && BiometricPromptUtils.canAuthenticateVault(activity)
+    }
+
+    fun prompt() {
+        val host = activity ?: return
+        vibrationManager?.vibrateClick()
+        authError = null
+        BiometricPromptUtils.showBiometricPrompt(
+            activity = host,
+            onSuccess = { onSuccess() },
+            onError = { _, message -> authError = message.toString() },
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -520,34 +690,44 @@ fun BiometricGate(onSuccess: () -> Unit) {
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.size(220.dp),
             ) {
-                // Pulse rings from ExpressiveProgress
-                ExpressivePulseIndicator(
-                    modifier = Modifier.size(200.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                // Fingerprint button
+                // Pulse affordance only; suppressed for reduced motion (the
+                // fingerprint tile itself remains the tap target).
+                if (!reducedMotion) {
+                    ExpressivePulseIndicator(
+                        modifier = Modifier.size(200.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                // Fingerprint button. With the global liquid-glass option on,
+                // this hero tile is the one glass surface on the vault screen
+                // (glass is an accent, not a page-wide material); the effect
+                // is a no-op when glass is off, leaving the solid tile.
                 Surface(
-                    onClick = {
-                        vibrationManager?.vibrateClick()
-                        (context as? FragmentActivity)?.let {
-                            BiometricPromptUtils.showBiometricPrompt(
-                                activity = it,
-                                onSuccess = { onSuccess() },
-                            )
-                        }
-                    },
-                    modifier = Modifier.size(116.dp),
+                    onClick = { prompt() },
+                    modifier = Modifier
+                        .size(116.dp)
+                        .then(
+                            if (liquidGlassEnabled) {
+                                Modifier.liquidGlassEffect(shape = ExtraLargeExpressiveShape)
+                            } else {
+                                Modifier
+                            }
+                        ),
                     shape = ExtraLargeExpressiveShape,
-                    color = MaterialTheme.colorScheme.primary,
-                    shadowElevation = 24.dp,
-                    tonalElevation = 8.dp,
+                    color = if (liquidGlassEnabled) Color.Transparent else MaterialTheme.colorScheme.primary,
+                    shadowElevation = if (liquidGlassEnabled) 0.dp else 24.dp,
+                    tonalElevation = if (liquidGlassEnabled) 0.dp else 8.dp,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Rounded.Fingerprint,
                             contentDescription = stringResource(R.string.st_PasswordVaultScreen_a7b8),
                             modifier = Modifier.size(62.dp),
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                            tint = if (liquidGlassEnabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onPrimary
+                            },
                         )
                     }
                 }
@@ -572,15 +752,8 @@ fun BiometricGate(onSuccess: () -> Unit) {
             Spacer(Modifier.height(44.dp))
 
             ToolzExpressiveButton(
-                onClick = {
-                    vibrationManager?.vibrateClick()
-                    (context as? FragmentActivity)?.let {
-                        BiometricPromptUtils.showBiometricPrompt(
-                            activity = it,
-                            onSuccess = { onSuccess() },
-                        )
-                    }
-                },
+                onClick = { prompt() },
+                enabled = authAvailable,
                 shape = LargeExpressiveShape,
                 contentPadding = PaddingValues(horizontal = 40.dp, vertical = 18.dp),
             ) {
@@ -590,6 +763,24 @@ fun BiometricGate(onSuccess: () -> Unit) {
                     stringResource(R.string.st_PasswordVaultScreen_g3h4),
                     fontWeight = FontWeight.Black,
                     style = MaterialTheme.typography.titleMedium,
+                )
+            }
+
+            // Dead-end prevention: say why authentication cannot proceed
+            // instead of pulsing forever on a device with no enrolment.
+            val gateMessage = authError ?: if (!authAvailable) {
+                stringResource(R.string.st_PasswordVaultScreen_gate_unavailable)
+            } else {
+                null
+            }
+            if (gateMessage != null) {
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    gateMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 36.dp),
                 )
             }
         }
@@ -887,9 +1078,19 @@ fun CredentialCard(
     onDelete: () -> Unit,
     onCheckPwned: () -> Unit,
     onEdit: (PasswordEntity) -> Unit,
+    isReused: Boolean = false,
+    onCopied: () -> Unit = {},
 ) {
     var expanded by rememberSaveable(password.id) { mutableStateOf(false) }
-    var revealed by rememberSaveable(password.id) { mutableStateOf(false) }
+    // Reveal state is intentionally NOT saveable: restored state must never
+    // re-show a plaintext password, and it auto-hides after 30 seconds.
+    var revealed by remember(password.id) { mutableStateOf(false) }
+    LaunchedEffect(revealed) {
+        if (revealed) {
+            delay(30_000)
+            revealed = false
+        }
+    }
     val vibrationManager = LocalVibrationManager.current
     val context = LocalContext.current
     val copyMessage = stringResource(R.string.st_PasswordVaultScreen_q3r4)
@@ -904,8 +1105,12 @@ fun CredentialCard(
         password.url?.contains("whisper.toolz.app", ignoreCase = true) == true ||
         password.name.startsWith("Whisper", ignoreCase = true)
     }
-    val isTokenAccount = remember(password.name, password.password) {
-        password.name.contains("Anon", ignoreCase = true) || (password.password.length == 64 && password.password.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' })
+    val isTokenAccount = remember(password.name, password.password, password.isToken) {
+        // Persisted flag wins; the name/shape heuristic is only a fallback
+        // for legacy rows where the flag is unknown (null).
+        password.isToken == true ||
+            password.name.contains("Anon", ignoreCase = true) ||
+            (password.password.length == 64 && password.password.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' })
     }
 
     // Swipe-to-dismiss: left = edit, right = delete
@@ -1076,6 +1281,21 @@ fun CredentialCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (isReused && !isIncomplete) {
+                            Spacer(Modifier.height(4.dp))
+                            Surface(
+                                shape = SmallExpressiveShape,
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
+                            ) {
+                                Text(
+                                    stringResource(R.string.st_PasswordVaultScreen_reused_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
                     }
 
                     Spacer(Modifier.width(8.dp))
@@ -1086,6 +1306,7 @@ fun CredentialCard(
                             onClick = {
                                 vibrationManager?.vibrateClick()
                                 VaultClipboard.copySecret(context, password.password)
+                                onCopied()
                                 Toast.makeText(context, copyMessage, Toast.LENGTH_SHORT).show()
                             },
                             colors = IconButtonDefaults.filledIconButtonColors(
@@ -1184,6 +1405,7 @@ fun CredentialCard(
                                 onCopy = { old ->
                                     vibrationManager?.vibrateClick()
                                     VaultClipboard.copySecret(context, old)
+                                    onCopied()
                                     Toast.makeText(context, context.getString(R.string.st_PasswordVaultScreen_g9h1), Toast.LENGTH_SHORT).show()
                                 },
                             )
@@ -1322,34 +1544,11 @@ private fun AppIconAvatar(
                 } else {
                     loadFailed = true
                 }
-            } else if (!password.url.isNullOrBlank()) {
-                val domain = remember(password.url) {
-                    try {
-                        val uri = if (!password.url!!.startsWith("http"))
-                            java.net.URI("https://${password.url}")
-                        else
-                            java.net.URI(password.url!!)
-                        uri.host?.removePrefix("www.")
-                    } catch (e: Exception) {
-                        null
-                    }
-                }
-                if (domain != null) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data("https://www.google.com/s2/favicons?domain=$domain&sz=128")
-                            .crossfade(true)
-                            .build(),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(6.dp)),
-                        onError = { loadFailed = true },
-                    )
-                } else {
-                    loadFailed = true
-                }
             } else {
+                // Web entries use the local monogram only. Fetching a remote
+                // favicon would leak every vault domain to a third party on
+                // each list render — the vault's only network call is the
+                // k-anonymity breach check.
                 loadFailed = true
             }
 
@@ -1450,8 +1649,10 @@ private fun PasswordHistorySection(history: List<String>, onCopy: (String) -> Un
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // Masked by default: history rows are copyable without
+                    // ever putting old plaintext on screen.
                     Text(
-                        oldPass,
+                        "•".repeat(oldPass.length.coerceIn(4, 24)),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1673,7 +1874,10 @@ fun GeneratorBottomSheet(
     var generatedPassword by remember { mutableStateOf("") }
     var specError by remember { mutableStateOf(false) }
 
+    var memorable by remember { mutableStateOf(false) }
+
     fun regenerate(current: VaultPasswordEngine.PasswordSpec = spec) {
+        memorable = false
         val result = VaultPasswordEngine.generate(current)
         val pwd = result.getOrNull()
         specError = pwd == null
@@ -1686,8 +1890,29 @@ fun GeneratorBottomSheet(
         regenerate(viewModel.specFromSettings())
     }
 
-    val report = remember(generatedPassword) {
-        VaultPasswordEngine.assess(generatedPassword.ifEmpty { "x" })
+    val report = remember(generatedPassword, memorable) {
+        if (memorable) {
+            // Character-based scoring wildly overstates a wordlist passphrase
+            // (long string, small pool). Show its true wordlist entropy.
+            val bits = VaultPasswordEngine.memorableEntropyBits(4)
+            val tier = when {
+                bits < 28 -> VaultPasswordEngine.Tier.CRITICAL
+                bits < 40 -> VaultPasswordEngine.Tier.WEAK
+                bits < 60 -> VaultPasswordEngine.Tier.MID
+                bits < 80 -> VaultPasswordEngine.Tier.STRONG
+                else -> VaultPasswordEngine.Tier.ELITE
+            }
+            VaultPasswordEngine.StrengthReport(
+                tier = tier,
+                tierIndex = tier.ordinal,
+                bits = bits,
+                crackTimeLabel = VaultPasswordEngine.crackTimeLabel(bits),
+                reasons = listOf(VaultPasswordEngine.Reason.GOOD_LENGTH),
+                suggestions = emptyList()
+            )
+        } else {
+            VaultPasswordEngine.assess(generatedPassword.ifEmpty { "x" })
+        }
     }
     val emptyPool = specError || VaultPasswordEngine.buildPool(spec).isEmpty()
 
@@ -1740,7 +1965,12 @@ fun GeneratorBottomSheet(
                             pinMode = newSpec.pinMode
                         )
                     )
-                    regenerate(newSpec)
+                    // Length-only changes come from the slider drag: defer
+                    // the regenerate to onValueChangeFinished (onRegenerate)
+                    // so dragging does not churn the password every tick.
+                    val lengthOnly = newSpec.copy(length = settings.length.toInt()) ==
+                        viewModel.specFromSettings(settings.copy(length = newSpec.length.toFloat()))
+                    if (!lengthOnly) regenerate(newSpec) else memorable = false
                 },
                 onRegenerate = { regenerate() },
                 onCopy = {
@@ -1765,6 +1995,7 @@ fun GeneratorBottomSheet(
                 },
                 onMemorable = {
                     vibrationManager?.vibrateClick()
+                    memorable = true
                     generatedPassword = VaultPasswordEngine.generateMemorable()
                 }
             )
