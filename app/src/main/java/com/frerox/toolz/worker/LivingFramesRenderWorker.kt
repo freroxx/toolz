@@ -86,9 +86,14 @@ class LivingFramesRenderWorker @AssistedInject constructor(
                         .setInputData(data)
                         .setInitialDelay(delayMs.coerceAtLeast(0L), java.util.concurrent.TimeUnit.MILLISECONDS)
                         .build()
+                    val policy = if (delayMs > 0L) {
+                        ExistingWorkPolicy.REPLACE
+                    } else {
+                        ExistingWorkPolicy.APPEND_OR_REPLACE
+                    }
                     WorkManager.getInstance(context).enqueueUniqueWork(
                         "$UNIQUE_PREFIX$id",
-                        ExistingWorkPolicy.REPLACE,
+                        policy,
                         request
                     )
                 } catch (e: Exception) {

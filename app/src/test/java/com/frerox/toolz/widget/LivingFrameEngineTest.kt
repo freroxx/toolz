@@ -7,8 +7,12 @@ import com.frerox.toolz.data.livingframes.LivingFrameFit
 import com.frerox.toolz.data.livingframes.LivingFrameFps
 import com.frerox.toolz.data.livingframes.LivingFrameLoopMode
 import com.frerox.toolz.data.livingframes.LivingFrameLoopTransition
+import com.frerox.toolz.data.livingframes.AnimatedImageDuration
 import com.frerox.toolz.data.livingframes.LivingFrameQuality
+import com.frerox.toolz.data.livingframes.LivingFrameSpeed
 import com.frerox.toolz.data.livingframes.LivingFrameTapAction
+import com.frerox.toolz.data.livingframes.LivingFramesRepository
+import java.io.ByteArrayInputStream
 import com.frerox.toolz.data.livingframes.LivingFrameType
 import com.frerox.toolz.data.livingframes.LivingFrameValidation
 import com.frerox.toolz.widget.livingframes.LivingFramesSlideshow
@@ -578,7 +582,8 @@ class LivingFrameEngineTest {
             slideshowIntervalMin = 99_999
         )
         val fixed = LivingFrameValidation.normalize(frame)!!
-        assertEquals("Untitled", fixed.name)
+        // Blank stays blank; the UI renders the localized untitled string.
+        assertEquals("", fixed.name)
         assertEquals(30, fixed.frameCount)
         assertEquals(8_192, fixed.width)
         assertEquals(1, fixed.height)
@@ -695,7 +700,249 @@ class LivingFrameEngineTest {
         assertTrue(opts.contains(15))
         assertTrue(opts.contains(1440))
         assertTrue(opts.all { it in 1..1440 })
-        assertEquals("1 hour", LivingFramesSlideshow.intervalLabel(60))
-        assertEquals("Daily", LivingFramesSlideshow.intervalLabel(1440))
+    }
+
+    @Test
+    fun slideshow_nextParts_roundsMinutesUpAndKeepsExactHours() {
+        assertEquals(
+            LivingFramesSlideshow.NextParts.UnderMinute,
+            LivingFramesSlideshow.nextParts(30_000L)
+        )
+        assertEquals(
+            LivingFramesSlideshow.NextParts.Minutes(2),
+            LivingFramesSlideshow.nextParts(119_000L)
+        )
+        assertEquals(
+            LivingFramesSlideshow.NextParts.Hours(1, 0),
+            LivingFramesSlideshow.nextParts(3_600_000L)
+        )
+        assertEquals(
+            LivingFramesSlideshow.NextParts.Hours(1, 1),
+            LivingFramesSlideshow.nextParts(3_660_000L)
+        )
+        assertEquals(
+            LivingFramesSlideshow.NextParts.Hours(24, 0),
+            LivingFramesSlideshow.nextParts(86_400_000L)
+        )
+    }
+
+    @Test
+    fun playbackFps_requestedFpsIsACeiling() {
+        assertEquals(30, LivingFrameEngine.playbackFps(30, 60, 1f))
+        assertEquals(12, LivingFrameEngine.playbackFps(30, 12, 1f))
+        assertEquals(30, LivingFrameEngine.playbackFps(30, 30, 1f))
+    }
+
+    @Test
+    fun playbackFps_speedChangesTheNeededRate() {
+        assertEquals(60, LivingFrameEngine.playbackFps(30, 60, 2f))
+        assertEquals(15, LivingFrameEngine.playbackFps(30, 60, 0.5f))
+        assertEquals(20, LivingFrameEngine.playbackFps(15, 60, 1.25f))
+        assertEquals(8, LivingFrameEngine.playbackFps(30, 60, 0.25f))
+    }
+
+    @Test
+    fun playbackFps_zeroInputsDoNotExplode() {
+        assertEquals(1, LivingFrameEngine.playbackFps(0, 30, 1f))
+        assertEquals(1, LivingFrameEngine.playbackFps(30, 0, 1f))
+    }
+
+    @Test
+    fun playbackFps_frameOverloadFallsBackThroughSourceFps() {
+        val legacy = LivingFrame(
+            id = "legacy", name = "x", type = LivingFrameType.VIDEO,
+            frameCount = 30, width = 100, height = 100,
+            fps = 60, speed = 1f, capturedFps = 0
+        )
+        // Old metadata: sourceFps caps the fallback at 15.
+        assertEquals(15, LivingFrameEngine.playbackFps(legacy))
+        assertEquals(30, LivingFrameEngine.playbackFps(legacy.copy(capturedFps = 30)))
+    }
+
+    @Test
+    fun displaySequence_extremeDecimationDoesNotCollapseToLastFrame() {
+        val seq = LivingFrameEngine.displaySequence(
+            10, 30, 1, 4f, LivingFrameLoopMode.LOOP
+        )
+        assertEquals(1, seq.size)
+        assertTrue("collapsed to last frame: $seq", seq[0] != 9)
+    }
+
+    @Test
+    fun displaySequence_highFpsRatesResampleAgainstRealInterval() {
+        val seq48 = LivingFrameEngine.displaySequence(
+            48, 24, 48, 1f, LivingFrameLoopMode.LOOP
+        )
+        assertEquals(95, seq48.size)
+        assertEquals(0, seq48.first())
+        assertTrue(seq48.zipWithNext().all { (a, b) -> b >= a })
+
+        val seq60 = LivingFrameEngine.displaySequence(
+            30, 30, 60, 1f, LivingFrameLoopMode.LOOP
+        )
+        assertEquals(59, seq60.size)
+        assertEquals(29, seq60.last())
+    }
+
+    @Test
+    fun planStatic_capsChildrenAt240() {
+        val plan = LivingFrameEngine.planStatic(
+            frameCount = 900, sourceFps = 30, speed = 1f, requestedFps = 30,
+            widthPx = 400, heightPx = 400, opaque = false,
+            budgetBytes = 500_000_000L, loopMode = LivingFrameLoopMode.LOOP
+        )!!
+        assertTrue(plan.frames <= 240)
+        assertEquals(8, plan.effectiveFps)
+    }
+
+    @Test
+    fun planStatic_singleFrameAndZeroBudgetReturnNull() {
+        assertNull(
+            LivingFrameEngine.planStatic(
+                1, 30, 1f, 30, 400, 400, false, 500_000_000L, LivingFrameLoopMode.LOOP
+            )
+        )
+        assertNull(
+            LivingFrameEngine.planStatic(
+                100, 30, 1f, 30, 400, 400, false, 0L, LivingFrameLoopMode.LOOP
+            )
+        )
+    }
+
+    @Test
+    fun planStatic_dropsFpsWhenTopRateDoesNotFitAtFullScale() {
+        val plan = LivingFrameEngine.planStatic(
+            frameCount = 100, sourceFps = 30, speed = 1f, requestedFps = 30,
+            widthPx = 100, heightPx = 100, opaque = false,
+            budgetBytes = 3_000_000L, loopMode = LivingFrameLoopMode.LOOP,
+            minScale = 1f
+        )!!
+        assertEquals(20, plan.effectiveFps)
+    }
+
+    @Test
+    fun validation_sanitizesNonFiniteAndHugeValues() {
+        val base = LivingFrame(
+            id = "nan", name = "x", type = LivingFrameType.VIDEO,
+            frameCount = 10, width = 100, height = 100
+        )
+        val fixed = LivingFrameValidation.normalize(
+            base.copy(speed = Float.NaN, opacity = Float.NaN, avgFrameBytes = Long.MAX_VALUE)
+        )!!
+        assertEquals(1f, fixed.speed)
+        assertEquals(1f, fixed.opacity)
+        assertEquals(LivingFramesRepository.MAX_SET_BYTES, fixed.avgFrameBytes)
+        assertEquals(
+            LivingFramesRepository.MAX_SET_BYTES * 900L,
+            base.copy(avgFrameBytes = LivingFramesRepository.MAX_SET_BYTES, frameCount = 900).storedBytes
+        )
+    }
+
+    @Test
+    fun validation_idLengthBoundary() {
+        val base = LivingFrame(
+            id = "a".repeat(64), name = "x", type = LivingFrameType.PHOTO,
+            frameCount = 1, width = 10, height = 10
+        )
+        assertTrue(LivingFrameValidation.normalize(base) != null)
+        assertNull(LivingFrameValidation.normalize(base.copy(id = "a".repeat(65))))
+    }
+
+    @Test
+    fun estimate_zeroFramesCoercesToOne() {
+        val one = LivingFrameEstimate.bytesForStoredSize(1920, 1080, LivingFrameQuality.HIGH, 1)
+        assertTrue(one > 0)
+        assertEquals(one, LivingFrameEstimate.bytesForStoredSize(1920, 1080, LivingFrameQuality.HIGH, 0))
+        assertEquals(60, LivingFrameEstimate.effectiveFps(120, LivingFrameQuality.ULTRA))
+        assertEquals(1, LivingFrameEstimate.effectiveFps(0, LivingFrameQuality.ULTRA))
+    }
+
+    @Test
+    fun slideIndex_twoPhotosAlternateEvenWhenShuffled() {
+        assertEquals(1, LivingFrameEngine.slideIndex(5, 2, true, 9L))
+        assertEquals(0, LivingFrameEngine.slideIndex(4, 2, true, 9L))
+    }
+
+    @Test
+    fun speed_labelUsesLocaleNumberFormat() {
+        // Test environments run with a dot decimal separator by default.
+        assertEquals("×1.0", LivingFrameSpeed.label(1f))
+        assertEquals("×0.25", LivingFrameSpeed.label(0.25f))
+        assertEquals("×1.0", LivingFrameSpeed.label(Float.NaN))
+    }
+
+    @Test
+    fun formatBytes_negativeAndSmallValues() {
+        assertEquals("0 B", LivingFramesRepository.formatBytes(-50L))
+        assertEquals("512 B", LivingFramesRepository.formatBytes(512L))
+        assertTrue(LivingFramesRepository.formatBytes(1536L).endsWith("KB"))
+    }
+
+    @Test
+    fun playbackOrder_boomerangEdgesAndDuration() {
+        assertEquals(listOf(0), LivingFrameEngine.playbackOrder(1, LivingFrameLoopMode.BOOMERANG))
+        assertEquals(
+            listOf(0, 1, 2, 1),
+            LivingFrameEngine.playbackOrder(3, LivingFrameLoopMode.BOOMERANG)
+        )
+        assertEquals(
+            600L,
+            LivingFrameEngine.loopDurationMs(4, 10, LivingFrameLoopMode.BOOMERANG, 1f)
+        )
+    }
+
+    @Test
+    fun animatedDuration_parsesGifDelays() {
+        fun gce(delayCs: Int) = byteArrayOf(
+            0x21, 0xF9.toByte(), 0x04, 0x00,
+            (delayCs and 0xFF).toByte(), (delayCs shr 8 and 0xFF).toByte(), 0x00, 0x00
+        )
+        val gif = "GIF89a".encodeToByteArray() +
+            byteArrayOf(1, 0, 1, 0, 0x70, 0, 0) +
+            gce(5) +
+            byteArrayOf(
+                0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0x00,
+                0x02, 0x01, 0x00, 0x00
+            ) +
+            gce(20) +
+            byteArrayOf(0x3B)
+        assertEquals(250L, AnimatedImageDuration.readDurationMs(ByteArrayInputStream(gif)))
+    }
+
+    @Test
+    fun animatedDuration_parsesWebpFrameDurations() {
+        fun chunk(type: String, payload: ByteArray): ByteArray {
+            val size = payload.size
+            val header = type.encodeToByteArray() + byteArrayOf(
+                (size and 0xFF).toByte(),
+                (size shr 8 and 0xFF).toByte(),
+                (size shr 16 and 0xFF).toByte(), 0
+            )
+            val pad = if (size % 2 == 1) byteArrayOf(0) else byteArrayOf()
+            return header + payload + pad
+        }
+        fun anmf(durationMs: Int): ByteArray {
+            val payload = ByteArray(20)
+            payload[12] = (durationMs and 0xFF).toByte()
+            payload[13] = (durationMs shr 8 and 0xFF).toByte()
+            payload[14] = (durationMs shr 16 and 0xFF).toByte()
+            return chunk("ANMF", payload)
+        }
+        val body = "WEBP".encodeToByteArray() +
+            chunk("ANIM", ByteArray(6)) + anmf(100) + anmf(250)
+        val riff = ByteArray(8)
+        riff[0] = 'R'.code.toByte(); riff[1] = 'I'.code.toByte()
+        riff[2] = 'F'.code.toByte(); riff[3] = 'F'.code.toByte()
+        val total = 4 + body.size
+        riff[4] = (total and 0xFF).toByte()
+        riff[5] = (total shr 8 and 0xFF).toByte()
+        riff[6] = (total shr 16 and 0xFF).toByte()
+        assertEquals(350L, AnimatedImageDuration.readDurationMs(ByteArrayInputStream(riff + body)))
+    }
+
+    @Test
+    fun animatedDuration_unknownInputReturnsNull() {
+        assertNull(AnimatedImageDuration.readDurationMs(ByteArrayInputStream(byteArrayOf(1, 2, 3))))
+        assertNull(AnimatedImageDuration.readDurationMs(null))
     }
 }

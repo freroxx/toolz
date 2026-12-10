@@ -21,6 +21,7 @@ import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import android.util.Log
 import com.frerox.toolz.data.livingframes.LivingFrame
 import com.frerox.toolz.data.livingframes.LivingFrameEngine
@@ -41,8 +42,6 @@ import kotlinx.coroutines.launch
  * broadcasting ACTION_NEXT / ACTION_PINNED into the exported widget provider.
  */
 class LivingFramesActionReceiver : BroadcastReceiver() {
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private fun repo(context: Context): LivingFramesRepository? = try {
         EntryPointAccessors.fromApplication(
@@ -145,7 +144,11 @@ class LivingFramesActionReceiver : BroadcastReceiver() {
         if (steps.isEmpty()) return null
         val start = info.startIndex.coerceIn(0, steps.lastIndex)
         val interval = LivingFrameFps.intervalMs(fps).coerceAtLeast(1)
-        val elapsed = (System.currentTimeMillis() - info.atMs).coerceAtLeast(0L)
+        val elapsed = if (info.uptimeMs > 0L) {
+            (SystemClock.uptimeMillis() - info.uptimeMs).coerceAtLeast(0L)
+        } else {
+            (System.currentTimeMillis() - info.atMs).coerceAtLeast(0L)
+        }
         val index = ((start + elapsed / interval) % steps.size).toInt()
         val step = steps[index.coerceIn(0, steps.lastIndex)]
         return LivingFramesPause.Point(step.from, step.to, step.mix)
@@ -245,5 +248,6 @@ class LivingFramesActionReceiver : BroadcastReceiver() {
     private companion object {
         const val TAG = "LivingFramesAction"
         val PAUSE_TOGGLE_LOCK = Any()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     }
 }

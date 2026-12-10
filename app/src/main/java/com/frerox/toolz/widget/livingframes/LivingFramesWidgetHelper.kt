@@ -26,6 +26,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
 import com.frerox.toolz.MainActivity
@@ -75,7 +76,7 @@ object LivingFramesWidgetHelper {
      * Bump when rendering changes in a way that invalidates already-pushed
      * RemoteViews. The hourly watchdog re-renders older widgets once.
      */
-    const val RENDER_VERSION = 5
+    const val RENDER_VERSION = 6
 
     /**
      * Last-resort static floor for launchers that reject collection widgets.
@@ -517,7 +518,14 @@ object LivingFramesWidgetHelper {
                             System.currentTimeMillis(), null,
                             streamed = false, speed = frame.speed,
                             paused = false, renderVersion = RENDER_VERSION,
-                            startIndex = planStart
+                            startIndex = planStart,
+                            uptimeMs = SystemClock.uptimeMillis(),
+                            settingsHash = settingsHash(frame),
+                            slideshowPos = if (frame.isSlideshow) {
+                                LivingFramesSlideshow.currentPosition(context, appWidgetId)
+                            } else {
+                                -1
+                            }
                         )
                     )
                     LivingFramesPause.clearResume(context, appWidgetId)
@@ -563,7 +571,14 @@ object LivingFramesWidgetHelper {
             WidgetInfo(
                 outW, outH, 0, 0, resolution, false, 1, displayFps,
                 System.currentTimeMillis(), error, streamed = false,
-                speed = frame.speed, paused = false, renderVersion = RENDER_VERSION
+                speed = frame.speed, paused = false, renderVersion = RENDER_VERSION,
+                uptimeMs = SystemClock.uptimeMillis(),
+                settingsHash = settingsHash(frame),
+                slideshowPos = if (frame.isSlideshow) {
+                    LivingFramesSlideshow.currentPosition(context, appWidgetId)
+                } else {
+                    -1
+                }
             )
         )
         pushPlaceholder(
@@ -597,7 +612,11 @@ object LivingFramesWidgetHelper {
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 null
-            } ?: return false
+            }
+            if (bitmap == null) {
+                budget /= 2
+                continue
+            }
             try {
                 val views = RemoteViews(
                     context.packageName, R.layout.living_frames_widget_static
@@ -622,7 +641,14 @@ object LivingFramesWidgetHelper {
                         plan.rgb565, 1, LivingFrameFps.snap(frame.fps),
                         System.currentTimeMillis(), null,
                         streamed = false, speed = frame.speed,
-                        paused = false, renderVersion = RENDER_VERSION
+                        paused = false, renderVersion = RENDER_VERSION,
+                        uptimeMs = SystemClock.uptimeMillis(),
+                        settingsHash = settingsHash(frame),
+                        slideshowPos = if (frame.isSlideshow) {
+                            LivingFramesSlideshow.currentPosition(context, appWidgetId)
+                        } else {
+                            -1
+                        }
                     )
                 )
                 return true
@@ -633,6 +659,24 @@ object LivingFramesWidgetHelper {
                 runCatching { if (!bitmap.isRecycled) bitmap.recycle() }
             }
         }
+        val errorText = context.getString(R.string.lw_widget_render_failed)
+        writeInfo(
+            context, appWidgetId,
+            WidgetInfo(
+                outW, outH, 0, 0, LivingFrameResolution.snap(frame.resolutionPercent),
+                false, 1, LivingFrameFps.snap(frame.fps),
+                System.currentTimeMillis(), errorText, streamed = false,
+                speed = frame.speed, paused = false, renderVersion = RENDER_VERSION,
+                uptimeMs = SystemClock.uptimeMillis(),
+                settingsHash = settingsHash(frame),
+                slideshowPos = if (frame.isSlideshow) {
+                    LivingFramesSlideshow.currentPosition(context, appWidgetId)
+                } else {
+                    -1
+                }
+            )
+        )
+        pushPlaceholder(context, appWidgetId, errorText)
         return false
     }
 
@@ -727,7 +771,14 @@ object LivingFramesWidgetHelper {
                         System.currentTimeMillis(), null,
                         streamed = false, speed = frame.speed,
                         paused = true, renderVersion = RENDER_VERSION,
-                        startIndex = index
+                        startIndex = index,
+                        uptimeMs = SystemClock.uptimeMillis(),
+                        settingsHash = settingsHash(frame),
+                        slideshowPos = if (frame.isSlideshow) {
+                            LivingFramesSlideshow.currentPosition(context, appWidgetId)
+                        } else {
+                            -1
+                        }
                     )
                 )
                 return true
@@ -898,7 +949,7 @@ object LivingFramesWidgetHelper {
                 // The URI also carries the start index: the host can reuse a
                 // service/factory when only the extras differ, and a resume
                 // must not be served from the pre-pause factory.
-                data = livingFramesAdapterUri(appWidgetId, frame.id, startIndex)
+                data = livingFramesAdapterUri(appWidgetId, frame.id, startIndex, displayFps)
             }
             views.setRemoteAdapter(R.id.living_frame_flip, adapter)
             // No static first frame behind the flipper. The host builds its
@@ -921,7 +972,14 @@ object LivingFramesWidgetHelper {
                     System.currentTimeMillis(), null,
                     streamed = true, speed = frame.speed,
                     paused = false, renderVersion = RENDER_VERSION,
-                    startIndex = startIndex
+                    startIndex = startIndex,
+                    uptimeMs = SystemClock.uptimeMillis(),
+                    settingsHash = settingsHash(frame),
+                    slideshowPos = if (frame.isSlideshow) {
+                        LivingFramesSlideshow.currentPosition(context, appWidgetId)
+                    } else {
+                        -1
+                    }
                 )
             )
             return null
@@ -944,6 +1002,7 @@ object LivingFramesWidgetHelper {
         var frameId = repo.boundFrame(appWidgetId)
         if (frameId == LivingFramesRepository.DELETED_WIDGET_BINDING) {
             LivingFramesSlideshow.cancel(context, appWidgetId)
+            clearInfo(context, appWidgetId)
             pushPlaceholder(
                 context, appWidgetId,
                 context.getString(R.string.lw_widget_placeholder_deleted)
@@ -957,15 +1016,17 @@ object LivingFramesWidgetHelper {
             // pinning two sets non-deterministic. A single-set library is a
             // safe migration fallback; otherwise the config activity binds it.
             // When a pin is pending, never substitute a different set.
+            val unboundCount = allWidgetIdsOrNull(context)
+                ?.count { repo.boundFrame(it) == null }
             val pick = when {
-                pending != null -> pending
+                pending != null && unboundCount == 1 -> pending
                 pendingPin != null -> null
                 else -> repo.snapshot().singleOrNull()
             }
             if (pick == null) {
                 val text = when {
                     repo.isLoadFailed() -> context.getString(R.string.lw_widget_library_failed)
-                    pendingPin != null -> {
+                    pendingPin != null && pending == null -> {
                         // The set was removed while the pin request was in
                         // flight. Drop the stale request and ask for a new one.
                         clearPendingPin(context)
@@ -973,6 +1034,7 @@ object LivingFramesWidgetHelper {
                     }
                     else -> context.getString(R.string.lw_widget_choose_set)
                 }
+                clearInfo(context, appWidgetId)
                 pushPlaceholder(context, appWidgetId, text)
                 return false
             }
@@ -989,6 +1051,7 @@ object LivingFramesWidgetHelper {
                 // A corrupt/unreadable JSON file must not destroy the
                 // association between this widget and its set. Keep the
                 // binding; the next successful load restores it.
+                clearInfo(context, appWidgetId)
                 pushPlaceholder(
                     context, appWidgetId,
                     context.getString(R.string.lw_widget_library_failed)
@@ -1000,6 +1063,7 @@ object LivingFramesWidgetHelper {
             repo.markWidgetDeleted(appWidgetId)
             LivingFramesSlideshow.cancel(context, appWidgetId)
             LivingFramesPause.clear(context, appWidgetId)
+            clearInfo(context, appWidgetId)
             pushPlaceholder(
                 context, appWidgetId,
                 context.getString(R.string.lw_widget_placeholder_deleted)
@@ -1027,10 +1091,8 @@ object LivingFramesWidgetHelper {
         repo.ensureLoaded()
         val frame = repo.boundFrame(appWidgetId)?.let { repo.get(it) } ?: return false
         if (!frame.isSlideshow) return false
-        LivingFramesSlideshow.advance(context, appWidgetId, frame)
-        val ok = push(context, repo, appWidgetId, frame)
-        LivingFramesSlideshow.schedule(context, appWidgetId, frame.slideshowIntervalMin)
-        return ok
+        LivingFramesSlideshow.advanceNow(context, appWidgetId, frame)
+        return push(context, repo, appWidgetId, frame)
     }
 
     suspend fun refreshFrame(
@@ -1065,11 +1127,22 @@ object LivingFramesWidgetHelper {
          * Pause/resume rotates the loop, so a root tap cannot assume child 0
          * maps to source frame 0.
          */
-        val startIndex: Int = 0
+        val startIndex: Int = 0,
+        val uptimeMs: Long = 0L,
+        val settingsHash: String = "",
+        val slideshowPos: Int = -1
     ) {
         val reduced: Boolean
             get() = !streamed && (scalePct in 1..99 || step > 1 || rgb565)
     }
+
+    fun settingsHash(frame: LivingFrame): String = listOf(
+        frame.frameCount, frame.width, frame.height, frame.fps, frame.speed,
+        frame.resolutionPercent, frame.cornerRadiusDp, frame.fit,
+        frame.opacity.toBits(), frame.loopMode, frame.loopTransition,
+        frame.tapAction, frame.tapTargetRoute, frame.shuffle,
+        frame.slideshowIntervalMin, frame.showCaption, frame.name
+    ).hashCode().toString()
 
     private fun infoPrefs(context: Context) =
         context.getSharedPreferences("living_frames_widget_info", Context.MODE_PRIVATE)
@@ -1083,7 +1156,8 @@ object LivingFramesWidgetHelper {
                     if (i.rgb565) 1 else 0, i.step, i.fps, i.atMs,
                     (i.error ?: "").replace('|', '/'),
                     if (i.streamed) 1 else 0, i.speed,
-                    if (i.paused) 1 else 0, i.renderVersion, i.startIndex
+                    if (i.paused) 1 else 0, i.renderVersion, i.startIndex,
+                    i.uptimeMs, i.settingsHash.replace('|', '/'), i.slideshowPos
                 ).joinToString("|")
             ).apply()
         } catch (_: Exception) {
@@ -1105,7 +1179,10 @@ object LivingFramesWidgetHelper {
                 // Old records have no version: treat them as stale so the
                 // watchdog re-renders the fixed corners once.
                 renderVersion = p.getOrNull(13)?.toIntOrNull() ?: 0,
-                startIndex = p.getOrNull(14)?.toIntOrNull() ?: 0
+                startIndex = p.getOrNull(14)?.toIntOrNull() ?: 0,
+                uptimeMs = p.getOrNull(15)?.toLongOrNull() ?: 0L,
+                settingsHash = p.getOrNull(16).orEmpty(),
+                slideshowPos = p.getOrNull(17)?.toIntOrNull() ?: -1
             )
         }
     } catch (_: Exception) {
@@ -1172,9 +1249,10 @@ object LivingFramesWidgetHelper {
                 false
             } else {
                 val callback = PendingIntent.getBroadcast(
-                    context, frame.id.hashCode(),
+                    context, 0x5A17,
                     Intent(context, LivingFramesActionReceiver::class.java).apply {
                         action = LivingFramesWidgetReceiver.ACTION_PINNED
+                        data = Uri.parse("toolz://living-frames/pin/${frame.id}")
                         putExtra(LivingFramesWidgetReceiver.EXTRA_FRAME_ID, frame.id)
                     },
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -1264,6 +1342,17 @@ internal object LivingFramesPause {
     fun clear(context: Context, id: Int) {
         runCatching {
             prefs(context).edit().remove(PAUSED + id).remove(RESUME + id).apply()
+        }
+    }
+
+    fun migrate(context: Context, oldId: Int, newId: Int) {
+        if (oldId == newId) return
+        runCatching {
+            val p = prefs(context)
+            val editor = p.edit()
+            p.getString(PAUSED + oldId, null)?.let { editor.putString(PAUSED + newId, it) }
+            p.getString(RESUME + oldId, null)?.let { editor.putString(RESUME + newId, it) }
+            editor.remove(PAUSED + oldId).remove(RESUME + oldId).commit()
         }
     }
 

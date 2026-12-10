@@ -26,4 +26,5 @@ import dagger.hilt.components.SingletonComponent
 @InstallIn(SingletonComponent::class)
 interface LivingFramesEntryPoint {
     fun livingFramesRepository(): LivingFramesRepository
+    fun settingsRepository(): com.frerox.toolz.data.settings.SettingsRepository
 }

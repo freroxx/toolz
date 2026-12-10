@@ -26,11 +26,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,9 +40,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -48,17 +50,26 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,9 +79,16 @@ import com.frerox.toolz.R
 import com.frerox.toolz.data.livingframes.LivingFrame
 import com.frerox.toolz.data.livingframes.LivingFrameType
 import com.frerox.toolz.data.livingframes.LivingFramesRepository
+import com.frerox.toolz.ui.liquidglass.LiquidGlassConfig
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.navigation.Screen
 import com.frerox.toolz.ui.theme.ToolzTheme
+import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.worker.LivingFramesRenderWorker
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -114,13 +132,83 @@ class LivingFramesConfigActivity : ComponentActivity() {
         }
         setResult(Activity.RESULT_CANCELED)
 
-        val repo = EntryPointAccessors.fromApplication(
-            applicationContext,
-            LivingFramesEntryPoint::class.java
-        ).livingFramesRepository()
+        val entryPoint = try {
+            EntryPointAccessors.fromApplication(
+                applicationContext,
+                LivingFramesEntryPoint::class.java
+            )
+        } catch (e: Exception) {
+            finish()
+            return
+        }
+        val repo = entryPoint.livingFramesRepository()
+        val settingsRepository = entryPoint.settingsRepository()
+        // Captured outside composition: inside the Box scope below, `this`
+        // would resolve to BoxScope instead of this activity.
+        val hostActivity = this
 
         setContent {
-            ToolzTheme {
+            val themeMode by settingsRepository.themeMode.collectAsState(initial = "SYSTEM")
+            val dynamicColor by settingsRepository.dynamicColor.collectAsState(initial = true)
+            val customPrimary by settingsRepository.customPrimaryColor.collectAsState(initial = null)
+            val customSecondary by settingsRepository.customSecondaryColor.collectAsState(initial = null)
+            val iconPresetId by settingsRepository.appIconPresetId.collectAsState(initial = "grape-haze")
+            val iconAdaptTheme by settingsRepository.appIconAdaptTheme.collectAsState(initial = true)
+            val backgroundGradientEnabled by settingsRepository.backgroundGradientEnabled.collectAsState(initial = true)
+            val performanceMode by settingsRepository.performanceMode.collectAsState(initial = false)
+            val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
+            val hapticIntensity by settingsRepository.hapticIntensity.collectAsState(initial = 0.5f)
+            val showTopAppBarDescriptions by settingsRepository.showTopAppBarDescriptions.collectAsState(initial = false)
+            val liquidGlassModeEnabled by settingsRepository.liquidGlassModeEnabled.collectAsState(initial = false)
+            val liquidGlassBlurRadius by settingsRepository.liquidGlassBlurRadius.collectAsState(initial = 8f)
+            val liquidGlassTintAlpha by settingsRepository.liquidGlassTintAlpha.collectAsState(initial = 0.25f)
+            val liquidGlassRefraction by settingsRepository.liquidGlassRefraction.collectAsState(initial = 24f)
+
+            val isDark = when (themeMode) {
+                "LIGHT" -> false
+                "DARK" -> true
+                else -> isSystemInDarkTheme()
+            }
+
+            val iconSpec = com.frerox.toolz.data.skin.IconCatalog.find(iconPresetId)
+            val iconPrimary = if (!dynamicColor && iconAdaptTheme && customPrimary == null) {
+                Color(iconSpec.themePrimary(isDark).toInt())
+            } else null
+            val iconSecondary = if (!dynamicColor && iconAdaptTheme && customSecondary == null) {
+                Color(iconSpec.themeSecondary(isDark).toInt())
+            } else null
+
+            ToolzTheme(
+                darkTheme = isDark,
+                dynamicColor = dynamicColor,
+                customPrimary = (customPrimary?.let { Color(it) } ?: iconPrimary),
+                customSecondary = (customSecondary?.let { Color(it) } ?: iconSecondary),
+                backgroundGradientEnabled = backgroundGradientEnabled,
+                performanceMode = performanceMode,
+                hapticEnabled = hapticEnabled,
+                hapticIntensity = hapticIntensity,
+                showTopAppBarDescriptions = showTopAppBarDescriptions,
+                liquidGlassModeEnabled = liquidGlassModeEnabled
+            ) {
+                val rootBackdrop = rememberLayerBackdrop()
+                CompositionLocalProvider(
+                    LocalLiquidGlassEnabled provides liquidGlassModeEnabled,
+                    LocalLiquidGlassBackdrop provides (if (liquidGlassModeEnabled) rootBackdrop else null),
+                    LocalLiquidGlassConfig provides LiquidGlassConfig(
+                        blurRadiusDp = liquidGlassBlurRadius,
+                        tintAlpha = liquidGlassTintAlpha,
+                        refractionDp = liquidGlassRefraction,
+                        performanceMode = performanceMode
+                    )
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .toolzBackground()
+                                .then(if (liquidGlassModeEnabled) Modifier.layerBackdrop(rootBackdrop) else Modifier)
+                        )
+                        Surface(color = Color.Transparent, modifier = Modifier.fillMaxSize()) {
                 ConfigScreen(
                     repo = repo,
                     appWidgetId = appWidgetId,
@@ -134,6 +222,7 @@ class LivingFramesConfigActivity : ComponentActivity() {
                             // new set on an unrelated frame.
                             LivingFramesPause.clear(applicationContext, appWidgetId)
                             LivingFramesWidgetHelper.clearPendingPin(applicationContext)
+                            LivingFramesWidgetHelper.clearInfo(applicationContext, appWidgetId)
                             setResult(
                                 Activity.RESULT_OK,
                                 Intent().putExtra(
@@ -147,8 +236,8 @@ class LivingFramesConfigActivity : ComponentActivity() {
                         }
                     },
                     onOpenToolz = {
-                        startActivity(
-                            Intent(this, MainActivity::class.java).apply {
+                        hostActivity.startActivity(
+                            Intent(hostActivity, MainActivity::class.java).apply {
                                 putExtra(
                                     MainActivity.EXTRA_NAVIGATE_TO,
                                     Screen.LivingWidgets.route
@@ -157,6 +246,9 @@ class LivingFramesConfigActivity : ComponentActivity() {
                         )
                     }
                 )
+                        }
+                    }
+                }
             }
         }
     }
@@ -175,18 +267,20 @@ private fun ConfigScreen(
     // Only file references: Coil decodes the 64 dp tiles lazily and recycles
     // them with the composition instead of holding every cover in memory.
     var covers by remember { mutableStateOf<Map<String, File>>(emptyMap()) }
-    var selected by remember { mutableStateOf<LivingFrame?>(null) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var bindFailed by remember { mutableStateOf(false) }
+    var retryKey by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
-        repo.ensureLoaded()
+    LaunchedEffect(retryKey) {
+        frames = null
+        if (retryKey > 0) repo.load() else repo.ensureLoaded()
         loadFailed = repo.isLoadFailed()
         val loaded = repo.snapshot()
         frames = loaded
         // Read the binding only after the repository has loaded. Before that,
         // a reconfiguration after process death looked unbound and showed no
         // selected set even though the widget was still attached.
-        selected = loaded.firstOrNull { it.id == repo.boundFrame(appWidgetId) }
+        selectedId = selectedId ?: repo.boundFrame(appWidgetId)
         covers = withContext(Dispatchers.IO) {
             loaded.associate { frame ->
                 val cover = repo.coverFile(frame.id)
@@ -195,10 +289,14 @@ private fun ConfigScreen(
         }
     }
 
+    val selected = frames?.firstOrNull { it.id == selectedId }
+
     Surface(modifier = Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .widthIn(max = 640.dp)
+                .fillMaxHeight()
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 16.dp)
@@ -241,6 +339,11 @@ private fun ConfigScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 8.dp)
                         )
+                        if (loadFailed) {
+                            TextButton(onClick = { retryKey++ }, modifier = Modifier.padding(top = 8.dp)) {
+                                Text(stringResource(R.string.lw_try_again))
+                            }
+                        }
                         TextButton(onClick = onOpenToolz, modifier = Modifier.padding(top = 8.dp)) {
                             Text(stringResource(R.string.lw_open_living_widgets))
                         }
@@ -258,7 +361,7 @@ private fun ConfigScreen(
                             selected = selected?.id == frame.id,
                             onClick = {
                                 bindFailed = false
-                                selected = frame
+                                selectedId = frame.id
                             }
                         )
                     }
@@ -283,15 +386,16 @@ private fun ConfigScreen(
                 Spacer(Modifier.size(8.dp))
                 Button(
                     onClick = {
-                        selected?.let { frame ->
+                        frames?.firstOrNull { it.id == selectedId }?.let { frame ->
                             bindFailed = !onUse(frame)
                         }
                     },
-                    enabled = selected != null
+                    enabled = selectedId != null
                 ) {
                     Text(stringResource(R.string.lw_config_use))
                 }
             }
+        }
         }
     }
 }
@@ -303,7 +407,10 @@ private fun ConfigRow(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = MaterialTheme.shapes.small
+    val isSelected = selected
+    val stateDesc = configSummary(frame) +
+        (if (isSelected) ", " + stringResource(R.string.lw_selected) else "")
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -315,6 +422,10 @@ private fun ConfigRow(
                     MaterialTheme.colorScheme.surfaceContainerHigh
                 }
             )
+            .semantics(mergeDescendants = true) {
+                this.selected = isSelected
+                stateDescription = stateDesc
+            }
             .clickable(onClick = onClick)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -322,15 +433,19 @@ private fun ConfigRow(
         Box(
             modifier = Modifier
                 .size(64.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.extraSmall)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
-            Text("◐", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                "◐",
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.clearAndSetSemantics {}
+            )
             if (cover != null) {
                 AsyncImage(
                     model = cover,
-                    contentDescription = frame.name,
+                    contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -342,7 +457,7 @@ private fun ConfigRow(
                 .padding(start = 14.dp)
         ) {
             Text(
-                frame.name,
+                if (frame.name.isBlank()) stringResource(R.string.lw_untitled) else frame.name,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,

@@ -21,7 +21,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.frerox.toolz.ui.screens.livingframes.LivingFramesImportCancellation
-import com.frerox.toolz.ui.screens.livingframes.LivingFramesImportNotifications
 
 /**
  * Notification "Cancel" action. The import is a ViewModel coroutine, so this
@@ -32,7 +31,6 @@ class LivingFramesImportCancelReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_CANCEL) return
         LivingFramesImportCancellation.request()
-        LivingFramesImportNotifications.cancel(context)
     }
 
     companion object {

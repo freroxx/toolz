@@ -45,8 +45,15 @@ internal class LivingFrameProxyCache(private val context: Context) {
 
     private val root: File get() = File(context.cacheDir, "living_proxy")
 
-    fun dirFor(frameId: String, width: Int, height: Int): File =
-        File(root, "$frameId/${width}x$height")
+    fun dirFor(frameId: String, width: Int, height: Int, fingerprint: String = ""): File =
+        File(
+            root,
+            if (fingerprint.isEmpty()) {
+                "$frameId/${width}x$height"
+            } else {
+                "$frameId/$fingerprint/${width}x$height"
+            }
+        )
 
     /** Avoid filling a nearly full device with a cache. */
     fun hasSpace(): Boolean = context.cacheDir.usableSpace > MIN_FREE_BYTES
@@ -73,7 +80,16 @@ internal class LivingFrameProxyCache(private val context: Context) {
         runCatching {
             dir.mkdirs()
             val target = file(dir, index)
-            val temp = File(dir, String.format(Locale.US, "frame_%04d.tmp", index))
+            val temp = File(
+                dir,
+                String.format(
+                    Locale.US,
+                    "frame_%04d_%d_%d.tmp",
+                    index,
+                    System.nanoTime(),
+                    Thread.currentThread().id
+                )
+            )
             val ok = FileOutputStream(temp).use { bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
             if (!ok || !temp.renameTo(target)) temp.delete()
         }
@@ -88,6 +104,7 @@ internal class LivingFrameProxyCache(private val context: Context) {
         runCatching {
             keep.mkdirs()
             keep.setLastModified(System.currentTimeMillis())
+            val keepPath = runCatching { keep.canonicalPath }.getOrDefault(keep.path)
             for (idDir in root.listFiles().orEmpty()) {
                 if (!idDir.isDirectory) continue
                 if (!exists(idDir.name)) {
@@ -95,11 +112,46 @@ internal class LivingFrameProxyCache(private val context: Context) {
                     continue
                 }
                 if (idDir.name != currentId) continue
-                idDir.listFiles().orEmpty()
-                    .filter { it.isDirectory && it != keep }
+                // Size dirs are idDir/<size> (legacy) or idDir/<fingerprint>/<size>.
+                val sizeDirs = mutableListOf<File>()
+                idDir.walkTopDown().forEach { node ->
+                    if (node.isDirectory && node != idDir && SIZE_DIR.matches(node.name)) {
+                        sizeDirs.add(node)
+                    }
+                }
+                sizeDirs
+                    .filter {
+                        runCatching { it.canonicalPath }.getOrDefault(it.path) != keepPath
+                    }
                     .sortedByDescending { it.lastModified() }
                     .drop(MAX_EXTRA_SIZES)
                     .forEach { it.deleteRecursively() }
+                // Fingerprint dirs left empty by the pruning above.
+                idDir.listFiles().orEmpty()
+                    .filter { it.isDirectory && !SIZE_DIR.matches(it.name) }
+                    .forEach { fingerprintDir ->
+                        if (fingerprintDir.listFiles().isNullOrEmpty()) {
+                            fingerprintDir.delete()
+                        }
+                    }
+            }
+            // Byte cap across the whole proxy cache.
+            val allFiles = root.walkTopDown().filter { it.isFile }.toList()
+            var total = allFiles.sumOf { it.length() }
+            if (total > MAX_PROXY_BYTES) {
+                val sorted = allFiles.sortedBy { it.lastModified() }
+                for (file in sorted) {
+                    if (total <= MAX_PROXY_BYTES) break
+                    val path = runCatching { file.canonicalPath }.getOrDefault(file.path)
+                    if (path.startsWith(keepPath + File.separator)) continue
+                    val length = file.length()
+                    if (file.delete()) total -= length
+                }
+                // One bottom-up pass over now-empty dirs. File.delete() on a
+                // non-empty dir simply fails, so kept files are safe.
+                root.walkTopDown().toList().asReversed()
+                    .filter { it.isDirectory && it != root }
+                    .forEach { dir -> runCatching { dir.delete() } }
             }
         }
     }
@@ -111,5 +163,7 @@ internal class LivingFrameProxyCache(private val context: Context) {
         const val QUALITY = 92
         const val MAX_EXTRA_SIZES = 2
         const val MIN_FREE_BYTES = 256L * 1024 * 1024
+        const val MAX_PROXY_BYTES = 128L * 1024 * 1024
+        val SIZE_DIR = Regex("\\d+x\\d+")
     }
 }

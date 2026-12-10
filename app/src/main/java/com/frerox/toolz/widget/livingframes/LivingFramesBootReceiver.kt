@@ -35,13 +35,16 @@ import kotlinx.coroutines.launch
  */
 class LivingFramesBootReceiver : BroadcastReceiver() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private companion object {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    }
 
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action
         when (action) {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
+            "android.intent.action.TIME_SET",
             "android.intent.action.QUICKBOOT_POWERON" -> Unit
             else -> return
         }
@@ -52,10 +55,10 @@ class LivingFramesBootReceiver : BroadcastReceiver() {
         val result = goAsync()
         scope.launch {
             try {
-                // Schedule first so an Hilt/property failure below cannot leave
-                // the watchdog unemployed for the rest of the boot cycle.
-                LivingFramesWatchdogWorker.schedule(context)
                 val ids = LivingFramesWidgetHelper.allWidgetIdsOrNull(context)
+                if (ids == null || ids.isNotEmpty()) {
+                    LivingFramesWatchdogWorker.schedule(context)
+                }
                 if (ids == null) return@launch
                 val repo = EntryPointAccessors.fromApplication(
                     context.applicationContext, LivingFramesEntryPoint::class.java
