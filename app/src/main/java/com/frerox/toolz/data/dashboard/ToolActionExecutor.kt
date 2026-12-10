@@ -18,8 +18,6 @@
 package com.frerox.toolz.data.dashboard
 
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
@@ -268,10 +266,9 @@ class ToolActionExecutor @Inject constructor(
             "passgen_copy" -> {
                 val len = passwordLength(params)
                 val pw = generateStrongPassword(len)
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                val copied = cm != null && runCatching {
-                    val manager = cm ?: return@runCatching false
-                    manager.setPrimaryClip(ClipData.newPlainText("Toolz Password", pw))
+                // Sensitive clip + timed auto-clear, same as vault copies.
+                val copied = runCatching {
+                    com.frerox.toolz.util.password.VaultClipboard.copySecret(context, pw, "Toolz Password")
                     true
                 }.getOrDefault(false)
                 ActionExecutionResult(

@@ -82,6 +82,58 @@ class PasswordEngineTest {
     }
 
     @Test
+    fun `repeated single character is critical however long`() {
+        val tier = VaultPasswordEngine.tierOf("aaaaaaaaaaaaaaaa")
+        assertTrue("expected critical, got $tier", tier == 0)
+    }
+
+    @Test
+    fun `repeated block does not gain strength from length`() {
+        assertTrue(VaultPasswordEngine.tierOf("passwordpassword") <= 1)
+        assertTrue(VaultPasswordEngine.tierOf("abcdabcdabcdabcd") <= 1)
+    }
+
+    @Test
+    fun `memorable entropy matches wordlist size`() {
+        val bits = VaultPasswordEngine.memorableEntropyBits(4)
+        // Wordlists are enlarged past the old 14x14 (>=57 bits at 4 segments);
+        // each segment is Adj x Noun x 0-99, so 4 segments must clear 65 bits.
+        assertTrue("expected >65 bits, got $bits", bits > 65.0 && bits < 85.0)
+        assertTrue(
+            VaultPasswordEngine.memorableEntropyBits(5) >
+                VaultPasswordEngine.memorableEntropyBits(4)
+        )
+    }
+
+    @Test
+    fun `length shorter than enabled classes fails`() {
+        val result = VaultPasswordEngine.generate(
+            VaultPasswordEngine.PasswordSpec(
+                length = 2,
+                includeLowercase = true,
+                includeUppercase = true,
+                includeNumbers = true,
+                includeSymbols = true
+            )
+        )
+        assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun `custom symbols are deduplicated in the pool`() {
+        val pool = VaultPasswordEngine.buildPool(
+            VaultPasswordEngine.PasswordSpec(
+                includeLowercase = false,
+                includeUppercase = false,
+                includeNumbers = false,
+                includeSymbols = false,
+                customSymbols = "!!@@##!!"
+            )
+        )
+        assertEquals("!@#", pool)
+    }
+
+    @Test
     fun `assess reports bits and reasons`() {
         val report = VaultPasswordEngine.assess("abc")
         assertEquals(VaultPasswordEngine.Tier.CRITICAL, report.tier)
