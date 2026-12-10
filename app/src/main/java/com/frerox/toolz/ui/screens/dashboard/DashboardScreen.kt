@@ -1283,6 +1283,8 @@ fun DashboardContent(
                     onOpenPrivilegedAccess = onOpenPrivilegedAccess,
                     stats = stats,
                     spotlightTool = spotlightTool,
+                    featuredSuggestions = featuredSuggestions,
+                    showFeaturedReasons = showFeaturedReasons,
                     notes = notes,
                     categories = categories,
                     tabCategories = tabCategories,
@@ -1334,6 +1336,8 @@ fun HomeTabContent(
     onOpenPrivilegedAccess: () -> Unit = {},
     stats: DashboardStats,
     spotlightTool: ToolItem?,
+    featuredSuggestions: List<com.frerox.toolz.data.dashboard.FeaturedSuggestion> = emptyList(),
+    showFeaturedReasons: Boolean = true,
     notes: List<Note>,
     categories: List<ToolCategory>,
     tabCategories: List<ToolCategory>,
@@ -1385,7 +1389,24 @@ fun HomeTabContent(
 
         if (showDashboardStats) {
             item(key = "stats_row") {
-                Box(Modifier.dashEntrance(1)) { StatsRow(stats, onNavigate) }
+                // animateItem placement so real stats landing async glide in
+                // instead of jumping the sections below.
+                Box(Modifier.animateItem().dashEntrance(1)) { StatsRow(stats, onNavigate) }
+            }
+        }
+
+        // For You (remade): one primary pick + quiet rows, no pager.
+        // Hidden while searching (recommendations would be noise there)
+        // and whenever the engine is off / has nothing (empty list).
+        if (featuredSuggestions.isNotEmpty() && searchQuery.isBlank()) {
+            item(key = "for_you_section") {
+                Box(Modifier.animateItem().dashEntrance(2)) {
+                    FeaturedForYouSection(
+                        suggestions = featuredSuggestions,
+                        showReasons = showFeaturedReasons,
+                        onNavigate = onNavigate,
+                    )
+                }
             }
         }
 
@@ -1536,69 +1557,6 @@ private fun ToolIconTile(tool: ToolItem, size: Dp, iconSize: Dp) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(iconSize))
             }
-        }
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// SPOTLIGHT SECTION
-// ─────────────────────────────────────────────────────────────────────────────
-
-@Composable
-fun SpotlightSection(
-    tool: ToolItem,
-    onNavigate: (String) -> Unit,
-    onLongClick: (() -> Unit)? = null,
-) {
-    val vibrationManager = LocalVibrationManager.current
-    Column(modifier = Modifier.fillMaxWidth().padding(bottom = DashSpace.Xxl)) {
-        SectionHeader(stringResource(R.string.st_Dashboard_ForYou))
-        ExpressiveCard(
-            onClick = {
-                vibrationManager?.vibrateClick()
-                onNavigate(tool.route)
-            },
-            onLongClick = onLongClick?.let { longClick ->
-                {
-                    vibrationManager?.vibrateLongClick()
-                    longClick()
-                }
-            },
-            modifier = Modifier.fillMaxWidth().height(112.dp),
-            shape = DashShape.Card,
-            containerColor = tool.color.copy(alpha = 0.15f),
-            border = null,
-            elevation = 0.dp
-        ) {
-          Box(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier.fillMaxSize().padding(DashSpace.Xl),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ToolIconTile(tool, size = 56.dp, iconSize = 28.dp)
-                Spacer(Modifier.width(DashSpace.L))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.st_Dashboard_Spotlight, stringResource(tool.titleRes)),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Black,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        stringResource(tool.descriptionRes),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Icon(Icons.Rounded.AutoAwesome, null, tint = tool.color, modifier = Modifier.size(20.dp))
-            }
-            if (isRouteSandboxed(tool.route)) {
-                SpoofSandboxStar(Modifier.align(Alignment.TopEnd).padding(DashSpace.M))
-            }
-          }
         }
     }
 }

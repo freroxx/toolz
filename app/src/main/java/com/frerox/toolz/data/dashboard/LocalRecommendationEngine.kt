@@ -26,6 +26,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 data class RecommendationContext(
@@ -37,6 +38,7 @@ data class RecommendationContext(
     val isCharging: Boolean = false,
     val storageUsedPct: Float = 0f,
     val activeTaskCount: Int = 0,
+    /** Notes created/updated in the last 7 days. Callers must filter by recency; a lifetime total would make "recent notes" reasons false. */
     val recentNoteCount: Int = 0,
     val lastUsedRoute: String? = null,
 ) {
@@ -109,8 +111,9 @@ class LocalRecommendationEngine @Inject constructor(
         context: RecommendationContext,
         limit: Int = 6,
         explorationRate: Float = 0.2f,
+        categoryByRoute: Map<String, String> = emptyMap(),
     ): List<FeaturedSuggestion> {
-        if (allTools.isEmpty()) return emptyList()
+        if (allTools.isEmpty() || limit <= 0) return emptyList()
 
         val feedbackByRoute = feedbackList.associateBy { it.route }
         val networkOnlyRoutes = setOf(
@@ -120,8 +123,13 @@ class LocalRecommendationEngine @Inject constructor(
             Screen.Whisper.route,
         )
 
-        val candidates = allTools.filter { tool ->
-            if (context.isOffline && tool.route in networkOnlyRoutes) return@filter false
+        // distinctBy route: a duplicated catalog row must never surface twice.
+        val candidates = allTools.distinctBy { it.route }.filter { tool ->
+            // requiresNetwork is the catalog's own declaration; the route set
+            // above only covers legacy/variant spellings of the same tools.
+            // (The old set alone let Media Downloader / WebToApp be featured
+            // while offline, so they appeared and then failed to load.)
+            if (context.isOffline && (tool.requiresNetwork || tool.route in networkOnlyRoutes)) return@filter false
             val fb = feedbackByRoute[tool.route]
             fb == null || fb.dismissedUntil <= context.nowMillis
         }
@@ -213,13 +221,14 @@ class LocalRecommendationEngine @Inject constructor(
 
             val reason = pickBestReason(
                 toolEvents = toolEvents,
-                circadianScore = circadianScore,
-                transitionScore = transitionScore,
-                sessionScore = sessionScore,
+                transitionCount = transCount,
+                sessionCount = sessionCoCounts[tool.route] ?: 0,
                 contextScore = contextScore,
                 contextReason = contextReason,
                 priorScore = priorScore,
                 hourOfDay = context.hourOfDay,
+                isWeekend = context.isWeekend,
+                requiresNetwork = tool.requiresNetwork,
             )
 
             FeaturedSuggestion(
@@ -228,133 +237,307 @@ class LocalRecommendationEngine @Inject constructor(
                 reason = reason,
                 isExploration = false,
             )
-        }.sortedByDescending { it.score }
+        }.sortedWith(
+            compareByDescending<FeaturedSuggestion> { it.score }.thenBy { it.tool.route }
+        )
 
-        if (limit <= 1 || explorationRate <= 0f || candidates.size <= limit) {
-            return scored.take(limit)
+        // Exploration slots follow the caller's rate instead of the old
+        // "any rate > 0 forces exactly one slot" behaviour (0.01 and 0.5
+        // used to behave identically). Slots never reach half the list, so
+        // proven picks always keep the majority, and a cold start (no
+        // events at all) gets starter picks only — there is nothing to
+        // "rediscover" and no proven pick to explore around.
+        val explorationSlots = when {
+            limit <= 1 || explorationRate <= 0f || events.isEmpty() -> 0
+            else -> (limit * explorationRate).roundToInt()
+                .coerceIn(0, minOf(limit - 1, limit / 2))
+        }
+        val primaryTarget = minOf(limit - explorationSlots, scored.size)
+
+        // Diversity by real category, not tile colour: the catalog reuses
+        // colours across categories (e.g. 0xFF43A047 is Todo, Timer and
+        // StepCounter) while tools inside one category mostly have distinct
+        // colours, so colour buckets never stopped a same-category pile-up
+        // and wrongly penalised unrelated tools sharing a colour.
+        val bucketCap = maxOf(1, (limit + 1) / 2)
+        fun bucketOf(route: String): String {
+            val base = route.substringBefore("?")
+            return categoryByRoute[route]
+                ?: categoryByRoute[base]
+                ?: builtInCategoryByRoute[base]
+                ?: route
         }
 
-        // Greedy diversity selection for primary slots so top picks don't cluster in one bucket
-        val primaryTarget = limit - 1
-        val pool = scored.toMutableList()
-        val topPrimary = mutableListOf<FeaturedSuggestion>()
-        val colorBucketCounts = mutableMapOf<Int, Int>()
+        val result = mutableListOf<FeaturedSuggestion>()
+        val chosenRoutes = mutableSetOf<String>()
+        val bucketCounts = mutableMapOf<String, Int>()
 
-        while (topPrimary.size < primaryTarget && pool.isNotEmpty()) {
-            val bestIdx = pool.indices.maxByOrNull { idx ->
-                val item = pool[idx]
-                val bucket = item.tool.color.hashCode()
-                val diversityPenalty = (colorBucketCounts[bucket] ?: 0) * 0.45f
-                item.score - diversityPenalty
-            } ?: break
-            val picked = pool.removeAt(bestIdx)
-            val bucket = picked.tool.color.hashCode()
-            colorBucketCounts[bucket] = (colorBucketCounts[bucket] ?: 0) + 1
-            topPrimary += picked
+        // Pass 1: score order (route tie-break already applied), at most
+        // bucketCap picks per category.
+        for (item in scored) {
+            if (result.size >= primaryTarget) break
+            val bucket = bucketOf(item.tool.route)
+            if ((bucketCounts[bucket] ?: 0) >= bucketCap) continue
+            result += item
+            chosenRoutes += item.tool.route
+            bucketCounts[bucket] = (bucketCounts[bucket] ?: 0) + 1
         }
-
-        val chosenRoutes = topPrimary.map { it.tool.route }.toSet()
-
-        val explorationCandidate = candidates
-            .filter { it.route !in chosenRoutes }
-            .maxByOrNull { tool ->
-                val count = eventsByRoute[tool.route]?.size ?: 0
-                val ucbBonus = sqrt(2.0 * ln(totalEvents.toDouble() + 1.0) / (count + 1.0)).toFloat()
-                val (_, ctx) = computeContextSignal(tool.route, context)
-                val prior = computeColdStartPrior(tool.route, context.hourOfDay)
-                (ucbBonus * explorationRate * 4f) + prior + (if (ctx != null) 0.6f else 0f)
+        // Pass 2: the catalog has fewer categories than slots — fill with
+        // the best remaining picks rather than returning a short list.
+        if (result.size < primaryTarget) {
+            for (item in scored) {
+                if (result.size >= primaryTarget) break
+                if (item.tool.route in chosenRoutes) continue
+                result += item
+                chosenRoutes += item.tool.route
+                val bucket = bucketOf(item.tool.route)
+                bucketCounts[bucket] = (bucketCounts[bucket] ?: 0) + 1
             }
-
-        if (explorationCandidate != null) {
-            val expScore = scored.find { it.tool.route == explorationCandidate.route }?.score ?: 0.5f
-            topPrimary += FeaturedSuggestion(
-                tool = explorationCandidate,
-                score = expScore,
-                reason = "Rediscover",
-                isExploration = true,
-            )
         }
 
-        return topPrimary.take(limit)
+        if (explorationSlots > 0) {
+            // Exploration means rarely/never used. The old UCB pick could
+            // select a heavily used tool whose prior/context bonus outweighed
+            // its low UCB bonus; restricting to <= 1 prior use keeps the slot
+            // honest, and its reason states the counted uses.
+            val rankedExploration = scored
+                .filter { item ->
+                    item.tool.route !in chosenRoutes &&
+                        (eventsByRoute[item.tool.route]?.size ?: 0) <= 1
+                }
+                .map { item ->
+                    val count = eventsByRoute[item.tool.route]?.size ?: 0
+                    val ucbBonus = sqrt(2.0 * ln(totalEvents.toDouble() + 1.0) / (count + 1.0)).toFloat()
+                    val (_, ctxReason) = computeContextSignal(item.tool.route, context)
+                    val prior = computeColdStartPrior(item.tool.route, context.hourOfDay)
+                    val key = (ucbBonus * explorationRate * 4f) + prior + (if (ctxReason != null) 0.6f else 0f)
+                    item to key
+                }
+                .sortedWith(
+                    compareByDescending<Pair<FeaturedSuggestion, Float>> { it.second }
+                        .thenBy { it.first.tool.route }
+                )
+
+            for ((item, _) in rankedExploration) {
+                if (result.count { it.isExploration } >= explorationSlots) break
+                val bucket = bucketOf(item.tool.route)
+                if ((bucketCounts[bucket] ?: 0) >= bucketCap) continue
+                val useCount = eventsByRoute[item.tool.route]?.size ?: 0
+                result += item.copy(
+                    reason = explorationReason(useCount),
+                    isExploration = true,
+                )
+                chosenRoutes += item.tool.route
+                bucketCounts[bucket] = (bucketCounts[bucket] ?: 0) + 1
+            }
+        }
+
+        // Slots left unfilled by exploration (no low-use candidate, or every
+        // low-use candidate would breach the category cap) fall back to the
+        // next proven picks instead of padding with junk.
+        if (result.size < limit) {
+            for (item in scored) {
+                if (result.size >= limit) break
+                if (item.tool.route in chosenRoutes) continue
+                result += item
+                chosenRoutes += item.tool.route
+            }
+        }
+
+        return result.take(limit).distinctBy { it.tool.route }
     }
+
+    /**
+     * Base-route -> catalog category, mirroring DefaultToolCatalog. Used for
+     * diversity bucketing when the caller does not pass [categoryByRoute];
+     * DashboardViewModel passes the live catalog mapping, so a future
+     * recategorised tool stays correct there even before this table updates.
+     */
+    private val builtInCategoryByRoute: Map<String, String> = mapOf(
+        "ai_assistant" to "smart_flow", "whisper" to "smart_flow", "search" to "smart_flow",
+        "focus_flow" to "smart_flow", "todo" to "smart_flow", "notepad" to "smart_flow",
+        "calendar" to "time", "timer" to "time", "stopwatch" to "time",
+        "pomodoro" to "time", "world_clock" to "time",
+        "music_player" to "media", "media_downloader" to "media", "voice_recorder" to "media",
+        "file_converter" to "media", "sound_meter" to "media", "background_remover" to "media",
+        "living_widgets" to "media", "living_frames" to "media",
+        "calculator" to "utilities", "unit_converter" to "utilities", "smart_encrypter" to "utilities",
+        "equation_solver" to "utilities", "pdf_reader" to "utilities", "tip_calculator" to "utilities",
+        "clipboard" to "utilities", "ruler" to "utilities", "web_to_app" to "utilities",
+        "scanner" to "sensors", "qr_generator" to "sensors", "flashlight" to "sensors",
+        "screen_light" to "sensors", "magnifier" to "sensors", "compass" to "sensors",
+        "bubble_level" to "sensors", "light_meter" to "sensors", "speedometer" to "sensors",
+        "altimeter" to "sensors", "color_picker" to "sensors",
+        "password_vault" to "system", "wifi_tweaks" to "system", "password_generator" to "system",
+        "device_info" to "system", "battery_info" to "system", "file_cleaner" to "system",
+        "step_counter" to "system", "notification_vault" to "system", "bmi_calculator" to "system",
+        "periodic_table" to "system", "caffeinate" to "system", "flip_coin" to "system",
+        "purge_shot" to "system",
+    )
 
     private fun computeContextSignal(route: String, ctx: RecommendationContext): Pair<Float, String?> {
         if (!ctx.isCharging && ctx.batteryLevel in 1..20 && route == Screen.BatteryInfo.route) {
-            return 4.5f to "Low battery"
+            return 4.5f to "Your battery is at ${ctx.batteryLevel}%."
         }
         if (ctx.storageUsedPct >= 0.80f && (route == Screen.FileCleaner.route || route == Screen.PurgeShot.route)) {
-            return 3.4f to "Storage ${(ctx.storageUsedPct * 100).toInt()}% full"
+            return 3.4f to "Your storage is ${(ctx.storageUsedPct * 100).toInt()}% full."
         }
         if (ctx.activeTaskCount > 0 && (route == Screen.Todo.route || route == Screen.FocusFlow.route)) {
-            return 1.8f to "${ctx.activeTaskCount} pending tasks"
+            val noun = if (ctx.activeTaskCount == 1) "task" else "tasks"
+            return 1.8f to "You have ${ctx.activeTaskCount} pending $noun."
         }
         if (ctx.recentNoteCount > 0 && route == Screen.Notepad.route) {
-            return 0.9f to "Recent notes"
+            val reason = if (ctx.recentNoteCount == 1) {
+                "You added a note in the past week."
+            } else {
+                "You added ${ctx.recentNoteCount} notes in the past week."
+            }
+            return 0.9f to reason
         }
         if (ctx.isCharging && (ctx.hourOfDay >= 21 || ctx.hourOfDay <= 5) &&
             (route == Screen.ScreenLight.route || route == Screen.Caffeinate.route)
         ) {
-            return 1.1f to "Night utility"
+            return 1.1f to "You are charging your phone at night."
         }
         if (ctx.isOffline && (route == Screen.Notepad.route || route == Screen.Calculator.route ||
                 route == Screen.UnitConverter.route || route == Screen.PdfReader.route || route == Screen.Flashlight.route)
         ) {
-            return 1.0f to "Available offline"
+            return 1.0f to "This tool works offline."
         }
         return 0f to null
     }
 
-    private fun computeColdStartPrior(route: String, hourOfDay: Int): Float = when {
-        hourOfDay in 6..10 -> when (route) {
-            Screen.Todo.route, Screen.Calendar.route, Screen.StepCounter.route -> 1.8f
-            Screen.FocusFlow.route, Screen.Pomodoro.route -> 1.2f
-            else -> 0.2f
-        }
-        hourOfDay in 11..17 -> when (route) {
-            Screen.Pomodoro.route, Screen.Calculator.route, Screen.UnitConverter.route, Screen.Notepad.route -> 1.6f
-            Screen.AiAssistant.createRoute(), Screen.Timer.route -> 1.3f
-            else -> 0.2f
-        }
-        hourOfDay in 18..21 -> when (route) {
-            Screen.MusicPlayer.createRoute(0), Screen.VoiceRecorder.route, Screen.FileCleaner.route -> 1.6f
-            else -> 0.2f
-        }
-        else -> when (route) {
-            Screen.Notepad.route, Screen.Flashlight.route, Screen.ScreenLight.route, Screen.Caffeinate.route -> 1.6f
-            else -> 0.2f
+    /**
+     * Starter prior for sparse/no history. Tiers are distinct (not one shared
+     * 1.6/0.2 split) so a cold start ranks by a deliberate order instead of
+     * catalog position among dozens of tied 0.2 tools. Bands match
+     * [timeBandName] so the reason text and the boost agree on the time of day.
+     */
+    private fun computeColdStartPrior(route: String, hourOfDay: Int): Float {
+        val base = route.substringBefore("?")
+        return when (timeBandName(hourOfDay)) {
+            "morning" -> when (base) {
+                Screen.Todo.route -> 1.8f
+                Screen.Calendar.route -> 1.7f
+                Screen.Timer.route -> 1.6f
+                Screen.Notepad.route -> 1.5f
+                Screen.Calculator.route -> 1.4f
+                Screen.StepCounter.route -> 1.3f
+                Screen.FocusFlow.route -> 1.2f
+                Screen.Pomodoro.route -> 1.1f
+                Screen.Flashlight.route -> 1.0f
+                else -> 0.2f
+            }
+            "afternoon" -> when (base) {
+                Screen.Calculator.route -> 1.8f
+                Screen.UnitConverter.route -> 1.7f
+                Screen.Timer.route -> 1.6f
+                Screen.Notepad.route -> 1.5f
+                Screen.Pomodoro.route -> 1.4f
+                Screen.Todo.route -> 1.3f
+                "ai_assistant" -> 1.2f
+                "file_converter" -> 1.1f
+                Screen.EquationSolver.route -> 1.0f
+                else -> 0.2f
+            }
+            "evening" -> when (base) {
+                "music_player" -> 1.8f
+                Screen.VoiceRecorder.route -> 1.7f
+                Screen.FileCleaner.route -> 1.6f
+                Screen.Calculator.route -> 1.5f
+                Screen.Notepad.route -> 1.4f
+                Screen.Timer.route -> 1.3f
+                else -> 0.2f
+            }
+            else -> when (base) {
+                Screen.Notepad.route -> 1.8f
+                Screen.Flashlight.route -> 1.7f
+                Screen.Calculator.route -> 1.6f
+                Screen.ScreenLight.route -> 1.5f
+                Screen.Caffeinate.route -> 1.4f
+                Screen.Todo.route -> 1.3f
+                Screen.Timer.route -> 1.2f
+                else -> 0.2f
+            }
         }
     }
 
+    private fun timeBandName(hourOfDay: Int): String = when (hourOfDay) {
+        in 5..11 -> "morning"
+        in 12..17 -> "afternoon"
+        in 18..21 -> "evening"
+        else -> "night"
+    }
+
+    private fun explorationReason(useCount: Int): String = when (useCount) {
+        0 -> "You have not tried this tool yet."
+        1 -> "You have only opened this tool once before."
+        else -> "You have opened this tool $useCount times before."
+    }
+
+    /**
+     * Plain-sentence reason backed by the signal that actually boosted the
+     * pick. Frequency claims carry their real counts and only use "usually"
+     * for a majority of at least 3 recorded uses, so a single co-occurrence
+     * can no longer be presented as a habit (the old normalised-score
+     * thresholds let one sample pass as a recurring pattern).
+     */
     private fun pickBestReason(
         toolEvents: List<ToolUsageEventEntity>,
-        circadianScore: Float,
-        transitionScore: Float,
-        sessionScore: Float,
+        transitionCount: Int,
+        sessionCount: Int,
         contextScore: Float,
         contextReason: String?,
         priorScore: Float,
         hourOfDay: Int,
+        isWeekend: Boolean,
+        requiresNetwork: Boolean,
     ): String {
         if (contextReason != null && contextScore >= 1.5f) return contextReason
-        if (transitionScore >= 1.0f) return "Often next"
-        if (sessionScore >= 0.7f) return "Used together"
-        if (circadianScore >= 1.2f) {
-            return when (hourOfDay) {
-                in 5..11 -> "Morning staple"
-                in 12..17 -> "Afternoon pick"
-                in 18..21 -> "Evening staple"
-                else -> "Late-night pick"
+        if (transitionCount >= 2) {
+            return "You have opened this $transitionCount times after your most recent tool."
+        }
+        if (sessionCount >= 2) {
+            return "You used this within 30 minutes of your most recent tool $sessionCount times."
+        }
+        if (toolEvents.size >= 3) {
+            val band = timeBandName(hourOfDay)
+            val inBand = toolEvents.count { timeBandName(it.hourOfDay) == band }
+            if (inBand >= 3 && inBand * 2 >= toolEvents.size) {
+                return when (band) {
+                    "morning" -> "You usually use this in the morning."
+                    "afternoon" -> "You usually use this in the afternoon."
+                    "evening" -> "You usually use this in the evening."
+                    else -> "You usually use this at night."
+                }
+            }
+            val weekendCount = toolEvents.count {
+                it.dayOfWeek == Calendar.SATURDAY || it.dayOfWeek == Calendar.SUNDAY
+            }
+            if (isWeekend && weekendCount >= 3 && weekendCount * 2 >= toolEvents.size) {
+                return "You usually use this at weekends."
+            }
+            if (!isWeekend && toolEvents.size - weekendCount >= 3 &&
+                (toolEvents.size - weekendCount) * 2 >= toolEvents.size
+            ) {
+                return "You usually use this on weekdays."
             }
         }
-        if (toolEvents.size >= 3) return "Frequent go-to"
+        if (toolEvents.size == 1) return "You have opened this once before."
+        if (toolEvents.size >= 2) return "You have opened this ${toolEvents.size} times."
         if (contextReason != null) return contextReason
         if (priorScore >= 1.0f) {
-            return when (hourOfDay) {
-                in 5..11 -> "Great for morning"
-                in 12..17 -> "Handy right now"
-                else -> "Evening utility"
+            return when (timeBandName(hourOfDay)) {
+                "morning" -> "This is a sensible pick for the morning."
+                "afternoon" -> "This is a sensible pick for the afternoon."
+                "evening" -> "This is a sensible pick for the evening."
+                else -> "This is a sensible pick for the night."
             }
         }
-        return "Picked for you"
+        return if (requiresNetwork) {
+            "This is a standard tool in the catalog."
+        } else {
+            "This tool works without an internet connection."
+        }
     }
 }

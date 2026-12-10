@@ -86,7 +86,7 @@ class DashboardOverhaulTest {
 
         assertFalse(ranked.any { it.tool.route == Screen.Search.homeRoute })
         assertEquals(Screen.BatteryInfo.route, ranked.first().tool.route)
-        assertEquals("Low battery", ranked.first().reason)
+        assertEquals("Your battery is at 12%.", ranked.first().reason)
     }
 
     @Test

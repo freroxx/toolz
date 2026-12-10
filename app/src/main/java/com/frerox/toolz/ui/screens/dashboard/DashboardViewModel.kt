@@ -265,9 +265,6 @@ class DashboardViewModel @Inject constructor(
     private var searchJob: Job? = null
 
     // ── Spotlight & Offline Featured ("For You") ─────────────────────────────
-    private val _spotlightTool = MutableStateFlow<ToolItem?>(null)
-    val spotlightTool = _spotlightTool.asStateFlow()
-
     val featuredSuggestions: StateFlow<List<FeaturedSuggestion>> = combine(
         dashboardDao.observeRecentUsageEvents(2000),
         dashboardDao.observeRecommendationFeedback(),
@@ -275,9 +272,31 @@ class DashboardViewModel @Inject constructor(
         offlineState,
         settingsRepository.featuredExplorationRate,
     ) { events, feedback, stats, offState, explorationRate ->
-        val allTools = getDashboardCategories().flatMap { it.items }
+        val catalog = getDashboardCategories()
+        val allTools = catalog.flatMap { it.items }
+        // Never recommend what Recently Used already shows at the top of
+        // the same home: duplicate hero + recent tile reads as a bug.
+        // The pool only shrinks when a recent-route list exists, and the
+        // engine still fills `limit` from the remaining catalog.
+        val recentRoutes = runCatching { settingsRepository.recentTools.first() }
+            .getOrDefault(emptyList<String>()).toSet()
+        val featuredPool = if (recentRoutes.isEmpty()) {
+            allTools
+        } else {
+            allTools.filterNot { it.route in recentRoutes }.ifEmpty { allTools }
+        }
+        val categoryByRoute = catalog.flatMap { cat ->
+            cat.items.map { it.route to cat.titleRes.toString() }
+        }.toMap()
         val activeTasks = runCatching { taskDao.getActiveTasks().first().size }.getOrDefault(0)
-        val recentNotes = runCatching { noteDao.getAllNotes().first().size }.getOrDefault(0)
+        // Recency-filtered (past 7 days by last update): the engine's notes
+        // reason claims recency, so a lifetime note total would make it false.
+        val weekAgo = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000L
+        val recentNotes = runCatching {
+            noteDao.getAllNotes().first().count { note ->
+                maxOf(note.updatedAt, note.timestamp) >= weekAgo
+            }
+        }.getOrDefault(0)
         val ctx = RecommendationContext(
             isOffline = offState == OfflineState.OFFLINE,
             batteryLevel = stats.batteryLevel,
@@ -288,14 +307,72 @@ class DashboardViewModel @Inject constructor(
             lastUsedRoute = lastRecordedRoute,
         )
         recommendationEngine.rankTools(
-            allTools = allTools,
+            allTools = featuredPool,
             events = events,
             feedbackList = feedback,
             context = ctx,
             limit = 4,
             explorationRate = explorationRate,
+            categoryByRoute = categoryByRoute,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Spotlight derived from the featured list it must never duplicate: the
+     * old set-once `_spotlightTool` was picked with `allTools.random()` (a
+     * different tool on every recreation, with no regard for Featured) and
+     * could name the same tool the featured section/pill already showed in
+     * the same view. Deriving it here keeps one deterministic pick per
+     * (catalog, featured, hour) input and excludes every featured route
+     * when the catalog has alternatives.
+     */
+    val spotlightTool: StateFlow<ToolItem?> = combine(featuredSuggestions, categories) { featured, cats ->
+        val pool = cats.flatMap { it.items }
+            .ifEmpty { getDashboardCategories().flatMap { it.items } }
+        pickSpotlightTool(
+            tools = pool,
+            featuredRoutes = featured.map { it.tool.route },
+            hourOfDay = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    companion object {
+        /**
+         * Deterministic spotlight pick: first preferred tool for the hour
+         * band that is available and not already featured. Falls back to
+         * the alphabetically first non-featured route (never `random()`),
+         * then to the alphabetically first tool if every tool is featured.
+         */
+        fun pickSpotlightTool(
+            tools: List<ToolItem>,
+            featuredRoutes: List<String>,
+            hourOfDay: Int,
+        ): ToolItem? {
+            if (tools.isEmpty()) return null
+            val preferred = when (hourOfDay) {
+                in 6..9 -> listOf(
+                    Screen.Todo.route, Screen.Calendar.route, Screen.Timer.route,
+                    Screen.Notepad.route, Screen.Calculator.route,
+                )
+                in 22..23, in 0..4 -> listOf(
+                    Screen.Notepad.route, Screen.Flashlight.route, Screen.ScreenLight.route,
+                    Screen.Calculator.route, Screen.Timer.route,
+                )
+                else -> listOf(
+                    Screen.Timer.route, Screen.Calculator.route, Screen.Todo.route,
+                    Screen.MusicPlayer.createRoute(0), Screen.Notepad.route, Screen.FileCleaner.route,
+                )
+            }
+            val featured = featuredRoutes.toSet()
+            val candidates = tools.filter { it.route !in featured }
+                .ifEmpty { tools.filter { it.route != featuredRoutes.firstOrNull() } }
+                .ifEmpty { tools }
+            return preferred.firstNotNullOfOrNull { route ->
+                    candidates.firstOrNull { it.route == route }
+                }
+                ?: candidates.minByOrNull { it.route }
+        }
+    }
 
     init {
         viewModelScope.launch {
@@ -304,23 +381,6 @@ class DashboardViewModel @Inject constructor(
         setupSearchDebounce()
         checkForUpdates()
         startStatsUpdate()
-        updateSpotlightTool()
-    }
-
-    private fun updateSpotlightTool() {
-        viewModelScope.launch {
-            val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-            // Offline-filtered catalog, so the spotlight never points at a
-            // tool that is hidden in the current connectivity state.
-            val allTools = categories.value.flatMap { it.items }
-                .ifEmpty { getDashboardCategories().flatMap { it.items } }
-            
-            _spotlightTool.value = when {
-                hour in 6..9 -> allTools.find { it.route == Screen.Todo.route }
-                hour in 22..23 || hour in 0..4 -> allTools.find { it.route == Screen.Notepad.route }
-                else -> allTools.random()
-            }
-        }
     }
 
     // ── Search ────────────────────────────────────────────────────────────────
