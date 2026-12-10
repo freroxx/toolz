@@ -1226,7 +1226,7 @@
   ],
   "integrations": [
     {
-      "summary": "Custom-protocol end-to-end encrypted messaging (beta; v3 messages forward-secret) with UnifiedPush wake-ups.",
+      "summary": "End-to-end encrypted messaging with UnifiedPush wake-ups.",
       "name": "Whisper",
       "id": "whisper",
       "status": "beta"
