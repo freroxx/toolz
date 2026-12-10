@@ -192,14 +192,14 @@ suspend fun WhisperRepository.getMyProfile(forceRefresh: Boolean = false): Resul
 
     suspend fun WhisperRepository.checkUsernameAvailable(username: String): Result<Boolean> = runCatching {
         // 20261005-P2 (enumeration hardening): prefer the quota-guarded
-        // `whisper_check_username_available(p_username)` RPC (10 checks/hour/caller,
-        // 1-bit boolean oracle, canonical-charset validation) over the direct
-        // exact-eq probe on profiles(username), which is an unbudgeted enumeration
-        // oracle. Normalization (trim + lowercase) matches the RPC exactly.
-        // TODO 20261003-P1 (preserved): pre-migration backends lack the RPC — the
-        // direct probe below stays as the fallback until the 20261003 SQL ships
-        // everywhere. Fall back ONLY when the function is absent (PostgREST 404 /
-        // PGRST202); budget/invalid-charset rejections propagate so the 10/hr
+        // `whisper_check_username_available(p_username)` RPC (30 checks/hour
+        // per caller — authenticated by uid, anon by IP hash since the Dec
+        // 2026 audit hardening; 1-bit boolean oracle, canonical-charset
+        // validation) over the direct exact-eq probe on profiles(username),
+        // which is an unbudgeted enumeration oracle. Normalization (trim +
+        // lowercase) matches the RPC exactly.
+        // Fall back ONLY when the function is absent (PostgREST 404 /
+        // PGRST202); budget/invalid-charset/auth rejections propagate so the
         // quota cannot be bypassed through the fallback lane.
         // RPC shape: db.rpc("whisper_check_username_available", buildJsonObject { put("p_username", clean) }).decodeAs<Boolean>().
         val clean = username.trim().lowercase()
@@ -231,13 +231,16 @@ suspend fun WhisperRepository.getMyProfile(forceRefresh: Boolean = false): Resul
      * invalid_username P0001, network) propagates to the caller.
      */
     private fun isMissingUsernameRpc(throwable: Throwable): Boolean {
+        // ONLY true schema-absent signals. 401/403 and "permission denied" /
+        // "not_authenticated" are quota/auth failures on a present RPC and
+        // must propagate — treating them as missing downgraded every quota
+        // rejection to the unbudgeted direct probe (audit H5).
         val status = (throwable as? RestException)?.statusCode
-        if (status == 404 || status == 401 || status == 403) return true
+        if (status == 404) return true
         val msg = throwable.message.orEmpty()
         return msg.contains("PGRST202", ignoreCase = true) ||
             msg.contains("Could not find the function", ignoreCase = true) ||
-            msg.contains("permission denied", ignoreCase = true) ||
-            msg.contains("not_authenticated", ignoreCase = true)
+            msg.contains("Could not find the table", ignoreCase = true)
     }
 
     suspend fun WhisperRepository.updateProfile(update: WhisperProfileUpdate): Result<Unit> = runCatching {
@@ -257,6 +260,9 @@ suspend fun WhisperRepository.getMyProfile(forceRefresh: Boolean = false): Resul
             update.isPrivate?.let { put("is_private", it) }
             update.isHiddenFromDiscover?.let { put("hide_from_discover", it) }
             update.lastSeenAt?.let { put("last_seen_at", it) }
+            update.rotationCert?.let { put("rotation_cert", it) }
+            update.rotationCounter?.let { put("rotation_counter", it) }
+            update.rotationTs?.let { put("rotation_ts", it) }
             when {
                 update.publicKey != null -> put("public_key", update.publicKey)
                 pubKey != null -> {

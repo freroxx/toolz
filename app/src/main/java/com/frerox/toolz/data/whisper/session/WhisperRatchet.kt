@@ -14,7 +14,10 @@ import java.util.Base64
  * (Marlinspike/Perrin §1–5), adapted to Whisper transport.
  *
  * - Header rides inside the v3 message JSON: {"v":3,"dh","pn","n",…}.
- * - Associated data binds sessionId + header bytes → routing tamper = auth fail.
+ * - Associated data binds the header bytes (dh/pn/n) plus direction ids
+ *   (sender|receiver) → routing tamper = auth fail. Note: the session id
+ *   itself is NOT in the AAD (DEC 2026 audit M13; widening sid + binding it
+ *   is deferred to a v4 wire version, per WHISPER.md §14).
  * - Skipped-message keys bounded ([MAX_SKIPPED]); far-future `n` is REJECTED
  *   (never evicts the existing window — see [skipKeys]).
  * - Copy-commit decrypt (Phase 1B): [decrypt] derives on a trial copy and only

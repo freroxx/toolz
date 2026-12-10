@@ -27,6 +27,23 @@ import javax.inject.Singleton
  */
 class DownloadExpiredException(message: String) : Exception(message)
 
+/**
+ * SSRF allowlist for image downloads (audit M6): https only; ImgBB hosts on
+ * any path; the project's own Supabase host (or a subdomain) only under the
+ * public whisper-avatars path. Query/fragment are stripped before the check.
+ * Applied identically to the initial URL and to any redirect target.
+ */
+internal fun isAllowedImageUrl(rawUrl: String, supabaseHost: String?): Boolean {
+    val clean = rawUrl.substringBefore("#").substringBefore("?")
+    val u = runCatching { URL(clean) }.getOrNull() ?: return false
+    if (u.protocol != "https") return false
+    val host = u.host
+    if (host == "i.ibb.co" || host == "ibb.co") return true
+    return supabaseHost != null &&
+        (host == supabaseHost || host.endsWith(".$supabaseHost")) &&
+        u.path.startsWith("/storage/v1/object/public/whisper-avatars/")
+}
+
 /** Calls the authenticated Edge Function with automatic Supabase Storage fallback. */
 @Singleton
 class WhisperEncryptedImageHost @Inject constructor(
@@ -143,12 +160,8 @@ class WhisperEncryptedImageHost @Inject constructor(
         // Anything else (metadata endpoints, internal addresses, redirect targets) is
         // rejected before a connection is even opened.
         // P1-14 FIX: Strict path validation for Supabase — only whisper-avatars objects.
-        val host = runCatching { URL(fetchUrl).host }.getOrNull() ?: error("Invalid image URL.")
         val supabaseHost = runCatching { URL(BuildConfig.SUPABASE_URL).host }.getOrNull()
-        val urlPath = runCatching { URL(fetchUrl).path }.getOrNull() ?: ""
-        val allowedSupabase = supabaseHost != null && (host == supabaseHost || host.endsWith(".$supabaseHost")) &&
-            urlPath.startsWith("/storage/v1/object/public/whisper-avatars/")
-        if (host != "i.ibb.co" && host != "ibb.co" && !allowedSupabase) {
+        if (!isAllowedImageUrl(fetchUrl, supabaseHost)) {
             error("Invalid image host.")
         }
         withContext(Dispatchers.IO) {
@@ -160,14 +173,17 @@ class WhisperEncryptedImageHost @Inject constructor(
                 val responseCode = connection.responseCode
                 if (responseCode in 300..399) {
                     val location = connection.getHeaderField("Location") ?: error("Invalid redirect")
-                    val redirectHost = runCatching { URL(location).host }.getOrNull() ?: error("Invalid redirect")
-                    val redirectAllowed = supabaseHost != null && (redirectHost == supabaseHost || redirectHost.endsWith(".$supabaseHost"))
-                    if (redirectHost != "i.ibb.co" && redirectHost != "ibb.co" && !redirectAllowed) error("Invalid image host.")
+                    // Audit M6: the redirect target must pass the SAME
+                    // host+path predicate as the initial URL (previously any
+                    // path on the Supabase host was accepted), and relative
+                    // Location values resolve against the fetch URL.
+                    val redirectUrl = runCatching { URL(URL(fetchUrl), location) }.getOrNull() ?: error("Invalid redirect")
+                    if (!isAllowedImageUrl(redirectUrl.toString(), supabaseHost)) error("Invalid image host.")
                     // V6-R7c FIX (not-applied): ImgBB occasionally 302s to its CDN edge.
                     // Follow a single allowed redirect instead of hard-failing — the
                     // previous `error("Redirects not supported")` made freshly uploaded
                     // avatars appear as "not applied" (download → null → initials).
-                    val redirectClean = location.substringBefore("#").substringBefore("?")
+                    val redirectClean = redirectUrl.toString().substringBefore("#").substringBefore("?")
                     val redirConn = (URL(redirectClean).openConnection() as HttpURLConnection)
                     try {
                         redirConn.instanceFollowRedirects = false
