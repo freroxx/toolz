@@ -99,12 +99,13 @@ object LivingFrameEngine {
         // Source frames consumed per flipper tick.
         val step = source * multiplier / LivingFrameFps.actualRate(display)
         val count = (base.size / step).roundToInt().coerceAtLeast(1)
-        val last = base.lastIndex
         return List(count) { i ->
-            val sourcePosition = floor((i + 0.5) * step + 1e-9)
-                .toInt()
-                .coerceIn(0, last)
-            base[sourcePosition]
+            // Sample modulo the loop length: at extreme decimation the centre
+            // of the only display slot lies past the end of the base order, and
+            // clamping would pin every loop to the last frame. Wrapping keeps
+            // the sampled position spread across the loop instead.
+            val sourcePosition = floor((i + 0.5) * step + 1e-9).toInt() % base.size
+            base[sourcePosition.coerceAtLeast(0)]
         }
     }
 

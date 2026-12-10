@@ -185,22 +185,25 @@ object LivingFrameRenderer {
         val h = (src.height / 4).coerceAtLeast(2)
         val config = if (rgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
         val small = Bitmap.createBitmap(w, h, config)
-        Canvas(small).drawBitmap(
-            src,
-            Rect(0, 0, src.width, src.height),
-            Rect(0, 0, w, h),
-            Paint(Paint.FILTER_BITMAP_FLAG)
-        )
-        val out = Bitmap.createBitmap(src.width, src.height, config)
-        if (!rgb565 && isOpaque(frame)) out.setHasAlpha(false)
-        Canvas(out).drawBitmap(
-            small,
-            Rect(0, 0, small.width, small.height),
-            Rect(0, 0, src.width, src.height),
-            Paint(Paint.FILTER_BITMAP_FLAG)
-        )
-        small.recycle()
-        return out
+        try {
+            Canvas(small).drawBitmap(
+                src,
+                Rect(0, 0, src.width, src.height),
+                Rect(0, 0, w, h),
+                Paint(Paint.FILTER_BITMAP_FLAG)
+            )
+            val out = Bitmap.createBitmap(src.width, src.height, config)
+            if (!rgb565 && isOpaque(frame)) out.setHasAlpha(false)
+            Canvas(out).drawBitmap(
+                small,
+                Rect(0, 0, small.width, small.height),
+                Rect(0, 0, src.width, src.height),
+                Paint(Paint.FILTER_BITMAP_FLAG)
+            )
+            return out
+        } finally {
+            runCatching { if (!small.isRecycled) small.recycle() }
+        }
     }
 
     /**

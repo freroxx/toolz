@@ -81,7 +81,12 @@ object LivingFrameEstimate {
             storedHeight.toLong().coerceAtLeast(2L)
         val perFrame = (pixels * bitsPerPixel(quality) / 8.0).roundToInt().toLong()
         // A little WebP container/header overhead per frame.
-        return (perFrame + 64L) * frameCount.coerceAtLeast(1).toLong()
+        val perFrameWithOverhead = perFrame + 64L
+        val frames = frameCount.coerceAtLeast(1).toLong()
+        if (perFrameWithOverhead > 0L && frames > Long.MAX_VALUE / perFrameWithOverhead) {
+            return Long.MAX_VALUE
+        }
+        return perFrameWithOverhead * frames
     }
 
     /** Estimated effective capture rate for a chosen request. */

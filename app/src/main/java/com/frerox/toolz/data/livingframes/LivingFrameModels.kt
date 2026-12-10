@@ -18,6 +18,8 @@
 package com.frerox.toolz.data.livingframes
 
 import kotlinx.serialization.Serializable
+import java.text.NumberFormat
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -72,15 +74,14 @@ enum class LivingFrameTapAction { OPEN_PREVIEW, OPEN_TOOL, NEXT_FRAME, NOTHING, 
  */
 @Serializable
 enum class LivingFrameQuality(
-    val label: String,
     val storedSide: Int,
     val photoSide: Int,
     val webpQuality: Int,
     val maxCaptureFps: Int
 ) {
-    COMPACT("Standard", 1280, 1280, 86, 15),
-    HIGH("High", 1920, 1920, 92, 30),
-    ULTRA("Maximum", 2560, 2560, 96, 60);
+    COMPACT(1280, 1280, 86, 15),
+    HIGH(1920, 1920, 92, 30),
+    ULTRA(2560, 2560, 96, 60);
 
     companion object {
         val DEFAULT = HIGH
@@ -98,14 +99,20 @@ object LivingFrameSpeed {
     const val MIN = 0.25f
     const val MAX = 4f
 
-    fun snap(speed: Float): Float =
-        STEPS.minByOrNull { abs(it - speed) } ?: DEFAULT
+    fun snap(speed: Float): Float {
+        if (!speed.isFinite()) return DEFAULT
+        return STEPS.minByOrNull { abs(it - speed) } ?: DEFAULT
+    }
 
     fun index(speed: Float): Int = STEPS.indexOf(snap(speed)).coerceAtLeast(0)
 
+    /** Locale-aware multiplier, e.g. "×1.0" in English and "×1,0" where a comma separates decimals. */
     fun label(speed: Float): String {
-        val v = snap(speed)
-        return if (abs(v - v.toInt()) < 0.001f) "×${v.toInt()}.0" else "×$v"
+        val format = NumberFormat.getNumberInstance(Locale.getDefault()).apply {
+            minimumFractionDigits = 1
+            maximumFractionDigits = 2
+        }
+        return "×${format.format(snap(speed).toDouble())}"
     }
 }
 
@@ -180,8 +187,12 @@ data class LivingFrame(
     val isSlideshow: Boolean get() = type == LivingFrameType.SLIDESHOW
 
     /** Bytes the stored frames occupy on disk (approximate for old metadata). */
-    val storedBytes: Long get() = (avgFrameBytes.coerceAtLeast(0L) * frameCount)
-        .coerceAtLeast(0L)
+    val storedBytes: Long get() {
+        val avg = avgFrameBytes.coerceAtLeast(0L)
+        val n = frameCount.coerceAtLeast(0).toLong()
+        if (avg > 0L && n > Long.MAX_VALUE / avg) return Long.MAX_VALUE
+        return avg * n
+    }
 
     /**
      * Rate the frames were captured at. Old metadata has no capturedFps, and
@@ -209,7 +220,10 @@ object LivingFrameFps {
     const val MIN = 1
     const val MAX = 60
 
-    fun snap(fps: Float): Int = STEPS.minByOrNull { abs(it - fps) } ?: DEFAULT
+    fun snap(fps: Float): Int {
+        if (!fps.isFinite()) return DEFAULT
+        return STEPS.minByOrNull { abs(it - fps) } ?: DEFAULT
+    }
     fun snap(fps: Int): Int = snap(fps.toFloat())
 
     /**
@@ -230,17 +244,6 @@ object LivingFrameFps {
      */
     fun actualRate(fps: Int): Double = 1000.0 / intervalMs(fps)
     fun stepIndex(fps: Int): Int = STEPS.indexOf(snap(fps)).coerceAtLeast(0)
-
-    fun label(fps: Int): String = when (snap(fps)) {
-        1 -> "Slideshow pace"
-        2, 4 -> "Gentle"
-        5, 6 -> "Relaxed"
-        8, 10 -> "Natural"
-        12, 15 -> "Smooth"
-        20, 24 -> "Cinematic"
-        30, 40 -> "High frame rate"
-        else -> "Ultra smooth"
-    }
 }
 
 /**
@@ -255,7 +258,9 @@ object LivingFrameValidation {
 
     fun normalize(frame: LivingFrame): LivingFrame? {
         if (!isValidId(frame.id)) return null
-        val name = frame.name.trim().ifBlank { "Untitled" }.take(48)
+        // Blank stays blank: the UI renders the localized "untitled" string,
+        // so a persisted English fallback never leaks into other locales.
+        val name = frame.name.trim().take(48)
         val maxCount = when (frame.type) {
             LivingFrameType.SLIDESHOW -> LivingFramesRepository.MAX_SLIDES
             LivingFrameType.PHOTO -> 1
@@ -270,10 +275,14 @@ object LivingFrameValidation {
             width = width,
             height = height,
             fps = LivingFrameFps.snap(frame.fps),
-            opacity = frame.opacity.coerceIn(0.4f, 1f),
+            opacity = if (frame.opacity.isFinite()) {
+                frame.opacity.coerceIn(0.4f, 1f)
+            } else {
+                1f
+            },
             cornerRadiusDp = LivingFrameCorners.snap(frame.cornerRadiusDp),
             slideshowIntervalMin = frame.slideshowIntervalMin.coerceIn(1, 1_440),
-            avgFrameBytes = frame.avgFrameBytes.coerceAtLeast(0L),
+            avgFrameBytes = frame.avgFrameBytes.coerceIn(0L, LivingFramesRepository.MAX_SET_BYTES),
             sourceLabel = frame.sourceLabel.take(160),
             capturedFps = frame.capturedFps.coerceIn(0, LivingFrameFps.MAX),
             speed = LivingFrameSpeed.snap(frame.speed),
