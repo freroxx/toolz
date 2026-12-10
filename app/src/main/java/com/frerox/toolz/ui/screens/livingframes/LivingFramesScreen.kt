@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.ui.screens.livingframes
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +28,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -54,12 +56,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -79,7 +84,7 @@ import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -95,15 +100,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import com.frerox.toolz.ui.components.ExpressiveSlider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -123,15 +129,21 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.frerox.toolz.R
 import com.frerox.toolz.data.livingframes.LivingFrame
@@ -144,6 +156,7 @@ import com.frerox.toolz.data.livingframes.LivingFrameSpeed
 import com.frerox.toolz.data.livingframes.LivingFrameType
 import com.frerox.toolz.data.livingframes.LivingFramesRepository
 import com.frerox.toolz.ui.components.ExpressiveCard
+import com.frerox.toolz.ui.components.ExtraLargeExpressiveShape
 import com.frerox.toolz.ui.components.ExpressiveLoadingIndicator
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
 import com.frerox.toolz.ui.components.LargeExpressiveShape
@@ -154,6 +167,9 @@ import com.frerox.toolz.ui.components.ToolzConnectedButtonGroup
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.horizontalFadingEdges
+import com.frerox.toolz.ui.liquidglass.LiquidGlassDialogContainer
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.toolzBackground
@@ -191,7 +207,56 @@ private enum class Aspect(
 
 private val CAPTURE_FPS_CHOICES = listOf(15, 24, 30, 60)
 
-private data class PreviewState(val loading: Boolean, val frames: List<ImageBitmap>)
+private data class PreviewState(
+    val loading: Boolean,
+    val frames: List<ImageBitmap>,
+    val skipped: Int = 0
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LivingDialog(
+    onDismiss: () -> Unit,
+    title: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+    confirm: @Composable () -> Unit,
+    dismiss: (@Composable () -> Unit)? = null
+) {
+    val liquidGlass = LocalLiquidGlassEnabled.current
+    val backdrop = LocalLiquidGlassBackdrop.current
+    BasicAlertDialog(onDismissRequest = onDismiss) {
+        val body: @Composable () -> Unit = {
+            Column(
+                Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                title()
+                content()
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    dismiss?.invoke()
+                    if (dismiss != null) Spacer(Modifier.width(8.dp))
+                    confirm()
+                }
+            }
+        }
+        if (liquidGlass) {
+            LiquidGlassDialogContainer(
+                backdrop = backdrop,
+                shape = ExtraLargeExpressiveShape,
+                content = { body() }
+            )
+        } else {
+            Surface(
+                shape = ExtraLargeExpressiveShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) { body() }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -201,21 +266,24 @@ fun LivingWidgetsScreen(
 ) {
     val vib = LocalVibrationManager.current
     val performanceMode = LocalPerformanceMode.current
-    val ui by viewModel.ui.collectAsState()
-    val placed by viewModel.placed.collectAsState()
+    val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val placed by viewModel.placed.collectAsStateWithLifecycle()
+    val placedLoaded by viewModel.placedLoaded.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     val selected = ui.selected
 
-    var showSources by remember { mutableStateOf(false) }
-    var showQuality by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf(false) }
-    var playing by remember { mutableStateOf(true) }
+    var showSources by rememberSaveable { mutableStateOf(false) }
+    var showQuality by rememberSaveable { mutableStateOf(false) }
+    var deleteTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var renameTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var renameText by rememberSaveable { mutableStateOf("") }
+    var playing by rememberSaveable { mutableStateOf(true) }
     var aspect by rememberSaveable { mutableStateOf(Aspect.SQUARE) }
-    var detailsFor by remember { mutableStateOf<LivingFrame?>(null) }
-    var pinHelpFor by remember { mutableStateOf<LivingFrame?>(null) }
+    var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pinHelpId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showLeaveDialog by rememberSaveable { mutableStateOf(false) }
 
     // Imports, deletes and external pins can change the selected set without
     // going through the library tile. Start every new set playing; a paused
@@ -223,6 +291,21 @@ fun LivingWidgetsScreen(
     LaunchedEffect(selected?.id) { playing = true }
 
     LaunchedEffect(Unit) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
+
+    LaunchedEffect(ui.importError) {
+        val error = ui.importError
+        if (error != null) {
+            val result = snackbar.showSnackbar(
+                message = error,
+                actionLabel = context.getString(R.string.lw_import_retry),
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.retryImport()
+            viewModel.clearImportError()
+        }
+    }
+
+    BackHandler(enabled = ui.import != null) { showLeaveDialog = true }
 
     val gifPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
         it?.let(viewModel::importGif)
@@ -258,7 +341,7 @@ fun LivingWidgetsScreen(
         if (viewModel.pinToHome(frame)) {
             scope.launch { snackbar.showSnackbar(context.getString(R.string.lw_pin_added)) }
         } else {
-            pinHelpFor = frame
+            pinHelpId = frame.id
         }
     }
 
@@ -266,10 +349,16 @@ fun LivingWidgetsScreen(
 
     ui.import?.let { imp ->
         if (!ui.importHidden) {
-            AlertDialog(
-                onDismissRequest = viewModel::hideImport,
-                title = { Text(imp.label) },
-                text = {
+            LivingDialog(
+                onDismiss = viewModel::hideImport,
+                title = {
+                    Text(
+                        imp.label,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
+                content = {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ExpressiveLoadingIndicator()
@@ -290,12 +379,12 @@ fun LivingWidgetsScreen(
                         )
                     }
                 },
-                confirmButton = {
+                confirm = {
                     TextButton(onClick = viewModel::hideImport) {
                         Text(stringResource(R.string.lw_hide))
                     }
                 },
-                dismissButton = {
+                dismiss = {
                     TextButton(onClick = viewModel::cancelImport) {
                         Text(stringResource(R.string.lw_cancel))
                     }
@@ -304,75 +393,178 @@ fun LivingWidgetsScreen(
         }
     }
 
-    if (confirmDelete && selected != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.lw_delete_title, selected.name)) },
-            text = {
+    if (ui.probingVideo) {
+        LivingDialog(
+            onDismiss = {},
+            title = {
                 Text(
-                    stringResource(
-                        if (placed.isEmpty()) R.string.lw_delete_body
-                        else R.string.lw_delete_body_placed
-                    )
+                    stringResource(R.string.lw_video_loading),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
                 )
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDelete = false
-                        vib?.vibrateLongClick()
-                        viewModel.delete(selected.id)
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text(stringResource(R.string.lw_delete)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
-                    Text(stringResource(R.string.lw_keep))
+            content = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ExpressiveLoadingIndicator()
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(R.string.lw_video_loading))
                 }
-            }
-        )
-    }
-
-    if (renaming && selected != null) {
-        var text by remember(selected.id) { mutableStateOf(selected.name) }
-        AlertDialog(
-            onDismissRequest = { renaming = false },
-            title = { Text(stringResource(R.string.lw_rename)) },
-            text = {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it.take(40) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
             },
-            confirmButton = {
-                TextButton(
-                    onClick = { viewModel.setName(selected.id, text); renaming = false }
-                ) { Text(stringResource(R.string.lw_save)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { renaming = false }) {
+            confirm = {},
+            dismiss = {
+                TextButton(onClick = viewModel::cancelVideoProbe) {
                     Text(stringResource(R.string.lw_cancel))
                 }
             }
         )
     }
 
-    detailsFor?.let { frame ->
-        DetailsDialog(frame = frame, onDismiss = { detailsFor = null })
+    if (showLeaveDialog) {
+        LivingDialog(
+            onDismiss = { showLeaveDialog = false },
+            title = {
+                Text(
+                    stringResource(R.string.lw_leave_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            content = { Text(stringResource(R.string.lw_leave_body)) },
+            confirm = {
+                TextButton(
+                    onClick = {
+                        showLeaveDialog = false
+                        onBack()
+                    }
+                ) { Text(stringResource(R.string.lw_leave_anyway)) }
+            },
+            dismiss = {
+                TextButton(onClick = { showLeaveDialog = false }) {
+                    Text(stringResource(R.string.lw_leave_keep))
+                }
+            }
+        )
     }
 
-    pinHelpFor?.let { frame ->
-        AlertDialog(
-            onDismissRequest = { pinHelpFor = null },
-            title = { Text(stringResource(R.string.lw_pin_help_title)) },
-            text = {
-                Text(stringResource(R.string.lw_pin_help_body, frame.name))
+    val deleteFrame = ui.frames.firstOrNull { it.id == deleteTargetId }
+    LaunchedEffect(deleteTargetId, deleteFrame) {
+        if (deleteTargetId != null && deleteFrame == null) deleteTargetId = null
+    }
+    if (deleteTargetId != null && deleteFrame != null) {
+        LivingDialog(
+            onDismiss = { deleteTargetId = null },
+            title = {
+                Text(
+                    stringResource(R.string.lw_delete_title, livingFrameDisplayName(deleteFrame)),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
             },
-            confirmButton = {
-                TextButton(onClick = { pinHelpFor = null }) {
+            content = {
+                Text(
+                    stringResource(
+                        if (!placedLoaded || placed.isEmpty()) R.string.lw_delete_body
+                        else R.string.lw_delete_body_placed
+                    )
+                )
+            },
+            confirm = {
+                TextButton(
+                    onClick = {
+                        deleteTargetId = null
+                        vib?.vibrateLongClick()
+                        viewModel.delete(deleteFrame.id)
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) { Text(stringResource(R.string.lw_delete)) }
+            },
+            dismiss = {
+                TextButton(onClick = { deleteTargetId = null }) {
+                    Text(stringResource(R.string.lw_keep))
+                }
+            }
+        )
+    }
+
+    val renameFrame = ui.frames.firstOrNull { it.id == renameTargetId }
+    LaunchedEffect(renameTargetId, renameFrame) {
+        if (renameTargetId != null && renameFrame == null) renameTargetId = null
+    }
+    if (renameTargetId != null && renameFrame != null) {
+        val saveIfValid = {
+            if (renameText.isNotBlank()) {
+                viewModel.setName(renameFrame.id, renameText.trim().take(40))
+                renameTargetId = null
+            }
+        }
+        LivingDialog(
+            onDismiss = { renameTargetId = null },
+            title = {
+                Text(
+                    stringResource(R.string.lw_rename),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            content = {
+                OutlinedTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it.take(40) },
+                    label = { Text(stringResource(R.string.lw_rename)) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { saveIfValid() }),
+                    supportingText = {
+                        if (renameText.isBlank()) {
+                            Text(
+                                stringResource(R.string.lw_name_required),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        } else {
+                            Text("${renameText.length}/40")
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirm = {
+                TextButton(onClick = saveIfValid) { Text(stringResource(R.string.lw_save)) }
+            },
+            dismiss = {
+                TextButton(onClick = { renameTargetId = null }) {
+                    Text(stringResource(R.string.lw_cancel))
+                }
+            }
+        )
+    }
+
+    val detailsFrame = ui.frames.firstOrNull { it.id == detailsId }
+    LaunchedEffect(detailsId, detailsFrame) {
+        if (detailsId != null && detailsFrame == null) detailsId = null
+    }
+    if (detailsFrame != null) {
+        DetailsDialog(frame = detailsFrame, onDismiss = { detailsId = null })
+    }
+
+    val pinHelpFrame = ui.frames.firstOrNull { it.id == pinHelpId }
+    LaunchedEffect(pinHelpId, pinHelpFrame) {
+        if (pinHelpId != null && pinHelpFrame == null) pinHelpId = null
+    }
+    if (pinHelpFrame != null) {
+        LivingDialog(
+            onDismiss = { pinHelpId = null },
+            title = {
+                Text(
+                    stringResource(R.string.lw_pin_help_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            content = {
+                Text(stringResource(R.string.lw_pin_help_body, livingFrameDisplayName(pinHelpFrame)))
+            },
+            confirm = {
+                TextButton(onClick = { pinHelpId = null }) {
                     Text(stringResource(R.string.lw_got_it))
                 }
             }
@@ -381,14 +573,17 @@ fun LivingWidgetsScreen(
 
     if (showSources) {
         ModalBottomSheet(onDismissRequest = { showSources = false }) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp)
-                    .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                Column(
+                    Modifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 24.dp)
+                        .navigationBarsPadding(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         stringResource(R.string.lw_source_title),
@@ -408,6 +603,7 @@ fun LivingWidgetsScreen(
                     onToggle = { showQuality = !showQuality },
                     onChange = viewModel::setImportQuality
                 )
+                }
             }
         }
     }
@@ -438,7 +634,7 @@ fun LivingWidgetsScreen(
                         modifier = Modifier
                             .padding(8.dp)
                             .clip(SmallExpressiveShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     ) {
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
@@ -464,7 +660,7 @@ fun LivingWidgetsScreen(
             if (selected != null) {
                 Surface(
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                     shadowElevation = 12.dp
                 ) {
                     Box(
@@ -484,7 +680,7 @@ fun LivingWidgetsScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 stringResource(
-                                    if (placed.isEmpty()) R.string.lw_add_to_home
+                                    if (!placedLoaded || placed.isEmpty()) R.string.lw_add_to_home
                                     else R.string.lw_add_another_copy
                                 ),
                                 fontWeight = FontWeight.SemiBold
@@ -496,12 +692,16 @@ fun LivingWidgetsScreen(
         },
         containerColor = Color.Transparent
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .toolzBackground()
-                .then(if (performanceMode) Modifier else Modifier.fadingEdges(top = 12.dp, bottom = 24.dp))
-                .padding(top = padding.calculateTopPadding()),
+        Box(
+            Modifier.fillMaxSize().toolzBackground(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .widthIn(max = 680.dp)
+                    .fillMaxSize()
+                    .then(if (performanceMode) Modifier else Modifier.fadingEdges(top = 12.dp, bottom = 24.dp))
+                    .padding(top = padding.calculateTopPadding()),
             contentPadding = PaddingValues(
                 start = 20.dp,
                 end = 20.dp,
@@ -538,6 +738,7 @@ fun LivingWidgetsScreen(
                                 onQuality = viewModel::setImportQuality,
                                 onPick = ::pick,
                                 storage = ui.storage,
+                                cleaning = ui.cleaningStorage,
                                 onCleanup = viewModel::cleanupStorage
                             )
                         }
@@ -552,12 +753,16 @@ fun LivingWidgetsScreen(
                                 viewModel = viewModel,
                                 aspect = aspect,
                                 playing = playing,
+                                performanceMode = performanceMode,
                                 placedCount = placed.size,
                                 onAspect = { vib?.vibrateTick(); aspect = it },
                                 onTogglePlay = { vib?.vibrateClick(); playing = !playing },
-                                onRename = { renaming = true },
-                                onDetails = { detailsFor = selected },
-                                onDelete = { confirmDelete = true }
+                                onRename = {
+                                    renameTargetId = selected.id
+                                    renameText = selected.name
+                                },
+                                onDetails = { detailsId = selected.id },
+                                onDelete = { deleteTargetId = selected.id }
                             )
                         }
                     }
@@ -587,7 +792,8 @@ fun LivingWidgetsScreen(
                                 CustomizePanel(
                                     frame = selected,
                                     nextIn = placed.firstNotNullOfOrNull { it.nextSlideIn },
-                                    vm = viewModel
+                                    vm = viewModel,
+                                    skipBusy = ui.busySkip
                                 )
                             }
                         }
@@ -597,6 +803,7 @@ fun LivingWidgetsScreen(
                             StaggeredEntrance(index = 3) {
                                 PlacedWidgetsPanel(
                                     placed = placed,
+                                    busyIds = ui.busyWidgets,
                                     onRefresh = viewModel::refreshWidget
                                 )
                             }
@@ -608,6 +815,7 @@ fun LivingWidgetsScreen(
                                 StaggeredEntrance(index = 4) {
                                     StoragePanel(
                                         storage = storage,
+                                        cleaning = ui.cleaningStorage,
                                         onCleanup = viewModel::cleanupStorage
                                     )
                                 }
@@ -615,6 +823,7 @@ fun LivingWidgetsScreen(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -630,6 +839,7 @@ private fun EmptyState(
     onQuality: (LivingFrameQuality) -> Unit,
     onPick: (Source) -> Unit,
     storage: com.frerox.toolz.data.livingframes.LivingFramesStorage?,
+    cleaning: Boolean,
     onCleanup: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -659,7 +869,7 @@ private fun EmptyState(
         )
         storage?.let {
             if (it.usedBytes > 0L || it.orphanBytes > 0L) {
-                StoragePanel(storage = it, onCleanup = onCleanup)
+                StoragePanel(storage = it, cleaning = cleaning, onCleanup = onCleanup)
             }
         }
     }
@@ -758,6 +968,7 @@ private fun StageSection(
     viewModel: LivingFramesViewModel,
     aspect: Aspect,
     playing: Boolean,
+    performanceMode: Boolean,
     placedCount: Int,
     onAspect: (Aspect) -> Unit,
     onTogglePlay: () -> Unit,
@@ -765,11 +976,20 @@ private fun StageSection(
     onDetails: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val preview by produceState(PreviewState(true, emptyList()), frame.id, frame.createdAt) {
+    var retryKey by rememberSaveable(frame.id) { mutableIntStateOf(0) }
+    val preview by produceState(PreviewState(true, emptyList()), frame.id, frame.createdAt, retryKey) {
         value = PreviewState(true, emptyList())
-        value = PreviewState(false, viewModel.previewFrames(frame))
+        val result = viewModel.previewFrames(frame)
+        value = PreviewState(false, result.frames, result.skipped)
     }
-    var menuOpen by remember { mutableStateOf(false) }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    val effectivePlaying = playing && !performanceMode
+    val stageH = (LocalConfiguration.current.screenHeightDp * 0.38f).coerceIn(200f, 300f).dp
+    val sizeSpec: AnimationSpec<Dp> = if (performanceMode) {
+        tween(0)
+    } else {
+        spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)
+    }
     val summary = frameSummary(frame)
     val placedSuffix = when (placedCount) {
         0 -> ""
@@ -782,7 +1002,7 @@ private fun StageSection(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    frame.name,
+                    livingFrameDisplayName(frame),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -831,36 +1051,30 @@ private fun StageSection(
             }
         }
 
-        Surface(
-            shape = RoundedCornerShape(30.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+        ExpressiveCard(
+            shape = SquircleShape,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column {
                 BoxWithConstraints(
                     Modifier
                         .fillMaxWidth()
-                        .height(300.dp)
+                        .height(stageH)
                         .padding(16.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     val w = minOf(maxWidth, maxHeight * aspect.ratio)
                     val h = w / aspect.ratio
-                    val animW by animateDpAsState(
-                        w,
-                        spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow),
-                        label = "pw"
-                    )
-                    val animH by animateDpAsState(
-                        h,
-                        spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow),
-                        label = "ph"
-                    )
+                    val animW by animateDpAsState(w, sizeSpec, label = "pw")
+                    val animH by animateDpAsState(h, sizeSpec, label = "ph")
                     val corner = (frame.cornerRadiusDp * (animW.value / aspect.nominalWidthDp)).dp
                     Box(Modifier.size(animW, animH), contentAlignment = Alignment.Center) {
                         when {
                             preview.loading -> PreviewLoading()
-                            preview.frames.isEmpty() -> PreviewUnavailable()
+                            preview.frames.isEmpty() -> PreviewUnavailable(
+                                onRetry = { retryKey++ }
+                            )
                             else -> {
                                 val canPlay = frame.isAnimated || frame.isSlideshow
                                 Box(
@@ -871,7 +1085,7 @@ private fun StageSection(
                                                 Modifier.clickable(
                                                     onClickLabel =
                                                         stringResource(
-                                                            if (playing) R.string.lw_pause_preview
+                                                            if (effectivePlaying) R.string.lw_pause_preview
                                                             else R.string.lw_play_preview
                                                         ),
                                                     onClick = onTogglePlay
@@ -881,7 +1095,7 @@ private fun StageSection(
                                             }
                                         )
                                 ) {
-                                    LivePreview(frame, preview.frames, playing, corner, Modifier.fillMaxSize())
+                                    LivePreview(frame, preview.frames, effectivePlaying, corner, Modifier.fillMaxSize())
                                 }
                             }
                         }
@@ -889,8 +1103,7 @@ private fun StageSection(
                             (frame.isAnimated || frame.isSlideshow)
                         ) {
                             PlayToggle(
-                                playing = playing,
-                                onClick = onTogglePlay,
+                                playing = effectivePlaying,
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .padding(8.dp)
@@ -901,6 +1114,18 @@ private fun StageSection(
                 previewNote(frame, preview.frames.size)?.let { note ->
                     Text(
                         note,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp)
+                    )
+                }
+                if (!preview.loading && preview.skipped > 0) {
+                    Text(
+                        pluralStringResource(
+                            R.plurals.lw_preview_skipped,
+                            preview.skipped,
+                            preview.skipped
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp)
@@ -941,7 +1166,7 @@ private fun PreviewLoading() {
 }
 
 @Composable
-private fun PreviewUnavailable() {
+private fun PreviewUnavailable(onRetry: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -962,6 +1187,9 @@ private fun PreviewUnavailable() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
+        TextButton(onClick = onRetry) {
+            Text(stringResource(R.string.lw_try_again))
+        }
     }
 }
 
@@ -1019,30 +1247,31 @@ private fun previewNote(frame: LivingFrame, shownFrames: Int): String? {
 }
 
 @Composable
-private fun seconds(ms: Long): String =
-    stringResource(R.string.lw_duration_seconds, ms / 1000f)
+private fun seconds(ms: Long): String = when {
+    ms < 1000 -> stringResource(R.string.lw_duration_ms, ms.toInt())
+    ms < 60_000 -> stringResource(R.string.lw_duration_seconds, ms / 1000f)
+    else -> stringResource(R.string.lw_interval_min, ((ms + 30_000) / 60_000).toInt())
+}
 
 /** Circle when paused, squircle when playing — the shape change is the state change. */
 @Composable
-private fun PlayToggle(playing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun PlayToggle(playing: Boolean, modifier: Modifier = Modifier) {
+    val performanceMode = LocalPerformanceMode.current
     val corner by animateDpAsState(
         if (playing) 14.dp else 22.dp,
-        spring(Spring.DampingRatioMediumBouncy),
+        if (performanceMode) tween(0) else spring(Spring.DampingRatioMediumBouncy),
         label = "playShape"
     )
     Surface(
-        onClick = onClick,
         shape = RoundedCornerShape(corner),
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        modifier = modifier.size(44.dp)
+        modifier = modifier.size(48.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = stringResource(
-                    if (playing) R.string.lw_pause_preview else R.string.lw_play_preview
-                ),
+                contentDescription = null,
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -1237,11 +1466,17 @@ private fun LibraryTile(frame: LivingFrame, selected: Boolean, cover: java.io.Fi
         LivingFrameType.PHOTO -> Icons.Rounded.Photo
         LivingFrameType.SLIDESHOW -> Icons.Rounded.Slideshow
     }
+    val tileStateDescription = typeLabel(frame) +
+        if (selected) ", " + stringResource(R.string.lw_selected) else ""
     Column(
         Modifier
             .width(92.dp)
             .clip(shape)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                this.selected = selected
+                stateDescription = tileStateDescription
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -1257,7 +1492,7 @@ private fun LibraryTile(frame: LivingFrame, selected: Boolean, cover: java.io.Fi
         ) {
             AsyncImage(
                 model = cover,
-                contentDescription = frame.name,
+                contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
@@ -1272,7 +1507,7 @@ private fun LibraryTile(frame: LivingFrame, selected: Boolean, cover: java.io.Fi
             ) { Icon(icon, null, Modifier.size(14.dp), tint = Color.White) }
         }
         Text(
-            frame.name,
+            livingFrameDisplayName(frame),
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1347,9 +1582,12 @@ private fun ImportQualityRow(
 ) {
     val qualityOptions = LivingFrameQuality.entries.map { qualityLabel(it) }
     val selectedQualityLabel = qualityLabel(quality)
+    val qualityToggleDescription = stringResource(
+        if (expanded) R.string.lw_quality_toggle_hide else R.string.lw_quality_toggle_show
+    )
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
+        shape = SquircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
     ) {
         Column {
@@ -1357,6 +1595,7 @@ private fun ImportQualityRow(
                 Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onToggle)
+                    .semantics { stateDescription = qualityToggleDescription }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1383,10 +1622,7 @@ private fun ImportQualityRow(
                 }
                 Icon(
                     if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = stringResource(
-                        if (expanded) R.string.lw_quality_toggle_hide
-                        else R.string.lw_quality_toggle_show
-                    ),
+                    contentDescription = null,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -1434,10 +1670,16 @@ private fun qualityLabel(quality: LivingFrameQuality): String = when (quality) {
 
 @Composable
 private fun DetailsDialog(frame: LivingFrame, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.lw_details)) },
-        text = {
+    LivingDialog(
+        onDismiss = onDismiss,
+        title = {
+            Text(
+                stringResource(R.string.lw_details),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        content = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DetailRow(stringResource(R.string.lw_detail_type), typeLabel(frame))
                 if (frame.isSlideshow) {
@@ -1501,7 +1743,7 @@ private fun DetailsDialog(frame: LivingFrame, onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = {
+        confirm = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.lw_done)) }
         }
     )
@@ -1560,15 +1802,15 @@ private fun ClipSheet(
     ) -> Unit
 ) {
     val maxLenMs = minOf(pending.durationMs, LivingFramesRepository.MAX_CLIP_MS).coerceAtLeast(500L)
-    var length by remember(pending.uri) {
+    var length by rememberSaveable(pending.uri.toString()) {
         mutableFloatStateOf(minOf(8_000L, maxLenMs).toFloat())
     }
-    var start by remember(pending.uri) { mutableFloatStateOf(0f) }
+    var start by rememberSaveable(pending.uri.toString()) { mutableFloatStateOf(0f) }
     val lengthMs = length.roundToLong().coerceIn(500L, maxLenMs)
     val maxStart = (pending.durationMs - lengthMs).coerceAtLeast(0L).toFloat()
     val startMs = start.coerceIn(0f, maxStart).toLong()
 
-    var chosenFps by remember(pending.uri) { mutableIntStateOf(30) }
+    var chosenFps by rememberSaveable(pending.uri.toString()) { mutableIntStateOf(30) }
     var advanced by rememberSaveable(pending.uri.toString()) { mutableStateOf(false) }
     // The preset and the 900-frame ceiling both cap what can be captured;
     // show the real rate instead of pretending 60 fps was stored.
@@ -1593,7 +1835,14 @@ private fun ClipSheet(
     val qualityOptions = LivingFrameQuality.entries.map { qualityLabel(it) }
     val selectedQualityLabel = qualityLabel(quality)
 
+    val startSliderLabel = clock(startMs)
+    val lengthSliderLabel = seconds(lengthMs)
+    val clipMoreOptionsDesc = stringResource(
+        if (advanced) R.string.lw_fewer_options else R.string.lw_more_options
+    )
+
     val thumb by produceState<ImageBitmap?>(null, pending.uri, startMs / 250L) {
+        value = null
         delay(120L)
         viewModel.videoThumb(pending.uri, startMs)?.let { value = it }
     }
@@ -1632,7 +1881,7 @@ private fun ClipSheet(
                     Modifier
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(SquircleShape)
                         .background(Color.Black.copy(alpha = 0.82f)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1648,7 +1897,7 @@ private fun ClipSheet(
                             .padding(10.dp)
                     ) {
                         Text(
-                            clock(pending.durationMs),
+                            clock(startMs),
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
@@ -1664,6 +1913,7 @@ private fun ClipSheet(
                         ExpressiveSlider(
                             value = start.coerceIn(0f, maxStart),
                             onValueChange = { start = it },
+                            modifier = Modifier.semantics { stateDescription = startSliderLabel },
                             valueRange = 0f..maxStart,
                             colors = SliderDefaults.colors(
                                 thumbColor = MaterialTheme.colorScheme.primary,
@@ -1681,6 +1931,7 @@ private fun ClipSheet(
                     ExpressiveSlider(
                         value = lengthMs.toFloat(),
                         onValueChange = { length = it },
+                        modifier = Modifier.semantics { stateDescription = lengthSliderLabel },
                         valueRange = 500f..maxLenMs.toFloat().coerceAtLeast(501f),
                         colors = SliderDefaults.colors(
                             thumbColor = MaterialTheme.colorScheme.primary,
@@ -1707,7 +1958,7 @@ private fun ClipSheet(
 
                 TextButton(
                     onClick = { advanced = !advanced },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().semantics { stateDescription = clipMoreOptionsDesc }
                 ) {
                     Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -1784,4 +2035,8 @@ private fun ClipSheet(
 }
 
 private fun clock(ms: Long): String =
-    String.format(Locale.US, "%d:%02d.%d", ms / 60_000, (ms / 1000) % 60, (ms % 1000) / 100)
+    if (ms >= 3_600_000L) {
+        String.format(Locale.US, "%d:%02d:%02d", ms / 3_600_000, (ms / 60_000) % 60, (ms / 1000) % 60)
+    } else {
+        String.format(Locale.US, "%d:%02d.%d", ms / 60_000, (ms / 1000) % 60, (ms % 1000) / 100)
+    }

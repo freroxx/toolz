@@ -22,6 +22,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.frerox.toolz.R
@@ -62,11 +63,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
@@ -78,6 +82,8 @@ data class PendingVideo(
     val width: Int,
     val height: Int
 )
+
+data class PreviewFrames(val frames: List<ImageBitmap>, val skipped: Int)
 
 /** One home-screen instance of the selected set, plus how it was last rendered. */
 data class PlacedWidget(
@@ -98,7 +104,14 @@ data class LivingFramesUiState(
     val storage: LivingFramesStorage? = null,
     val loadFailed: Boolean = false,
     /** Applies to the next import; stored pixels can't be upgraded later. */
-    val importQuality: LivingFrameQuality = LivingFrameQuality.DEFAULT
+    val importQuality: LivingFrameQuality = LivingFrameQuality.DEFAULT,
+    /** Widgets with a refresh enqueued but not yet known to have rendered. */
+    val busyWidgets: Set<Int> = emptySet(),
+    val busySkip: Boolean = false,
+    val cleaningStorage: Boolean = false,
+    /** Last import failure, kept until dismissed or retried. */
+    val importError: String? = null,
+    val probingVideo: Boolean = false
 ) {
     val selected: LivingFrame? get() = frames.firstOrNull { it.id == selectedId } ?: frames.firstOrNull()
 }
@@ -107,10 +120,18 @@ data class LivingFramesUiState(
 class LivingFramesViewModel @Inject constructor(
     private val repo: LivingFramesRepository,
     private val importer: LivingFrameImporter,
+    private val savedStateHandle: SavedStateHandle,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
-    private val _ui = MutableStateFlow(LivingFramesUiState())
+    private val _ui = MutableStateFlow(
+        LivingFramesUiState(
+            selectedId = savedStateHandle.get<String>("lw_selected_id"),
+            importQuality = savedStateHandle.get<String>("lw_import_quality")
+                ?.let { runCatching { LivingFrameQuality.valueOf(it) }.getOrNull() }
+                ?: LivingFrameQuality.DEFAULT
+        )
+    )
     val ui: StateFlow<LivingFramesUiState> = _ui.asStateFlow()
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -118,7 +139,10 @@ class LivingFramesViewModel @Inject constructor(
 
     private var importJob: Job? = null
     private var retryJob: Job? = null
-    private val refreshJobs = HashMap<String, Job>()
+    private var probeJob: Job? = null
+    private var lastImport: Pair<String, suspend ((Float) -> Unit) -> LivingFrameImportResult>? = null
+
+    @Volatile private var importCancelRequested = false
 
     init {
         viewModelScope.launch {
@@ -127,30 +151,45 @@ class LivingFramesViewModel @Inject constructor(
             refreshStorage()
             repo.frames.collect { list ->
                 _ui.update {
+                    val selectedId = it.selectedId?.takeIf { id -> list.any { f -> f.id == id } }
+                        ?: list.firstOrNull()?.id
+                    savedStateHandle["lw_selected_id"] = selectedId
                     it.copy(
                         frames = list,
                         loaded = true,
                         loadFailed = repo.isLoadFailed(),
-                        selectedId = it.selectedId?.takeIf { id -> list.any { f -> f.id == id } }
-                            ?: list.firstOrNull()?.id
+                        selectedId = selectedId
                     )
                 }
             }
         }
-        LivingFramesWatchdogWorker.schedule(context)
+        // An import notification left by a dead process would never be dismissed.
+        LivingFramesImportNotifications.cancel(context)
+        val widgetIds = runCatching {
+            LivingFramesWidgetHelper.allWidgetIdsOrNull(context)
+        }.getOrNull()
+        if (widgetIds == null || widgetIds.isNotEmpty()) {
+            LivingFramesWatchdogWorker.schedule(context)
+        }
     }
+
+    private val _placedLoaded = MutableStateFlow(false)
+    val placedLoaded: StateFlow<Boolean> = _placedLoaded.asStateFlow()
 
     /** Widgets of the selected set currently on the home screen, polled lightly while the tool is visible. */
     val placed: StateFlow<List<PlacedWidget>> = combine(
         _ui.map { it.selected?.id }.distinctUntilChanged(),
         flow { while (true) { emit(Unit); delay(2_000L) } }
     ) { id, _ -> id }
-        .map { id -> if (id == null) emptyList() else readPlaced(id) }
+        .map { id -> if (id == null) null else readPlaced(id) }
+        .onEach { if (it != null) _placedLoaded.value = true }
+        .scan(emptyList<PlacedWidget>()) { acc, next -> next ?: acc }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
-    private fun readPlaced(frameId: String): List<PlacedWidget> {
-        val live = LivingFramesWidgetHelper.allWidgetIds(context).toSet()
+    private fun readPlaced(frameId: String): List<PlacedWidget>? {
+        // Null (binder failure) must not read as "no widgets placed".
+        val live = LivingFramesWidgetHelper.allWidgetIdsOrNull(context)?.toSet() ?: return null
         val frame = repo.get(frameId)
         return repo.boundWidgetIds(frameId).filter { it in live }.sorted().map { id ->
             PlacedWidget(
@@ -164,7 +203,10 @@ class LivingFramesViewModel @Inject constructor(
 
     // -- selection ----------------------------------------------------------------
 
-    fun select(id: String) = _ui.update { it.copy(selectedId = id) }
+    fun select(id: String) {
+        savedStateHandle["lw_selected_id"] = id
+        _ui.update { it.copy(selectedId = id) }
+    }
 
     fun coverFile(id: String): File =
         repo.coverFile(id).takeIf { it.isFile } ?: repo.frameFile(id, 0)
@@ -177,19 +219,25 @@ class LivingFramesViewModel @Inject constructor(
     }
 
     fun cleanupStorage() {
+        if (_ui.value.cleaningStorage) return
+        _ui.update { it.copy(cleaningStorage = true) }
         viewModelScope.launch {
-            val freed = withContext(Dispatchers.IO) { repo.cleanupOrphans() }
-            refreshStorage()
-            _messages.emit(
-                if (freed > 0) {
-                    context.getString(
-                        R.string.lw_cleaned_up,
-                        LivingFramesRepository.formatBytes(freed)
-                    )
-                } else {
-                    context.getString(R.string.lw_nothing_to_clean)
-                }
-            )
+            try {
+                val freed = withContext(Dispatchers.IO) { repo.cleanupOrphans() }
+                refreshStorage()
+                _messages.emit(
+                    if (freed > 0) {
+                        context.getString(
+                            R.string.lw_cleaned_up,
+                            LivingFramesRepository.formatBytes(freed)
+                        )
+                    } else {
+                        context.getString(R.string.lw_nothing_to_clean)
+                    }
+                )
+            } finally {
+                _ui.update { it.copy(cleaningStorage = false) }
+            }
         }
     }
 
@@ -221,19 +269,26 @@ class LivingFramesViewModel @Inject constructor(
 
     // -- import -----------------------------------------------------------------------
 
-    private fun runImport(label: String, block: suspend ((Float) -> Unit) -> LivingFrameImportResult) {
-        if (importJob?.isActive == true || _ui.value.import != null) return
+    private fun runImport(
+        label: String,
+        onAccepted: () -> Unit = {},
+        block: suspend ((Float) -> Unit) -> LivingFrameImportResult
+    ): Boolean {
+        if (importJob?.isActive == true || _ui.value.import != null) {
+            _messages.tryEmit(context.getString(R.string.lw_already_importing))
+            return false
+        }
         if (!_ui.value.loaded) {
             _messages.tryEmit(context.getString(R.string.lw_library_loading))
-            return
+            return false
         }
         if (repo.isLoadFailed()) {
             _messages.tryEmit(context.getString(R.string.lw_library_failed))
-            return
+            return false
         }
         importJob = viewModelScope.launch {
             LivingFramesImportCancellation.reset()
-            _ui.update { it.copy(import = ImportState(label, 0f), importHidden = false) }
+            _ui.update { it.copy(import = ImportState(label, 0f), importHidden = false, importError = null) }
             LivingFramesImportNotifications.start(context, label)
             var lastNotifiedPct = -1
             try {
@@ -242,6 +297,7 @@ class LivingFramesViewModel @Inject constructor(
                     // coroutine directly; it raises this flag and the next
                     // progress callback aborts through the normal cleanup path.
                     if (LivingFramesImportCancellation.consume()) {
+                        importCancelRequested = true
                         throw CancellationException("Import cancelled")
                     }
                     val progress = p.coerceIn(0f, 1f)
@@ -254,30 +310,45 @@ class LivingFramesViewModel @Inject constructor(
                         LivingFramesImportNotifications.update(context, label, progress)
                     }
                 }
+                savedStateHandle["lw_selected_id"] = res.frame.id
                 _ui.update { it.copy(selectedId = res.frame.id) }
                 _messages.emit(
                     res.note ?: context.getString(R.string.lw_import_ready, res.frame.name)
                 )
             } catch (e: CancellationException) {
-                if (LivingFramesImportCancellation.consume()) {
+                val wasCancelled = importCancelRequested || LivingFramesImportCancellation.peek()
+                if (wasCancelled) {
                     _messages.tryEmit(context.getString(R.string.lw_import_cancelled))
                 }
                 throw e
             } catch (e: Throwable) {
                 if (e is CancellationException) throw e
-                _messages.emit(
-                    when (e) {
-                        is OutOfMemoryError -> context.getString(R.string.lw_import_oom)
-                        else -> e.message ?: context.getString(R.string.lw_import_failed)
-                    }
-                )
+                val message = when (e) {
+                    is OutOfMemoryError -> context.getString(R.string.lw_import_oom)
+                    is IllegalArgumentException, is IOException ->
+                        e.message ?: context.getString(R.string.lw_import_failed)
+                    else -> context.getString(R.string.lw_import_failed)
+                }
+                _ui.update { it.copy(importError = message) }
             } finally {
+                importCancelRequested = false
                 LivingFramesImportCancellation.reset()
                 LivingFramesImportNotifications.cancel(context)
                 _ui.update { it.copy(import = null, importHidden = false) }
                 refreshStorage()
             }
         }
+        onAccepted()
+        lastImport = label to block
+        return true
+    }
+
+    fun clearImportError() = _ui.update { it.copy(importError = null) }
+
+    fun retryImport() {
+        val last = lastImport ?: return
+        if (importJob?.isActive == true || _ui.value.import != null) return
+        runImport(last.first, block = last.second)
     }
 
     fun hideImport() = _ui.update { it.copy(importHidden = true) }
@@ -285,11 +356,13 @@ class LivingFramesViewModel @Inject constructor(
     fun showImport() = _ui.update { it.copy(importHidden = false) }
 
     fun cancelImport() {
+        importCancelRequested = true
         LivingFramesImportCancellation.request()
         importJob?.cancel()
     }
 
     fun setImportQuality(quality: LivingFrameQuality) {
+        savedStateHandle["lw_import_quality"] = quality.name
         _ui.update { it.copy(importQuality = quality) }
     }
 
@@ -315,23 +388,38 @@ class LivingFramesViewModel @Inject constructor(
     }
 
     fun onVideoPicked(uri: Uri) {
-        viewModelScope.launch {
-            val probe = importer.probeVideo(uri)
-            if (probe == null || probe.durationMs <= 0L) {
-                _messages.emit(context.getString(R.string.lw_video_unreadable))
-            } else {
-                _ui.update {
-                    it.copy(
-                        pendingVideo = PendingVideo(
-                            uri = uri,
-                            durationMs = probe.durationMs,
-                            width = probe.width,
-                            height = probe.height
+        if (importJob?.isActive == true || _ui.value.import != null) {
+            _messages.tryEmit(context.getString(R.string.lw_already_importing))
+            return
+        }
+        probeJob?.cancel()
+        _ui.update { it.copy(probingVideo = true) }
+        probeJob = viewModelScope.launch {
+            try {
+                val probe = importer.probeVideo(uri)
+                if (probe == null || probe.durationMs <= 0L) {
+                    _messages.emit(context.getString(R.string.lw_video_unreadable))
+                } else {
+                    _ui.update {
+                        it.copy(
+                            pendingVideo = PendingVideo(
+                                uri = uri,
+                                durationMs = probe.durationMs,
+                                width = probe.width,
+                                height = probe.height
+                            )
                         )
-                    )
+                    }
                 }
+            } finally {
+                _ui.update { it.copy(probingVideo = false) }
             }
         }
+    }
+
+    fun cancelVideoProbe() {
+        probeJob?.cancel()
+        _ui.update { it.copy(probingVideo = false) }
     }
 
     fun cancelVideo() = _ui.update { it.copy(pendingVideo = null) }
@@ -343,8 +431,10 @@ class LivingFramesViewModel @Inject constructor(
         quality: LivingFrameQuality = _ui.value.importQuality
     ) {
         val pv = _ui.value.pendingVideo ?: return
-        _ui.update { it.copy(pendingVideo = null) }
-        runImport(context.getString(R.string.lw_import_decoding_video)) { p ->
+        runImport(
+            context.getString(R.string.lw_import_decoding_video),
+            onAccepted = { _ui.update { it.copy(pendingVideo = null) } }
+        ) { p ->
             importer.importVideo(pv.uri, startMs, lengthMs, quality, fps, p)
         }
     }
@@ -360,11 +450,7 @@ class LivingFramesViewModel @Inject constructor(
     }
 
     private fun scheduleWidgetRefresh(id: String) {
-        refreshJobs.remove(id)?.cancel()
-        refreshJobs[id] = viewModelScope.launch {
-            delay(600L)
-            LivingFramesWidgetHelper.refreshFrame(context, repo, id)
-        }
+        LivingFramesRenderWorker.enqueue(context, repo.boundWidgetIds(id).toIntArray(), delayMs = 600L)
     }
 
     fun setFps(id: String, fps: Int) = edit(id) { it.copy(fps = LivingFrameFps.snap(fps)) }
@@ -424,25 +510,37 @@ class LivingFramesViewModel @Inject constructor(
     }
 
     fun refreshWidget(widgetId: Int) {
+        if (widgetId in _ui.value.busyWidgets) return
+        _ui.update { it.copy(busyWidgets = it.busyWidgets + widgetId) }
+        LivingFramesRenderWorker.enqueue(context, widgetId)
         viewModelScope.launch {
-            val ok = LivingFramesWidgetHelper.refresh(context, repo, widgetId)
-            _messages.emit(
-                context.getString(
-                    if (ok) R.string.lw_widget_updated
-                    else R.string.lw_widget_update_failed
-                )
-            )
+            delay(3_000L)
+            _ui.update { it.copy(busyWidgets = it.busyWidgets - widgetId) }
         }
+        _messages.tryEmit(context.getString(R.string.lw_widget_updated))
     }
 
     fun skipSlide(frameId: String) {
+        if (_ui.value.busySkip) return
+        _ui.update { it.copy(busySkip = true) }
         viewModelScope.launch {
-            val ids = repo.boundWidgetIds(frameId)
-            if (ids.isEmpty()) {
-                _messages.emit(context.getString(R.string.lw_add_slideshow_first))
-                return@launch
+            try {
+                val ids = repo.boundWidgetIds(frameId)
+                if (ids.isEmpty()) {
+                    _messages.emit(context.getString(R.string.lw_add_slideshow_first))
+                    return@launch
+                }
+                val frame = repo.get(frameId) ?: return@launch
+                ids.forEach { id ->
+                    LivingFramesSlideshow.advanceNow(context, id, frame)
+                    LivingFramesRenderWorker.enqueue(context, id)
+                }
+                if (ids.isNotEmpty()) {
+                    _messages.emit(context.getString(R.string.lw_photo_skipped))
+                }
+            } finally {
+                _ui.update { it.copy(busySkip = false) }
             }
-            ids.forEach { LivingFramesWidgetHelper.advanceSlideshow(context, repo, it) }
         }
     }
 
@@ -453,7 +551,6 @@ class LivingFramesViewModel @Inject constructor(
                 _messages.emit(context.getString(R.string.lw_delete_failed))
                 return@launch
             }
-            refreshJobs.remove(id)?.cancel()
             widgetIds.forEach { wid ->
                 LivingFramesRenderWorker.cancel(context, wid)
                 LivingFramesWidgetHelper.pushPlaceholder(
@@ -474,15 +571,15 @@ class LivingFramesViewModel @Inject constructor(
 
     // Only one preview set is visible at a time. Keeping a second animation
     // list can retain tens of megabytes of decoded bitmaps on a large device.
-    private val previewCache = object : LinkedHashMap<String, List<ImageBitmap>>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<ImageBitmap>>?) = size > 1
+    private val previewCache = object : LinkedHashMap<String, PreviewFrames>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PreviewFrames>?) = size > 1
     }
 
     /**
      * Frames for the preview. Corners, fit and opacity are applied by Compose at
      * draw time, so sliders respond instantly and no decode happens per tick.
      */
-    suspend fun previewFrames(frame: LivingFrame): List<ImageBitmap> {
+    suspend fun previewFrames(frame: LivingFrame): PreviewFrames {
         val key = "${frame.id}:${frame.createdAt}"
         val cached = synchronized(previewCache) {
             val hit = previewCache[key]
@@ -493,7 +590,7 @@ class LivingFramesViewModel @Inject constructor(
             hit
         }
         if (cached != null) return cached
-        val list = withContext(Dispatchers.IO) {
+        val result = withContext(Dispatchers.IO) {
             val count = when {
                 frame.isSlideshow -> minOf(frame.frameCount, 8)
                 // A video preview shows the first half of the clip. Keeping
@@ -510,17 +607,22 @@ class LivingFramesViewModel @Inject constructor(
             val previewCount = if (frame.isSlideshow) count else minOf(count, MAX_PREVIEW_FRAMES)
             val out = ArrayList<ImageBitmap>(previewCount.coerceAtMost(MAX_PREVIEW_FRAMES))
             var usedBytes = 0L
+            var skipped = 0
             for (i in 0 until previewCount) {
                 if (out.isNotEmpty() && usedBytes >= PREVIEW_BUDGET_BYTES) break
-                val src = repo.decodeAtLeast(frame.id, i, PREVIEW_SIDE) ?: continue
+                val src = repo.decodeAtLeast(frame.id, i, PREVIEW_SIDE)
+                if (src == null) {
+                    skipped++
+                    continue
+                }
                 val bmp = capSide(src, PREVIEW_SIDE + 40)
                 usedBytes += bmp.byteCount
                 out.add(bmp.asImageBitmap())
             }
-            out
+            PreviewFrames(out, skipped)
         }
-        if (list.isNotEmpty()) synchronized(previewCache) { previewCache[key] = list }
-        return list
+        if (result.frames.isNotEmpty()) synchronized(previewCache) { previewCache[key] = result }
+        return result
     }
 
     private fun capSide(bmp: Bitmap, side: Int): Bitmap {
