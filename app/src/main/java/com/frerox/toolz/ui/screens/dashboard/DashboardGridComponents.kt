@@ -3622,11 +3622,6 @@ private fun ResizableToolTile(
             },
             labelled = showToolLabels || isLive,
         )
-        val wellColor by animateColorAsState(
-            targetValue = if (isLive) liveInk.copy(alpha = 0.18f) else tool.color.copy(alpha = 0.15f),
-            animationSpec = effectsSpring(),
-            label = "toolWell",
-        )
         when (tileLayout) {
             TileLayout.Compact -> {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -3640,7 +3635,7 @@ private fun ResizableToolTile(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        ToolIconWell(icon = tool.icon, wellSize = wellSize, tint = iconTint, wellColor = wellColor)
+                        ToolIconWell(icon = tool.icon, wellSize = wellSize, tint = iconTint)
                         if (showToolLabels || isLive) {
                             Spacer(Modifier.height(6.dp))
                             AutoMarqueeText(
@@ -3677,7 +3672,7 @@ private fun ResizableToolTile(
                         .padding(horizontal = DashSpace.L),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ToolIconWell(icon = tool.icon, wellSize = wellSize, tint = iconTint, wellColor = wellColor)
+                    ToolIconWell(icon = tool.icon, wellSize = wellSize, tint = iconTint)
                     Spacer(Modifier.width(DashSpace.M))
                     Column(modifier = Modifier.weight(1f)) {
                         AutoMarqueeText(
@@ -3722,7 +3717,7 @@ private fun ResizableToolTile(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Top,
                     ) {
-                        ToolIconWell(icon = tool.icon, wellSize = wellSize, tint = iconTint, wellColor = wellColor)
+                        ToolIconWell(icon = tool.icon, wellSize = wellSize, tint = iconTint)
                         if (isLive) {
                             Surface(
                                 shape = CircleShape,
@@ -4091,14 +4086,11 @@ fun GridItemOptionsSheet(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
+                Box(
                     modifier = Modifier.size(48.dp),
-                    shape = SquircleShape,
-                    color = accentColor.copy(alpha = 0.14f),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(headerIcon, null, tint = accentColor, modifier = Modifier.size(24.dp))
-                    }
+                    Icon(headerIcon, null, tint = accentColor, modifier = Modifier.size(toolIconSizeForWell(48.dp)))
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -4553,18 +4545,15 @@ private fun PickerTile(
                 verticalArrangement = Arrangement.Center,
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(color.copy(alpha = if (isAdded) 0.20f else 0.14f)),
+                    modifier = Modifier.size(38.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         tint = color,
-                        // Well above is a fixed 38dp, so the glyph is the
-                        // shared fraction of that well (23.6dp, was 20dp).
+                        // Box above is a fixed 38dp footprint, so the glyph is
+                        // the shared fraction of it (23.6dp, was 20dp); no fill.
                         modifier = Modifier.size(toolIconSizeForWell(38.dp)),
                     )
                 }

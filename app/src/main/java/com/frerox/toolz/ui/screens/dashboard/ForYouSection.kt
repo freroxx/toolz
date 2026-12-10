@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.HorizontalDivider
@@ -220,7 +219,6 @@ private fun ForYouPrimaryCard(
                     accent = accent,
                     wellSize = if (compact) 48.dp else 68.dp,
                     iconSize = if (compact) 30.dp else 42.dp,
-                    filled = !useGlass,
                 )
                 Spacer(Modifier.width(if (compact) DashSpace.M else DashSpace.L))
                 Column(
@@ -310,7 +308,6 @@ private fun ForYouSecondaryRow(
             accent = accent,
             wellSize = 44.dp,
             iconSize = 27.dp,
-            filled = true,
         )
         Spacer(Modifier.width(DashSpace.M))
         Column(
@@ -350,10 +347,11 @@ private fun ForYouSecondaryRow(
 }
 
 /**
- * Tool-colour icon well. The glyph box is ~62% of the well at every size
- * (Material icons pad their viewport, so the visible strokes land near
- * half the well) — the icon reads as the object itself, not a mark in a
- * box. Unfilled on glass surfaces, matching the dashboard's tool tiles.
+ * Bare tool-colour glyph, no fill at any size: the glyph sits directly on
+ * the card/row surface. [wellSize] is kept as the layout footprint so text
+ * spacing is unchanged; the glyph box is ~62% of it at every size (Material
+ * icons pad their viewport, so the visible strokes land near half) — the
+ * icon reads as the object itself, not a mark in a box.
  */
 @Composable
 private fun ForYouIconWell(
@@ -361,32 +359,14 @@ private fun ForYouIconWell(
     accent: Color,
     wellSize: Dp,
     iconSize: Dp,
-    filled: Boolean,
 ) {
-    if (!filled) {
-        Box(modifier = Modifier.size(wellSize), contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = tool.icon,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(iconSize),
-            )
-        }
-    } else {
-        Surface(
-            modifier = Modifier.size(wellSize),
-            shape = RoundedCornerShape(wellSize * 0.29f),
-            color = accent.copy(alpha = 0.16f),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = tool.icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(iconSize),
-                )
-            }
-        }
+    Box(modifier = Modifier.size(wellSize), contentAlignment = Alignment.Center) {
+        Icon(
+            imageVector = tool.icon,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(iconSize),
+        )
     }
 }
 

@@ -1640,24 +1640,11 @@ fun PinnedCarouselItem(
     }
 }
 
-/** Shared tool icon tile. Flat (no tile) on liquid glass so the glass shows through. */
+/** Shared tool icon tile. Bare glyph on the card surface — no secondary fill. */
 @Composable
 private fun ToolIconTile(tool: ToolItem, size: Dp, iconSize: Dp) {
-    val glass = LocalLiquidGlassEnabled.current
-    if (glass) {
-        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-            Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(iconSize))
-        }
-    } else {
-        Surface(
-            modifier = Modifier.size(size),
-            shape = DashShape.Tile,
-            color = tool.color.copy(alpha = 0.16f)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(iconSize))
-            }
-        }
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(iconSize))
     }
 }
 
@@ -2139,10 +2126,8 @@ private fun SearchRow(
             .padding(horizontal = DashSpace.L, vertical = DashSpace.M),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(Modifier.size(40.dp), DashShape.Tile, color = tool.color.copy(alpha = 0.12f)) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(toolIconSizeForWell(40.dp)))
-            }
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(toolIconSizeForWell(40.dp)))
         }
         Spacer(Modifier.width(DashSpace.M))
         Column(modifier = Modifier.weight(1f)) {
@@ -2642,8 +2627,8 @@ private fun RecentCard(
 ) {
     val vibrationManager = LocalVibrationManager.current
     val title = stringResource(tool.titleRes)
-    // Same tile as the compact grid tiles: neutral surface, a tinted well
-    // sized from the tile width behind a full-colour glyph. Label shows only
+    // Same tile as the compact grid tiles: neutral surface, a bare
+    // full-colour glyph sized from the tile width. Label shows only
     // when tool labels are enabled.
     Surface(
         modifier = Modifier
@@ -2680,7 +2665,6 @@ private fun RecentCard(
                 icon = tool.icon,
                 wellSize = wellSize,
                 tint = tool.color,
-                wellColor = tool.color.copy(alpha = 0.15f),
                 contentDescription = if (showToolLabels) null else title,
             )
             if (showToolLabels) {
@@ -2766,7 +2750,6 @@ private fun PinnedItem(
                     icon = tool.icon,
                     wellSize = 40.dp,
                     tint = tool.color,
-                    wellColor = tool.color.copy(alpha = 0.16f),
                 )
                 if (isRouteSandboxed(tool.route)) {
                     SpoofSandboxStar()
@@ -3348,10 +3331,8 @@ fun ToolGridCard(
                 modifier = Modifier.fillMaxSize().padding(DashSpace.L),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Surface(Modifier.size(40.dp), DashShape.Tile, color = item.color.copy(alpha = 0.15f)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(item.icon, null, tint = item.color, modifier = Modifier.size(toolIconSizeForWell(40.dp)))
-                    }
+                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    Icon(item.icon, null, tint = item.color, modifier = Modifier.size(toolIconSizeForWell(40.dp)))
                 }
                 Text(
                     stringResource(item.titleRes),
@@ -3413,10 +3394,8 @@ fun ToolListCard(
             modifier = Modifier.fillMaxSize().padding(horizontal = DashSpace.L),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(Modifier.size(48.dp), DashShape.Tile, color = item.color.copy(alpha = 0.15f)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(item.icon, null, tint = item.color, modifier = Modifier.size(toolIconSizeForWell(48.dp)))
-                }
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Icon(item.icon, null, tint = item.color, modifier = Modifier.size(toolIconSizeForWell(48.dp)))
             }
             Spacer(Modifier.width(DashSpace.L))
             Column(modifier = Modifier.weight(1f)) {
@@ -4344,10 +4323,8 @@ fun FeaturedTipPillContent(
     PillRow(
         onClick = { vibrationManager?.vibrateTick(); onNavigate(tool.route) },
         leading = {
-            Surface(Modifier.size(44.dp), DashShape.Tile, color = tool.color.copy(alpha = 0.16f)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(21.dp))
-                }
+            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(toolIconSizeForWell(44.dp)))
             }
         }
     ) {
@@ -4374,10 +4351,8 @@ fun TipPillContent(tip: AppTip, onNavigate: (String) -> Unit) {
     PillRow(
         onClick = { vibrationManager?.vibrateTick(); onNavigate(tip.route) },
         leading = {
-            Surface(Modifier.size(44.dp), DashShape.Tile, color = tip.color.copy(alpha = 0.14f)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(tip.icon, null, tint = tip.color, modifier = Modifier.size(21.dp))
-                }
+            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                Icon(tip.icon, null, tint = tip.color, modifier = Modifier.size(toolIconSizeForWell(44.dp)))
             }
         }
     ) {
@@ -4900,10 +4875,8 @@ fun ToolDetailSheet(
                 modifier = Modifier.padding(bottom = DashSpace.Xxl),
             ) {
                 Box {
-                    Surface(Modifier.size(64.dp), DashShape.Card, color = tool.color.copy(alpha = 0.13f)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(toolIconSizeForWell(64.dp)))
-                        }
+                    Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                        Icon(tool.icon, null, tint = tool.color, modifier = Modifier.size(toolIconSizeForWell(64.dp)))
                     }
                     if (isRouteSandboxed(tool.route)) {
                         SpoofSandboxStar(Modifier.align(Alignment.TopEnd).padding(2.dp))

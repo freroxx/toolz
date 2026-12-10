@@ -20,7 +20,6 @@ package com.frerox.toolz.ui.screens.dashboard
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,32 +88,29 @@ fun toolTileIconWellSize(
 }
 
 /**
- * Tinted squircle well with a full-colour glyph at [TOOL_ICON_FRACTION_OF_WELL]
- * of the well edge. Callers keep their existing well colour/tint pairing
- * (e.g. `tool.color.copy(alpha = 0.15f)` well with `tool.color` glyph, or a
- * live-state ink well); this composable only owns the fill ratio.
+ * Bare glyph at [TOOL_ICON_FRACTION_OF_WELL] of [wellSize], with no fill or
+ * well background by design: the glyph renders directly on the card surface.
+ * [wellSize] is kept as the sizing/footprint reference (tile-span math in
+ * [toolTileIconWellSize] and [toolIconSizeForWell] still derive the glyph
+ * size from it), but nothing is drawn behind the icon.
  */
 @Composable
 fun ToolIconWell(
     icon: ImageVector,
     wellSize: Dp,
     tint: Color,
-    wellColor: Color,
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    Box(
         modifier = modifier.size(wellSize),
-        shape = DashShape.Tile,
-        color = wellColor,
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier.size(toolIconSizeForWell(wellSize)),
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(toolIconSizeForWell(wellSize)),
+        )
     }
 }
