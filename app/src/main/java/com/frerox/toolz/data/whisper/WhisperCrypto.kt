@@ -186,32 +186,16 @@ class WhisperCrypto @Inject constructor(
         fun spkSignedPayload(spkKid: String, spkPublicKeyBase64: String): ByteArray =
             "SPK:$spkKid$spkPublicKeyBase64".toByteArray()
 
-        /**
-         * Phase-1A rotation certificate helpers (`cert = sign(prevKey, newKey)`).
-         * Canonical payload lives in [WireProtocol.rotationPayload] so signer and
-         * verifiers cannot drift; verification is pure/JVM-safe and fail-closed
-         * (any malformed input is false, never throws). Kept for v1 certs; new
-         * certs use the ROTv2 helpers below with counter + timestamp anti-replay.
-         */
-        fun rotationSignedPayload(prevKeyB64: String, newKeyB64: String): ByteArray =
-            com.frerox.toolz.data.whisper.WireProtocol.rotationPayload(prevKeyB64, newKeyB64)
-
-        fun verifyRotationCert(
-            prevKeyB64: String,
-            newKeyB64: String,
-            certB64: String?,
-            signerPubB64: String = prevKeyB64,
-        ): Boolean = com.frerox.toolz.data.whisper.WireProtocol.verifyRotationCert(
-            prevKeyB64, newKeyB64, certB64, signerPubB64,
-        )
+        // v1 rotation helpers DELETED (Dec 2026 hardening): no valid v1 cert
+        // could ever exist — the ECDH key is agree-only and cannot sign, and
+        // signer-minted certs verified against ECDH pubs always failed.
 
         /**
-         * ROTv2 rotation certificate helpers (`cert = sign(prev,new,counter,ts)`).
-         * Canonical payload lives in `WireProtocol.rotationPayloadV2`
-         * (`"ROTv2:<prev>:<new>:<counter>:<ts>"`); verification additionally
-         * requires `counter > lastCounter` and `|now - ts| <= 24h` (see the
-         * `WireProtocol.verifyRotationCert` ROTv2 overload). The v1 helpers above
-         * are kept for compat with certs issued before anti-replay existed.
+         * ROTv2 rotation certificate helpers (`cert = sign(prev,new,counter,ts)`
+         * with the protocol signer). Canonical payload lives in
+         * `WireProtocol.rotationPayloadV2` (`"ROTv2:<prev>:<new>:<counter>:<ts>"`);
+         * verification requires the pinned signer pub, `counter > lastCounter`
+         * and the caller's max-age window.
          */
         fun rotationSignedPayloadV2(
             prevKeyB64: String,
@@ -228,10 +212,11 @@ class WhisperCrypto @Inject constructor(
             counter: Long,
             tsMs: Long,
             lastCounter: Long,
-            signerPubB64: String = prevKeyB64,
+            signerPubB64: String,
             nowMs: Long = System.currentTimeMillis(),
+            maxAgeMs: Long = WireProtocol.ROTATION_CERT_MAX_AGE_MS,
         ): Boolean = com.frerox.toolz.data.whisper.WireProtocol.verifyRotationCert(
-            prevKeyB64, newKeyB64, certB64, counter, tsMs, lastCounter, signerPubB64, nowMs,
+            prevKeyB64, newKeyB64, certB64, counter, tsMs, lastCounter, signerPubB64, nowMs, maxAgeMs,
         )
 
         /**
@@ -832,24 +817,16 @@ class WhisperCrypto @Inject constructor(
         signature.verify(Base64.decode(signatureBase64, Base64.NO_WRAP))
     }.getOrDefault(false)
 
-    /**
-     * Phase-1A: signs a key-rotation certificate `cert = sign(prevKey, newKey)`
-     * with the hardware P-256 protocol signer. The peer verifies it via
-     * [WhisperCrypto.verifyRotationCert] (or [WireProtocol.verifyRotationCert])
-     * using the publisher's signing pub. Null when the signer is unavailable
-     * (callers must fail closed — never auto-trust without the cert).
-     * Kept for v1 certs; new rotations should use the ROTv2 overload below.
-     */
-    fun signRotationCert(prevKeyB64: String, newKeyB64: String): String? =
-        signProtocol(rotationPayloadFor(prevKeyB64, newKeyB64))
+    // v1 signRotationCert DELETED with the v1 verify path (Dec 2026): it could
+    // never verify on the receiving side. ROTv2 below is the only mint path.
 
     /**
-     * ROTv2: signs a key-rotation certificate
-     * `cert = sign(prevKey, newKey, counter, ts)` with the hardware P-256
-     * protocol signer. [counter] must be strictly greater than the publisher's
-     * previous counter, [tsMs] is `System.currentTimeMillis()` at signing time.
-     * The peer verifies it via the ROTv2 `verifyRotationCert` overload, which
-     * additionally enforces counter monotonicity and the 24h freshness window.
+     * ROTv2: signs an ECDH rotation certificate
+     * `cert = signProtocol(prevEcdh,newEcdh,counter,ts)` with the hardware
+     * P-256 protocol signer. [counter] must be strictly greater than the
+     * publisher's previous ECDH rotation counter and [tsMs] the signing time.
+     * Peers verify via the ROTv2 `verifyRotationCert` overload against the
+     * signer pinned with their ECDH pin (90-day window for persisted certs).
      * Null when the signer is unavailable (fail closed — never auto-trust).
      */
     fun signRotationCert(
@@ -859,9 +836,6 @@ class WhisperCrypto @Inject constructor(
         tsMs: Long,
     ): String? =
         signProtocol(rotationPayloadFor(prevKeyB64, newKeyB64, counter, tsMs))
-
-    private fun rotationPayloadFor(prevKeyB64: String, newKeyB64: String): ByteArray =
-        WhisperCrypto.rotationSignedPayload(prevKeyB64, newKeyB64)
 
     private fun rotationPayloadFor(
         prevKeyB64: String,

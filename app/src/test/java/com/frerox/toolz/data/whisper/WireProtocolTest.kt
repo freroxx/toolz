@@ -56,7 +56,7 @@ class WireProtocolTest {
     fun `ratchet disabled always falls back to envelopes`() {
         assertFalse(
             WireProtocol.shouldUseV3(
-                ratchetEnabled = false, hasLiveSession = true, recordedPeerFloor = 3,
+                ratchetEnabled = false, hasLiveSession = true, provenVersion = 3,
                 ratchetProtocolVersion = 3, lastEstablishAttemptAtMs = null,
                 nowMs = now,
             ),
@@ -67,7 +67,7 @@ class WireProtocolTest {
     fun `live session always speaks v3 regardless of suppression`() {
         assertTrue(
             WireProtocol.shouldUseV3(
-                ratchetEnabled = true, hasLiveSession = true, recordedPeerFloor = 3,
+                ratchetEnabled = true, hasLiveSession = true, provenVersion = 3,
                 ratchetProtocolVersion = 3, lastEstablishAttemptAtMs = now - 1,
                 nowMs = now,
             ),
@@ -78,7 +78,7 @@ class WireProtocolTest {
     fun `envelope-only peer is never re-attempted`() {
         assertFalse(
             WireProtocol.shouldUseV3(
-                ratchetEnabled = true, hasLiveSession = false, recordedPeerFloor = 2,
+                ratchetEnabled = true, hasLiveSession = false, provenVersion = 2, provenAtMs = now,
                 ratchetProtocolVersion = 3, lastEstablishAttemptAtMs = null,
                 nowMs = now,
             ),
@@ -91,7 +91,7 @@ class WireProtocolTest {
         // the new policy ALWAYS attempts establish for unproven peers.
         assertTrue(
             WireProtocol.shouldUseV3(
-                ratchetEnabled = true, hasLiveSession = false, recordedPeerFloor = null,
+                ratchetEnabled = true, hasLiveSession = false, provenVersion = null,
                 ratchetProtocolVersion = 3, lastEstablishAttemptAtMs = null,
                 nowMs = now,
             ),
@@ -103,7 +103,7 @@ class WireProtocolTest {
         val lastFailed = now - (WireProtocol.DEFAULT_V3_RETRY_SUPPRESSION_MS / 2)
         assertFalse(
             WireProtocol.shouldUseV3(
-                ratchetEnabled = true, hasLiveSession = false, recordedPeerFloor = null,
+                ratchetEnabled = true, hasLiveSession = false, provenVersion = null,
                 ratchetProtocolVersion = 3, lastEstablishAttemptAtMs = lastFailed,
                 nowMs = now,
             ),
@@ -111,7 +111,7 @@ class WireProtocolTest {
         val longAgo = now - WireProtocol.DEFAULT_V3_RETRY_SUPPRESSION_MS - 1
         assertTrue(
             WireProtocol.shouldUseV3(
-                ratchetEnabled = true, hasLiveSession = false, recordedPeerFloor = null,
+                ratchetEnabled = true, hasLiveSession = false, provenVersion = null,
                 ratchetProtocolVersion = 3, lastEstablishAttemptAtMs = longAgo,
                 nowMs = now,
             ),
@@ -123,42 +123,46 @@ class WireProtocolTest {
     private val freshWindow = 30L * 60 * 1000          // FRESH_ROTATION_WINDOW_MS
     private val interval = 30L * 24 * 60 * 60 * 1000   // ROTATE_INTERVAL_MS
 
+    // ROTv2-only strict classification with no cert proof (signer blank =>
+    // CHANGED on any difference); ROTv2 cert cases pass signerPub explicitly.
+    private fun strict(
+        known: String?,
+        current: String?,
+        isVerified: Boolean = false,
+        cert: String? = null,
+    ): KeyTrustStatus = WireProtocol.classifyKeyChangeStrict(
+        knownKey = known, currentKey = current, isVerified = isVerified,
+        rotationCert = cert, counter = 0L, tsMs = 0L, lastCounter = 0L, signerPub = "",
+    )
+
     @Test
     fun `same or first-contact keys are MATCH`() {
         assertEquals(
             KeyTrustStatus.MATCH,
-            WireProtocol.classifyKeyChangeStrict("K1", "K1"),
+            strict("K1", "K1"),
         )
         assertEquals(
             KeyTrustStatus.MATCH,
-            WireProtocol.classifyKeyChangeStrict(null, "K1"),
+            strict(null, "K1"),
         )
         assertEquals(
             KeyTrustStatus.MATCH,
-            WireProtocol.classifyKeyChangeStrict("K1", ""),
+            strict("K1", ""),
         )
     }
 
     @Test
-    @Suppress("DEPRECATION")
-    fun `legacy window overload is fail-closed (ignores freshness windows)`() {
-        // Phase-1A: both auto-accept paths removed — the compat overload must
-        // agree with the strict path (CHANGED without a cert).
-        assertEquals(
-            KeyTrustStatus.CHANGED,
-            WireProtocol.classifyKeyChange("OLD", "NEW", serverRowUpdateAgeMs = freshWindow - 1, knownKeyAgeMs = 0, freshRotationWindowMs = freshWindow, rotationIntervalMs = interval),
-        )
-        assertEquals(
-            KeyTrustStatus.CHANGED,
-            WireProtocol.classifyKeyChange("OLD", "NEW", serverRowUpdateAgeMs = Long.MAX_VALUE, knownKeyAgeMs = interval - 24L * 60 * 60 * 1000, freshRotationWindowMs = freshWindow, rotationIntervalMs = interval),
-        )
+    fun `no cert means CHANGED regardless of freshness windows (v1 deleted)`() {
+        // The time-window overload was deleted with v1 (Dec 2026): freshness
+        // of the server row proves nothing. No cert => CHANGED, always.
+        assertEquals(KeyTrustStatus.CHANGED, strict("OLD", "NEW"))
     }
 
     @Test
     fun `fresh server rotation without cert is CHANGED not ROTATED_AUTO`() {
         assertEquals(
             KeyTrustStatus.CHANGED,
-            WireProtocol.classifyKeyChangeStrict("OLD", "NEW"),
+            strict("OLD", "NEW"),
         )
     }
 
@@ -166,7 +170,7 @@ class WireProtocolTest {
     fun `aged-out pinned key without cert is CHANGED not ROTATED_AUTO`() {
         assertEquals(
             KeyTrustStatus.CHANGED,
-            WireProtocol.classifyKeyChangeStrict("OLD", "NEW"),
+            strict("OLD", "NEW"),
         )
     }
 
@@ -176,7 +180,7 @@ class WireProtocolTest {
         // an unverified peer with a valid cert would read ROTATED_AUTO.
         assertEquals(
             KeyTrustStatus.CHANGED,
-            WireProtocol.classifyKeyChangeStrict("OLD", "NEW", isVerified = true, rotationCert = "bogus"),
+            strict("OLD", "NEW", isVerified = true, cert = "bogus"),
         )
     }
 
@@ -184,11 +188,11 @@ class WireProtocolTest {
     fun `rotation cert with garbage never auto-accepts`() {
         assertEquals(
             KeyTrustStatus.CHANGED,
-            WireProtocol.classifyKeyChangeStrict("OLD", "NEW", rotationCert = "not-a-signature"),
+            strict("OLD", "NEW", cert = "not-a-signature"),
         )
-        assertFalse(WireProtocol.verifyRotationCert("OLD", "NEW", null))
-        assertFalse(WireProtocol.verifyRotationCert("OLD", "NEW", ""))
-        assertFalse(WireProtocol.verifyRotationCert("", "NEW", "x"))
+        assertFalse(WireProtocol.verifyRotationCert("OLD", "NEW", null, counter = 1L, tsMs = 1L, lastCounter = 0L, signerPubB64 = "S", nowMs = 1L))
+        assertFalse(WireProtocol.verifyRotationCert("OLD", "NEW", "", counter = 1L, tsMs = 1L, lastCounter = 0L, signerPubB64 = "S", nowMs = 1L))
+        assertFalse(WireProtocol.verifyRotationCert("", "NEW", "x", counter = 1L, tsMs = 1L, lastCounter = 0L, signerPubB64 = "S", nowMs = 1L))
     }
 
     @Test
@@ -207,7 +211,7 @@ class WireProtocolTest {
     fun `unexpected early change with stale row is CHANGED (MITM warn)`() {
         assertEquals(
             KeyTrustStatus.CHANGED,
-            WireProtocol.classifyKeyChangeStrict("OLD", "NEW"),
+            strict("OLD", "NEW"),
         )
     }
 
@@ -299,7 +303,7 @@ class WireProtocolTest {
         val (prev, priv, _) = genP256Signer()
         val now = 1_700_000_000_000L
         val cert = signEc(priv, WireProtocol.rotationPayloadV2(prev, "NEW", 1L, now))
-        assertTrue(WireProtocol.verifyRotationCert(prev, "NEW", cert, counter = 1L, tsMs = now, lastCounter = 0L, nowMs = now))
+        assertTrue(WireProtocol.verifyRotationCert(prev, "NEW", cert, counter = 1L, tsMs = now, lastCounter = 0L, signerPubB64 = prev, nowMs = now))
     }
 
     @Test
@@ -308,8 +312,8 @@ class WireProtocolTest {
         val now = 1_700_000_000_000L
         val cert = signEc(priv, WireProtocol.rotationPayloadV2(prev, "NEW", 1L, now))
         // Same counter as already accepted → replay, even with a valid signature.
-        assertFalse(WireProtocol.verifyRotationCert(prev, "NEW", cert, counter = 1L, tsMs = now, lastCounter = 1L, nowMs = now))
-        assertFalse(WireProtocol.verifyRotationCert(prev, "NEW", cert, counter = 1L, tsMs = now, lastCounter = 5L, nowMs = now))
+        assertFalse(WireProtocol.verifyRotationCert(prev, "NEW", cert, counter = 1L, tsMs = now, lastCounter = 1L, signerPubB64 = prev, nowMs = now))
+        assertFalse(WireProtocol.verifyRotationCert(prev, "NEW", cert, counter = 1L, tsMs = now, lastCounter = 5L, nowMs = now, signerPubB64 = prev))
     }
 
     @Test
@@ -318,11 +322,11 @@ class WireProtocolTest {
         val now = 1_700_000_000_000L
         val stale = now - WireProtocol.ROTATION_CERT_MAX_AGE_MS - 1
         val cert = signEc(priv, WireProtocol.rotationPayloadV2(prev, "NEW", 2L, stale))
-        assertFalse(WireProtocol.verifyRotationCert(prev, "NEW", cert, counter = 2L, tsMs = stale, lastCounter = 0L, nowMs = now))
+        assertFalse(WireProtocol.verifyRotationCert(prev, "NEW", cert, counter = 2L, tsMs = stale, lastCounter = 0L, nowMs = now, signerPubB64 = prev))
         // Future-dated beyond the window is equally rejected (clock-skew tolerance is symmetric).
         val future = now + WireProtocol.ROTATION_CERT_MAX_AGE_MS + 1
         val certFuture = signEc(priv, WireProtocol.rotationPayloadV2(prev, "NEW", 2L, future))
-        assertFalse(WireProtocol.verifyRotationCert(prev, "NEW", certFuture, counter = 2L, tsMs = future, lastCounter = 0L, nowMs = now))
+        assertFalse(WireProtocol.verifyRotationCert(prev, "NEW", certFuture, counter = 2L, tsMs = future, lastCounter = 0L, nowMs = now, signerPubB64 = prev))
     }
 
     @Test
@@ -330,9 +334,9 @@ class WireProtocolTest {
         val (prev, priv, _) = genP256Signer()
         val now = 1_700_000_000_000L
         val cert = signEc(priv, WireProtocol.rotationPayloadV2(prev, "NEW", 1L, now))
-        assertFalse(WireProtocol.verifyRotationCert(prev, "OTHER", cert, counter = 1L, tsMs = now, lastCounter = 0L, nowMs = now))
-        assertFalse(WireProtocol.verifyRotationCert(prev, "NEW", "not-a-signature", counter = 1L, tsMs = now, lastCounter = 0L, nowMs = now))
-        assertFalse(WireProtocol.verifyRotationCert(prev, "NEW", null, counter = 1L, tsMs = now, lastCounter = 0L, nowMs = now))
+        assertFalse(WireProtocol.verifyRotationCert(prev, "OTHER", cert, counter = 1L, tsMs = now, lastCounter = 0L, signerPubB64 = prev, nowMs = now))
+        assertFalse(WireProtocol.verifyRotationCert(prev, "NEW", "not-a-signature", counter = 1L, tsMs = now, lastCounter = 0L, signerPubB64 = prev, nowMs = now))
+        assertFalse(WireProtocol.verifyRotationCert(prev, "NEW", null, counter = 1L, tsMs = now, lastCounter = 0L, signerPubB64 = prev, nowMs = now))
     }
 
     @Test
@@ -342,20 +346,20 @@ class WireProtocolTest {
         val cert = signEc(priv, WireProtocol.rotationPayloadV2(prev, "NEW", 1L, now))
         assertEquals(
             KeyTrustStatus.ROTATED_AUTO,
-            WireProtocol.classifyKeyChangeStrict(prev, "NEW", isVerified = false, rotationCert = cert, counter = 1L, tsMs = now, lastCounter = 0L, nowMs = now),
+            WireProtocol.classifyKeyChangeStrict(prev, "NEW", isVerified = false, rotationCert = cert, counter = 1L, tsMs = now, lastCounter = 0L, signerPub = prev, nowMs = now),
         )
         // Verified safety numbers still need manual re-verify, even with a valid ROTv2 cert.
         assertEquals(
             KeyTrustStatus.CHANGED,
-            WireProtocol.classifyKeyChangeStrict(prev, "NEW", isVerified = true, rotationCert = cert, counter = 1L, tsMs = now, lastCounter = 0L, nowMs = now),
+            WireProtocol.classifyKeyChangeStrict(prev, "NEW", isVerified = true, rotationCert = cert, counter = 1L, tsMs = now, lastCounter = 0L, signerPub = prev, nowMs = now),
         )
         // Replayed counter degrades to CHANGED.
         assertEquals(
             KeyTrustStatus.CHANGED,
-            WireProtocol.classifyKeyChangeStrict(prev, "NEW", rotationCert = cert, counter = 1L, tsMs = now, lastCounter = 1L, nowMs = now),
+            WireProtocol.classifyKeyChangeStrict(prev, "NEW", rotationCert = cert, counter = 1L, tsMs = now, lastCounter = 1L, signerPub = prev, nowMs = now),
         )
         // Legacy v1 overload untouched: no cert still means CHANGED.
-        assertEquals(KeyTrustStatus.CHANGED, WireProtocol.classifyKeyChangeStrict(prev, "NEW"))
+        assertEquals(KeyTrustStatus.CHANGED, strict(prev, "NEW"))
     }
 
     // ───────────────────────── rotation-cert transport record ─────────────────────────
@@ -363,17 +367,21 @@ class WireProtocolTest {
     @Test
     fun `rotation cert record round-trips and fails closed`() {
         // Round-trip: a published record survives the transport decode.
-        val record = WireProtocol.rotationCertRecordOf("cert-b64", 3L)
+        val record = WireProtocol.rotationCertRecordOf("cert-b64", 3L, 1000L)
         assertEquals("cert-b64", record?.certB64)
         assertEquals(3L, record?.counter)
+        assertEquals(1000L, record?.tsMs)
+        // Missing/non-positive ts (pre-fix rows) decodes to no-cert.
+        assertNull(WireProtocol.rotationCertRecordOf("cert-b64", 3L, null))
+        assertNull(WireProtocol.rotationCertRecordOf("cert-b64", 3L, 0L))
         // Fail-closed: blank cert, missing or non-positive counter
         // are all "no cert published" — never a trusted rotation.
-        assertNull(WireProtocol.rotationCertRecordOf("", 3L))
-        assertNull(WireProtocol.rotationCertRecordOf("   ", 3L))
-        assertNull(WireProtocol.rotationCertRecordOf(null, 3L))
-        assertNull(WireProtocol.rotationCertRecordOf("cert-b64", null))
-        assertNull(WireProtocol.rotationCertRecordOf("cert-b64", 0L))
-        assertNull(WireProtocol.rotationCertRecordOf("cert-b64", -1L))
+        assertNull(WireProtocol.rotationCertRecordOf("", 3L, 1000L))
+        assertNull(WireProtocol.rotationCertRecordOf("   ", 3L, 1000L))
+        assertNull(WireProtocol.rotationCertRecordOf(null, 3L, 1000L))
+        assertNull(WireProtocol.rotationCertRecordOf("cert-b64", null, 1000L))
+        assertNull(WireProtocol.rotationCertRecordOf("cert-b64", 0L, 1000L))
+        assertNull(WireProtocol.rotationCertRecordOf("cert-b64", -1L, 1000L))
     }
 
     @Test
@@ -383,12 +391,12 @@ class WireProtocolTest {
         val cert = signEc(priv, WireProtocol.rotationPayloadV2(prev, "NEW", 1L, now))
         // Transport decode → verification: the record read from a peer
         // profile row feeds the ROTv2 verifier unchanged.
-        val record = WireProtocol.rotationCertRecordOf(cert, 1L)
+        val record = WireProtocol.rotationCertRecordOf(cert, 1L, now)
         assertNotNull(record)
         assertTrue(
             WireProtocol.verifyRotationCert(
                 prev, "NEW", record!!.certB64,
-                counter = record.counter, tsMs = now, lastCounter = 0L, nowMs = now,
+                counter = record.counter, tsMs = now, lastCounter = 0L, nowMs = now, signerPubB64 = prev,
             ),
         )
         // A replayed counter (already accepted) fails verification
@@ -396,7 +404,7 @@ class WireProtocolTest {
         assertFalse(
             WireProtocol.verifyRotationCert(
                 prev, "NEW", record.certB64,
-                counter = record.counter, tsMs = now, lastCounter = 1L, nowMs = now,
+                counter = record.counter, tsMs = now, lastCounter = 1L, nowMs = now, signerPubB64 = prev,
             ),
         )
     }
@@ -422,5 +430,184 @@ class WireProtocolTest {
         assertFalse(WireProtocol.shouldRefreshOnGap(lastGapHandshakeAtMs = now - WireProtocol.GAP_HANDSHAKE_COOLDOWN_MS, nowMs = now))
         assertTrue(WireProtocol.shouldRefreshOnGap(lastGapHandshakeAtMs = now - WireProtocol.GAP_HANDSHAKE_COOLDOWN_MS - 1, nowMs = now))
         assertEquals(30_000L, WireProtocol.GAP_HANDSHAKE_COOLDOWN_MS)
+    }
+
+    // ───────────────────────── C1 peer pinning (Dec 2026) ─────────────────────────
+
+    @Test
+    fun `decidePeerPin matrix`() {
+        // No pins -> TOFU
+        assertEquals(
+            WireProtocol.PinDecision.TOFU_PIN,
+            WireProtocol.decidePeerPin(null, null, "IK1", "S1", isSameInstall = false),
+        )
+        // Both pinned and equal -> MATCH
+        assertEquals(
+            WireProtocol.PinDecision.MATCH,
+            WireProtocol.decidePeerPin("IK1", "S1", "IK1", "S1", isSameInstall = false),
+        )
+        // IK differs -> REJECT (even with matching signer)
+        assertEquals(
+            WireProtocol.PinDecision.REJECT,
+            WireProtocol.decidePeerPin("IK1", "S1", "IK2", "S1", isSameInstall = false),
+        )
+        // Signer-only swap -> REJECT
+        assertEquals(
+            WireProtocol.PinDecision.REJECT,
+            WireProtocol.decidePeerPin("IK1", "S1", "IK1", "S2", isSameInstall = false),
+        )
+        // IK pinned+matching, signer unpinned -> MATCH (caller fills the gap)
+        assertEquals(
+            WireProtocol.PinDecision.MATCH,
+            WireProtocol.decidePeerPin("IK1", null, "IK1", "S1", isSameInstall = false),
+        )
+        // Same install short-circuits everything
+        assertEquals(
+            WireProtocol.PinDecision.SAME_INSTALL,
+            WireProtocol.decidePeerPin("IK0", "S0", "IK1", "S1", isSameInstall = true),
+        )
+        // Blank incoming identity -> REJECT
+        assertEquals(
+            WireProtocol.PinDecision.REJECT,
+            WireProtocol.decidePeerPin(null, null, "", "S1", isSameInstall = false),
+        )
+    }
+
+    @Test
+    fun `ROT v2 cert signs with protocol signer not the ECDH key (H2 domain)`() {
+        val (prevEcdh, prevPriv, _) = genP256Signer()
+        val (signerPub, signerPriv, _) = genP256Signer()
+        val now = 1_700_000_000_000L
+        // Minted by the protocol signer: verifies under the pinned signer.
+        val cert = signEc(signerPriv, WireProtocol.rotationPayloadV2(prevEcdh, "NEW", 1L, now))
+        assertTrue(
+            WireProtocol.verifyRotationCert(
+                prevEcdh, "NEW", cert, counter = 1L, tsMs = now, lastCounter = 0L,
+                signerPubB64 = signerPub, nowMs = now,
+            ),
+        )
+        // ...and NOT under the ECDH key as signer (the old broken wiring).
+        assertFalse(
+            WireProtocol.verifyRotationCert(
+                prevEcdh, "NEW", cert, counter = 1L, tsMs = now, lastCounter = 0L,
+                signerPubB64 = prevEcdh, nowMs = now,
+            ),
+        )
+        // Signed by the ECDH keypair: must NOT verify under the protocol signer.
+        val ecdhSigned = signEc(prevPriv, WireProtocol.rotationPayloadV2(prevEcdh, "NEW", 1L, now))
+        assertFalse(
+            WireProtocol.verifyRotationCert(
+                prevEcdh, "NEW", ecdhSigned, counter = 1L, tsMs = now, lastCounter = 0L,
+                signerPubB64 = signerPub, nowMs = now,
+            ),
+        )
+        // Blank signer -> classify CHANGED.
+        assertEquals(
+            KeyTrustStatus.CHANGED,
+            WireProtocol.classifyKeyChangeStrict(
+                prevEcdh, "NEW", rotationCert = cert, counter = 1L, tsMs = now,
+                lastCounter = 0L, signerPub = "", nowMs = now,
+            ),
+        )
+    }
+
+    @Test
+    fun `ROT v2 ECDH window accepts 30-day cert, rejects 91-day`() {
+        val (prev, _, _) = genP256Signer()
+        val (signerPub, signerPriv, _) = genP256Signer()
+        val now = 1_700_000_000_000L
+        val ts30d = now - 30L * 24 * 60 * 60 * 1_000
+        val cert30 = signEc(signerPriv, WireProtocol.rotationPayloadV2(prev, "NEW", 1L, ts30d))
+        assertTrue(
+            WireProtocol.verifyRotationCert(
+                prev, "NEW", cert30, counter = 1L, tsMs = ts30d, lastCounter = 0L,
+                signerPubB64 = signerPub, nowMs = now,
+                maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
+            ),
+        )
+        assertFalse(
+            WireProtocol.verifyRotationCert(
+                prev, "NEW", cert30, counter = 1L, tsMs = ts30d, lastCounter = 0L,
+                signerPubB64 = signerPub, nowMs = now,
+            ),
+        )
+        val ts91d = now - 91L * 24 * 60 * 60 * 1_000
+        val cert91 = signEc(signerPriv, WireProtocol.rotationPayloadV2(prev, "NEW", 1L, ts91d))
+        assertFalse(
+            WireProtocol.verifyRotationCert(
+                prev, "NEW", cert91, counter = 1L, tsMs = ts91d, lastCounter = 0L,
+                signerPubB64 = signerPub, nowMs = now,
+                maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
+            ),
+        )
+    }
+
+    @Test
+    fun `filterPinnedSignerCerts drops server-added certs after pinning`() {
+        // TOFU: everything passes through.
+        assertEquals(
+            listOf("S1", "S0"),
+            WireProtocol.filterPinnedSignerCerts(emptySet(), null, "S1", listOf("S1", "S0")),
+        )
+        // Pinned current S1 + history {S0}: rogue S9 dropped, S0 survives.
+        assertEquals(
+            listOf("S1", "S0"),
+            WireProtocol.filterPinnedSignerCerts(setOf("S0"), "S1", "S1", listOf("S1", "S0", "S9")),
+        )
+        // Attacker current S9 (not pinned) with pinned history only: current dropped.
+        assertEquals(
+            listOf("S0"),
+            WireProtocol.filterPinnedSignerCerts(setOf("S0"), "S1", "S9", listOf("S9", "S0")),
+        )
+    }
+
+    @Test
+    fun `proven version gates v3 only while fresh`() {
+        val now = 2_000_000_000L
+        // Unexpired proven-2 suppresses v3 attempts.
+        assertFalse(
+            WireProtocol.shouldUseV3(
+                ratchetEnabled = true, hasLiveSession = false,
+                provenVersion = 2, provenAtMs = now - 1_000,
+                ratchetProtocolVersion = 3, lastEstablishAttemptAtMs = null, nowMs = now,
+            ),
+        )
+        // Expired proven-2 re-arms: a peer that upgraded gets rediscovered.
+        assertTrue(
+            WireProtocol.shouldUseV3(
+                ratchetEnabled = true, hasLiveSession = false,
+                provenVersion = 2, provenAtMs = now - WireProtocol.PROVEN_V2_TTL_MS - 1,
+                ratchetProtocolVersion = 3, lastEstablishAttemptAtMs = null, nowMs = now,
+            ),
+        )
+        // Proven 3 never suppresses.
+        assertTrue(
+            WireProtocol.shouldUseV3(
+                ratchetEnabled = true, hasLiveSession = false,
+                provenVersion = 3, provenAtMs = now - 1_000,
+                ratchetProtocolVersion = 3, lastEstablishAttemptAtMs = null, nowMs = now,
+            ),
+        )
+    }
+
+    @Test
+    fun `mergeProven never demotes v3 on old envelope proof`() {
+        val now = 5_000L
+        assertEquals(3 to now, WireProtocol.mergeProven(null, null, 3, now))
+        assertEquals(2 to now, WireProtocol.mergeProven(null, null, 2, now))
+        // Envelope arriving after v3 proof: stays 3 (FIX-1).
+        assertEquals(3 to 4_000L, WireProtocol.mergeProven(3, 4_000L, 2, now))
+        assertEquals(3 to now, WireProtocol.mergeProven(2, 4_000L, 3, now))
+        assertEquals(0 to 0L, WireProtocol.mergeProven(null, null, 0, now))
+    }
+
+    @Test
+    fun `storyRecipientKey fails closed on dead pin`() {
+        assertEquals("FRESH", WireProtocol.storyRecipientKey(null, "FRESH", chained = false))
+        assertEquals("PIN", WireProtocol.storyRecipientKey("PIN", "PIN", chained = false))
+        assertEquals("FRESH", WireProtocol.storyRecipientKey("PIN", "FRESH", chained = true))
+        assertNull(WireProtocol.storyRecipientKey("PIN", "FRESH", chained = false))
+        assertNull(WireProtocol.storyRecipientKey("PIN", null, chained = false))
+        assertNull(WireProtocol.storyRecipientKey(null, null, chained = false))
     }
 }

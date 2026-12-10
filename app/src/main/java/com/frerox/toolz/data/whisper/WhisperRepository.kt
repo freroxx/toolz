@@ -271,9 +271,35 @@ class WhisperRepository @Inject constructor(
 
     // P4a: pure decision core lives in [WireProtocol]; these members only adapt it to
     // instance state (maps / session lookups / config). Behavior identical.
-    private fun recordPeerProtocolFloor(userId: String, theirVersion: Int) {
+    private suspend fun recordPeerProtocolFloor(userId: String, theirVersion: Int) {
         if (theirVersion <= 0) return
         peerProtocolFloors[userId] = WireProtocol.mergePeerFloor(peerProtocolFloors[userId], theirVersion)
+        // Audit A-5: v3 proof persists (proven-version, install-wide). v2 is
+        // NEVER recorded here (FIX-1 deadlock) — envelope-only proof has its
+        // own gated path in decryptRealtimeMessage.
+        if (theirVersion >= WhisperProtocolConfig.RATCHET_PROTOCOL_VERSION) {
+            val (merged, ts) = WireProtocol.mergeProven(
+                keyTrustStore.provenVersion(userId),
+                keyTrustStore.provenTimestamp(userId),
+                theirVersion, System.currentTimeMillis(),
+            )
+            runCatchingCE { keyTrustStore.recordProvenVersion(userId, merged, ts) }
+        }
+    }
+
+    /**
+     * Audit A-5: records a proven envelope-only (v2) peer. Callers gate this
+     * on bundle proof that no v3-capable identity exists (pre-Phase-2
+     * binding/SPK absence) — never on envelope receipt alone (FIX-1).
+     */
+    private suspend fun recordProvenEnvelopeOnly(userId: String) {
+        val (merged, ts) = WireProtocol.mergeProven(
+            keyTrustStore.provenVersion(userId),
+            keyTrustStore.provenTimestamp(userId),
+            2, System.currentTimeMillis(),
+        )
+        runCatchingCE { keyTrustStore.recordProvenVersion(userId, merged, ts) }
+        ProtocolDiagnostics.increment("v3.provenEnvelopeOnly")
     }
 
     /** Version we must address `userId` with. Never above what this build can speak. */
@@ -313,9 +339,13 @@ class WhisperRepository @Inject constructor(
     private fun shouldUseV3(peerId: String): Boolean = WireProtocol.shouldUseV3(
         ratchetEnabled = WhisperProtocolConfig.ratchetEnabled,
         hasLiveSession = sessionStore.peek(peerId) != null,
-        recordedPeerFloor = peerProtocolFloors[peerId],
+        // Audit A-5: persisted proven-version replaces the RAM-only floor
+        // (which only ever recorded v3 anyway — the floor<3 branch was dead).
+        provenVersion = keyTrustStore.provenVersion(peerId),
+        provenAtMs = keyTrustStore.provenTimestamp(peerId),
         ratchetProtocolVersion = WhisperProtocolConfig.RATCHET_PROTOCOL_VERSION,
-        lastEstablishAttemptAtMs = establishAttemptAtMs[peerId],
+        lastEstablishAttemptAtMs = establishAttemptAtMs[peerId]
+            ?: keyTrustStore.lastEstablishAttempt(peerId),
         nowMs = System.currentTimeMillis(),
         retrySuppressionMs = V3_ESTABLISH_RETRY_SUPPRESSION_MS,
     )
@@ -438,15 +468,33 @@ class WhisperRepository @Inject constructor(
      * failures the send path blocks the insecure envelope fallback (retry later).
      */
     private suspend fun establishOutboundLocked(peerId: String): com.frerox.toolz.data.whisper.session.WhisperSessionStore.Live? {
-        establishAttemptAtMs[peerId] = System.currentTimeMillis()
-        val initiated = sessionFactory.initiateSession(peerId).getOrNull() ?: run {
-            ProtocolDiagnostics.increment("v3.establishFail")
-            sessionStore.recordEstablishFailure(peerId)
-            return null
-        }
+        val attemptAt = System.currentTimeMillis()
+        establishAttemptAtMs[peerId] = attemptAt
+        // Audit A-5: persist attempt + failure state across process death.
+        runCatchingCE { keyTrustStore.recordEstablishAttempt(peerId, attemptAt) }
+        val initiated = sessionFactory.initiateSession(peerId).fold(
+            onSuccess = { it },
+            onFailure = { cause ->
+                ProtocolDiagnostics.increment("v3.establishFail")
+                sessionStore.recordEstablishFailure(peerId)
+                runCatchingCE { keyTrustStore.recordEstablishFailure(peerId) }
+                // C1: pin mismatch is a key-change event, not a transport
+                // failure — surface it like ECDH CHANGED (deduped emission)
+                // so the banner + send block engage. The factory already
+                // recorded the blocked marker.
+                if (cause is WhisperSessionFactory.PeerIdentityChangedException) {
+                    ProtocolDiagnostics.increment("x3dh.pinMismatchSend")
+                    if (receiveKeyNotified.add("$peerId|x3dh-pin")) {
+                        _receiveKeyChanged.tryEmit(peerId)
+                    }
+                }
+                return null
+            },
+        )
         val skWrapped = crypto.wrapWithKeystoreAes(initiated.sessionKey) ?: run {
             ProtocolDiagnostics.increment("v3.establishFail")
             sessionStore.recordEstablishFailure(peerId)
+                runCatchingCE { keyTrustStore.recordEstablishFailure(peerId) }
             return null
         }
         val ratchet = runCatching {
@@ -456,6 +504,7 @@ class WhisperRepository @Inject constructor(
         }.getOrNull() ?: run {
             ProtocolDiagnostics.increment("v3.establishFail")
             sessionStore.recordEstablishFailure(peerId)
+                runCatchingCE { keyTrustStore.recordEstablishFailure(peerId) }
             return null
         }
         val live = com.frerox.toolz.data.whisper.session.WhisperSessionStore.Live(
@@ -471,6 +520,7 @@ class WhisperRepository @Inject constructor(
         )
         sessionStore.save(peerId, live)
         sessionStore.recordEstablishSuccess(peerId)
+        runCatchingCE { keyTrustStore.recordEstablishSuccess(peerId) }
         ProtocolDiagnostics.log("v3: established outbound session ${live.sessionId}")
         return live
     }
@@ -664,17 +714,25 @@ class WhisperRepository @Inject constructor(
     internal fun filterKeysChainedToPinned(
         pinnedKeyB64: String?,
         candidates: Map<String, String>,
-        certs: Map<String, String?> = emptyMap(),
-    ): Map<String, String> = WireProtocol.filterKeysChainedToPinned(pinnedKeyB64, candidates, certs)
+        records: Map<String, WireProtocol.RotationCertRecord?> = emptyMap(),
+        pinnedSignerB64: String? = null,
+        lastCounter: Long = 0L,
+    ): Map<String, String> = WireProtocol.filterKeysChainedToPinned(
+        pinnedKeyB64, candidates, records, pinnedSignerB64, lastCounter,
+    )
 
     /**
-     * Phase-1A: rotation-cert lookup for a candidate public key, from
-     * the peer's published profile record (ROTv2 transport). Fail-closed:
-     * any transport error or unusable record reads as "no cert", so the
-     * candidate is treated as unchained (CHANGED) rather than trusted.
+     * ROTv2 transport record for a candidate public key, from the peer's
+     * published profile row (`rotation_cert` + `rotation_counter` +
+     * `rotation_ts`). Fail-closed: any transport error or unusable record
+     * reads as "no cert" (null), so the candidate is treated as unchained
+     * (CHANGED) rather than trusted. Replaces the old cert-only lookup
+     * that discarded counter/ts and made ROTv2 unverifiable (audit H2).
      */
-    private suspend fun rotationCertFor(candidatePubB64: String): String? =
-        runCatchingCE { prekeyManager.fetchRotationStateForPublicKey(candidatePubB64)?.certB64 }
+    private suspend fun rotationCertRecordFor(
+        candidatePubB64: String,
+    ): WireProtocol.RotationCertRecord? =
+        runCatchingCE { prekeyManager.fetchRotationStateForPublicKey(candidatePubB64) }
             .getOrNull()
 
     /**
@@ -788,23 +846,16 @@ class WhisperRepository @Inject constructor(
     /**
      * Phase-1A PROOF-GATED adoption: a fresh server/in-band key is pinned ONLY
      * when it equals the trusted pin already, or chains to it via a valid
-     * rotation cert (old-key-signs-new). The in-band `ik` stays decrypt-trial
-     * material only — it is NEVER adopted on trial success alone. Verified
-     * (QR) peers never auto-adopt: any difference requires manual re-verify.
-     * Without a cert this is a no-op that emits the key-change warning.
-     *
-     * ROTv2: when [rotationCounter]/[rotationTsMs] accompany the cert, the ROTv2
-     * overload is used (counter must exceed [lastRotationCounterFor], ts within
-     * 24h) and the accepted counter is persisted via
-     * [WhisperKeyTrustStore.rememberRotationCounter]. The v1 path is kept for
-     * certs issued before anti-replay existed.
+     * ROTv2 rotation cert verified under the peer's pinned protocol signer
+     * (90-day persisted window, monotonic counter). The in-band `ik` stays
+     * decrypt-trial material only — NEVER adopted on trial success alone.
+     * Verified (QR) peers never auto-adopt: any difference requires manual
+     * re-verify. Without a cert this is a no-op that emits the warning.
      */
     private suspend fun adoptFreshKeyIfFresh(
         userId: String,
         freshPublicKey: String?,
-        rotationCert: String? = null,
-        rotationCounter: Long? = null,
-        rotationTsMs: Long? = null,
+        rotationRecord: WireProtocol.RotationCertRecord? = null,
     ) {
         if (freshPublicKey.isNullOrBlank()) return
         val trusted = peerKeyFor(userId)
@@ -814,32 +865,31 @@ class WhisperRepository @Inject constructor(
             if (receiveKeyNotified.add("$userId|$freshPublicKey")) _receiveKeyChanged.tryEmit(userId)
             return
         }
-        val cert = rotationCert ?: rotationCertFor(freshPublicKey)
-        val chainedV1 = trusted != null && cert != null &&
-            WireProtocol.verifyRotationCert(trusted, freshPublicKey, cert)
-        val chainedV2 = trusted != null && cert != null && rotationCounter != null && rotationTsMs != null &&
-            WireProtocol.verifyRotationCert(
-                trusted, freshPublicKey, cert,
-                rotationCounter, rotationTsMs, lastRotationCounterFor(userId),
-            )
-        if (trusted == null || chainedV1 || chainedV2) {
-            if (trusted == null) {
-                // First contact TOFU only — no prior pin to protect.
-                runCatchingCE {
-                    keyTrustStore.rememberKey(userId, freshPublicKey)
-                }
-                cachePeerKey(userId, freshPublicKey)
-                ProtocolDiagnostics.increment("key.autoAdopted")
-                ProtocolDiagnostics.log("keyAdopt: TOFU pinned fresh key for ${userId.take(6)}…")
-                return
-            }
+        if (trusted == null) {
+            // First contact TOFU only — no prior pin to protect.
             runCatchingCE {
                 keyTrustStore.rememberKey(userId, freshPublicKey)
             }
-            if (chainedV2 && rotationCounter != null) {
-                runCatchingCE {
-                    keyTrustStore.rememberRotationCounter(userId, rotationCounter)
-                }
+            cachePeerKey(userId, freshPublicKey)
+            ProtocolDiagnostics.increment("key.autoAdopted")
+            ProtocolDiagnostics.log("keyAdopt: TOFU pinned fresh key for ${userId.take(6)}…")
+            return
+        }
+        // ROTv2 only (v1 deleted): cert must verify under the signer's PIN
+        // (pinned with this peer's ECDH pin at C1), counter monotonic, ts
+        // within the persisted-cert window. Accepted counter+key persist
+        // atomically so a crash cannot accept the key but replay the cert.
+        val record = rotationRecord ?: rotationCertRecordFor(freshPublicKey)
+        val signer = keyTrustStore.pinnedSigner(userId)
+        val chained = record != null && !signer.isNullOrBlank() &&
+            WireProtocol.verifyRotationCert(
+                trusted, freshPublicKey, record.certB64,
+                record.counter, record.tsMs, lastRotationCounterFor(userId),
+                signer, maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
+            )
+        if (chained && record != null) {
+            runCatchingCE {
+                keyTrustStore.rememberRotatedKey(userId, freshPublicKey, record.counter)
             }
             cachePeerKey(userId, freshPublicKey)
             ProtocolDiagnostics.increment("key.autoAdopted")
@@ -1848,13 +1898,27 @@ class WhisperRepository @Inject constructor(
         // the new row (MITM). First contact (no pin) proceeds via TOFU.
         // ROTATED_AUTO now requires a rotation cert chaining to the pin;
         // verified (QR) peers always require manual re-verify.
+        // C1 pin marker: a recorded IK/signer mismatch blocks ALL sends
+        // (envelope fallback included) until manual accept/verify.
+        if (keyTrustStore.pinBlocked(receiverId) != null) {
+            ProtocolDiagnostics.increment("send.fail.x3dh_key_changed")
+            sendFail(
+                "x3dh_key_changed",
+                "Partner key changed. Review the safety number before sending.",
+            )
+        }
         if (knownKey != null && receiverPubKey != null && knownKey != receiverPubKey) {
-            val rotationCert = rotationCertFor(receiverPubKey)
+            val record = rotationCertRecordFor(receiverPubKey)
             val strict = WireProtocol.classifyKeyChangeStrict(
                 knownKey = knownKey,
                 currentKey = receiverPubKey,
                 isVerified = keyTrustStore.isVerified(receiverId),
-                rotationCert = rotationCert,
+                rotationCert = record?.certB64,
+                counter = record?.counter ?: 0L,
+                tsMs = record?.tsMs ?: 0L,
+                lastCounter = lastRotationCounterFor(receiverId),
+                signerPub = keyTrustStore.pinnedSigner(receiverId) ?: "",
+                maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
             )
             if (strict == KeyTrustStatus.CHANGED) {
                 if (receiveKeyNotified.add("$receiverId|$receiverPubKey")) {
@@ -1868,9 +1932,15 @@ class WhisperRepository @Inject constructor(
                 )
             } else if (strict == KeyTrustStatus.ROTATED_AUTO) {
                 // Cert-chained rotation: informational only, send proceeds to the
-                // pinned+chained set below.
+                // pinned+chained set below. Persist the accepted counter so
+                // the same cert cannot replay later.
                 if (receiveKeyNotified.add("$receiverId|$receiverPubKey")) {
                     _receiveKeyChanged.tryEmit(receiverId)
+                }
+                if (record != null) {
+                    runCatchingCE {
+                        keyTrustStore.rememberRotationCounter(receiverId, record.counter)
+                    }
                 }
                 ProtocolDiagnostics.log("keyDrift: cert-chained rotation for ${receiverId.take(6)}…")
             }
@@ -1929,7 +1999,10 @@ class WhisperRepository @Inject constructor(
             // the next successful establish or process restart).
             val hasLiveSession = sessionStore.peek(receiverId) != null
             val sessionProven = isPeerSessionProven(receiverId) || v3AttemptedProven
-            val failedEstablishes = sessionStore.failedEstablishCount(receiverId)
+            val failedEstablishes = maxOf(
+                sessionStore.failedEstablishCount(receiverId),
+                keyTrustStore.establishFailCount(receiverId),
+            )
             if (WireProtocol.shouldBlockDowngradeAfterFails(hasLiveSession, sessionProven, failedEstablishes)) {
                 ProtocolDiagnostics.increment("send.blocked.downgrade_N")
                 ProtocolDiagnostics.log("send.blocked[downgrade_N]: handshake failed ${failedEstablishes}x for ${receiverId.take(6)}… — blocked insecure fallback, retry later")
@@ -2065,17 +2138,23 @@ class WhisperRepository @Inject constructor(
         // Phase-1A FAIL-CLOSED: image copies seal ONLY to the pinned key or keys
         // chaining to it via a rotation cert — never fan-out to an unproven
         // server key. A key mismatch here blocks like sendMessage (same review).
+        // C1: a recorded IK/signer pin mismatch blocks image sends too.
+        if (keyTrustStore.pinBlocked(receiverId) != null) {
+            error("Partner key changed. Review the safety number before sending.")
+        }
         val knownImg = keyTrustStore.knownKey(receiverId)
         val rawImg = recipientKeyCandidates(receiverId).toMutableMap()
-        // Explicit loop (not associateWith): rotationCertFor is suspend.
+        // Explicit loop (not associateWith): record fetch is suspend.
         // The pinned key needs no cert (kept unconditionally by the
         // chain filter) — skip its round trip on the send hot path.
-        val imgCerts = LinkedHashMap<String, String?>(rawImg.size)
+        val imgRecords = LinkedHashMap<String, WireProtocol.RotationCertRecord?>(rawImg.size)
         for (pub in rawImg.values) {
-            imgCerts[pub] = if (pub == knownImg) null else rotationCertFor(pub)
+            imgRecords[pub] = if (pub == knownImg) null else rotationCertRecordFor(pub)
         }
         val imgCandidates = filterKeysChainedToPinned(
-            knownImg, rawImg, imgCerts,
+            knownImg, rawImg, imgRecords,
+            pinnedSignerB64 = keyTrustStore.pinnedSigner(receiverId),
+            lastCounter = lastRotationCounterFor(receiverId),
         ).toMutableMap()
         if (rawImg.size > imgCandidates.size) {
             ProtocolDiagnostics.increment("send.unchainedKeyDropped")
@@ -2564,7 +2643,31 @@ class WhisperRepository @Inject constructor(
         if (wireVersion == WhisperProtocolConfig.RATCHET_PROTOCOL_VERSION && msg.senderId != myId) {
             recordPeerProtocolFloor(peerId, wireVersion)
         }
-        if (msg.isDeletedForEveryone) return msg.content
+        // Audit A-5 envelope proof: wireVersion==2 alone proves NOTHING about
+        // v3 capability (FIX-1). Record proven=2 only when the peer has no
+        // live session, is not already proven, AND the bundle fetch fails
+        // specifically at identity-binding/prekey absence (pre-v3 client).
+        if (wireVersion == WhisperEnvelope.VERSION && msg.senderId != myId &&
+            sessionStore.peek(peerId) == null &&
+            keyTrustStore.provenVersion(peerId) != 2
+        ) {
+            val bundleError = sessionFactory
+                .fetchAndVerifyBundle(peerId, consumeOpk = false)
+                .exceptionOrNull()
+            val bundleProofMsg = bundleError?.message.orEmpty()
+            if (bundleError != null &&
+                (bundleProofMsg.contains("identity binding", ignoreCase = true) ||
+                    bundleProofMsg.contains("prekey bundle", ignoreCase = true))
+            ) {
+                recordProvenEnvelopeOnly(peerId)
+            }
+        }
+        if (msg.isDeletedForEveryone) {
+            // Audit M9: central tombstone forget — every lane funnels through
+            // here, so vault/self-read copies die with the server tombstone.
+            forgetSelfRead(msg.id)
+            return msg.content
+        }
         if (msg.contentIv == null && !WhisperEnvelope.isEnvelope(msg.content)) return msg.content
         // SELF-READ: the server echoes our own row back to this device. The sender's
         // ratchet cannot re-open it, so attempting the normal path here painted the
@@ -2619,16 +2722,23 @@ class WhisperRepository @Inject constructor(
                 // via a valid rotation cert; verified peers never auto-adopt.
                 // Trial plaintext is still returned (availability), but trust
                 // stays fail-closed and the key-change warning fires.
-                val cert = rotationCertFor(fresh)
-                val chained = trusted != null && cert != null &&
-                    WireProtocol.verifyRotationCert(trusted, fresh, cert)
+                val record = rotationCertRecordFor(fresh)
+                val pinnedSigner = keyTrustStore.pinnedSigner(peerId)
+                val chained = trusted != null && record != null && !pinnedSigner.isNullOrBlank() &&
+                    WireProtocol.verifyRotationCert(
+                        trusted, fresh, record.certB64,
+                        record.counter, record.tsMs, lastRotationCounterFor(peerId),
+                        pinnedSigner, maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
+                    )
                 if (trusted == null) {
                     // First-contact TOFU: no pin yet, safe to pin the proven key.
                     runCatchingCE { keyTrustStore.rememberKey(peerId, fresh) }
                     cachePeerKey(peerId, fresh)
                     ProtocolDiagnostics.increment("key.adoptedByProof")
-                } else if (!keyTrustStore.isVerified(peerId) && chained) {
-                    runCatchingCE { keyTrustStore.rememberKey(peerId, fresh) }
+                } else if (!keyTrustStore.isVerified(peerId) && chained && record != null) {
+                    runCatchingCE {
+                        keyTrustStore.rememberRotatedKey(peerId, fresh, record.counter)
+                    }
                     cachePeerKey(peerId, fresh)
                     ProtocolDiagnostics.increment("key.adoptedByProof")
                 } else {
@@ -3765,40 +3875,29 @@ class WhisperRepository @Inject constructor(
      * re-verify). Kept as a suspend adapter over the pure
      * [WireProtocol.classifyKeyChangeStrict] for the trust store + profile row.
      *
-     * ROTv2: when [rotationCounter]/[rotationTsMs] accompany the cert, the ROTv2
-     * overload is used (counter must exceed the stored last counter, ts within
-     * 24h). The peer's published record is fetched via [rotationCertFor]; a
-     * null cert (no usable record) is CHANGED by design (fail closed).
+     * ROTv2 only (v1 deleted): the published record (cert+counter+ts) is
+     * fetched via [rotationCertRecordFor] and verified under the signer's
+     * PIN with the 90-day persisted window. A null record (no usable cert)
+     * or a blank pinned signer is CHANGED by design (fail closed).
      */
     private suspend fun classifyKeyChange(
         otherUserId: String,
         profile: WhisperProfile,
-        rotationCert: String? = null,
-        rotationCounter: Long? = null,
-        rotationTsMs: Long? = null,
     ): KeyTrustStatus {
         val current = profile.publicKey.orEmpty()
         val known = keyTrustStore.knownKey(otherUserId)
         if (known == null || known == current || current.isBlank()) return KeyTrustStatus.MATCH
-        // Null cert = no published proof, which is CHANGED by design
-        // (fail closed).
-        val cert = rotationCert ?: rotationCertFor(current)
-        if (cert != null && rotationCounter != null && rotationTsMs != null) {
-            return WireProtocol.classifyKeyChangeStrict(
-                knownKey = known,
-                currentKey = current,
-                isVerified = keyTrustStore.isVerified(otherUserId),
-                rotationCert = cert,
-                counter = rotationCounter,
-                tsMs = rotationTsMs,
-                lastCounter = lastRotationCounterFor(otherUserId),
-            )
-        }
+        val record = rotationCertRecordFor(current)
         return WireProtocol.classifyKeyChangeStrict(
             knownKey = known,
             currentKey = current,
             isVerified = keyTrustStore.isVerified(otherUserId),
-            rotationCert = cert,
+            rotationCert = record?.certB64,
+            counter = record?.counter ?: 0L,
+            tsMs = record?.tsMs ?: 0L,
+            lastCounter = lastRotationCounterFor(otherUserId),
+            signerPub = keyTrustStore.pinnedSigner(otherUserId) ?: "",
+            maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
         )
     }
 

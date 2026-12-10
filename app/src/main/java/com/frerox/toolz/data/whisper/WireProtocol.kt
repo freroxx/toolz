@@ -31,11 +31,33 @@ object WireProtocol {
      * Per-peer floor merge = LOWEST version that peer has ever sent us (they proved
      * they can't parse below it). Non-positive values are ignored entirely.
      * (Repository original: recordPeerProtocolFloor + map.merge)
+     * Retained for negotiatedVersion; the send gate uses proven-version below.
      */
     fun mergePeerFloor(currentFloor: Int?, incomingVersion: Int): Int {
         if (incomingVersion <= 0) return currentFloor ?: 0
         val cur = currentFloor ?: return incomingVersion
         return minOf(cur, incomingVersion)
+    }
+
+    /** How long a proven envelope-only (v2) peer suppresses v3 attempts. */
+    const val PROVEN_V2_TTL_MS: Long = 7L * 24 * 60 * 60 * 1_000
+
+    /**
+     * Proven-version merge (audit A-5): the HIGHEST version the peer has
+     * actually proved it can parse. Incoming 3 always wins; incoming 2 is
+     * ignored once 3 is proven (an old envelope in history must never
+     * demote a v3-capable peer — the FIX-1 deadlock). Returns
+     * (version to store, timestamp to store).
+     */
+    fun mergeProven(current: Int?, currentAtMs: Long?, incoming: Int, nowMs: Long): Pair<Int, Long> {
+        if (incoming <= 0) return (current ?: 0) to (currentAtMs ?: 0L)
+        if (incoming >= 3) return 3 to nowMs
+        // incoming == 2
+        return if (current != null && current >= 3) {
+            current to (currentAtMs ?: nowMs)
+        } else {
+            2 to nowMs
+        }
     }
 
     // ───────────────────────── v3 gating ─────────────────────────
@@ -65,7 +87,8 @@ object WireProtocol {
     fun shouldUseV3(
         ratchetEnabled: Boolean,
         hasLiveSession: Boolean,
-        recordedPeerFloor: Int?,
+        provenVersion: Int? = null,
+        provenAtMs: Long? = null,
         ratchetProtocolVersion: Int,
         lastEstablishAttemptAtMs: Long?,
         nowMs: Long,
@@ -73,8 +96,18 @@ object WireProtocol {
     ): Boolean {
         if (!ratchetEnabled) return false
         if (hasLiveSession) return true
-        val floor = recordedPeerFloor
-        if (floor != null && floor < ratchetProtocolVersion) return false
+        val proven = provenVersion
+        if (proven != null && proven < ratchetProtocolVersion) {
+            // Proven envelope-only (2): suppress only while the proof is
+            // fresh (TTL-bounded) — an expired proof re-arms v3 attempts so
+            // a peer that upgraded clients is rediscovered. Older proven
+            // versions (<=1) suppress unconditionally (legacy floor).
+            if (proven == 2) {
+                if (provenAtMs != null && nowMs - provenAtMs < PROVEN_V2_TTL_MS) return false
+            } else {
+                return false
+            }
+        }
         val last = lastEstablishAttemptAtMs ?: return true
         return nowMs - last > retrySuppressionMs
     }
@@ -97,37 +130,64 @@ object WireProtocol {
         threshold: Int = DOWNGRADE_BLOCK_AFTER_N_FAILS,
     ): Boolean = !hasLiveSession && !sessionProven && failedEstablishCount >= threshold
 
-    // ───────────────────────── key-change classification ─────────────────────────
+    // ───────────────────────── C1 peer-identity pinning ─────────────────────────
+
+    /** Decision for an incoming X3DH identity (IK + protocol signer) vs pins. */
+    enum class PinDecision { MATCH, TOFU_PIN, SAME_INSTALL, REJECT }
 
     /**
-     * Phase-1A FAIL-CLOSED classification.
-     *
-     * MATCH iff known == current (or no prior pin / blank current). ANY other
-     * difference is CHANGED — there is deliberately NO time-based auto-accept:
-     * freshness of the server row and age of the pinned key prove nothing about
-     * who controls the new key (a MITM rotates "fresh" too).
-     *
-     * Automatic trust (ROTATED_AUTO) now requires a cryptographic rotation
-     * certificate — see [classifyKeyChangeStrict]. This legacy overload is kept
-     * for binary/source compat only; window params are ignored.
-     *
-     * (Repository original: classifyKeyChange — both auto-accept paths removed.)
+     * Pure C1 pin decision (December 2026 audit). Rules:
+     *  - [isSameInstall] (incoming IK AND signer are this install's own) →
+     *    SAME_INSTALL: pins refresh to current own values; identity is
+     *    self-evident, the §3.9 same-install case.
+     *  - any pinned component present and differing → REJECT (fail closed;
+     *    there is no cert-chained auto-accept for IK/signer — manual
+     *    accept/verify re-pins).
+     *  - no pins at all → TOFU_PIN (first contact / post-upgrade soft-migrate).
+     *  - a component not yet pinned (null pin, non-blank incoming) may be
+     *    TOFU-filled component-wise alongside a MATCH on the pinned parts:
+     *    reported as TOFU_PIN only when nothing is pinned; when one part
+     *    matches and the other is unpinned the caller treats it as
+     *    fill-the-gap (see MATCH_WITH_GAPS handling in callers via
+     *    [decidePeerPin] returning MATCH and pins being completed by the
+     *    caller whenever incoming is non-blank and unpinned).
      */
-    @Deprecated(
-        "Fail-closed: time windows no longer auto-accept. Use classifyKeyChangeStrict with a rotation cert.",
-        ReplaceWith("classifyKeyChangeStrict(knownKey, currentKey)"),
-    )
-    fun classifyKeyChange(
-        knownKey: String?,
-        currentKey: String?,
-        serverRowUpdateAgeMs: Long,
-        knownKeyAgeMs: Long,
-        freshRotationWindowMs: Long,
-        rotationIntervalMs: Long,
-    ): KeyTrustStatus {
-        @Suppress("DEPRECATION")
-        return classifyKeyChangeStrict(knownKey = knownKey, currentKey = currentKey)
+    fun decidePeerPin(
+        pinnedIk: String?,
+        pinnedSigner: String?,
+        incomingIk: String,
+        incomingSigner: String,
+        isSameInstall: Boolean,
+    ): PinDecision {
+        if (isSameInstall) return PinDecision.SAME_INSTALL
+        if (incomingIk.isBlank() || incomingSigner.isBlank()) return PinDecision.REJECT
+        val ikDiffers = pinnedIk != null && pinnedIk != incomingIk
+        val signerDiffers = pinnedSigner != null && pinnedSigner != incomingSigner
+        if (ikDiffers || signerDiffers) return PinDecision.REJECT
+        if (pinnedIk == null && pinnedSigner == null) return PinDecision.TOFU_PIN
+        return PinDecision.MATCH
     }
+
+    /**
+     * Pure group signer-cert pin filter (audit §4): keep returned certs that
+     * are pinned (history ∪ current). No pin → returned set unchanged (TOFU
+     * snapshot). Server-added certs after pinning are dropped, so fabricated
+     * admin events signed by an unpinned signer fail verification.
+     */
+    fun filterPinnedSignerCerts(
+        pinnedHistory: Set<String>,
+        pinnedCurrent: String?,
+        returnedCurrent: String?,
+        returnedHistory: List<String>,
+    ): List<String> {
+        val returnedAll = (listOfNotNull(returnedCurrent) + returnedHistory)
+            .filter { it.isNotBlank() }.distinct()
+        if (pinnedCurrent == null && pinnedHistory.isEmpty()) return returnedAll
+        val allowed = pinnedHistory + listOfNotNull(pinnedCurrent)
+        return returnedAll.filter { it in allowed }
+    }
+
+    // ───────────────────────── key-change classification ─────────────────────────
 
     /**
      * Strict key-change decision.
@@ -136,31 +196,14 @@ object WireProtocol {
      *  - verified peer whose key differs (even with a valid cert) → CHANGED:
      *    QR-verified safety numbers never auto-rotate; the user must re-verify
      *    in person (manual re-verify required).
-     *  - valid rotation cert chaining newKey to knownKey → ROTATED_AUTO
+     *  - valid ROTv2 rotation cert (signed by the peer's pinned protocol
+     *    signer over prev/new/counter/ts) → ROTATED_AUTO
      *  - anything else → CHANGED (warn + block send until review).
      *
-     * @param isVerified true when the pinned key was QR-verified in person.
-     * @param rotationCert optional base64 ECDSA-P256 signature over
-     *   [rotationPayload](knownKey, currentKey), verified with knownKey as the
-     *   signer (old-key-signs-new). Null/blank = no proof → CHANGED.
+     * The legacy v1 cert path was DELETED in the Dec 2026 hardening: no valid
+     * v1 cert could ever have existed (the ECDH key is agree-only and cannot
+     * sign; signer-minted certs verified against ECDH pubs always failed).
      */
-    fun classifyKeyChangeStrict(
-        knownKey: String?,
-        currentKey: String?,
-        isVerified: Boolean = false,
-        rotationCert: String? = null,
-    ): KeyTrustStatus {
-        if (knownKey == null || knownKey == currentKey || currentKey.isNullOrBlank()) {
-            return KeyTrustStatus.MATCH
-        }
-        if (isVerified) return KeyTrustStatus.CHANGED
-        if (!rotationCert.isNullOrBlank() &&
-            verifyRotationCert(knownKey, currentKey, rotationCert)
-        ) {
-            return KeyTrustStatus.ROTATED_AUTO
-        }
-        return KeyTrustStatus.CHANGED
-    }
 
     /**
      * ROTv2 strict key-change decision with rotation anti-replay.
@@ -180,28 +223,22 @@ object WireProtocol {
         counter: Long,
         tsMs: Long,
         lastCounter: Long,
+        signerPub: String,
         nowMs: Long = System.currentTimeMillis(),
+        maxAgeMs: Long = ROTATION_CERT_MAX_AGE_MS,
     ): KeyTrustStatus {
         if (knownKey == null || knownKey == currentKey || currentKey.isNullOrBlank()) {
             return KeyTrustStatus.MATCH
         }
         if (isVerified) return KeyTrustStatus.CHANGED
+        if (signerPub.isBlank()) return KeyTrustStatus.CHANGED
         if (!rotationCert.isNullOrBlank() &&
-            verifyRotationCert(knownKey, currentKey, rotationCert, counter, tsMs, lastCounter, nowMs = nowMs)
+            verifyRotationCert(knownKey, currentKey, rotationCert, counter, tsMs, lastCounter, signerPub, nowMs, maxAgeMs)
         ) {
             return KeyTrustStatus.ROTATED_AUTO
         }
         return KeyTrustStatus.CHANGED
     }
-
-    /**
-     * Canonical rotation-certificate payload: `"WHISPER-ROTATE-v1:<prev>:<new>"`.
-     * Single source of truth — signers and verifiers must build byte-identical
-     * material through this function. Kept for v1 certs; new certs use ROTv2
-     * (see [rotationPayloadV2]) with counter + timestamp anti-replay binding.
-     */
-    fun rotationPayload(prevKeyB64: String, newKeyB64: String): ByteArray =
-        "WHISPER-ROTATE-v1:$prevKeyB64:$newKeyB64".toByteArray(Charsets.UTF_8)
 
     /**
      * ROTv2 rotation-certificate payload with anti-replay binding:
@@ -223,66 +260,44 @@ object WireProtocol {
     const val ROTATION_CERT_MAX_AGE_MS: Long = 24L * 60 * 60 * 1_000
 
     /**
+     * Age bound for PERSISTED ECDH rotation certs: ECDH rotates manually and
+     * peers may be offline for weeks, so 24h is unusable there — the monotonic
+     * counter remains the replay defense. Signer-intent certs keep 24h.
+     */
+    const val ECDH_ROTATION_MAX_AGE_MS: Long = 90L * 24 * 60 * 60 * 1_000
+
+    /**
      * One peer's published rotation-certificate transport record, as
-     * read from their profile row (`rotation_cert` + `rotation_counter`).
-     * All fields are public material.
+     * read from their profile row (`rotation_cert` + `rotation_counter` +
+     * `rotation_ts`). All fields are public material.
      */
     data class RotationCertRecord(
         val certB64: String,
         val counter: Long,
+        val tsMs: Long,
     )
 
     /**
      * Fail-closed decoder for a peer's published rotation record:
-     * a blank cert or a non-positive counter decodes to `null`
-     * ("no usable cert published") instead of a trusted-but-unproven
-     * rotation. Pure and total — never throws.
+     * a blank cert, non-positive counter, or missing/non-positive ts
+     * decodes to `null` ("no usable cert published") — pre-fix rows have
+     * null ts and correctly read as absent. Pure and total — never throws.
      */
-    fun rotationCertRecordOf(certB64: String?, counter: Long?): RotationCertRecord? =
-        if (certB64.isNullOrBlank() || counter == null || counter <= 0L) {
+    fun rotationCertRecordOf(certB64: String?, counter: Long?, tsMs: Long?): RotationCertRecord? =
+        if (certB64.isNullOrBlank() || counter == null || counter <= 0L || tsMs == null || tsMs <= 0L) {
             null
         } else {
-            RotationCertRecord(certB64.trim(), counter)
+            RotationCertRecord(certB64.trim(), counter, tsMs)
         }
-
-    /**
-     * Verifies `cert = sign(prevKey, newKey)` — an ECDSA/SHA256 signature over
-     * [rotationPayload] verified with the PREVIOUS key as the P-256 signer
-     * (old-key-signs-new chaining). Pure and total: any malformed input is
-     * simply false, never throws.
-     *
-     * @param signerPubB64 defaults to [prevKeyB64] (standard chaining). A
-     *   separate protocol-signer pub may be passed when certs migrate to the
-     *   `whisper_protocol_sign_key` identity.
-     */
-    fun verifyRotationCert(
-        prevKeyB64: String,
-        newKeyB64: String,
-        certB64: String?,
-        signerPubB64: String = prevKeyB64,
-    ): Boolean {
-        if (certB64.isNullOrBlank() || prevKeyB64.isBlank() || newKeyB64.isBlank()) return false
-        return try {
-            val keyBytes = java.util.Base64.getDecoder().decode(signerPubB64.trim())
-            val pub = java.security.KeyFactory.getInstance("EC")
-                .generatePublic(java.security.spec.X509EncodedKeySpec(keyBytes))
-            val sig = java.security.Signature.getInstance("SHA256withECDSA")
-            sig.initVerify(pub)
-            sig.update(rotationPayload(prevKeyB64, newKeyB64))
-            sig.verify(java.util.Base64.getDecoder().decode(certB64.trim()))
-        } catch (_: Exception) {
-            false
-        }
-    }
 
     /**
      * ROTv2 rotation-cert verification with anti-replay: requires
      * `counter > lastCounter` (monotonic per peer, stored in
-     * [WhisperKeyTrustStore.rotationCounter]) and `|now - ts| <=
-     * [ROTATION_CERT_MAX_AGE_MS]` (24h), then ECDSA/SHA256-verifies the
-     * [rotationPayloadV2] signature with the previous key. Pure and total: any
-     * malformed input or replayed/stale cert is simply false, never throws.
-     * The legacy 4-arg overload above is kept for v1 cert compat.
+     * [WhisperKeyTrustStore.rotationCounter]) and `|now - ts| <= maxAgeMs`,
+     * then ECDSA/SHA256-verifies the [rotationPayloadV2] signature with the
+     * REQUIRED pinned protocol signer ([signerPubB64] — no default; the ECDH
+     * key is agree-only and can never be the cert signer). Pure and total:
+     * any malformed input or replayed/stale cert is simply false.
      */
     fun verifyRotationCert(
         prevKeyB64: String,
@@ -291,12 +306,13 @@ object WireProtocol {
         counter: Long,
         tsMs: Long,
         lastCounter: Long,
-        signerPubB64: String = prevKeyB64,
+        signerPubB64: String,
         nowMs: Long = System.currentTimeMillis(),
+        maxAgeMs: Long = ROTATION_CERT_MAX_AGE_MS,
     ): Boolean {
-        if (certB64.isNullOrBlank() || prevKeyB64.isBlank() || newKeyB64.isBlank()) return false
+        if (certB64.isNullOrBlank() || prevKeyB64.isBlank() || newKeyB64.isBlank() || signerPubB64.isBlank()) return false
         if (counter <= lastCounter) return false
-        if (kotlin.math.abs(nowMs - tsMs) > ROTATION_CERT_MAX_AGE_MS) return false
+        if (kotlin.math.abs(nowMs - tsMs) > maxAgeMs) return false
         return try {
             val keyBytes = java.util.Base64.getDecoder().decode(signerPubB64.trim())
             val pub = java.security.KeyFactory.getInstance("EC")
@@ -324,13 +340,44 @@ object WireProtocol {
     fun filterKeysChainedToPinned(
         pinnedKeyB64: String?,
         candidates: Map<String, String>,
-        certs: Map<String, String?> = emptyMap(),
+        records: Map<String, RotationCertRecord?> = emptyMap(),
+        pinnedSignerB64: String? = null,
+        lastCounter: Long = 0L,
+        nowMs: Long = System.currentTimeMillis(),
     ): Map<String, String> {
         if (pinnedKeyB64.isNullOrBlank()) return candidates
-        return candidates.filterValues { pub ->
-            pub == pinnedKeyB64 ||
-                verifyRotationCert(pinnedKeyB64, pub, certs[pub])
+        if (pinnedSignerB64.isNullOrBlank()) {
+            return candidates.filterValues { it == pinnedKeyB64 }
         }
+        return candidates.filterValues { pub ->
+            if (pub == pinnedKeyB64) {
+                true
+            } else {
+                val record = records[pub]
+                record != null && verifyRotationCert(
+                    pinnedKeyB64, pub, record.certB64,
+                    record.counter, record.tsMs, lastCounter,
+                    pinnedSignerB64, nowMs, ECDH_ROTATION_MAX_AGE_MS,
+                )
+            }
+        }
+    }
+
+    /**
+     * Story-descriptor recipient decision (audit M11): a story leg must be
+     * readable by the recipient's CURRENT key. Returns the single key to seal
+     * to, or null when sealing would produce an unreadable descriptor:
+     *  - pinned==null (TOFU) → {fresh}
+     *  - fresh==pinned → {pinned}
+     *  - fresh!=pinned && chained (valid ROTv2 to pinned signer) → {fresh}
+     *  - fresh!=pinned && !chained → null (fail closed; publish nothing)
+     *  - fresh==null with a pin → null (cannot prove the pin is still live)
+     */
+    fun storyRecipientKey(pinnedKeyB64: String?, freshKeyB64: String?, chained: Boolean): String? {
+        if (pinnedKeyB64.isNullOrBlank()) return freshKeyB64?.takeIf { it.isNotBlank() }
+        if (freshKeyB64.isNullOrBlank()) return null
+        if (freshKeyB64 == pinnedKeyB64) return pinnedKeyB64
+        return if (chained) freshKeyB64 else null
     }
 
     /**

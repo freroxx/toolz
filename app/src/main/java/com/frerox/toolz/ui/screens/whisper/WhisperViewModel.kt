@@ -990,26 +990,18 @@ class WhisperViewModel @Inject constructor(
         // DEV-SPOOF: key rotation rewrites the real identity — refused in sandbox.
         if (whisperSandboxActive) { sandboxNotice(); onComplete(false); return }
         viewModelScope.launch {
-            // Staged rotation: publish first, switch active key only on success.
-            val staged = crypto.stageNewKeyPair()
-            if (staged == null) {
-                onComplete(false)
-                return@launch
-            }
-            val update = WhisperProfileUpdate(publicKey = staged.publicKeyBase64)
-            repository.updateProfile(update)
+            // Audit H2: minting + atomic publish live in the repository
+            // (sign ROTv2 cert with the protocol signer BEFORE switching,
+            // publish key+cert+counter+ts in one update, commit alias last).
+            repository.rotateEcdhKey()
                 .onSuccess {
-                    crypto.commitStagedKeyPair(staged)
-                    // V2-FIX H-?: active key changed — recompute the cached fingerprint.
                     refreshFingerprint()
                     repository.getMyProfile(forceRefresh = true).onSuccess { p ->
                         _uiState.update { it.copy(currentProfile = p) }
                     }
-                    keyRotationStore.markRotated()
                     onComplete(true)
                 }
                 .onFailure {
-                    crypto.abortStagedKeyPair(staged)
                     onComplete(false)
                 }
         }
