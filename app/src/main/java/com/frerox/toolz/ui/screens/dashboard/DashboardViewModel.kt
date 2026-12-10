@@ -707,7 +707,50 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun moveItemToSection(itemId: String, targetSectionId: String) {
-        viewModelScope.launch { layoutRepository.moveItemToSection(itemId, targetSectionId) }
+        launchLayoutWrite("Couldn't move that item") {
+            layoutRepository.moveItemToSection(itemId, targetSectionId)
+        }
+    }
+
+    /**
+     * Single-launch atomic drag-drop commit. [targetIndex] is the insertion
+     * position in the target section's list EXCLUDING the moved item
+     * (null = end of section); see DashboardLayoutRepository.commitDragDrop.
+     */
+    fun commitDragDrop(
+        itemId: String,
+        targetHomeId: String,
+        targetSectionId: String?,
+        targetIndex: Int?,
+        originHomeId: String,
+        originOrderedItemIds: List<String>?,
+    ) {
+        launchLayoutWrite("Couldn't move that item") {
+            layoutRepository.commitDragDrop(
+                itemId = itemId,
+                targetHomeId = targetHomeId,
+                targetSectionId = targetSectionId,
+                targetIndex = targetIndex,
+                originHomeId = originHomeId,
+                originOrderedItemIds = originOrderedItemIds,
+            )
+        }
+    }
+
+    /**
+     * Runs a layout write once, converting any failure (exception or a
+     * `false` result) into [_actionFeedback] instead of crashing the scope
+     * or silently no-oping. Cancellation is rethrown, never reported.
+     */
+    private fun launchLayoutWrite(failureMessage: String, block: suspend () -> Boolean) {
+        viewModelScope.launch {
+            val result = runCatching { block() }
+            val failure = result.exceptionOrNull()
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            if (result.isFailure || result.getOrNull() == false) {
+                _actionFeedback.tryEmit(failureMessage)
+            }
+        }
     }
 
     fun addItemToHome(
@@ -725,32 +768,35 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun resizeGridItem(itemId: String, newSpanX: Int, newSpanY: Int, maxCols: Int = 4) {
-        viewModelScope.launch { layoutRepository.resizeGridItem(itemId, newSpanX, newSpanY, maxCols) }
+        launchLayoutWrite("Couldn't resize that item") {
+            layoutRepository.resizeGridItem(itemId, newSpanX, newSpanY, maxCols)
+        }
     }
 
     fun moveItemToHome(itemId: String, targetHomeId: String) {
-        viewModelScope.launch { layoutRepository.moveItemToHome(itemId, targetHomeId) }
+        launchLayoutWrite("Couldn't move that item") {
+            layoutRepository.moveItemToHome(itemId, targetHomeId)
+        }
     }
 
     fun moveItemStep(homeId: String, itemId: String, delta: Int) {
-        viewModelScope.launch {
-            val current = allGridItems.value.filter { it.homeId == homeId }.sortedBy { it.sortOrder }.map { it.id }.toMutableList()
-            val idx = current.indexOf(itemId)
-            val targetIdx = (idx + delta).coerceIn(0, current.lastIndex.coerceAtLeast(0))
-            if (idx != -1 && idx != targetIdx) {
-                val moved = current.removeAt(idx)
-                current.add(targetIdx, moved)
-                layoutRepository.reorderItemsInHome(homeId, current)
-            }
+        // The repository re-reads fresh rows under its lock; the old code
+        // stepped against a possibly stale StateFlow snapshot here.
+        launchLayoutWrite("Couldn't move that item") {
+            layoutRepository.stepItemInHome(homeId, itemId, delta)
         }
     }
 
     fun swapGridItems(homeId: String, firstId: String, secondId: String) {
-        viewModelScope.launch { layoutRepository.swapItemsInHome(homeId, firstId, secondId) }
+        launchLayoutWrite("Couldn't move that item") {
+            layoutRepository.swapItemsInHome(homeId, firstId, secondId)
+        }
     }
 
     fun reorderGridItems(homeId: String, orderedIds: List<String>) {
-        viewModelScope.launch { layoutRepository.reorderItemsInHome(homeId, orderedIds) }
+        launchLayoutWrite("Couldn't reorder items") {
+            layoutRepository.reorderItemsInHome(homeId, orderedIds)
+        }
     }
 
     fun removeGridItem(itemId: String) {

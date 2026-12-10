@@ -113,16 +113,21 @@ class DashboardLayoutRepository @Inject constructor(
      * Idempotently seeds default Homes and migrates legacy pinned tools on first launch.
      */
     suspend fun ensureInitialized(categories: List<ToolCategory>) {
+        // Lock order is always init -> layout (nothing holding the layout
+        // lock ever calls back into these init paths), so a repair/seed
+        // whole-row upsert cannot race a drag commit's fresh reads.
         initMutex.withLock {
-            if (dao.getHomeCount() > 0) {
-                repairSectionsInvariant()
-                if (!settingsRepository.dashboardMigratedV2.first()) {
-                    settingsRepository.setDashboardMigratedV2(true)
+            layoutWriteMutex.withLock {
+                if (dao.getHomeCount() > 0) {
+                    repairSectionsInvariant()
+                    if (!settingsRepository.dashboardMigratedV2.first()) {
+                        settingsRepository.setDashboardMigratedV2(true)
+                    }
+                    return
                 }
-                return
+                seedDefaultLayout(categories)
+                settingsRepository.setDashboardMigratedV2(true)
             }
-            seedDefaultLayout(categories)
-            settingsRepository.setDashboardMigratedV2(true)
         }
     }
 
@@ -171,10 +176,12 @@ class DashboardLayoutRepository @Inject constructor(
 
     suspend fun resetToDefaults(categories: List<ToolCategory>) {
         initMutex.withLock {
-            dao.deleteAllGridItems()
-            dao.deleteAllSections()
-            dao.deleteAllHomes()
-            seedDefaultLayout(categories)
+            layoutWriteMutex.withLock {
+                dao.deleteAllGridItems()
+                dao.deleteAllSections()
+                dao.deleteAllHomes()
+                seedDefaultLayout(categories)
+            }
         }
     }
 
@@ -185,14 +192,16 @@ class DashboardLayoutRepository @Inject constructor(
      */
     suspend fun applyDensityToDefaultHome(density: String) {
         initMutex.withLock {
-            val defaultHome = dao.getHomesOnce().firstOrNull { it.isDefault } ?: return
-            val items = dao.getAllGridItemsOnce().filter { it.homeId == defaultHome.id }
-            if (items.isEmpty()) return
-            val resized = items.map { item ->
-                val (spanX, spanY) = DashboardDensity.spanFor(item.itemType, item.refId, density)
-                item.copy(spanX = spanX, spanY = spanY)
+            layoutWriteMutex.withLock {
+                val defaultHome = dao.getHomesOnce().firstOrNull { it.isDefault } ?: return
+                val items = dao.getAllGridItemsOnce().filter { it.homeId == defaultHome.id }
+                if (items.isEmpty()) return
+                val resized = items.map { item ->
+                    val (spanX, spanY) = DashboardDensity.spanFor(item.itemType, item.refId, density)
+                    item.copy(spanX = spanX, spanY = spanY)
+                }
+                dao.upsertGridItems(resized)
             }
-            dao.upsertGridItems(resized)
         }
     }
 
@@ -518,7 +527,10 @@ class DashboardLayoutRepository @Inject constructor(
         return home
     }
 
-    suspend fun duplicateHome(sourceHomeId: String): DashboardHomeEntity? {
+    suspend fun duplicateHome(sourceHomeId: String): DashboardHomeEntity? =
+        layoutWriteMutex.withLock { duplicateHomeLocked(sourceHomeId) }
+
+    private suspend fun duplicateHomeLocked(sourceHomeId: String): DashboardHomeEntity? {
         val homes = dao.getHomesOnce()
         if (homes.size >= MAX_HOMES) return null
         val source = homes.firstOrNull { it.id == sourceHomeId } ?: return null
@@ -576,7 +588,10 @@ class DashboardLayoutRepository @Inject constructor(
         dao.reorderHomes(orderedIds)
     }
 
-    suspend fun deleteHome(homeId: String, moveItemsToHomeId: String? = null): Boolean {
+    suspend fun deleteHome(homeId: String, moveItemsToHomeId: String? = null): Boolean =
+        layoutWriteMutex.withLock { deleteHomeLocked(homeId, moveItemsToHomeId) }
+
+    private suspend fun deleteHomeLocked(homeId: String, moveItemsToHomeId: String? = null): Boolean {
         if (homeId == HOME_ID_MAIN) return false
         val homes = dao.getHomesOnce()
         if (homes.size <= 1) return false
@@ -609,6 +624,10 @@ class DashboardLayoutRepository @Inject constructor(
     }
 
     suspend fun resetHome(homeId: String, categories: List<ToolCategory>) {
+        layoutWriteMutex.withLock { resetHomeLocked(homeId, categories) }
+    }
+
+    private suspend fun resetHomeLocked(homeId: String, categories: List<ToolCategory>) {
         val allHomes = dao.getHomesOnce()
         val home = allHomes.firstOrNull { it.id == homeId } ?: return
         val items = dao.getAllGridItemsOnce().filter { it.homeId == homeId }
@@ -696,7 +715,10 @@ class DashboardLayoutRepository @Inject constructor(
     /**
      * Deletes [sectionId] and all items inside it, returning a snapshot for Undo.
      */
-    suspend fun deleteSectionWithCascade(sectionId: String): Pair<DashboardSectionEntity, List<DashboardGridItemEntity>>? {
+    suspend fun deleteSectionWithCascade(sectionId: String): Pair<DashboardSectionEntity, List<DashboardGridItemEntity>>? =
+        layoutWriteMutex.withLock { deleteSectionWithCascadeLocked(sectionId) }
+
+    private suspend fun deleteSectionWithCascadeLocked(sectionId: String): Pair<DashboardSectionEntity, List<DashboardGridItemEntity>>? {
         val sec = dao.getSectionsOnce().firstOrNull { it.id == sectionId } ?: return null
         val items = dao.getAllGridItemsOnce().filter { it.sectionId == sectionId }
         dao.deleteSectionWithItems(sectionId)
@@ -709,7 +731,7 @@ class DashboardLayoutRepository @Inject constructor(
     }
 
     suspend fun restoreSectionSnapshot(section: DashboardSectionEntity, items: List<DashboardGridItemEntity>) {
-        dao.restoreSectionSnapshot(section, items)
+        layoutWriteMutex.withLock { dao.restoreSectionSnapshot(section, items) }
     }
 
     // ── Grid Item Mutations ───────────────────────────────────────────────────
@@ -725,7 +747,7 @@ class DashboardLayoutRepository @Inject constructor(
     ) {
         layoutWriteMutex.withLock {
             val resolvedSectionId = sectionId ?: ensureGeneralSection(homeId).id
-            val current = dao.getAllGridItemsOnce().filter { it.homeId == homeId }
+            val current = dao.getForHome(homeId)
             val nextOrder = (current.maxOfOrNull { it.sortOrder } ?: -1) + 1
             dao.upsertGridItem(
                 newGridItem(
@@ -742,72 +764,152 @@ class DashboardLayoutRepository @Inject constructor(
         }
     }
 
-    suspend fun resizeGridItem(itemId: String, newSpanX: Int, newSpanY: Int, maxCols: Int = 4) {
+    suspend fun resizeGridItem(itemId: String, newSpanX: Int, newSpanY: Int, maxCols: Int = 4): Boolean {
         // Whole-entity upsert under the same lock as reorder/move: unlocked, a
         // concurrent reorder resurrects the old span (or this resurrects the
-        // old sortOrder) depending on write order.
-        layoutWriteMutex.withLock {
-            val item = dao.getAllGridItemsOnce().find { it.id == itemId } ?: return@withLock
+        // old sortOrder) depending on write order. False (no writes) when the
+        // item is gone.
+        return layoutWriteMutex.withLock {
+            val item = dao.getById(itemId) ?: return@withLock false
             val limits = GridSpanLimits(item.minSpanX, item.minSpanY, item.maxSpanX, item.maxSpanY)
             val (cx, cy) = limits.clamp(newSpanX, newSpanY, maxCols)
             dao.upsertGridItem(item.copy(spanX = cx, spanY = cy))
+            true
         }
     }
 
-    suspend fun moveItemToHome(itemId: String, targetHomeId: String, targetSectionId: String? = null) {
-        layoutWriteMutex.withLock {
-            val all = dao.getAllGridItemsOnce()
-            val item = all.find { it.id == itemId } ?: return@withLock
-            if (item.homeId == targetHomeId && targetSectionId == null) return@withLock
-            val resolvedSectionId = targetSectionId ?: ensureGeneralSection(targetHomeId).id
-            val targetOrder = (all.filter { it.homeId == targetHomeId }.maxOfOrNull { it.sortOrder } ?: -1) + 1
+    suspend fun moveItemToHome(itemId: String, targetHomeId: String, targetSectionId: String? = null): Boolean {
+        return layoutWriteMutex.withLock {
+            val item = dao.getById(itemId) ?: return@withLock false
+            dao.getHomeById(targetHomeId) ?: return@withLock false
+            if (item.homeId == targetHomeId && targetSectionId == null) return@withLock true
+            // A section id from another home (or a stale id) falls back to the
+            // target home's General/first section instead of failing the FK.
+            val resolvedSectionId = dao.getSectionsForHomeOnce(targetHomeId)
+                .firstOrNull { it.id == targetSectionId }?.id
+                ?: ensureGeneralSection(targetHomeId).id
+            val targetOrder = (dao.getForHome(targetHomeId).maxOfOrNull { it.sortOrder } ?: -1) + 1
             dao.upsertGridItem(item.copy(homeId = targetHomeId, sectionId = resolvedSectionId, sortOrder = targetOrder))
+            true
         }
     }
 
-    suspend fun moveItemToSection(itemId: String, targetSectionId: String) {
-        layoutWriteMutex.withLock {
-            val all = dao.getAllGridItemsOnce()
-            val item = all.find { it.id == itemId } ?: return@withLock
-            val targetSec = dao.getSectionsOnce().firstOrNull { it.id == targetSectionId } ?: return@withLock
-            if (item.sectionId == targetSectionId && item.homeId == targetSec.homeId) return@withLock
-            val nextOrder = (all.filter { it.homeId == targetSec.homeId && it.sectionId == targetSectionId }
-                .maxOfOrNull { it.sortOrder } ?: -1) + 1
+    suspend fun moveItemToSection(itemId: String, targetSectionId: String): Boolean {
+        return layoutWriteMutex.withLock {
+            val item = dao.getById(itemId) ?: return@withLock false
+            val targetSec = dao.getSectionsOnce().firstOrNull { it.id == targetSectionId } ?: return@withLock false
+            if (item.sectionId == targetSectionId && item.homeId == targetSec.homeId) return@withLock true
+            // sortOrder is home-global space: a section-local max+1 collides
+            // with items in other sections of the same home.
+            val nextOrder = (dao.getForHome(targetSec.homeId).maxOfOrNull { it.sortOrder } ?: -1) + 1
             dao.upsertGridItem(item.copy(homeId = targetSec.homeId, sectionId = targetSectionId, sortOrder = nextOrder))
+            true
         }
     }
 
-    suspend fun reorderItemsInHome(homeId: String, orderedItemIds: List<String>) {
-        layoutWriteMutex.withLock {
-            val homeItems = dao.getAllGridItemsOnce().filter { it.homeId == homeId }.associateBy { it.id }
-            val updated = orderedItemIds.mapIndexedNotNull { idx, id ->
-                homeItems[id]?.copy(sortOrder = idx)
+    suspend fun reorderItemsInHome(homeId: String, orderedItemIds: List<String>): Boolean {
+        return layoutWriteMutex.withLock {
+            dao.getHomeById(homeId) ?: return@withLock false
+            val homeItems = dao.getForHome(homeId).sortedBy { it.sortOrder }
+            if (homeItems.isEmpty()) return@withLock true
+            val byId = homeItems.associateBy { it.id }
+            // Unlisted items (e.g. offline-hidden tools) keep their anchored
+            // slots instead of keeping a stale sortOrder that now duplicates
+            // a listed item's new index.
+            val merged = mergeAnchoredOrder(
+                current = homeItems.map { it.id },
+                ordered = orderedItemIds.distinct().filter { it in byId },
+            )
+            val resolved = merged.mapNotNull { byId[it] }
+            val updated = resolved.mapIndexedNotNull { idx, entity ->
+                if (entity.sortOrder == idx) null else entity.copy(sortOrder = idx)
             }
             if (updated.isNotEmpty()) {
                 dao.upsertGridItems(updated)
             }
+            true
         }
     }
 
-    suspend fun swapItemsInHome(homeId: String, firstId: String, secondId: String) {
-        layoutWriteMutex.withLock { swapItemsInHomeLocked(homeId, firstId, secondId) }
+    /**
+     * Steps [itemId] one position (direction from the sign of [delta])
+     * within its own SECTION's subsequence of [homeId], reading fresh rows
+     * under the layout lock (never a UI snapshot): the item and its adjacent
+     * section neighbour swap sortOrder values. Stepping past either section
+     * boundary is a successful no-op; false means the home is gone, the item
+     * is gone, or the item does not belong to [homeId].
+     */
+    suspend fun stepItemInHome(homeId: String, itemId: String, delta: Int): Boolean {
+        return layoutWriteMutex.withLock {
+            dao.getHomeById(homeId) ?: return@withLock false
+            val moved = dao.getById(itemId) ?: return@withLock false
+            if (moved.homeId != homeId) return@withLock false
+            if (delta == 0) return@withLock true
+            val sectionItems = dao.getForHome(homeId).filter { it.sectionId == moved.sectionId }
+            val updated = sectionStepSwap(sectionItems, itemId, delta)
+            if (updated.isNotEmpty()) {
+                dao.upsertGridItems(updated)
+            }
+            true
+        }
     }
 
-    private suspend fun swapItemsInHomeLocked(homeId: String, firstId: String, secondId: String) {
-        if (firstId == secondId) return
+    /**
+     * Atomically commits a completed drag-drop: the origin-home reorder and
+     * the cross-home/section move land in ONE DAO transaction
+     * ([DashboardDao.commitDragDropTx]) under [layoutWriteMutex], with dense
+     * section-major renumbering and diff-only upserts.
+     *
+     * [targetIndex] is the insertion position in the target section's item
+     * list EXCLUDING the moved item (which the UI probe computes the same
+     * way); null means the end of the target section. It is coerced to
+     * `[0, sectionSize]`. [originOrderedItemIds] is the origin home's
+     * desired order (the moved id may be included; it is stripped) —
+     * unlisted origin items keep their anchored section-major slots.
+     *
+     * Returns false without writing when the item or target home is missing,
+     * or when a non-null [targetSectionId] does not belong to the target
+     * home (a null section falls back to General/first instead).
+     */
+    suspend fun commitDragDrop(
+        itemId: String,
+        targetHomeId: String,
+        targetSectionId: String?,
+        targetIndex: Int?,
+        originHomeId: String,
+        originOrderedItemIds: List<String>?,
+    ): Boolean {
+        return layoutWriteMutex.withLock {
+            dao.commitDragDropTx(
+                itemId = itemId,
+                targetHomeId = targetHomeId,
+                targetSectionId = targetSectionId,
+                targetIndex = targetIndex,
+                originHomeId = originHomeId,
+                originOrderedItemIds = originOrderedItemIds,
+            )
+        }
+    }
+
+    suspend fun swapItemsInHome(homeId: String, firstId: String, secondId: String): Boolean =
+        layoutWriteMutex.withLock { swapItemsInHomeLocked(homeId, firstId, secondId) }
+
+    private suspend fun swapItemsInHomeLocked(homeId: String, firstId: String, secondId: String): Boolean {
         val ordered = dao.getAllGridItemsOnce()
             .filter { it.homeId == homeId }
             .sortedBy { it.sortOrder }
             .toMutableList()
         val idxA = ordered.indexOfFirst { it.id == firstId }
         val idxB = ordered.indexOfFirst { it.id == secondId }
-        if (idxA == -1 || idxB == -1) return
+        if (idxA == -1 || idxB == -1) return false
+        if (firstId == secondId) return true
         val itemA = ordered[idxA]
         val itemB = ordered[idxB]
         ordered[idxA] = itemB
         ordered[idxB] = itemA
         val reindexed = ordered.mapIndexed { index, entity -> entity.copy(sortOrder = index) }
         dao.upsertGridItems(reindexed)
+        return true
     }
 
     suspend fun removeGridItem(itemId: String) {
@@ -824,4 +926,274 @@ class DashboardLayoutRepository @Inject constructor(
         const val HOME_ID_UTILITIES = "home_utilities"
         const val HOME_ID_SYSTEM = "home_system"
     }
+}
+
+// ── Pure drag-drop ordering helpers ─────────────────────────────────────────
+// Top-level and side-effect free so the ordering rules can be unit-tested
+// without Room/Android. Repository/DAO callers pre-filter ids to rows that
+// still exist, so unknown ids only survive here as appended leftovers.
+
+/**
+ * Merges a caller-supplied [ordered] sequence into [current] without losing
+ * unlisted items: walking [current], a listed item's slot emits the next
+ * un-emitted listed id (in [ordered] sequence) instead, while an unlisted
+ * item emits itself in place. Ids in [ordered] that never fill a slot (they
+ * are not in [current], or slots ran out) are appended as leftovers in
+ * [ordered] sequence. The result never contains duplicates.
+ */
+internal fun mergeAnchoredOrder(current: List<String>, ordered: List<String>): List<String> {
+    val currentDistinct = current.distinct()
+    val currentSet = currentDistinct.toSet()
+    val orderedDistinct = ordered.distinct()
+    val orderedSet = orderedDistinct.toSet()
+    // Slot-filling sequence: the listed ids that actually occupy slots.
+    val slotSequence = orderedDistinct.filter { it in currentSet }
+    var pointer = 0
+    val result = mutableListOf<String>()
+    val emitted = HashSet<String>()
+    for (id in currentDistinct) {
+        val next = if (id in orderedSet && pointer < slotSequence.size) {
+            slotSequence[pointer++]
+        } else {
+            id
+        }
+        if (emitted.add(next)) {
+            result += next
+        }
+    }
+    // Leftovers: un-emitted slot ids first, then ids unknown to [current].
+    while (pointer < slotSequence.size) {
+        val leftover = slotSequence[pointer++]
+        if (emitted.add(leftover)) {
+            result += leftover
+        }
+    }
+    for (id in orderedDistinct) {
+        if (id !in currentSet && emitted.add(id)) {
+            result += id
+        }
+    }
+    return result
+}
+
+/**
+ * Inserts [itemId] into [itemIds] at [targetIndex], first removing any
+ * existing occurrence: [targetIndex] is therefore a position in the list
+ * EXCLUDING the moved item. Null means the end; out-of-range values coerce
+ * to `[0, size]`.
+ */
+internal fun insertItemAtIndex(itemIds: List<String>, itemId: String, targetIndex: Int?): List<String> {
+    val without = itemIds.filter { it != itemId }
+    val index = (targetIndex ?: without.size).coerceIn(0, without.size)
+    return without.toMutableList().apply { add(index, itemId) }
+}
+
+/**
+ * Section-local step: swaps [itemId]'s sortOrder with its adjacent neighbour
+ * (`idx ± 1`, direction from the sign of [delta]) within [sectionItems] —
+ * the items of ONE section, sorted here by sortOrder. Returns the (at most
+ * two) changed rows; a missing id, zero delta, or a step past either section
+ * boundary returns an empty list. Only the sign of [delta] matters: callers
+ * step one position at a time.
+ */
+internal fun sectionStepSwap(
+    sectionItems: List<DashboardGridItemEntity>,
+    itemId: String,
+    delta: Int,
+): List<DashboardGridItemEntity> {
+    if (delta == 0) return emptyList()
+    val sorted = sectionItems.sortedBy { it.sortOrder }
+    val idx = sorted.indexOfFirst { it.id == itemId }
+    if (idx == -1) return emptyList()
+    val neighbourIdx = idx + if (delta > 0) 1 else -1
+    if (neighbourIdx !in sorted.indices) return emptyList()
+    val moved = sorted[idx]
+    val neighbour = sorted[neighbourIdx]
+    return listOf(
+        moved.copy(sortOrder = neighbour.sortOrder),
+        neighbour.copy(sortOrder = moved.sortOrder),
+    ).filterIndexed { position, updated ->
+        updated.sortOrder != sorted[if (position == 0) idx else neighbourIdx].sortOrder
+    }
+}
+
+/**
+ * Resolves a drag-drop target section against the target home's [sections].
+ * A non-null [targetSectionId] must belong to the target home and resolves
+ * to itself; null resolves to the General-or-first section
+ * (`ensureGeneralSection` semantics). Returns null when the id is invalid
+ * (caller must reject without writing) or when no section exists yet
+ * (caller creates the General section).
+ */
+internal fun resolveDragDropTargetSectionId(
+    sections: List<DashboardSectionEntity>,
+    targetSectionId: String?,
+): String? {
+    if (targetSectionId != null) {
+        return sections.firstOrNull { it.id == targetSectionId }?.id
+    }
+    return sections.firstOrNull { it.title.equals("General", ignoreCase = true) }?.id
+        ?: sections.firstOrNull()?.id
+}
+
+private fun sortedSections(sections: List<DashboardSectionEntity>): List<DashboardSectionEntity> =
+    sections.sortedWith(compareBy({ it.sortOrder }, { it.createdAt }, { it.id }))
+
+/**
+ * Section-major id order: sections in (sortOrder, createdAt) order, items
+ * within a section by sortOrder (stable for legacy duplicate sortOrders).
+ * Items whose section is missing/null trail last, by sortOrder.
+ */
+internal fun sectionMajorItemIds(
+    items: List<DashboardGridItemEntity>,
+    sections: List<DashboardSectionEntity>,
+): List<String> {
+    val sectionIndex = sortedSections(sections).mapIndexed { idx, sec -> sec.id to idx }.toMap()
+    return items
+        .sortedWith(compareBy({ it.sectionId?.let { secId -> sectionIndex[secId] } ?: Int.MAX_VALUE }, { it.sortOrder }))
+        .map { it.id }
+        .distinct()
+}
+
+/**
+ * Builds the target home's section-major order after dropping [movedItemId]
+ * into [targetSectionId] at [targetIndex] (position EXCLUDING the moved
+ * item; null = end of that section).
+ *
+ * [baseIdsExcludingMoved] defines each section's within-section sequence
+ * (for a same-home drop it is the merged origin order without the moved
+ * item; cross-home it is the target home's current section-major order).
+ * Items referencing unknown sections trail last; the result is duplicate-free
+ * and contains [movedItemId] exactly once.
+ */
+internal fun sectionMajorOrderWithInsertion(
+    baseIdsExcludingMoved: List<String>,
+    itemsById: Map<String, DashboardGridItemEntity>,
+    sections: List<DashboardSectionEntity>,
+    movedItemId: String,
+    targetSectionId: String,
+    targetIndex: Int?,
+): List<String> {
+    val sorted = sortedSections(sections)
+    val sectionIds = sorted.map { it.id }
+    val sectionSet = sectionIds.toSet()
+    val base = baseIdsExcludingMoved.filter { it != movedItemId }.distinct()
+    val result = mutableListOf<String>()
+    for (sectionId in sectionIds) {
+        val subsequence = base.filter { itemsById[it]?.sectionId == sectionId }
+        result += if (sectionId == targetSectionId) {
+            insertItemAtIndex(subsequence, movedItemId, targetIndex)
+        } else {
+            subsequence
+        }
+    }
+    var trailing = base.filter { itemsById[it]?.sectionId !in sectionSet }
+    if (targetSectionId !in sectionSet) {
+        trailing = insertItemAtIndex(trailing, movedItemId, targetIndex)
+    }
+    result += trailing
+    if (movedItemId !in result) {
+        result += movedItemId
+    }
+    return result.distinct()
+}
+
+/**
+ * Pure commit plan for a drag-drop: given FRESH rows, returns the diff-only
+ * rows to upsert (dense-renumbered `0..n-1`; rows whose home/section/
+ * sortOrder are unchanged are skipped).
+ *
+ * The moved item's fresh [DashboardGridItemEntity.homeId] is the effective
+ * origin — [originHomeId] from the caller only gates whether
+ * [originOrderedItemIds] may be applied. Origin merge anchors unlisted
+ * items, then (same-home) the moved item is removed and re-inserted at
+ * [targetIndex] in the target section, or (cross-home) the origin is
+ * densified without it and the target is renumbered section-major.
+ */
+internal fun planCommitDragDrop(
+    movedItem: DashboardGridItemEntity,
+    originHomeId: String,
+    targetHomeId: String,
+    resolvedTargetSectionId: String,
+    targetIndex: Int?,
+    originOrderedItemIds: List<String>?,
+    originItems: List<DashboardGridItemEntity>,
+    originSections: List<DashboardSectionEntity>,
+    targetItems: List<DashboardGridItemEntity>,
+    targetSections: List<DashboardSectionEntity>,
+): List<DashboardGridItemEntity> {
+    val sameHome = movedItem.homeId == targetHomeId
+    val originById = originItems.associateBy { it.id }
+    val currentOriginIds = sectionMajorItemIds(originItems, originSections)
+    val applicableOrdered = if (originHomeId == movedItem.homeId) {
+        originOrderedItemIds?.filter { it != movedItem.id && it in originById }
+    } else {
+        null
+    }
+    val mergedOriginIds = if (applicableOrdered != null) {
+        mergeAnchoredOrder(currentOriginIds, applicableOrdered)
+    } else {
+        currentOriginIds
+    }
+
+    val updates = mutableListOf<DashboardGridItemEntity>()
+    val planned = HashSet<String>()
+    val allById = originById + targetItems.associateBy { it.id }
+
+    fun planRows(finalIds: List<String>, resolve: (DashboardGridItemEntity, Int) -> DashboardGridItemEntity) {
+        val resolvedEntities = finalIds.mapNotNull { id ->
+            if (id == movedItem.id) movedItem else allById[id]
+        }
+        resolvedEntities.forEachIndexed { idx, entity ->
+            if (!planned.add(entity.id)) return@forEachIndexed
+            val updated = resolve(entity, idx)
+            if (updated.homeId != entity.homeId ||
+                updated.sectionId != entity.sectionId ||
+                updated.sortOrder != entity.sortOrder
+            ) {
+                updates += updated
+            }
+        }
+    }
+
+    if (!sameHome) {
+        val originFinalIds = mergedOriginIds.filter { it != movedItem.id }
+        planRows(originFinalIds) { entity, idx -> entity.copy(sortOrder = idx) }
+
+        val targetById = targetItems.associateBy { it.id }
+        val baseTargetIds = sectionMajorItemIds(targetItems, targetSections)
+        val targetFinalIds = sectionMajorOrderWithInsertion(
+            baseIdsExcludingMoved = baseTargetIds,
+            itemsById = targetById,
+            sections = targetSections,
+            movedItemId = movedItem.id,
+            targetSectionId = resolvedTargetSectionId,
+            targetIndex = targetIndex,
+        )
+        planRows(targetFinalIds) { entity, idx ->
+            if (entity.id == movedItem.id) {
+                entity.copy(homeId = targetHomeId, sectionId = resolvedTargetSectionId, sortOrder = idx)
+            } else {
+                entity.copy(sortOrder = idx)
+            }
+        }
+    } else {
+        val baseIdsExcludingMoved = mergedOriginIds.filter { it != movedItem.id }
+        val targetFinalIds = sectionMajorOrderWithInsertion(
+            baseIdsExcludingMoved = baseIdsExcludingMoved,
+            itemsById = originById,
+            sections = targetSections,
+            movedItemId = movedItem.id,
+            targetSectionId = resolvedTargetSectionId,
+            targetIndex = targetIndex,
+        )
+        planRows(targetFinalIds) { entity, idx ->
+            if (entity.id == movedItem.id) {
+                entity.copy(homeId = targetHomeId, sectionId = resolvedTargetSectionId, sortOrder = idx)
+            } else {
+                entity.copy(sortOrder = idx)
+            }
+        }
+    }
+    return updates
 }

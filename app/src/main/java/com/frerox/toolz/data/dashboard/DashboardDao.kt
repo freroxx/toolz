@@ -40,6 +40,9 @@ interface DashboardDao {
     @Query("SELECT COUNT(*) FROM dashboard_homes")
     suspend fun getHomeCount(): Int
 
+    @Query("SELECT * FROM dashboard_homes WHERE id = :homeId LIMIT 1")
+    suspend fun getHomeById(homeId: String): DashboardHomeEntity?
+
     @Upsert
     suspend fun upsertHome(home: DashboardHomeEntity)
 
@@ -128,6 +131,12 @@ interface DashboardDao {
     @Query("SELECT * FROM dashboard_grid_items ORDER BY homeId ASC, sortOrder ASC")
     suspend fun getAllGridItemsOnce(): List<DashboardGridItemEntity>
 
+    @Query("SELECT * FROM dashboard_grid_items WHERE id = :itemId LIMIT 1")
+    suspend fun getById(itemId: String): DashboardGridItemEntity?
+
+    @Query("SELECT * FROM dashboard_grid_items WHERE homeId = :homeId ORDER BY sortOrder ASC")
+    suspend fun getForHome(homeId: String): List<DashboardGridItemEntity>
+
     @Upsert
     suspend fun upsertGridItem(item: DashboardGridItemEntity)
 
@@ -148,6 +157,70 @@ interface DashboardDao {
         // Re-index sortOrder sequentially before saving
         val ordered = items.mapIndexed { index, item -> item.copy(homeId = homeId, sortOrder = index) }
         upsertGridItems(ordered)
+    }
+
+    /**
+     * Atomic drag-drop commit (see DashboardLayoutRepository.commitDragDrop).
+     * All reads, the target-section resolution, and the diff-only upserts run
+     * in this single transaction, mirroring [restoreBackupPayload]. Returns
+     * false without writing when the moved item or the target home is gone,
+     * or when a non-null [targetSectionId] does not belong to the target
+     * home (an explicit section drop is never silently retargeted with its
+     * index reinterpreted in another section; only a null section falls
+     * back to General/first).
+     */
+    @Transaction
+    suspend fun commitDragDropTx(
+        itemId: String,
+        targetHomeId: String,
+        targetSectionId: String?,
+        targetIndex: Int?,
+        originHomeId: String,
+        originOrderedItemIds: List<String>?,
+    ): Boolean {
+        val movedItem = getById(itemId) ?: return false
+        getHomeById(targetHomeId) ?: return false
+
+        val effectiveOriginHomeId = movedItem.homeId
+        val sameHome = effectiveOriginHomeId == targetHomeId
+
+        var targetSections = getSectionsForHomeOnce(targetHomeId)
+        val resolvedTargetSectionId = resolveDragDropTargetSectionId(targetSections, targetSectionId)
+            ?: if (targetSectionId != null) {
+                return false
+            } else {
+                DashboardSectionEntity(
+                    id = "sec_${targetHomeId}_general",
+                    homeId = targetHomeId,
+                    title = "General",
+                    sortOrder = 0,
+                ).also { created ->
+                    upsertSection(created)
+                    targetSections = targetSections + created
+                }.id
+            }
+        val resolvedTargetSection = targetSections.first { it.id == resolvedTargetSectionId }
+
+        val originItems = getForHome(effectiveOriginHomeId)
+        val targetItems = if (sameHome) originItems else getForHome(targetHomeId)
+        val originSections = if (sameHome) targetSections else getSectionsForHomeOnce(effectiveOriginHomeId)
+
+        val updates = planCommitDragDrop(
+            movedItem = movedItem,
+            originHomeId = originHomeId,
+            targetHomeId = targetHomeId,
+            resolvedTargetSectionId = resolvedTargetSection.id,
+            targetIndex = targetIndex,
+            originOrderedItemIds = originOrderedItemIds,
+            originItems = originItems,
+            originSections = originSections,
+            targetItems = targetItems,
+            targetSections = targetSections,
+        )
+        if (updates.isNotEmpty()) {
+            upsertGridItems(updates)
+        }
+        return true
     }
 
     // ── Custom Actions ────────────────────────────────────────────────────────
