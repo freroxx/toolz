@@ -150,6 +150,10 @@ class LivingFrameImporter @Inject constructor(
         onProgress: (Float) -> Unit = {}
     ): LivingFrameImportResult = withContext(Dispatchers.IO) {
         importLock.withLock {
+            repo.ensureLoaded()
+            if (repo.isLoadFailed()) {
+                throw IOException(context.getString(R.string.lw_library_failed))
+            }
             val movie = decodeMovieToWriter(uri, quality, onProgress)
             if (movie != null) return@withLock finishAnimated(movie, onProgress, uri)
 
@@ -192,11 +196,19 @@ class LivingFrameImporter @Inject constructor(
         val probe = probeVideo(uri)
         return withContext(Dispatchers.IO) {
             importLock.withLock {
+                repo.ensureLoaded()
+                if (repo.isLoadFailed()) {
+                    throw IOException(context.getString(R.string.lw_library_failed))
+                }
                 val duration = probe?.durationMs?.takeIf { it > 0L }
-                val minLen = minOf(500L, duration ?: 500L).coerceAtLeast(150L)
-                val len = lengthMs.coerceIn(minLen, LivingFramesRepository.MAX_CLIP_MS)
-                    .coerceAtMost(duration ?: LivingFramesRepository.MAX_CLIP_MS)
-                    .coerceAtLeast(150L)
+                // The window must never exceed the real clip: a 100 ms clip
+                // requested at 200 ms fits in 100 ms, not a 150 ms floor.
+                val len = if (duration != null) {
+                    lengthMs.coerceIn(1L, LivingFramesRepository.MAX_CLIP_MS)
+                        .coerceAtMost(duration)
+                } else {
+                    lengthMs.coerceIn(150L, LivingFramesRepository.MAX_CLIP_MS)
+                }
                 val start = if (duration != null) {
                     startMs.coerceIn(0L, (duration - len).coerceAtLeast(0L))
                 } else {
@@ -237,6 +249,10 @@ class LivingFrameImporter @Inject constructor(
         onProgress: (Float) -> Unit = {}
     ): LivingFrameImportResult = withContext(Dispatchers.IO) {
         importLock.withLock {
+            repo.ensureLoaded()
+            if (repo.isLoadFailed()) {
+                throw IOException(context.getString(R.string.lw_library_failed))
+            }
             val bmp = loadDownscaled(uri, quality.photoSide)
                 ?: throw IllegalArgumentException(context.getString(R.string.lw_import_image_failed))
             val writer = newWriter(maxFrames = 1, quality = quality)
@@ -262,6 +278,10 @@ class LivingFrameImporter @Inject constructor(
         onProgress: (Float) -> Unit = {}
     ): LivingFrameImportResult = withContext(Dispatchers.IO) {
         importLock.withLock {
+            repo.ensureLoaded()
+            if (repo.isLoadFailed()) {
+                throw IOException(context.getString(R.string.lw_library_failed))
+            }
             val picked = uris.take(LivingFramesRepository.MAX_SLIDES)
             require(picked.isNotEmpty()) { context.getString(R.string.lw_import_photos_failed) }
             val writer = newWriter(
@@ -408,6 +428,12 @@ class LivingFrameImporter @Inject constructor(
         )
         var drawable: AnimatedImageDrawable? = null
         try {
+            // AnimatedImageDrawable exposes no duration; learn the real loop
+            // length from the container so a 10 s GIF is sampled over 10 s,
+            // not squeezed into the old fixed three seconds.
+            val sourceDurationMs = AnimatedImageDuration.readDurationMs(
+                runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
+            )
             val src = ImageDecoder.createSource(context.contentResolver, uri)
             val decoded = ImageDecoder.decodeDrawable(src)
             if (decoded !is AnimatedImageDrawable) {
@@ -422,12 +448,27 @@ class LivingFrameImporter @Inject constructor(
             val scale = minOf(1f, side / maxOf(w, h).toFloat())
             val tw = (w * scale).roundToInt().coerceAtLeast(1)
             val th = (h * scale).roundToInt().coerceAtLeast(1)
-            // AnimatedImageDrawable does not expose the clip duration. Sample
-            // three seconds at up to 15 fps instead of the old fixed 12 fps /
-            // 36 frames; slower GIFs would only duplicate frames anyway.
-            val fps = minOf(15, quality.maxCaptureFps)
-            val count = (fps * 3).coerceIn(2, LivingFramesRepository.MAX_FRAMES)
+            // Sample the real loop (clamped to 15 s) when the container
+            // declares one; three seconds was the old blind default.
+            // fps is at least 1 (LivingFrameFps.atMost floors at MIN).
+            val samplingDurationMs = sourceDurationMs?.coerceIn(100L, 15_000L) ?: 3_000L
+            val fps = LivingFrameFps.atMost(
+                minOf(
+                    15f,
+                    quality.maxCaptureFps.toFloat(),
+                    LivingFramesRepository.MAX_FRAMES * 1000f / samplingDurationMs
+                )
+            )
+            val count = (samplingDurationMs / 1000f * fps).roundToInt()
+                .coerceIn(2, LivingFramesRepository.MAX_FRAMES)
+            // Keep the stored duration truthful to the frames that landed.
             writer.setDuration(count * 1000L / fps)
+            if (sourceDurationMs != null && sourceDurationMs > 15_000L) {
+                writer.finishNote = context.getString(
+                    R.string.lw_import_note_animation_truncated,
+                    15
+                )
+            }
             decoded.start()
             for (i in 0 until count) {
                 currentCoroutineContext().ensureActive()
@@ -480,7 +521,7 @@ class LivingFrameImporter @Inject constructor(
                     type = LivingFrameType.PHOTO,
                     fps = 1,
                     sourceLabel = uri.toString(),
-                    note = context.getString(
+                    note = writer.finishNote ?: context.getString(
                         if (writer.count <= 1) R.string.lw_import_note_gif_single
                         else R.string.lw_import_note_image_still
                     )
@@ -494,7 +535,8 @@ class LivingFrameImporter @Inject constructor(
                     type = LivingFrameType.GIF,
                     fps = fps,
                     capturedFps = fps,
-                    sourceLabel = uri.toString()
+                    sourceLabel = uri.toString(),
+                    note = writer.finishNote
                 )
             }
         } catch (t: Throwable) {
@@ -521,7 +563,7 @@ class LivingFrameImporter @Inject constructor(
         )
         try {
             if (useCodec) {
-                codec.extractTo(
+                val emitted = codec.extractTo(
                     uri = uri,
                     startMs = start,
                     lengthMs = len,
@@ -532,6 +574,9 @@ class LivingFrameImporter @Inject constructor(
                     onFrame = { writer.add(it, takeOwnership = false) },
                     onProgress = { onProgress(it * 0.6f) }
                 )
+                // Never publish a truncated codec loop: the catch below
+                // turns this into the retriever fallback.
+                if (emitted < count) throw IOException("Partial video decode")
             } else {
                 retrieverToWriter(uri, start, len, count, quality, writer) {
                     onProgress(it * 0.6f)
@@ -595,12 +640,13 @@ class LivingFrameImporter @Inject constructor(
                     throw e
                 }
                 if (bmp != null) {
-                    writer.add(
-                        downscale(
-                            oriented(bmp, rotation, portrait),
-                            quality.storedSide
-                        )
+                    // downscale takes ownership: it recycles the oriented
+                    // bitmap when scaling (or on OOM, returning null).
+                    val d = downscale(
+                        oriented(bmp, rotation, portrait),
+                        quality.storedSide
                     )
+                    if (d != null) writer.add(d)
                 }
                 onProgress((i + 1) / count.toFloat())
             }
@@ -631,10 +677,15 @@ class LivingFrameImporter @Inject constructor(
             val bitmapPortrait = bitmap.height > bitmap.width
             if (bitmapPortrait == displayPortrait) return bitmap
         }
-        val rotated = Bitmap.createBitmap(
-            bitmap, 0, 0, bitmap.width, bitmap.height,
-            Matrix().apply { postRotate(normalized.toFloat()) }, true
-        )
+        val rotated = try {
+            Bitmap.createBitmap(
+                bitmap, 0, 0, bitmap.width, bitmap.height,
+                Matrix().apply { postRotate(normalized.toFloat()) }, true
+            )
+        } catch (t: Throwable) {
+            runCatching { bitmap.recycle() }
+            throw t
+        }
         if (rotated !== bitmap) bitmap.recycle()
         return rotated
     }
@@ -655,6 +706,11 @@ class LivingFrameImporter @Inject constructor(
         private val id = repo.newId()
         // Staging only: the live directory is created atomically on finish.
         private val dir: File = repo.stagingDir(id).apply { mkdirs() }
+
+        init {
+            repo.trackImport(id)
+        }
+
         private var published = false
         var count: Int = 0
             private set
@@ -669,7 +725,10 @@ class LivingFrameImporter @Inject constructor(
         }
         private var totalBytes = 0L
         private var previousHash: Long? = null
+        private var anchorHash: Long? = null
         private var startUsedBytes = -1L
+        /** Optional user-facing note carried into finish() (e.g. truncated loop). */
+        var finishNote: String? = null
         var hasMotion: Boolean = false
             private set
 
@@ -710,13 +769,45 @@ class LivingFrameImporter @Inject constructor(
                     throw LivingFrameStorageException(context.getString(R.string.lw_import_set_too_large))
                 }
                 val file = File(dir, String.format(Locale.US, "frame_%04d.webp", count))
-                FileOutputStream(file).use { out ->
-                    if (!bitmap.compress(webp(), quality.webpQuality, out)) {
-                        throw IOException(context.getString(R.string.lw_import_frame_encode_failed))
+                try {
+                    FileOutputStream(file).use { out ->
+                        if (!bitmap.compress(webp(), quality.webpQuality, out)) {
+                            // A failed encode on a full device is a storage
+                            // failure, not a codec failure: it must abort
+                            // rather than trigger a fallback decoder retry.
+                            if (context.filesDir.usableSpace <
+                                LivingFramesRepository.MIN_FREE_BYTES
+                            ) {
+                                throw LivingFrameStorageException(
+                                    context.getString(
+                                        R.string.lw_import_need_space,
+                                        LivingFramesRepository.formatBytes(
+                                            LivingFramesRepository.MIN_FREE_BYTES
+                                        )
+                                    )
+                                )
+                            }
+                            throw IOException(context.getString(R.string.lw_import_frame_encode_failed))
+                        }
+                        // No per-frame fsync: these files are staging data until
+                        // finish() publishes the directory. A crash leaves an
+                        // orphan for cleanup, never a half-published set.
                     }
-                    // No per-frame fsync: these files are staging data until
-                    // finish() publishes the directory. A crash leaves an
-                    // orphan for cleanup, never a half-published set.
+                } catch (e: IOException) {
+                    if (e is LivingFrameStorageException) throw e
+                    if (e.message?.contains("No space left", ignoreCase = true) == true) {
+                        throw LivingFrameStorageException(
+                            runCatching {
+                                context.getString(
+                                    R.string.lw_import_need_space,
+                                    LivingFramesRepository.formatBytes(
+                                        LivingFramesRepository.MIN_FREE_BYTES
+                                    )
+                                )
+                            }.getOrElse { e.message ?: "No space left on device" }
+                        )
+                    }
+                    throw e
                 }
                 if (file.length() <= 0L) throw IOException(context.getString(R.string.lw_import_frame_encode_failed))
                 totalBytes += file.length()
@@ -729,14 +820,20 @@ class LivingFrameImporter @Inject constructor(
                     writeCover(bitmap)
                     startUsedBytes += File(dir, "cover.webp").length()
                 }
-                // Compare consecutive frames, not every frame with frame 0.
-                // A slow pan that returns near its start still moves, and a
-                // one-bit dHash change is enough to prove it is not a still.
+                // Motion is consecutive change (bitCount > 1 vs the previous
+                // frame) OR drift from the first tracked frame (bitCount > 8
+                // vs the anchor). The anchor catches a slow pan/drift whose
+                // per-step change never exceeds one bit at a time.
                 val h = hash(bitmap)
-                if (trackMotion && h != null && previousHash != null &&
-                    java.lang.Long.bitCount(h xor previousHash!!) > 1
-                ) {
-                    hasMotion = true
+                if (trackMotion && h != null) {
+                    if (anchorHash == null) anchorHash = h
+                    val consecutiveMoved = previousHash != null &&
+                        java.lang.Long.bitCount(h xor previousHash!!) > 1
+                    val driftedFromAnchor = anchorHash != null &&
+                        java.lang.Long.bitCount(h xor anchorHash!!) > 8
+                    if (consecutiveMoved || driftedFromAnchor) {
+                        hasMotion = true
+                    }
                 }
                 previousHash = h
                 count++
@@ -748,7 +845,14 @@ class LivingFrameImporter @Inject constructor(
         }
 
         private fun writeCover(bitmap: Bitmap) {
-            val cover = downscaleCopy(bitmap, LivingFramesRepository.COVER_SIDE)
+            // On OOM scaling the cover, encode the source directly rather
+            // than aborting an otherwise-good frame write.
+            val cover = try {
+                downscaleCopy(bitmap, LivingFramesRepository.COVER_SIDE)
+            } catch (e: OutOfMemoryError) {
+                Log.w(TAG, "Out of memory scaling the cover; using the source", e)
+                bitmap
+            }
             try {
                 FileOutputStream(File(dir, "cover.webp")).use { out ->
                     if (!cover.compress(webp(), 80, out)) {
@@ -826,21 +930,25 @@ class LivingFrameImporter @Inject constructor(
             // this point could leave new files with old/no metadata, or delete
             // a set that was already published.
             withContext(NonCancellable + Dispatchers.IO) {
-                val previous = repo.publishImport(id)
-                published = true
                 try {
-                    repo.upsert(frame)
-                    // Metadata is now durable; the old copy is disposable. A
-                    // failure here only leaves an orphan for the cleanup pass.
-                    runCatching { previous?.deleteRecursively() }
-                } catch (t: Throwable) {
-                    val target = repo.frameDir(id)
-                    runCatching { target.deleteRecursively() }
-                    if (previous != null && !target.exists() && !previous.renameTo(target)) {
-                        Log.e(TAG, "Could not restore previous files for $id", t)
+                    val previous = repo.publishImport(id)
+                    published = true
+                    try {
+                        repo.upsert(frame)
+                        // Metadata is now durable; the old copy is disposable. A
+                        // failure here only leaves an orphan for the cleanup pass.
+                        runCatching { previous?.deleteRecursively() }
+                    } catch (t: Throwable) {
+                        val target = repo.frameDir(id)
+                        runCatching { target.deleteRecursively() }
+                        if (previous != null && !target.exists() && !previous.renameTo(target)) {
+                            Log.e(TAG, "Could not restore previous files for $id", t)
+                        }
+                        published = false
+                        throw t
                     }
-                    published = false
-                    throw t
+                } finally {
+                    repo.untrackImport(id)
                 }
             }
             return LivingFrameImportResult(frame, note)
@@ -850,6 +958,7 @@ class LivingFrameImporter @Inject constructor(
             // Non-suspending on purpose: this runs from cancellation handlers,
             // where a suspending withContext would throw before deleting.
             if (!published) runCatching { dir.deleteRecursively() }
+            repo.untrackImport(id)
         }
     }
 
@@ -893,29 +1002,50 @@ class LivingFrameImporter @Inject constructor(
                 BitmapFactory.Options().apply { inSampleSize = sample }
             )
         } ?: return null
-        if (Build.VERSION.SDK_INT < 24) return bmp
-        val degrees = try {
+        // Full EXIF orientation (all 8 values), not rotate-only: mirrored
+        // 2/4/5/7 images otherwise stay flipped. The InputStream
+        // ExifInterface constructor does not exist below API 24, so any
+        // Throwable there (including NoSuchMethodError) means "unknown".
+        val orientation = try {
             context.contentResolver.openInputStream(uri)?.use { ins ->
-                when (ExifInterface(ins).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
-                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                    else -> 0f
-                }
-            } ?: 0f
-        } catch (_: Exception) {
-            0f
+                ExifInterface(ins).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
+            } ?: 1
+        } catch (_: Throwable) {
+            1
         }
-        if (degrees == 0f) return bmp
-        val rotated = Bitmap.createBitmap(
-            bmp, 0, 0, bmp.width, bmp.height,
-            Matrix().apply { postRotate(degrees) }, true
-        )
-        if (rotated !== bmp) bmp.recycle()
-        return rotated
+        if (orientation == 1) return bmp
+        // Matrix values are [sx, skewX, tx, skewY, sy, ty] per the EXIF
+        // spec table. createBitmap re-anchors the result, so the pure
+        // linear maps (no translation terms) are sufficient. Orientation
+        // 6 uses the postRotate(90) equivalent [0,-1,0, 1,0,0].
+        val values = when (orientation) {
+            2 -> floatArrayOf(-1f, 0f, 0f, 0f, 1f, 0f)
+            3 -> floatArrayOf(-1f, 0f, 0f, 0f, -1f, 0f)
+            4 -> floatArrayOf(1f, 0f, 0f, 0f, -1f, 0f)
+            5 -> floatArrayOf(0f, 1f, 0f, 1f, 0f, 0f)
+            6 -> floatArrayOf(0f, -1f, 0f, 1f, 0f, 0f)
+            7 -> floatArrayOf(0f, -1f, 0f, -1f, 0f, 0f)
+            8 -> floatArrayOf(0f, 1f, 0f, -1f, 0f, 0f)
+            else -> return bmp
+        }
+        return try {
+            val transformed = Bitmap.createBitmap(
+                bmp, 0, 0, bmp.width, bmp.height,
+                Matrix().apply { setValues(values) }, true
+            )
+            if (transformed !== bmp) bmp.recycle()
+            transformed
+        } catch (_: Exception) {
+            bmp
+        }
     }
 
-    private fun downscale(src: Bitmap, maxSide: Int): Bitmap {
+    /**
+     * Takes ownership of [src]: recycles it when a scaled copy replaces it,
+     * or when scaling runs out of memory (returns null). Never returns the
+     * oversized source as a fallback.
+     */
+    private fun downscale(src: Bitmap, maxSide: Int): Bitmap? {
         val longest = maxOf(src.width, src.height)
         if (longest <= maxSide) return src
         val s = maxSide / longest.toFloat()
@@ -930,7 +1060,8 @@ class LivingFrameImporter @Inject constructor(
             scaled
         } catch (e: OutOfMemoryError) {
             Log.w(TAG, "Out of memory scaling a frame", e)
-            src
+            runCatching { if (!src.isRecycled) src.recycle() }
+            null
         }
     }
 
@@ -954,50 +1085,52 @@ class LivingFrameImporter @Inject constructor(
             Bitmap.CompressFormat.WEBP
         }
 
-    private fun isBlank(bmp: Bitmap): Boolean = try {
-        val w = bmp.width
-        val h = bmp.height
-        if (w <= 0 || h <= 0 || bmp.isRecycled) {
-            true
-        } else {
-            val step = maxOf(1, minOf(w, h) / 16)
-            var seen = false
-            var y = 0
-            while (y < h && !seen) {
-                var x = 0
-                while (x < w) {
-                    if ((bmp.getPixel(x, y) ushr 24) > 8) {
-                        seen = true
-                        break
-                    }
-                    x += step
-                }
-                y += step
+    private fun isBlank(bmp: Bitmap): Boolean {
+        var copy: Bitmap? = null
+        return try {
+            if (bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) {
+                true
+            } else {
+                // Downscale first, then scan every pixel of the small copy:
+                // a sparse grid could step over a thin drawing entirely.
+                // downscaleCopy returns bmp itself when already small; only
+                // a distinct copy is ours to recycle (in finally below).
+                copy = downscaleCopy(bmp, 128)
+                val c = copy!!
+                val px = IntArray(c.width * c.height)
+                c.getPixels(px, 0, c.width, 0, 0, c.width, c.height)
+                px.none { (it ushr 24) > 8 }
             }
-            !seen
+        } catch (_: Exception) {
+            true
+        } finally {
+            copy?.let { if (it !== bmp && !it.isRecycled) it.recycle() }
         }
-    } catch (_: Exception) {
-        true
     }
 
-    private fun hash(bmp: Bitmap): Long? = try {
-        val tiny = Bitmap.createScaledBitmap(bmp, 8, 8, true)
-        val px = IntArray(64)
-        tiny.getPixels(px, 0, 8, 0, 0, 8, 8)
-        if (tiny !== bmp) tiny.recycle()
-        val lum = IntArray(64) { i ->
-            val p = px[i]
-            (((p shr 16) and 0xFF) * 3 + ((p shr 8) and 0xFF) * 4 + (p and 0xFF)) / 8
+    private fun hash(bmp: Bitmap): Long? {
+        var tiny: Bitmap? = null
+        return try {
+            tiny = Bitmap.createScaledBitmap(bmp, 8, 8, true)
+            val px = IntArray(64)
+            tiny!!.getPixels(px, 0, 8, 0, 0, 8, 8)
+            val lum = IntArray(64) { i ->
+                val p = px[i]
+                (((p shr 16) and 0xFF) * 3 + ((p shr 8) and 0xFF) * 4 + (p and 0xFF)) / 8
+            }
+            val avg = lum.sum() / 64
+            var h = 0L
+            for (v in lum) {
+                h = h shl 1
+                if (v > avg) h = h or 1L
+            }
+            h
+        } catch (_: Exception) {
+            null
+        } finally {
+            // Recycle even when getPixels threw, not only on the happy path.
+            tiny?.let { if (it !== bmp && !it.isRecycled) it.recycle() }
         }
-        val avg = lum.sum() / 64
-        var h = 0L
-        for (v in lum) {
-            h = h shl 1
-            if (v > avg) h = h or 1L
-        }
-        h
-    } catch (_: Exception) {
-        null
     }
 
     companion object {

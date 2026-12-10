@@ -37,6 +37,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -101,6 +102,19 @@ class LivingFrameCodecExtractor @Inject constructor(
 
             val mime = format.getString(MediaFormat.KEY_MIME) ?: "video/avc"
             codec = MediaCodec.createDecoderByType(mime)
+            // Only SDR primaries are handled by the YUV->JPEG path below;
+            // BT.2020/HDR would come out with badly wrong colours. There
+            // is no COLOR_STANDARD_BT601 constant: BT.601 splits into
+            // PAL (2) / NTSC (4), and 1 is BT.709. 0 is unspecified.
+            if (format.containsKey(MediaFormat.KEY_COLOR_STANDARD)) {
+                val std = format.getInteger(MediaFormat.KEY_COLOR_STANDARD)
+                val supportedSdr = std == MediaFormat.COLOR_STANDARD_BT709 ||
+                    std == MediaFormat.COLOR_STANDARD_BT601_PAL ||
+                    std == MediaFormat.COLOR_STANDARD_BT601_NTSC
+                if (std != 0 && !supportedSdr) {
+                    throw IOException("Unsupported colour standard $std; retriever fallback")
+                }
+            }
             codec.configure(format, null, null, 0)
             codec.start()
 
@@ -110,9 +124,16 @@ class LivingFrameCodecExtractor @Inject constructor(
             // 1080p test clip). Expand once per stream before encoding. When
             // the container does not declare a range, inspect the first
             // decoded luma plane instead of guessing.
+            // Unspecified (0) means "detect from the first frame", not
+            // "limited": only an explicit LIMITED enables expansion, only
+            // an explicit FULL suppresses it.
             val range = RangeState(
                 if (format.containsKey(MediaFormat.KEY_COLOR_RANGE)) {
-                    format.getInteger(MediaFormat.KEY_COLOR_RANGE) != MediaFormat.COLOR_RANGE_FULL
+                    when (format.getInteger(MediaFormat.KEY_COLOR_RANGE)) {
+                        MediaFormat.COLOR_RANGE_LIMITED -> true
+                        MediaFormat.COLOR_RANGE_FULL -> false
+                        else -> null
+                    }
                 } else {
                     null
                 }
@@ -179,13 +200,27 @@ class LivingFrameCodecExtractor @Inject constructor(
                             }
                             prevPts = info.presentationTimeUs
                             val toleranceUs = (frameDeltaUs / 2).coerceAtLeast(1_000L)
+                            // Bound lateness too: without it the first frame
+                            // past every target filled the whole loop (or a
+                            // frame seconds late was stamped onto all
+                            // remaining slots). A frame may be at most one
+                            // target slot late for the target it covers.
+                            val maxLateUs = maxOf(
+                                toleranceUs,
+                                lengthUs / count.coerceAtLeast(1)
+                            )
                             // One decoded picture can satisfy several targets
                             // (slow clips or a low requested fps).
                             var covered = 0
-                            while (next + covered < count &&
-                                info.presentationTimeUs + toleranceUs >= targets[next + covered]
-                            ) {
-                                covered++
+                            while (next + covered < count) {
+                                val target = targets[next + covered]
+                                if (info.presentationTimeUs + toleranceUs >= target &&
+                                    info.presentationTimeUs - target <= maxLateUs
+                                ) {
+                                    covered++
+                                } else {
+                                    break
+                                }
                             }
                             if (covered > 0) {
                                 val bmp = yuvToBitmap(codec, outIdx, targetSide, rotation, range)
@@ -215,14 +250,17 @@ class LivingFrameCodecExtractor @Inject constructor(
                     runCatching {
                         val outFormat = codec.outputFormat
                         if (outFormat.containsKey(MediaFormat.KEY_COLOR_RANGE)) {
-                            range.expand = outFormat.getInteger(MediaFormat.KEY_COLOR_RANGE) !=
-                                    MediaFormat.COLOR_RANGE_FULL
+                            range.expand = when (outFormat.getInteger(MediaFormat.KEY_COLOR_RANGE)) {
+                                MediaFormat.COLOR_RANGE_LIMITED -> true
+                                MediaFormat.COLOR_RANGE_FULL -> false
+                                else -> null
+                            }
                         }
                     }
                 }
                 if (inputEos && SystemClock.elapsedRealtime() - lastOutputAt > 5_000L) break
             }
-            require(emitted > 0) { "Decoder produced no frames" }
+            require(emitted >= count) { "Decoder produced $emitted of $count frames" }
             emitted
         } finally {
             runCatching { codec?.stop() }
@@ -238,6 +276,10 @@ class LivingFrameCodecExtractor @Inject constructor(
         rotation: Int,
         range: RangeState
     ): Bitmap? {
+        // [owned] is the bitmap this call currently owns; the outer catch
+        // recycles it so a failed scale/rotate never leaks the decoded
+        // frame. On the happy path [owned] is the returned bitmap.
+        var owned: Bitmap? = null
         return try {
             val image = codec.getOutputImage(index) ?: return null
             try {
@@ -249,6 +291,9 @@ class LivingFrameCodecExtractor @Inject constructor(
                 val nv21 = yuv420ToNv21(
                     image, crop.left, crop.top, w, h, expand
                 ) ?: return null
+                // Guard the ByteArrayOutputStream initial capacity (and the
+                // w*h arithmetic behind it) against Int overflow.
+                if (w.toLong() * h.toLong() > Int.MAX_VALUE - 8L) return null
                 val stream = ByteArrayOutputStream(w * h)
                 val ok = YuvImage(nv21, ImageFormat.NV21, w, h, null)
                     .compressToJpeg(Rect(0, 0, w, h), 95, stream)
@@ -264,6 +309,7 @@ class LivingFrameCodecExtractor @Inject constructor(
                     bytes, 0, bytes.size,
                     BitmapFactory.Options().apply { inSampleSize = sample }
                 ) ?: return null
+                owned = bmp
                 val side = maxOf(bmp.width, bmp.height)
                 if (side > targetSide) {
                     val s = targetSide / side.toFloat()
@@ -273,16 +319,22 @@ class LivingFrameCodecExtractor @Inject constructor(
                         (bmp.height * s).toInt().coerceAtLeast(1),
                         true
                     )
-                    if (scaled !== bmp) bmp.recycle()
-                    bmp = scaled
+                    if (scaled !== bmp) {
+                        bmp.recycle()
+                        bmp = scaled
+                        owned = scaled
+                    }
                 }
                 if (rotation % 360 != 0) {
                     val rotated = Bitmap.createBitmap(
                         bmp, 0, 0, bmp.width, bmp.height,
                         Matrix().apply { postRotate(rotation.toFloat()) }, true
                     )
-                    if (rotated !== bmp) bmp.recycle()
-                    bmp = rotated
+                    if (rotated !== bmp) {
+                        bmp.recycle()
+                        bmp = rotated
+                        owned = rotated
+                    }
                 }
                 bmp
             } finally {
@@ -290,8 +342,10 @@ class LivingFrameCodecExtractor @Inject constructor(
             }
         } catch (e: OutOfMemoryError) {
             Log.w(TAG, "Out of memory decoding a video frame", e)
+            owned?.let { if (!it.isRecycled) runCatching { it.recycle() } }
             null
         } catch (_: Exception) {
+            owned?.let { if (!it.isRecycled) runCatching { it.recycle() } }
             null
         }
     }
@@ -302,21 +356,50 @@ class LivingFrameCodecExtractor @Inject constructor(
      * inside that window. Sample the plane instead of scanning every pixel.
      */
     private fun detectLimitedRange(image: Image): Boolean {
-        val yBuf = image.planes[0].buffer
-        val start = yBuf.position()
-        val end = yBuf.limit()
-        if (end <= start) return true
-        val step = ((end - start) / 4096).coerceAtLeast(1)
-        var min = 255
-        var max = 0
-        var i = start
-        while (i < end) {
-            val v = yBuf.get(i).toInt() and 0xFF
-            if (v < min) min = v
-            if (v > max) max = v
-            i += step
+        // Sample only inside the crop rect: padding outside it (stride
+        // slack, uncropped coded area) can hold values that would flip
+        // the verdict, and a flat scan of the whole plane buffer walks
+        // far more than the displayed picture.
+        return try {
+            val planes = image.planes
+            if (planes.isEmpty()) return true
+            val plane = planes[0]
+            val yBuf = plane.buffer ?: return true
+            val crop = image.cropRect
+            val rowStride = plane.rowStride
+            val pixelStride = plane.pixelStride
+            val cropW = crop.width()
+            val cropH = crop.height()
+            if (rowStride <= 0 || pixelStride <= 0 || cropW <= 0 || cropH <= 0) {
+                return true
+            }
+            val limit = yBuf.limit()
+            // Step rows/cols so roughly 4096 pixels are sampled.
+            var step = 1
+            while ((cropW / step).toLong() * (cropH / step).toLong() > 4096L) step++
+            var min = 255
+            var max = 0
+            var sampled = false
+            var row = 0
+            while (row < cropH) {
+                var col = 0
+                while (col < cropW) {
+                    val idx = (crop.top + row) * rowStride + (crop.left + col) * pixelStride
+                    if (idx >= 0 && idx < limit) {
+                        val v = yBuf.get(idx).toInt() and 0xFF
+                        if (v < min) min = v
+                        if (v > max) max = v
+                        sampled = true
+                    }
+                    col += step
+                }
+                row += step
+            }
+            if (!sampled) return true
+            min >= 12 && max <= 239
+        } catch (_: Exception) {
+            true
         }
-        return min >= 12 && max <= 239
     }
 
     private fun yuv420ToNv21(
@@ -328,6 +411,8 @@ class LivingFrameCodecExtractor @Inject constructor(
         expandLimitedRange: Boolean
     ): ByteArray? {
         return try {
+            // Guard the w*h*3/2 allocation against Int overflow.
+            if (w.toLong() * h.toLong() * 3L / 2L > Int.MAX_VALUE) return null
             val planes = image.planes
             if (planes.size < 3) return null
             val nv21 = ByteArray(w * h + w * h / 2)
