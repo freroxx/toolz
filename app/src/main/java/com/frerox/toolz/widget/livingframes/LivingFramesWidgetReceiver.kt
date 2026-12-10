@@ -61,6 +61,17 @@ class LivingFramesWidgetReceiver : AppWidgetProvider() {
         LivingFramesWatchdogWorker.cancel(context)
     }
 
+    override fun onRestored(context: Context, oldIds: IntArray, newIds: IntArray) {
+        super.onRestored(context, oldIds, newIds)
+        val r = repo(context)
+        oldIds.zip(newIds).forEach { (old, new) ->
+            r?.migrateBinding(old, new)
+            LivingFramesSlideshow.migrate(context, old, new)
+            LivingFramesPause.migrate(context, old, new)
+            LivingFramesWidgetHelper.clearInfo(context, old)
+        }
+    }
+
     override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
         LivingFramesRenderWorker.enqueue(context, ids)
         LivingFramesWatchdogWorker.schedule(context)
@@ -73,7 +84,7 @@ class LivingFramesWidgetReceiver : AppWidgetProvider() {
         appWidgetId: Int,
         newOptions: Bundle
     ) {
-        LivingFramesRenderWorker.enqueue(context, appWidgetId, delayMs = 400L)
+        LivingFramesRenderWorker.enqueue(context, appWidgetId, delayMs = 800L)
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {

@@ -122,6 +122,7 @@ class ToolzApplication : Application(), Configuration.Provider {
         // screen teardown without ever double-subscribing the inbox channel.
         whisperNotificationMonitor.start()
         schedulePurgeShotReschedule()
+        runCatching { com.frerox.toolz.worker.LivingFramesWatchdogWorker.scheduleReconcile(this) }
         com.frerox.toolz.worker.ClipboardCleanupWorker.schedule(this)
         // Keep ShizukuHelper.masterEnabled synced with Settings → Shizuku, Sui & Root.
         appScope.launch {

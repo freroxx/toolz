@@ -22,10 +22,13 @@ import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.frerox.toolz.data.livingframes.LivingFramesRepository
+import com.frerox.toolz.widget.livingframes.LivingFramesPause
 import com.frerox.toolz.widget.livingframes.LivingFramesSlideshow
 import com.frerox.toolz.widget.livingframes.LivingFramesWidgetHelper
 import dagger.assisted.Assisted
@@ -77,27 +80,50 @@ class LivingFramesWatchdogWorker @AssistedInject constructor(
 
             ids.forEach { id ->
                 try {
-                    val frame = repo.boundFrame(id)?.let { repo.get(it) }
-                    val info = LivingFramesWidgetHelper.readInfo(ctx, id)
-                    if (frame == null) {
-                        LivingFramesRenderWorker.enqueue(ctx, id)
-                    } else {
-                        val moved = if (frame.isSlideshow) {
-                            LivingFramesSlideshow.ensureScheduled(ctx, id, frame)
-                        } else {
-                            false
+                    val binding = repo.boundFrame(id)
+                    when {
+                        binding == LivingFramesRepository.DELETED_WIDGET_BINDING -> {
+                            // Tombstoned: the deleted placeholder is already up.
                         }
-                        if (moved ||
-                            info == null ||
-                            info.error != null ||
-                            info.renderVersion < LivingFramesWidgetHelper.RENDER_VERSION
-                        ) {
-                            // Renders from an older build may still have the
-                            // frame-zero flash or over-scaled corners; refresh
-                            // them once after an upgrade. A slideshow that
-                            // advanced after a missed alarm also needs its new
-                            // photo pushed immediately.
-                            LivingFramesRenderWorker.enqueue(ctx, id)
+                        binding == null -> {
+                            // Unconfigured: onUpdate rendered the placeholder.
+                        }
+                        else -> {
+                            val frame = repo.get(binding)
+                            if (frame == null) {
+                                // Binding points at a missing set; refresh
+                                // tombstones it.
+                                LivingFramesRenderWorker.enqueue(ctx, id)
+                            } else {
+                                val info = LivingFramesWidgetHelper.readInfo(ctx, id)
+                                val moved = if (frame.isSlideshow) {
+                                    LivingFramesSlideshow.ensureScheduled(ctx, id, frame)
+                                } else {
+                                    false
+                                }
+                                val settingsMismatch = info != null &&
+                                    info.settingsHash.isNotEmpty() &&
+                                    info.settingsHash != LivingFramesWidgetHelper.settingsHash(frame)
+                                val pausedMismatch = frame.isAnimated && info != null &&
+                                    info.paused != (LivingFramesPause.point(ctx, id) != null)
+                                val posMismatch = frame.isSlideshow && info != null &&
+                                    info.slideshowPos >= 0 &&
+                                    info.slideshowPos !=
+                                        LivingFramesSlideshow.currentPosition(ctx, id)
+                                if (moved ||
+                                    info == null ||
+                                    // Bound widgets that failed to render get one
+                                    // healing attempt per watchdog pass; unbound
+                                    // placeholders above never reach this branch.
+                                    info.error != null ||
+                                    info.renderVersion < LivingFramesWidgetHelper.RENDER_VERSION ||
+                                    settingsMismatch ||
+                                    pausedMismatch ||
+                                    posMismatch
+                                ) {
+                                    LivingFramesRenderWorker.enqueue(ctx, id)
+                                }
+                            }
                         }
                     }
                 } catch (e: CancellationException) {
@@ -134,6 +160,16 @@ class LivingFramesWatchdogWorker @AssistedInject constructor(
 
         fun cancel(context: Context) {
             runCatching { WorkManager.getInstance(context).cancelUniqueWork(UNIQUE) }
+        }
+
+        fun scheduleReconcile(context: Context) {
+            runCatching {
+                WorkManager.getInstance(context).enqueueUniqueWork(
+                    "living_frames_reconcile",
+                    ExistingWorkPolicy.REPLACE,
+                    OneTimeWorkRequestBuilder<LivingFramesWatchdogWorker>().build()
+                )
+            }
         }
     }
 }

@@ -33,6 +33,7 @@ import com.frerox.toolz.data.livingframes.LivingFrameFit
 import com.frerox.toolz.data.livingframes.LivingFrameLoopTransition
 import com.frerox.toolz.data.livingframes.LivingFrameType
 import com.frerox.toolz.data.livingframes.LivingFrameEngine
+import com.frerox.toolz.data.livingframes.LivingFrameFps
 import com.frerox.toolz.data.livingframes.LivingFrameQuality
 import com.frerox.toolz.data.livingframes.LivingFrameRenderer
 import com.frerox.toolz.data.livingframes.LivingFrameResolution
@@ -152,11 +153,14 @@ private class LivingFramesFactory(
     private val intent: Intent
 ) : RemoteViewsService.RemoteViewsFactory {
 
-    private val repo: LivingFramesRepository? by lazy {
-        try {
+    @Volatile private var repoCache: LivingFramesRepository? = null
+
+    private fun repoOrNull(): LivingFramesRepository? {
+        repoCache?.let { return it }
+        return try {
             EntryPointAccessors.fromApplication(
                 context.applicationContext, LivingFramesEntryPoint::class.java
-            ).livingFramesRepository()
+            ).livingFramesRepository().also { repoCache = it }
         } catch (t: Throwable) {
             Log.w(TAG, "Couldn't reach the Living Widgets repository", t)
             null
@@ -214,12 +218,15 @@ private class LivingFramesFactory(
         (if (fromExtra >= 0) fromExtra else fromUri).coerceAtLeast(0)
     }
 
+    private val uriFps: Int =
+        intent.data?.pathSegments?.getOrNull(3)?.toIntOrNull() ?: 0
+
     override fun onCreate() {
         if (registered.compareAndSet(false, true)) ACTIVE_FACTORIES.incrementAndGet()
     }
 
     override fun onDataSetChanged() {
-        val repository = repo
+        val repository = repoOrNull()
         if (repository == null || appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
             retire()
             return
@@ -233,7 +240,7 @@ private class LivingFramesFactory(
             return
         }
 
-        val rate = LivingFrameEngine.playbackFps(current)
+        val rate = if (uriFps in LivingFrameFps.STEPS) uriFps else LivingFrameEngine.playbackFps(current)
         val baseSteps = LivingFrameEngine.displaySteps(current, rate)
         val rotated = LivingFrameEngine.rotateSteps(baseSteps, startIndex)
         if (rotated.isEmpty()) {
@@ -269,7 +276,9 @@ private class LivingFramesFactory(
         }
 
         // Size the cache from real numbers, not a frame-count guess.
-        val budget = budgetBytes()
+        val budget = budgetBytes(
+            LivingFramesWidgetHelper.allWidgetIdsOrNull(context)?.size ?: 0
+        )
         val unique = steps.toHashSet().size
         val pixels = outW.toLong() * outH
         val frameBytes = pixels * if (rgb565) 2L else 4L
@@ -288,7 +297,9 @@ private class LivingFramesFactory(
         }
 
         val proxyDir = if (current.type == LivingFrameType.VIDEO && current.fit == LivingFrameFit.FILL) {
-            proxies.dirFor(current.id, outW, outH)
+            val fingerprint =
+                "${current.frameCount}x${current.width}x${current.height}x${current.createdAt}"
+            proxies.dirFor(current.id, outW, outH, fingerprint)
         } else {
             null
         }
@@ -316,8 +327,8 @@ private class LivingFramesFactory(
 
         // The loading view and the first child should be ready before the
         // host asks, then the workers run ahead of the playhead.
-        obtain(s, steps[0], FIRST_FRAME_WAIT_MS)?.let { last = it }
         schedule(s)
+        obtain(s, steps[0], FIRST_FRAME_WAIT_MS)?.let { last = it }
         if (proxyDir != null) {
             try {
                 executor.execute {
@@ -410,7 +421,7 @@ private class LivingFramesFactory(
                 return finish(s, it)
             }
         }
-        val repository = repo ?: return null
+        val repository = repoOrNull() ?: return null
         val required = LivingFrameEngine.requiredSourceSide(
             s.outW, s.outH, s.frame.width, s.frame.height, s.frame.fit
         )
@@ -421,7 +432,7 @@ private class LivingFramesFactory(
             if (proxyDir != null) {
                 val base = LivingFrameRenderer.renderBase(src, s.frame, s.outW, s.outH, s.rgb565)
                 // Next pass (and the next process start) skips the big decode.
-                if (s.proxyWritable) proxies.write(proxyDir, step.from, base)
+                if (s.proxyWritable && proxies.hasSpace()) proxies.write(proxyDir, step.from, base)
                 finish(s, base)
             } else {
                 LivingFrameRenderer.renderWidget(
@@ -441,7 +452,7 @@ private class LivingFramesFactory(
 
     /** Seam crossfade. Only a handful of steps per loop take this path. */
     private fun produceBlend(s: Session, step: LivingFrameEngine.DisplayStep): Bitmap? {
-        val repository = repo ?: return null
+        val repository = repoOrNull() ?: return null
         val required = LivingFrameEngine.requiredSourceSide(
             s.outW, s.outH, s.frame.width, s.frame.height, s.frame.fit
         )
@@ -661,9 +672,10 @@ private class LivingFramesFactory(
         val PLACEHOLDER_COLOR = Color.rgb(24, 24, 24)
         val ACTIVE_FACTORIES = AtomicInteger(0)
 
-        fun budgetBytes(): Long {
+        fun budgetBytes(livingCount: Int): Long {
             val total = minOf(Runtime.getRuntime().maxMemory() / 6L, MAX_TOTAL_CACHE)
-            return total / ACTIVE_FACTORIES.get().coerceAtLeast(1)
+            val divisor = maxOf(ACTIVE_FACTORIES.get(), livingCount, 1)
+            return total / divisor
         }
     }
 }
@@ -672,5 +684,8 @@ private class LivingFramesFactory(
 internal fun livingFramesAdapterUri(
     appWidgetId: Int,
     frameId: String,
-    startIndex: Int = 0
-): Uri = Uri.parse("toolz://living-frames/$appWidgetId/$frameId/${startIndex.coerceAtLeast(0)}")
+    startIndex: Int = 0,
+    fps: Int = 0
+): Uri = Uri.parse(
+    "toolz://living-frames/$appWidgetId/$frameId/${startIndex.coerceAtLeast(0)}/$fps"
+)

@@ -39,17 +39,26 @@ object LivingFramesSlideshow {
 
     val INTERVALS_MIN = listOf(1, 5, 15, 30, 60, 180, 360, 720, 1440)
 
-    fun intervalLabel(mins: Int): String = when (mins) {
-        1 -> "1 min"
-        5 -> "5 min"
-        15 -> "15 min"
-        30 -> "30 min"
-        60 -> "1 hour"
-        180 -> "3 hours"
-        360 -> "6 hours"
-        720 -> "12 hours"
-        1440 -> "Daily"
-        else -> if (mins % 60 == 0) "${mins / 60} h" else "$mins min"
+    /** How a "next photo in …" label decomposes; localized by the caller. */
+    sealed interface NextParts {
+        data object UnderMinute : NextParts
+        data class Minutes(val minutes: Int) : NextParts
+        data class Hours(val hours: Int, val minutes: Int) : NextParts
+    }
+
+    /**
+     * Splits a delay into display parts. Minutes round up ("119 s" reads as
+     * 2 min, not 1), and an exact hour stays an hour with zero minutes so the
+     * caller can drop the trailing "0 min".
+     */
+    fun nextParts(ms: Long): NextParts {
+        if (ms < 60_000L) return NextParts.UnderMinute
+        val totalMinutes = (ms + 59_999L) / 60_000L
+        return if (totalMinutes < 60L) {
+            NextParts.Minutes(totalMinutes.toInt())
+        } else {
+            NextParts.Hours((totalMinutes / 60L).toInt(), (totalMinutes % 60L).toInt())
+        }
     }
 
     private fun prefs(context: Context) =
@@ -73,7 +82,7 @@ object LivingFramesSlideshow {
             prefs(context).edit()
                 .putInt("mins_$appWidgetId", mins)
                 .putLong("next_$appWidgetId", next)
-                .apply()
+                .commit()
             armAt(context, appWidgetId, next)
         } catch (_: Exception) {
         }
@@ -138,6 +147,32 @@ object LivingFramesSlideshow {
     private fun seed(appWidgetId: Int, frame: LivingFrame): Long =
         frame.createdAt xor (appWidgetId.toLong() * 0x9E3779B97F4A7C15uL.toLong())
 
+    fun currentPosition(context: Context, appWidgetId: Int): Int =
+        prefs(context).getInt("pos_$appWidgetId", 0)
+
+    fun migrate(context: Context, oldId: Int, newId: Int) {
+        if (oldId == newId) return
+        val p = prefs(context)
+        val mins = p.getInt("mins_$oldId", 0)
+        val next = p.getLong("next_$oldId", 0L)
+        val pos = p.getInt("pos_$oldId", 0)
+        p.edit()
+            .putInt("mins_$newId", mins)
+            .putLong("next_$newId", next)
+            .putInt("pos_$newId", pos)
+            .remove("mins_$oldId")
+            .remove("next_$oldId")
+            .remove("pos_$oldId")
+            .commit()
+        try {
+            context.getSystemService(AlarmManager::class.java)?.cancel(pending(context, oldId))
+        } catch (_: Exception) {
+        }
+        if (next > 0L) {
+            armAt(context, newId, next)
+        }
+    }
+
     fun currentIndex(context: Context, appWidgetId: Int, frame: LivingFrame): Int =
         LivingFrameEngine.slideIndex(
             prefs(context).getInt("pos_$appWidgetId", 0),
@@ -147,9 +182,10 @@ object LivingFramesSlideshow {
         )
 
     /** Moves to the next photo and returns its index. */
+    @Synchronized
     fun advance(context: Context, appWidgetId: Int, frame: LivingFrame): Int {
         val pos = prefs(context).getInt("pos_$appWidgetId", 0) + 1
-        prefs(context).edit().putInt("pos_$appWidgetId", pos).apply()
+        prefs(context).edit().putInt("pos_$appWidgetId", pos).commit()
         return LivingFrameEngine.slideIndex(
             pos, frame.frameCount, frame.shuffle, seed(appWidgetId, frame)
         )
@@ -178,15 +214,18 @@ object LivingFramesSlideshow {
     fun nextLabel(context: Context, appWidgetId: Int): String? {
         val ms = nextInMs(context, appWidgetId)
         if (ms < 0) return null
-        val mins = ms / 60_000L
-        return when {
-            ms < 60_000L -> context.getString(R.string.lw_next_under_minute)
-            mins < 60L -> context.getString(R.string.lw_next_min, mins.toInt())
-            else -> context.getString(
-                R.string.lw_next_hours_min,
-                (mins / 60).toInt(),
-                (mins % 60).toInt()
-            )
+        return when (val parts = nextParts(ms)) {
+            NextParts.UnderMinute -> context.getString(R.string.lw_next_under_minute)
+            is NextParts.Minutes -> context.getString(R.string.lw_next_min, parts.minutes)
+            is NextParts.Hours -> if (parts.minutes == 0) {
+                context.getString(R.string.lw_next_hours, parts.hours)
+            } else {
+                context.getString(
+                    R.string.lw_next_hours_min,
+                    parts.hours,
+                    parts.minutes
+                )
+            }
         }
     }
 }

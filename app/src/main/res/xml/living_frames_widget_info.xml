@@ -2,6 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/living_frames_widget_static"
     android:previewLayout="@layout/living_frames_widget_preview"
+    android:previewImage="@drawable/ic_widget_play"
     android:label="@string/widget_living_frames_label"
     android:description="@string/widget_living_frames_desc"
     android:minWidth="110dp"
