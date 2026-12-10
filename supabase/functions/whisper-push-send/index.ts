@@ -275,7 +275,34 @@ async function targetsForUser(env: GroupPushEnv, userId: string): Promise<PushTa
       keysP256dh: typeof row?.keys_p256dh === "string" ? row.keys_p256dh : "",
       keysAuth: typeof row?.keys_auth === "string" ? row.keys_auth : "",
     }))
-    .filter((t: PushTarget) => t.endpoint.startsWith("https://"));
+    .filter((t: PushTarget) => isAllowedPushEndpoint(t.provider, t.endpoint));
+}
+
+/**
+ * SSRF shape filter (audit M4): https only, no URL credentials, hostname must
+ * be a public DNS name (contains a dot, not localhost/.local, no IP-literal —
+ * v4 literal by regex, v6 brackets fail the hostname charset). Mirrors the
+ * whisper_push_targets_endpoint_shape SQL constraint; exact host lists are
+ * deliberately NOT used (plain distributors are self-hostable by design).
+ * Residual: DNS rebinding to private IPs via attacker domains is not
+ * solvable in-edge without resolver pinning.
+ */
+function isAllowedPushEndpoint(provider: string, endpoint: string): boolean {
+  if (endpoint.length > 2048 || /\s/.test(endpoint)) return false;
+  let u: URL;
+  try {
+    u = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "https:") return false;
+  if (u.username || u.password) return false;
+  const host = u.hostname.toLowerCase();
+  if (!host.includes(".")) return false;
+  if (host === "localhost" || host.endsWith(".local")) return false;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return false;
+  if (!/^[a-z0-9.-]+$/.test(host)) return false;
+  return provider === "webpush" || provider === "plain";
 }
 
 async function profileName(env: GroupPushEnv, userId: string): Promise<string> {
@@ -640,6 +667,9 @@ async function sendToTarget(
         Urgency: "high",
       },
       body: encrypted,
+      // Manual redirects: a 3xx must never bounce the push POST (with its
+      // VAPID header) to an arbitrary host — it surfaces as a send failure.
+      redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     });
   }
@@ -653,6 +683,7 @@ async function sendToTarget(
       Urgency: "high",
     },
     body: plainBytes,
+    redirect: "manual",
     signal: AbortSignal.timeout(10_000),
   });
 }

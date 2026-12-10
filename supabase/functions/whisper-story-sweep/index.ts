@@ -107,6 +107,37 @@ async function extractVerifiedUserId(jwt: string): Promise<string | null> {
   }
 }
 
+// Service-role destructive-attempt limiter (audit L9): opportunistic client
+// pings are budgeted per user (30/15 min) so rapid pinging cannot burn the
+// cleanup rows' attempt caps. Fail closed (null → 503); service role ungated.
+async function destructiveAttempt(
+  serviceRole: string,
+  baseUrl: string,
+  endpoint: string,
+  identity: string,
+  ok: boolean,
+): Promise<{ limited: boolean; prior: number } | null> {
+  try {
+    const res = await fetch(`${baseUrl}/rest/v1/rpc/whisper_destructive_attempt`, {
+      method: "POST",
+      headers: { apikey: serviceRole, Authorization: `Bearer ${serviceRole}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_endpoint: endpoint, p_identity: identity, p_ok: ok }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.ok) {
+      const count = await res.json().catch(() => 0);
+      return { limited: false, prior: typeof count === "number" ? count : 0 };
+    }
+    const bodyText = await res.text().catch(() => "");
+    if (bodyText.includes("rate_limited")) return { limited: true, prior: -1 };
+    console.error("whisper_destructive_attempt failed", res.status, bodyText);
+    return null;
+  } catch (err) {
+    console.error("whisper_destructive_attempt threw", err);
+    return null;
+  }
+}
+
 // One sweep claim per call: small enough that occasional client invocations
 // converge quickly, bounded enough that no single call can fan out widely.
 const CLAIM_LIMIT = 10;
@@ -143,6 +174,9 @@ serve(async (request) => {
     if (!userId) return json({ error: "Unauthorized" }, 401);
     const blocked = attestBlockedResponse(request);
     if (blocked) return blocked;
+    const gate = await destructiveAttempt(serviceRoleKey, supabaseUrl, "story-sweep", userId, false);
+    if (gate === null) return json({ error: "Sweep unavailable" }, 503);
+    if (gate.limited) return json({ error: "Too many sweep requests" }, 429);
   }
 
   const serviceHeaders = {

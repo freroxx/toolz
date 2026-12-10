@@ -82,9 +82,13 @@ serve(async (request) => {
       // capability would, so the caller learns nothing about existence.
       return json({ error: "Not found" }, 404);
     }
-    // ownerUserId === null → no ownership row: legacy image uploaded before the
-    // ledger existed. Allow (the verified caller still had to present the secret
-    // delete_url); new uploads are always recorded.
+    if (ownerUserId === null) {
+      // Legacy capability sunset (audit L4, Dec 2026): ledger-less deletes are
+      // denied. Pre-ledger blobs orphan at ImgBB and expire host-side; the
+      // capability URL alone is no longer a bearer delete token. The client
+      // reference is still cleared locally (best-effort delete UX).
+      return json({ error: "Not found" }, 404);
+    }
 
     // Redirects are followed nowhere: a redirect could escape the hostname allowlist
     // above, and deletion capability URLs never legitimately redirect. Any 3xx is

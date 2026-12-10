@@ -679,5 +679,125 @@ begin
 end $$;
 rollback;
 
+-- 11. December 2026 audit hardening: service-role-only quota RPCs, anon
+--     username-check IP quota, push-endpoint shape, profiles off realtime.
+do $$
+begin
+    if pg_catalog.has_function_privilege('anon', 'public.whisper_check_signup_allowed(text)', 'EXECUTE') then
+        raise exception 'SMOKE FAIL H4: anon can still execute whisper_check_signup_allowed';
+    end if;
+    if pg_catalog.has_function_privilege('authenticated', 'public.whisper_check_signup_allowed(text)', 'EXECUTE') then
+        raise exception 'SMOKE FAIL H4: authenticated can still execute whisper_check_signup_allowed';
+    end if;
+    if not pg_catalog.has_function_privilege('service_role', 'public.whisper_check_signup_allowed(text)', 'EXECUTE') then
+        raise exception 'SMOKE FAIL H4: service_role lost whisper_check_signup_allowed';
+    end if;
+    if pg_catalog.has_function_privilege('anon', 'public.whisper_bundle_fetch_consume(uuid, boolean)', 'EXECUTE') then
+        raise exception 'SMOKE FAIL M5: anon can execute whisper_bundle_fetch_consume';
+    end if;
+    if not pg_catalog.has_function_privilege('service_role', 'public.whisper_bundle_fetch_consume(uuid, boolean)', 'EXECUTE') then
+        raise exception 'SMOKE FAIL M5: service_role lost whisper_bundle_fetch_consume';
+    end if;
+    if (select count(*) from pg_publication_tables
+         where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'profiles') <> 0 then
+        raise exception 'SMOKE FAIL M10: profiles is still in the realtime publication';
+    end if;
+end $$;
+
+begin;
+select set_config('request.jwt.claim.sub', '', true);
+select set_config('request.jwt.claim.role', 'anon', true);
+select set_config('request.headers', '{"x-forwarded-for":"203.0.113.9"}', true);
+set local role anon;
+do $$
+declare
+  i int;
+begin
+  for i in 1..30 loop
+    if public.whisper_check_username_available('smokeaudituser') is not true then
+      raise exception 'SMOKE FAIL H5: available username not returned inside anon quota';
+    end if;
+  end loop;
+  begin
+    perform public.whisper_check_username_available('smokeaudituser');
+    raise exception 'SMOKE FAIL H5: 31st anon check was not rate limited';
+  exception when sqlstate 'P0002' then
+    null; -- expected: IP quota exhausted
+  end;
+  -- No client-IP headers at all: fail closed, never an unmetered oracle.
+  perform set_config('request.headers', '{}', true);
+  begin
+    perform public.whisper_check_username_available('smokeaudituser');
+    raise exception 'SMOKE FAIL H5: headerless anon check was not refused';
+  exception when sqlstate 'P0001' then
+    null; -- expected: not_authenticated
+  end;
+end $$;
+rollback;
+
+begin;
+-- Valid self-hosted endpoint shape inserts; SSRF shapes are rejected (23514).
+insert into public.whisper_push_targets (user_id, provider, endpoint)
+values ('00000000-0000-0000-0000-000000000001', 'plain', 'https://ntfy.sh/up/smoke?up=1');
+do $$
+declare
+  bad text;
+begin
+  foreach bad in array array[
+      'http://ntfy.sh/up/x',
+      'https://user@ntfy.sh/up/x',
+      'https://127.0.0.1/up/x',
+      'https://169.254.169.254/latest/meta-data/',
+      'https://localhost/up/x',
+      'https://host.local/up/x',
+      'https://nodot/up/x'
+  ] loop
+    begin
+      insert into public.whisper_push_targets (user_id, provider, endpoint)
+      values ('00000000-0000-0000-0000-000000000002', 'plain', bad);
+      raise exception 'SMOKE FAIL M4: bad endpoint accepted: %', bad;
+    exception when sqlstate '23514' then
+      null; -- expected: shape constraint
+    end;
+  end loop;
+end $$;
+rollback;
+
+-- 12. Story publish: host allowlist + ownership ledger (audit A-2).
+begin;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+do $$
+begin
+  -- Non-ImgBB host rejected by the shape check.
+  begin
+    perform public.whisper_story_publish(
+      p_client_id := '50000000-0000-0000-0000-000000000001',
+      p_host_url := 'https://evil.example/x.png',
+      p_host_object_id := 'obj-x',
+      p_receipts_enabled := true,
+      p_recipients := '[]'::jsonb,
+      p_client_version_code := 19);
+    raise exception 'SMOKE FAIL A-2: evil host_url accepted';
+  exception when sqlstate '22023' then
+    null; -- expected: invalid hosting metadata
+  end;
+  -- ImgBB shape but no ownership ledger row: rejected.
+  begin
+    perform public.whisper_story_publish(
+      p_client_id := '50000000-0000-0000-0000-000000000002',
+      p_host_url := 'https://i.ibb.co/x.png',
+      p_host_object_id := 'delete-capability-x',
+      p_receipts_enabled := true,
+      p_recipients := '[]'::jsonb,
+      p_client_version_code := 19);
+    raise exception 'SMOKE FAIL A-2: unowned host object accepted';
+  exception when sqlstate '22023' then
+    null; -- expected: invalid hosting metadata
+  end;
+end $$;
+rollback;
+
 \echo 'SMOKE NOTE: deleted-account signer archive is retained — surviving groups stay verifiable after account deletion.'
 \echo 'SMOKE PASS: all Whisper SQL behaviour checks passed'

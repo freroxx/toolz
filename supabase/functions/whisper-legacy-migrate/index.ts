@@ -192,11 +192,6 @@ async function hexDigest(alg: string, text: string): Promise<string> {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function randomHex(nBytes: number): string {
-  return [...crypto.getRandomValues(new Uint8Array(nBytes))]
-    .map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -252,25 +247,20 @@ serve(async (request) => {
       await anon.auth.signOut();
       const username = String(profile?.username ?? attempt.data.user.user_metadata?.username ?? "");
       const displayName = String(profile?.display_name ?? attempt.data.user.user_metadata?.display_name ?? username);
-      const created = await admin.auth.admin.createUser({
+      // Migrate IN PLACE: re-key the same GoTrue user (same UUID) to the
+      // current derivation. Every owned row (profile, friends, messages,
+      // prekeys, devices) stays attached — the previous create-a-new-user
+      // flow orphaned all of it behind a fresh empty account.
+      const updated = await admin.auth.admin.updateUserById(legacyId, {
         email: curEmail,
         password: curPwd,
         email_confirm: true,
         user_metadata: { username, display_name: displayName },
       });
-      if (created.error || !created.data.user) {
-        console.error("legacy-migrate createUser failed", created.error?.message);
+      if (updated.error || !updated.data.user) {
+        console.error("legacy-migrate updateUserById failed", updated.error?.message);
         return json({ error: "Migration failed" }, 503);
       }
-      const newId = created.data.user.id;
-      await admin.from("profiles").insert({
-        id: newId,
-        username,
-        display_name: displayName,
-        avatar_url: profile?.avatar_url ?? null,
-        bio: profile?.bio ?? null,
-      });
-      await admin.auth.admin.updateUserById(legacyId, { password: "migrated-" + randomHex(32) });
       await admin.from("whisper_legacy_disabled").upsert(
         { email: cand.email },
         { onConflict: "email" },

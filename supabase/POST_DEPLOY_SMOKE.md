@@ -115,6 +115,23 @@ echo "$resp" | jq -e '
   stale deploy: re-run PART A1 (must be zero rows) then redeploy
   `whisper-bundle-fetch` and re-run this part.
 
+### PART B2 — bundle-fetch identity/quota hardening (Dec 2026, audit M5)
+
+With the SQL from PART A (20261210 EOF section) deployed BEFORE the edge:
+
+1. **Anon bearer is read-only**: repeat the fetch above with
+   `Authorization: Bearer $ANON` (no user JWT). Expect HTTP 200 with
+   `"opk": null` even though the body asks to consume one — pool drain closed.
+2. **Self + consume rejected**: fetch the CALLER's own uuid with a user JWT
+   (no `consume_opk:false`). Expect HTTP 400 `"Self-bundles are local"`.
+3. **Self health-check allowed**: same call with `"consume_opk":false`.
+   Expect HTTP 200 (this is the client's startup self-verify path).
+4. **Atomic OPK claim**: fire two peer fetches in parallel (user JWT,
+   `consume_opk` default true). Expect two DIFFERENT `opk.kid` values —
+   the old select-then-delete could hand out the same OPK twice.
+5. **Quota**: >200 fetches or >60 OPK consumes in an hour for one user
+   returns HTTP 429 (seed quota via SQL to test cheaply).
+
 ## PART C — plain (ntfy) push scrub, end to end
 
 Validates the whole real chain at once: webhook wiring (the four INSERT

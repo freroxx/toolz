@@ -13,6 +13,7 @@
 //    }
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createRemoteJWKSet, jwtVerify } from "https://esm.sh/jose@5.9.6";
 // -- INLINED from _shared/attest.ts (dashboard deploys are single-file;
 //    keep in sync with the canonical copy) --
 // Shared anti-mod attestation gate for Whisper edge functions.
@@ -187,6 +188,72 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+// Lazily-built JWKS verifier (same pattern as whisper-image-upload).
+let _remoteJWKS: ReturnType<typeof createRemoteJWKSet> | null = null;
+function jwks() {
+  if (_remoteJWKS === null) {
+    _remoteJWKS = createRemoteJWKSet(
+      new URL(`${Deno.env.get("SUPABASE_URL") ?? ""}/auth/v1/.well-known/jwks.json`),
+    );
+  }
+  return _remoteJWKS;
+}
+
+// Verified USER identity (audit M5): role must be "authenticated" in BOTH the
+// HS256 fast path and the asymmetric JWKS path — the anon key is also a valid
+// JWT (role "anon") and must never count as a caller identity here.
+async function verifyUserId(jwt: string): Promise<string | null> {
+  const secret = Deno.env.get("SUPABASE_JWT_SECRET");
+  if (secret) {
+    try {
+      const { payload } = await jwtVerify(jwt, new TextEncoder().encode(secret), { algorithms: ["HS256"] });
+      if (payload.role === "authenticated" && typeof payload.sub === "string") return payload.sub;
+    } catch { /* not an HS256 user token — try asymmetric below */ }
+  }
+  try {
+    const { payload } = await jwtVerify(jwt, jwks(), { algorithms: ["ES256", "RS256", "EdDSA"] });
+    return payload.role === "authenticated" && typeof payload.sub === "string" ? payload.sub : null;
+  } catch {
+    return null;
+  }
+}
+
+// Service-role destructive-attempt limiter (same pattern as whisper-image-delete).
+// Fail closed: { limited } on rate limit, null on any RPC failure (caller → 503).
+async function destructiveAttempt(
+  serviceRole: string,
+  baseUrl: string,
+  endpoint: string,
+  identity: string,
+  ok: boolean,
+): Promise<{ limited: boolean; prior: number } | null> {
+  try {
+    const res = await fetch(`${baseUrl}/rest/v1/rpc/whisper_destructive_attempt`, {
+      method: "POST",
+      headers: { apikey: serviceRole, Authorization: `Bearer ${serviceRole}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_endpoint: endpoint, p_identity: identity, p_ok: ok }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.ok) {
+      const count = await res.json().catch(() => 0);
+      return { limited: false, prior: typeof count === "number" ? count : 0 };
+    }
+    const bodyText = await res.text().catch(() => "");
+    if (bodyText.includes("rate_limited")) return { limited: true, prior: -1 };
+    console.error("whisper_destructive_attempt failed", res.status, bodyText);
+    return null;
+  } catch (err) {
+    console.error("whisper_destructive_attempt threw", err);
+    return null;
+  }
+}
+
+function clientIp(request: Request): string {
+  const forwardedFor = request.headers.get("x-forwarded-for");
+  const entries = (forwardedFor ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return entries[entries.length - 1] || (request.headers.get("x-real-ip") ?? "").trim() || "unknown";
+}
+
 serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -195,20 +262,16 @@ serve(async (request) => {
   const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
   if (!bearer) return json({ error: "Unauthorized" }, 401);
 
-  // The gateway (verify_jwt) already validated the caller; we only need their uid
-  // for rate-limit identity. Parse without failing on asymmetric keys.
-  let callerId = "";
-  try {
-    const payloadB64 = bearer.split(".")[1];
-    const claims = JSON.parse(atob(payloadB64.replace(/-/g, "+").replace(/_/g, "/")));
-    callerId = String(claims?.sub ?? "");
-  } catch (_) {
-    /* keep empty; bundle fetch still authorized by gateway */
-  }
+  // Audit M5 Phase 1 (transitional): verified USER jwt when present/valid;
+  // anything else (anon key bearer from old clients) degrades to read-only
+  // mode below — no OPK consumption, IP-rate-limited. Phase 2 (config.toml
+  // verify_jwt + 401 for anon) follows once USER-mode clients are adopted.
+  const callerId = (await verifyUserId(bearer)) ?? "";
+  const anonReadonly = callerId === "";
 
   // Anti-mod gate: unofficial builds stop here (428), before any DB work.
   // whisper_attest_log records the denial best-effort inside the helper.
-  const blocked = await attestBlockedResponse(request);
+  const blocked = await attestBlockedResponse(request, { userId: callerId || undefined });
   if (blocked) return blocked;
 
   let account = "";
@@ -220,14 +283,39 @@ serve(async (request) => {
   } catch (_) {
     return json({ error: "Invalid body" }, 400);
   }
+  // Transitional anon mode never consumes OPKs (pool-drain closed day one).
+  if (anonReadonly) consumeOpk = false;
   if (!/^[0-9a-f-]{36}$/i.test(account)) return json({ error: "Invalid account" }, 400);
-  if (callerId && callerId === account) return json({ error: "Self-bundles are local" }, 400);
+  // Self-fetch with OPK consumption is meaningless; self health-check with
+  // consume_opk=false is a legitimate signed-in flow and stays allowed.
+  if (callerId && callerId === account && consumeOpk) return json({ error: "Self-bundles are local" }, 400);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceKey) return json({ error: "Server misconfigured" }, 503);
 
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+
+  // Quotas (fail closed): verified users via whisper_bundle_fetch_consume
+  // (200 fetches / 60 OPK / hour); transitional anon by IP via the shared
+  // destructive-attempt limiter (60 / 15 min).
+  if (anonReadonly) {
+    const gate = await destructiveAttempt(serviceKey, supabaseUrl, "bundle-fetch", `ip:${clientIp(request)}`, false);
+    if (gate === null) return json({ error: "Bundle fetch unavailable" }, 503);
+    if (gate.limited) return json({ error: "Too many bundle requests" }, 429);
+  } else {
+    const { error: quotaErr } = await admin.rpc("whisper_bundle_fetch_consume", {
+      p_uid: callerId,
+      p_consume_opk: consumeOpk,
+    });
+    if (quotaErr) {
+      if (String(quotaErr.message ?? "").includes("rate_limited")) {
+        return json({ error: "Too many bundle requests" }, 429);
+      }
+      console.error("bundle-fetch quota failed", quotaErr.message);
+      return json({ error: "Bundle fetch unavailable" }, 503);
+    }
+  }
 
   try {
     // Identity binding anchors the bundle's trust chain.
@@ -236,7 +324,7 @@ serve(async (request) => {
     // can chain a fresh bundle signer to a pinned key.
     const { data: profile } = await admin
       .from("profiles")
-      .select("identity_binding, rotation_cert, rotation_counter")
+      .select("identity_binding, rotation_cert, rotation_counter, rotation_ts")
       .eq("id", account)
       .single();
 
@@ -281,6 +369,7 @@ serve(async (request) => {
           identity_binding: profile?.identity_binding ?? null,
           rotation_cert: profile?.rotation_cert ?? null,
           rotation_counter: profile?.rotation_counter ?? null,
+          rotation_ts: profile?.rotation_ts ?? null,
           signer_history: signerHistory,
           spk: null,
           opk: null,
@@ -289,26 +378,34 @@ serve(async (request) => {
       return json({ error: "No prekey bundle published" }, 404);
     }
 
-    // Consume one OPK atomically unless the caller only needs the identity/SPK
-    // signer set (e.g. group event verification or health self-check).
+    // Consume one OPK atomically (delete … RETURNING the row actually
+    // removed; retry the next-oldest on a lost race) unless the caller only
+    // needs the identity/SPK signer set. The previous select-then-delete
+    // handed the same OPK to concurrent fetchers when the delete removed 0
+    // rows but the select result was still returned.
     let opk: { kid: string; public_key: string } | null = null;
     if (consumeOpk) {
-      const { data: opks } = await admin
-        .from("whisper_prekeys")
-        .select("kid, public_key")
-        .eq("account", account)
-        .eq("kind", "OPK")
-        .order("created_at", { ascending: true })
-        .limit(1);
-
-      if (opks && opks.length > 0) {
-        const { error: delErr } = await admin
+      for (let attempt = 0; attempt < 3 && !opk; attempt++) {
+        const { data: opks, error: selErr } = await admin
+          .from("whisper_prekeys")
+          .select("kid, public_key")
+          .eq("account", account)
+          .eq("kind", "OPK")
+          .order("created_at", { ascending: true })
+          .limit(1);
+        if (selErr) {
+          console.error("bundle-fetch opk select failed", selErr.message);
+          break;
+        }
+        if (!opks || opks.length === 0) break;
+        const { data: deleted, error: delErr } = await admin
           .from("whisper_prekeys")
           .delete()
           .eq("account", account)
           .eq("kid", opks[0].kid)
-          .eq("kind", "OPK");
-        if (!delErr) opk = opks[0];
+          .eq("kind", "OPK")
+          .select("kid, public_key");
+        if (!delErr && deleted && deleted.length === 1) opk = deleted[0];
       }
     }
 
@@ -316,6 +413,7 @@ serve(async (request) => {
       identity_binding: profile?.identity_binding ?? null,
       rotation_cert: profile?.rotation_cert ?? null,
       rotation_counter: profile?.rotation_counter ?? null,
+      rotation_ts: profile?.rotation_ts ?? null,
       signer_history: signerHistory,
       spk: spks[0],
       opk,

@@ -5196,3 +5196,470 @@ drop policy if exists "whisper_blocks_delete_blocker" on public.whisper_blocks;
 create policy "whisper_blocks_delete_blocker" on public.whisper_blocks for delete to authenticated using (blocker_id = (select auth.uid()));
 
 -- ═══════════════ end 20261129_whisper_security_performance_hardening.sql ═══════════════
+
+-- ════════════════ 20261210_whisper_audit_hardening.sql ════════════════
+-- December 2026 internal audit hardening (findings H4, H5, M4, M5, M10-StepA-realtime).
+-- Appended last so it supersedes the signup/username grants above on every
+-- re-apply. Idempotent: safe to re-run wholesale.
+
+-- ── H4: signup-budget RPC is service-role only ──────────────────────────
+-- The edge function already calls it with the service key; anon/authenticated
+-- EXECUTE let anyone holding the public anon key burn a victim IP hash's
+-- daily budget. (Enforcement against modified clients still requires a
+-- GoTrue before-user-created hook — platform config, tracked separately.)
+revoke all on function public.whisper_check_signup_allowed(text) from public;
+revoke all on function public.whisper_check_signup_allowed(text) from anon;
+revoke all on function public.whisper_check_signup_allowed(text) from authenticated;
+grant execute on function public.whisper_check_signup_allowed(text) to service_role;
+
+-- ── H5: username-availability anon quota by IP hash ─────────────────────
+-- Authenticated branch unchanged (30/hour). Anon callers (legitimate pre-auth
+-- availability UX) now quota by rightmost X-Forwarded-For entry; no client
+-- IP observable → fail closed instead of an unmetered oracle.
+create table if not exists public.whisper_username_check_ip_quota (
+    ip_hash      text primary key,
+    check_count  int not null default 0,
+    window_start timestamptz not null default now()
+);
+alter table public.whisper_username_check_ip_quota enable row level security;
+-- Deliberately NO policies: only the SECURITY DEFINER RPC below touches it.
+
+create or replace function public.whisper_check_username_available(p_username text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_caller uuid := auth.uid();
+  v_uname  text := lower(trim(both from coalesce(p_username, '')));
+  v_count  int;
+  v_limit  int := 30;
+  v_taken  boolean;
+  v_headers jsonb;
+  v_xff text;
+  v_ip text := '';
+  v_ip_hash text;
+begin
+  if v_uname !~ '^[a-z0-9_]{1,32}$' then
+    raise exception 'invalid_username' using errcode = 'P0001';
+  end if;
+
+  if v_caller is not null then
+    perform pg_advisory_xact_lock(hashtextextended('username-check:' || v_caller::text, 0));
+
+    insert into public.whisper_username_check_quota(user_id, check_count, window_start)
+    values (v_caller, 1, now())
+    on conflict (user_id) do update set
+      check_count  = case
+                       when extract(epoch from (now() - whisper_username_check_quota.window_start)) > 3600
+                       then 1
+                       else whisper_username_check_quota.check_count + 1
+                     end,
+      window_start = case
+                       when extract(epoch from (now() - whisper_username_check_quota.window_start)) > 3600
+                       then now()
+                       else whisper_username_check_quota.window_start
+                     end
+    returning check_count into v_count;
+  else
+    v_headers := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::jsonb;
+    v_xff := coalesce(v_headers ->> 'x-forwarded-for', '');
+    v_ip := trim(coalesce((string_to_array(v_xff, ','))[array_length(string_to_array(v_xff, ','), 1)], ''));
+    if v_ip = '' then v_ip := trim(coalesce(v_headers ->> 'x-real-ip', '')); end if;
+    if v_ip = '' then
+      raise exception 'not_authenticated' using errcode = 'P0001';
+    end if;
+    v_ip_hash := md5('whisper-username-check-v1:' || v_ip);
+    perform pg_advisory_xact_lock(hashtextextended('username-check-ip:' || v_ip_hash, 0));
+
+    insert into public.whisper_username_check_ip_quota(ip_hash, check_count, window_start)
+    values (v_ip_hash, 1, now())
+    on conflict (ip_hash) do update set
+      check_count  = case
+                       when extract(epoch from (now() - whisper_username_check_ip_quota.window_start)) > 3600
+                       then 1
+                       else whisper_username_check_ip_quota.check_count + 1
+                     end,
+      window_start = case
+                       when extract(epoch from (now() - whisper_username_check_ip_quota.window_start)) > 3600
+                       then now()
+                       else whisper_username_check_ip_quota.window_start
+                     end
+    returning check_count into v_count;
+
+    delete from public.whisper_username_check_ip_quota
+     where window_start < now() - interval '24 hours';
+  end if;
+
+  if v_count > v_limit then
+    raise exception 'rate_limited' using errcode = 'P0002';
+  end if;
+
+  select exists(
+    select 1 from public.profiles where lower(username) = v_uname
+  ) into v_taken;
+
+  return not v_taken;
+end;
+$$;
+
+revoke all on function public.whisper_check_username_available(text) from public;
+grant execute on function public.whisper_check_username_available(text) to authenticated, anon;
+
+-- ── M5: per-user bundle-fetch quota (service-role only) ─────────────────
+create table if not exists public.whisper_bundle_fetch_quota (
+    user_id      uuid primary key references auth.users(id) on delete cascade,
+    window_start timestamptz not null default now(),
+    fetch_count  int not null default 0,
+    opk_count    int not null default 0
+);
+alter table public.whisper_bundle_fetch_quota enable row level security;
+-- Deliberately NO policies: only whisper-bundle-fetch (service role) calls it.
+
+create or replace function public.whisper_bundle_fetch_consume(p_uid uuid, p_consume_opk boolean)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_calls int;
+  v_opks int;
+begin
+  if p_uid is null then
+    raise exception 'uid_required' using errcode = '42501';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('bundle-fetch:' || p_uid::text, 0));
+
+  insert into public.whisper_bundle_fetch_quota(user_id, window_start, fetch_count, opk_count)
+  values (p_uid, now(), 1, case when p_consume_opk then 1 else 0 end)
+  on conflict (user_id) do update set
+    window_start = case
+                     when extract(epoch from (now() - whisper_bundle_fetch_quota.window_start)) > 3600
+                     then now()
+                     else whisper_bundle_fetch_quota.window_start
+                   end,
+    fetch_count  = case
+                     when extract(epoch from (now() - whisper_bundle_fetch_quota.window_start)) > 3600
+                     then 1
+                     else whisper_bundle_fetch_quota.fetch_count + 1
+                   end,
+    opk_count    = case
+                     when extract(epoch from (now() - whisper_bundle_fetch_quota.window_start)) > 3600
+                     then (case when p_consume_opk then 1 else 0 end)
+                     else whisper_bundle_fetch_quota.opk_count + (case when p_consume_opk then 1 else 0 end)
+                   end
+  returning fetch_count, opk_count into v_calls, v_opks;
+
+  delete from public.whisper_bundle_fetch_quota
+   where window_start < now() - interval '24 hours'
+     and user_id <> p_uid;
+
+  if v_calls > 200 or v_opks > 60 then
+    raise exception 'rate_limited' using errcode = 'P0002';
+  end if;
+
+  return true;
+end;
+$$;
+
+revoke all on function public.whisper_bundle_fetch_consume(uuid, boolean) from public;
+revoke all on function public.whisper_bundle_fetch_consume(uuid, boolean) from anon;
+revoke all on function public.whisper_bundle_fetch_consume(uuid, boolean) from authenticated;
+grant execute on function public.whisper_bundle_fetch_consume(uuid, boolean) to service_role;
+
+-- ── destructive_attempt: add story-sweep + bundle-fetch budgets ─────────
+create or replace function public.whisper_destructive_attempt(
+    p_endpoint text,
+    p_identity text,
+    p_ok       boolean
+)
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+    v_prior int;
+begin
+    perform pg_advisory_xact_lock(hashtextextended(p_endpoint || p_identity, 0));
+
+    if p_endpoint = 'image-delete' then
+        select count(*) into v_prior
+          from public.whisper_destructive_attempts
+         where endpoint = p_endpoint
+           and identity = p_identity
+           and attempted_at > now() - interval '15 minutes';
+        if v_prior >= 30 then
+            raise exception 'rate_limited' using errcode = 'P0002';
+        end if;
+    elsif p_endpoint = 'delete-account' then
+        select count(*) into v_prior
+          from public.whisper_destructive_attempts
+         where endpoint = p_endpoint
+           and identity = p_identity
+           and ok = false
+           and attempted_at > now() - interval '15 minutes';
+        if v_prior >= 5 then
+            raise exception 'rate_limited' using errcode = 'P0002';
+        end if;
+    elsif p_endpoint = 'story-sweep' then
+        -- Opportunistic client ping: every attempt counts (spec L9).
+        select count(*) into v_prior
+          from public.whisper_destructive_attempts
+         where endpoint = p_endpoint
+           and identity = p_identity
+           and attempted_at > now() - interval '15 minutes';
+        if v_prior >= 30 then
+            raise exception 'rate_limited' using errcode = 'P0002';
+        end if;
+    elsif p_endpoint = 'bundle-fetch' then
+        -- Transitional anon-readonly bundle reads, keyed by IP identity.
+        select count(*) into v_prior
+          from public.whisper_destructive_attempts
+         where endpoint = p_endpoint
+           and identity = p_identity
+           and attempted_at > now() - interval '15 minutes';
+        if v_prior >= 60 then
+            raise exception 'rate_limited' using errcode = 'P0002';
+        end if;
+    else
+        raise exception 'unknown_endpoint' using errcode = 'P0001';
+    end if;
+
+    insert into public.whisper_destructive_attempts(endpoint, identity, ok)
+    values (p_endpoint, p_identity, p_ok);
+
+    delete from public.whisper_destructive_attempts
+     where attempted_at < now() - interval '24 hours';
+
+    return v_prior;
+end;
+$$;
+
+revoke all on function public.whisper_destructive_attempt(text, text, boolean) from public;
+revoke all on function public.whisper_destructive_attempt(text, text, boolean) from anon;
+revoke all on function public.whisper_destructive_attempt(text, text, boolean) from authenticated;
+grant execute on function public.whisper_destructive_attempt(text, text, boolean) to service_role;
+
+-- ── M4: push-endpoint shape constraint (NOT VALID, then self-validating) ─
+-- Enforces on new writes immediately; legacy rows keep the constraint
+-- unvalidated until the operator audits/deletes them (see POST_DEPLOY_SMOKE).
+-- IP-literal endpoints (v4 by regex; v6 fails the hostname charset) and
+-- localhost/.local are banned; plain self-hosted DNS names stay allowed.
+do $$
+begin
+  if not exists (select 1 from pg_constraint
+                  where conname = 'whisper_push_targets_endpoint_shape'
+                    and conrelid = 'public.whisper_push_targets'::regclass) then
+    alter table public.whisper_push_targets
+      add constraint whisper_push_targets_endpoint_shape check (
+        char_length(endpoint) <= 2048
+        and endpoint ~ '^https://'
+        and endpoint !~ '\s'
+        and endpoint !~ '^https://[^/]*@'
+        and lower(substring(endpoint from '^https://([^/:?#@]+)')) ~ '^[a-z0-9.-]+$'
+        and lower(substring(endpoint from '^https://([^/:?#@]+)')) like '%.%'
+        and lower(substring(endpoint from '^https://([^/:?#@]+)')) <> 'localhost'
+        and lower(substring(endpoint from '^https://([^/:?#@]+)')) !~ '\.local$'
+        and substring(endpoint from '^https://([^/:?#@]+)') !~ '^[0-9]+(\.[0-9]+){3}$'
+      ) not valid;
+  end if;
+  if exists (select 1 from pg_constraint
+              where conname = 'whisper_push_targets_endpoint_shape'
+                and conrelid = 'public.whisper_push_targets'::regclass
+                and not convalidated) then
+    begin
+      alter table public.whisper_push_targets
+        validate constraint whisper_push_targets_endpoint_shape;
+    exception when others then
+      raise notice 'push endpoint shape not yet valid: %', sqlerrm;
+    end;
+  end if;
+end $$;
+
+-- ── M10 Step A (realtime part): profiles leave the realtime publication ──
+-- Partner presence already falls back to polling in the client; direct
+-- profile exposure via realtime ends here. (View presence gating is a
+-- separate product decision — see WHISPER.md §14.)
+do $$
+begin
+  if exists (select 1 from pg_publication_tables
+              where pubname = 'supabase_realtime'
+                and schemaname = 'public'
+                and tablename = 'profiles') then
+    alter publication supabase_realtime drop table public.profiles;
+  end if;
+end $$;
+
+-- ── H2 transport: rotation_ts for ROTv2 anti-replay ─────────────────────
+-- The ROTv2 payload binds (prev,new,counter,ts); counter shipped in 2026 but
+-- ts never had a column, so no persisted ECDH cert could ever verify ROTv2.
+alter table public.profiles add column if not exists rotation_ts bigint;
+
+
+
+-- ── A-2: story publish host/ownership enforcement (function replacement) ──
+create or replace function public.whisper_story_publish(
+    p_client_id uuid,
+    p_host_url text,
+    p_host_object_id text,
+    p_receipts_enabled boolean,
+    p_recipients jsonb,
+    p_client_version_code int,
+    p_audience_kind text default 'everyone'
+)
+returns public.whisper_stories
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+    v_caller uuid := auth.uid();
+    v_story public.whisper_stories;
+    v_entry jsonb;
+    v_recipient_id uuid;
+    v_descriptor text;
+begin
+    if v_caller is null then
+        raise exception 'authenticated caller required' using errcode = '42501';
+    end if;
+    if p_client_id is null then
+        raise exception 'client_id required' using errcode = '22023';
+    end if;
+    if p_client_version_code is null or p_client_version_code < 18 then
+        raise exception 'stale client version' using errcode = '42501';
+    end if;
+    if p_host_url is null or p_host_url !~ '^https://(i[.]ibb[.]co|ibb[.]co)/' or char_length(p_host_url) > 4096 then
+        raise exception 'invalid hosting metadata' using errcode = '22023';
+    end if;
+    -- p_host_object_id is the delete capability the upload edge returned; the
+    -- sweep resolves the real URL through whisper_image_ownership, so this
+    -- column never has to be a trustworthy URL itself — just a bounded handle.
+    if p_host_object_id is null or char_length(p_host_object_id) not between 1 and 512 then
+        raise exception 'invalid hosting metadata' using errcode = '22023';
+    end if;
+    if p_recipients is null
+       or jsonb_typeof(p_recipients) <> 'array'
+       or jsonb_array_length(p_recipients) > 96 then
+        raise exception 'invalid recipients payload' using errcode = '22023';
+    end if;
+    if p_audience_kind is null
+       or p_audience_kind not in ('everyone', 'close', 'custom') then
+        raise exception 'invalid audience kind' using errcode = '22023';
+    end if;
+
+    -- Idempotency probe: a retry with the same client_id returns the live story
+    -- without re-counting quota and without touching the audience snapshot.
+    select * into v_story
+      from public.whisper_stories
+     where poster_id = v_caller and client_id = p_client_id;
+    if found then
+        return v_story;
+    end if;
+
+    -- Audit A-2 (Dec 2026): the hosted object must provably belong to the
+    -- caller (ownership ledger written by whisper-image-upload with the same
+    -- url it returned). The regex alone accepted any https URL as host_url.
+    if not exists (
+        select 1 from public.whisper_image_ownership o
+         where o.user_id = v_caller
+           and o.delete_url = p_host_object_id
+           and o.url = p_host_url
+    ) then
+        raise exception 'invalid hosting metadata' using errcode = '22023';
+    end if;
+
+    -- Audience validation.  One pass per entry; duplicates collapse later.
+    for v_entry in select * from jsonb_array_elements(p_recipients) loop
+        if jsonb_typeof(v_entry) <> 'object'
+           or not (v_entry ? 'r') or not (v_entry ? 'd') then
+            raise exception 'invalid recipients payload' using errcode = '22023';
+        end if;
+        v_recipient_id := (v_entry ->> 'r')::uuid;
+        v_descriptor := v_entry ->> 'd';
+        if v_recipient_id is null then
+            raise exception 'invalid recipients payload' using errcode = '22023';
+        end if;
+        if char_length(coalesce(v_descriptor, '')) not between 1 and 32768 then
+            raise exception 'invalid recipients payload' using errcode = '22023';
+        end if;
+        if v_recipient_id = v_caller then
+            continue; -- the poster never needs a descriptor to their own copy
+        end if;
+        if not exists (
+            select 1 from public.friends f
+             where ((f.user_a = v_caller and f.user_b = v_recipient_id)
+                 or (f.user_a = v_recipient_id and f.user_b = v_caller))
+               and f.status = 'accepted'
+        ) then
+            raise exception 'story audience must be current friends' using errcode = '42501';
+        end if;
+        if exists (
+            select 1 from public.whisper_blocks wb
+             where (wb.blocker_id = v_caller and wb.blocked_id = v_recipient_id)
+                or (wb.blocker_id = v_recipient_id and wb.blocked_id = v_caller)
+        ) then
+            raise exception 'story audience must be current friends' using errcode = '42501';
+        end if;
+    end loop;
+
+    insert into public.whisper_stories (
+        poster_id, client_id, host_url, host_object_id,
+        receipts_enabled, audience_kind, state
+    ) values (
+        v_caller, p_client_id, p_host_url, p_host_object_id,
+        coalesce(p_receipts_enabled, false), p_audience_kind, 'published'
+    )
+    on conflict (poster_id, client_id) do nothing
+    returning * into v_story;
+
+    -- Lost a concurrent race: the winner already published this client_id.
+    if not found then
+        select * into v_story from public.whisper_stories
+         where poster_id = v_caller and client_id = p_client_id;
+        return v_story;
+    end if;
+
+    -- Quota: atomic 5-per-UTC-day cap; the check runs on the ROW being updated.
+    insert into public.whisper_story_publish_quota (poster_id, day, successful_count)
+    values (v_caller, (now() at time zone 'utc')::date, 1)
+    on conflict (poster_id, day) do update
+        set successful_count = public.whisper_story_publish_quota.successful_count + 1
+      where public.whisper_story_publish_quota.successful_count < 5;
+    if not found then
+        raise exception 'quota exceeded' using errcode = '42501';
+    end if;
+
+    -- Audience snapshot: first descriptor per recipient wins.
+    insert into public.whisper_story_recipients (story_id, recipient_id, sealed_descriptor)
+    select v_story.id,
+           (entry ->> 'r')::uuid,
+           entry ->> 'd'
+      from jsonb_array_elements(p_recipients) as entry
+     where (entry ->> 'r')::uuid is distinct from v_caller
+    on conflict (story_id, recipient_id) do nothing;
+
+    -- Housekeeping without pg_cron: prune this poster's stale quota rows and
+    -- backfill missing cleanup registrations for expired stories (bounded).
+    delete from public.whisper_story_publish_quota
+     where poster_id = v_caller and day < (now() at time zone 'utc')::date - 8;
+    insert into public.whisper_story_cleanup (story_id, status)
+    select s.id, 'pending'
+      from public.whisper_stories s
+     where s.expires_at < now() - interval '1 hour'
+       and s.state in ('published', 'delete_pending', 'cleanup_failed')
+       and not exists (select 1 from public.whisper_story_cleanup c where c.story_id = s.id)
+     limit 50
+    on conflict (story_id) do nothing;
+
+    return v_story;
+end;
+$$;
+
+revoke all on function public.whisper_story_publish(uuid, text, text, boolean, jsonb, int, text) from public;
+grant execute on function public.whisper_story_publish(uuid, text, text, boolean, jsonb, int, text) to authenticated;
+
+-- ════════════════ end 20261210_whisper_audit_hardening.sql ════════════════

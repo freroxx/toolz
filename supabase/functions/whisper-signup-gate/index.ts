@@ -5,8 +5,9 @@
 // creating the GoTrue user — pre-auth, so NO JWT is required (config.toml
 // ships verify_jwt = false, same posture as whisper-bypass-verify).
 //
-// The client IP is taken from x-forwarded-for (first entry) with x-real-ip
-// fallback, and hashed SERVER-SIDE — the raw IP never touches the
+// The client IP is taken from x-forwarded-for (RIGHTMOST, proxy-appended
+// entry — leftmost is client-spoofable) with x-real-ip fallback, and hashed
+// SERVER-SIDE — the raw IP never touches the
 // database and a client-supplied hash cannot mint quota keys.
 //
 // POST (no body) -> 200 { allowed: true } | 429 { error: "rate_limited" }
@@ -193,8 +194,11 @@ serve(async (request) => {
   const blocked = await attestBlockedResponse(request);
   if (blocked) return blocked;
 
+  // Rightmost X-Forwarded-For entry: proxies append, clients can spoof the
+  // leftmost entries. Matches whisper-bypass-verify.
   const fwd = request.headers.get("x-forwarded-for") ?? "";
-  const ip = (fwd.split(",")[0] ?? "").trim() ||
+  const entries = fwd.split(",").map((s) => s.trim()).filter(Boolean);
+  const ip = (entries[entries.length - 1] ?? "") ||
     (request.headers.get("x-real-ip") ?? "").trim();
   if (!ip) return json({ error: "Missing client IP" }, 400);
 
