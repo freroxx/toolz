@@ -134,6 +134,11 @@ data class WhisperProfileUpdate(
     @SerialName("hide_from_discover") val isHiddenFromDiscover: Boolean? = null,
     @SerialName("last_seen_at") val lastSeenAt: String? = null,
     @SerialName("public_key") val publicKey: String? = null,
+    // ROTv2 ECDH rotation transport (Dec 2026): minted in the same atomic
+    // update as the new public_key; null = untouched column.
+    @SerialName("rotation_cert") val rotationCert: String? = null,
+    @SerialName("rotation_counter") val rotationCounter: Long? = null,
+    @SerialName("rotation_ts") val rotationTs: Long? = null,
 )
 
 /** Minimal insert model — only contains fields that the app sets; no server-managed timestamps. */

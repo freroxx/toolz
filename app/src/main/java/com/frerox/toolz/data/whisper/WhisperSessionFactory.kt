@@ -331,6 +331,9 @@ class WhisperSessionFactory @Inject constructor(
         // fresh bundle signer to a pinned one.
         @SerialName("rotation_cert") val rotation_cert: String? = null,
         @SerialName("rotation_counter") val rotation_counter: Long? = null,
+        // ROTv2 binds (prev,new,counter,ts); pre-fix rows have null ts and
+        // read as "no cert" fail-closed.
+        @SerialName("rotation_ts") val rotation_ts: Long? = null,
         // 20261019 account signer history (reinstall-proof group events):
         // every signer the ACCOUNT ever published — see VerifiedBundle.
         @SerialName("signer_history") val signer_history: List<String>? = null,

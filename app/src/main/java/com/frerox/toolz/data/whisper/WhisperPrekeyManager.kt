@@ -16,8 +16,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -174,29 +176,14 @@ class WhisperPrekeyManager @Inject constructor(
         val signerX509 = crypto.protocolSigningPublicKeyBase64()
             ?: error("Protocol signing key unavailable")
 
-        // ROTv2 rotation-cert transport: when the hardware protocol
-        // signer rotated since the last publish, the NEW signer
-        // publishes an old-signer-signs-new certificate (ROTv2:
-        // monotonic counter + timestamp) so peers can chain the
-        // fresh signer to their pinned one instead of failing
-        // closed on an unexplained key change. The cert and its
-        // counter are written in the SAME profiles update as the
-        // identity binding, so a peer never sees a new signer
-        // without its proof. First publish (no recorded signer)
-        // only records the signer; same-signer republishes carry
-        // no new cert (the rotated one stays on the row).
-        val lastSigner = prefs.getString(KEY_PUBLISHED_SIGNER, null)
-        val rotationCert: String?
-        val rotationCounter: Long
-        if (lastSigner != null && lastSigner != signerX509) {
-            rotationCounter = prefs.getLong(KEY_ROTATION_COUNTER, 0L) + 1
-            val tsMs = System.currentTimeMillis()
-            rotationCert = crypto.signRotationCert(lastSigner, signerX509, rotationCounter, tsMs)
-                ?: error("Rotation cert signing failed — refusing to publish unsigned rotation")
-        } else {
-            rotationCert = null
-            rotationCounter = prefs.getLong(KEY_ROTATION_COUNTER, 0L)
-        }
+        // Signer-cert minting DELETED (audit H2, Dec 2026): the old block
+        // claimed "old-signer-signs-new" but signed with the single live
+        // (new) signer alias over signer pubs — unverifiable by construction,
+        // and post-hoc old-signing is impossible once the old key is gone.
+        // rotation_cert/rotation_counter/rotation_ts on the profile row now
+        // mean exactly one thing: the ECDH ROTv2 cert minted by
+        // WhisperRepository.rotateEcdhKey. An accidental signer change
+        // (keystore loss) surfaces as a C1 pin REJECT → manual accept.
         val binding = buildJsonObject {
             put("ik", android.util.Base64.encodeToString(ikPub, android.util.Base64.NO_WRAP))
             put("signer", signerX509)
@@ -205,19 +192,12 @@ class WhisperPrekeyManager @Inject constructor(
         supabase.postgrest.from("profiles").update(
             buildJsonObject {
                 put("identity_binding", binding)
-                if (rotationCert != null) {
-                    put("rotation_cert", rotationCert)
-                    put("rotation_counter", rotationCounter)
-                }
             },
         ) { filter { eq("id", currentUserId) } }
+        // Published-signer record: the groups publish-gate depends on it.
         prefs.edit()
             .putString(KEY_PUBLISHED_SIGNER, signerX509)
-            .putLong(KEY_ROTATION_COUNTER, rotationCounter)
             .apply()
-        if (rotationCert != null) {
-            ProtocolDiagnostics.log("prekeys: rotation cert published (counter=$rotationCounter)")
-        }
 
         // -- 2. Signed prekey (weekly rotation) ----------------------------------
         pruneOrphanedServerPrekeys(currentUserId, "SPK")
@@ -279,7 +259,7 @@ class WhisperPrekeyManager @Inject constructor(
     }.onFailure {
         lastPublishOk = false
         lastPublishAttemptAtMs = System.currentTimeMillis()
-        Log.e("WhisperPrekeys", "ensurePublished failed", it)
+        Log.e("WhisperPrekeys", "ensurePublished failed" + ": ${it.javaClass.simpleName}")
         ProtocolDiagnostics.increment("prekeys.publishFail")
     }
     }
@@ -310,10 +290,11 @@ class WhisperPrekeyManager @Inject constructor(
      * whether a candidate key chains to the pinned one.
      *
      * Fail-closed: null unless the row publishes a non-blank cert
-     * AND a positive counter (see [WireProtocol.rotationCertRecordOf])
-     * — a malformed or missing record is "no cert", never a trusted
-     * rotation. Transport errors also read as null (callers then
-     * fail closed on the key change itself).
+     * AND a positive counter AND a positive ts (see
+     * [WireProtocol.rotationCertRecordOf]) — a malformed, missing, or
+     * pre-fix record is "no cert", never a trusted rotation. Transport
+     * errors also read as null (callers then fail closed on the key
+     * change itself).
      */
     suspend fun fetchRotationStateForPublicKey(
         candidatePubB64: String,
@@ -323,14 +304,28 @@ class WhisperPrekeyManager @Inject constructor(
             .select { filter { eq("public_key", candidatePubB64) } }
             .decodeList<RotationRow>()
         val row = rows.firstOrNull() ?: return@runCatching null
-        WireProtocol.rotationCertRecordOf(row.rotation_cert, row.rotation_counter)
+        WireProtocol.rotationCertRecordOf(row.rotation_cert, row.rotation_counter, row.rotation_ts)
     }.getOrNull()
 
     @Serializable
     private data class RotationRow(
         @SerialName("rotation_cert") val rotation_cert: String? = null,
         @SerialName("rotation_counter") val rotation_counter: Long? = null,
+        @SerialName("rotation_ts") val rotation_ts: Long? = null,
     )
+
+    /** Last ECDH rotation counter this device published (0 = none yet). */
+    fun ecdhRotationCounter(): Long =
+        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_ECDH_ROTATION_COUNTER, 0L)
+
+    /** Durably records a published ECDH rotation counter (IO commit). */
+    suspend fun rememberEcdhRotationCounter(counter: Long) {
+        withContext(Dispatchers.IO) {
+            appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putLong(KEY_ECDH_ROTATION_COUNTER, counter).commit()
+        }
+    }
 
     // ------------------------------------------------------------------ internals
 
@@ -373,6 +368,16 @@ class WhisperPrekeyManager @Inject constructor(
     @Volatile
     private var cachedIdentitySeed: ByteArray? = null
 
+    /**
+     * Fail-closed (audit M3): a stored seed that cannot unwrap is NEVER
+     * silently regenerated — a fresh identity would be accepted by peers
+     * unconditionally (pre-C1) and corrupt sibling SPK/OPK state. The stored
+     * value is preserved for retry/forensics; recovery is explicit only
+     * (account deletion wipes prefs via [clear]; same-account recovery =
+     * reinstall, peers then see CHANGED and use manual accept).
+     * Fresh installs must persist the wrapped seed successfully or throw —
+     * a memory-only seed would churn identity every process death.
+     */
     @Synchronized
     private fun getOrCreateIdentitySeed(): ByteArray {
         cachedIdentitySeed?.let { return it }
@@ -383,31 +388,30 @@ class WhisperPrekeyManager @Inject constructor(
             if (unwrapped != null) {
                 return unwrapped.also { cachedIdentitySeed = it }
             }
-            // Keystore wrap key was invalidated, rotated, or wiped (e.g. after reinstall,
-            // backup restore, or Keystore clear). Heal immediately by regenerating a fresh
-            // identity seed rather than crashing with IllegalStateException.
-            Log.w("WhisperPrekey", "Identity seed unwrapping failed — Keystore wrap key invalidated or divergent. Healing identity seed.")
-            ProtocolDiagnostics.increment("identity.seedUnwrapFailedHeal")
-            ProtocolDiagnostics.log("prekeys: Keystore unwrap failed for identity seed; generating fresh seed to heal protocol state")
-            prefs.edit()
-                .remove(KEY_IK_SEED)
-                .remove(KEY_CURRENT_SPK)
-                .remove(KEY_SPK_PUBLISHED_AT)
-                .commit()
-            currentSpkKid = null
-            lastPublishedAtMs = 0L
-            cachedIdentityPublicB64 = null
+            Log.w("WhisperPrekey", "Identity seed unwrapping failed — refusing to regenerate (fail-closed)")
+            ProtocolDiagnostics.increment("identity.seedUnwrapFailed")
+            throw IllegalStateException("identity seed unwrap failed")
         }
         val seed = SessionCrypto.generatePrivateKey()
         val wrapped = crypto.wrapWithKeystoreAes(seed)
-        if (wrapped != null) {
+        val committed = wrapped != null &&
             prefs.edit().putString(KEY_IK_SEED, wrapped).commit()
-        } else {
-            Log.e("WhisperPrekey", "Could not protect identity seed with Keystore AES — retaining in memory")
+        if (!committed) {
+            seed.fill(0)
+            Log.e("WhisperPrekey", "Could not persist identity seed wrapped — refusing memory-only identity")
             ProtocolDiagnostics.increment("identity.seedWrapFailed")
+            throw IllegalStateException("identity seed persist failed")
         }
         return seed.also { cachedIdentitySeed = it }
     }
+
+    /** Own X25519 identity public key (b64), or null when the seed is unusable. */
+    @Synchronized
+    fun ownIdentityPublicKeyB64(): String? = runCatching {
+        cachedIdentityPublicB64 ?: SessionCrypto.publicFromPrivate(identityPrivateKey())
+            .let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
+            .also { cachedIdentityPublicB64 = it }
+    }.getOrNull()
 
     /** PHASE 2 §2.4: this device's software X25519 identity private (for DH1). */
     @Synchronized
@@ -429,11 +433,9 @@ class WhisperPrekeyManager @Inject constructor(
     @Synchronized
     fun isOwnIdentityPublicKey(publicKeyB64: String?): Boolean {
         if (publicKeyB64.isNullOrBlank()) return false
-        val mine = cachedIdentityPublicB64 ?: run {
-            val pub = SessionCrypto.publicFromPrivate(identityPrivateKey())
-            android.util.Base64.encodeToString(pub, android.util.Base64.NO_WRAP)
-                .also { cachedIdentityPublicB64 = it }
-        }
+        // Broken seed = "not own" (never throws on the render path); the
+        // responder then fails closed inside respondToHeader.
+        val mine = ownIdentityPublicKeyB64() ?: return false
         return mine == publicKeyB64
     }
 
@@ -455,6 +457,10 @@ class WhisperPrekeyManager @Inject constructor(
         // rotation cert (0 = no rotation published yet).
         private const val KEY_PUBLISHED_SIGNER = "published_signer_x509"
         private const val KEY_ROTATION_COUNTER = "rotation_counter"
+        // ECDH rotation sequence (separate from the retired signer-cert
+        // counter): one monotonic sequence per publisher, mirrored peer-side
+        // in rotation_counter_<peerId> anti-replay state.
+        private const val KEY_ECDH_ROTATION_COUNTER = "ecdh_rotation_counter"
     }
 
     private val prefs by lazy {
