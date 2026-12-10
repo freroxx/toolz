@@ -38,7 +38,11 @@ class WhisperSessionFactory @Inject constructor(
     private val prekeyManager: WhisperPrekeyManager,
     // P2: shared hardened transport (replaces the hand-rolled connection here).
     private val edgeFunctions: EdgeFunctionClient,
+    // C1: per-peer IK/signer pinning (fail-closed identity gate).
+    private val keyTrustStore: WhisperKeyTrustStore,
 ) {
+    /** Thrown when a fetched bundle's IK/signer contradicts the C1 pin. */
+    class PeerIdentityChangedException(message: String) : Exception(message)
     @Serializable
     data class X3dhHeader(
         @SerialName("ik") val ikPubB64: String,
@@ -61,6 +65,9 @@ class WhisperSessionFactory @Inject constructor(
         // peer-identity pin used for deterministic handshake acceptance.
         val remoteRatchetPubB64: String,
         val remoteIdentityIkB64: String,
+        // C1: the bundle signer the pin decision was made against.
+        val remoteSignerX509B64: String,
+        val remoteSignerHistoryB64: List<String>,
     )
 
     // ------------------------------------------------------------------ state
@@ -89,11 +96,59 @@ class WhisperSessionFactory @Inject constructor(
     fun openWithSession(key: ByteArray, packed: ByteArray, aad: ByteArray): ByteArray? =
         SessionCrypto.aesGcmOpen(key, packed, aad)
 
+    /**
+     * C1 pin gate for a fetched bundle, BEFORE any DH runs: REJECT (pinned
+     * IK/signer differs) throws [PeerIdentityChangedException] and records
+     * the blocked marker; TOFU/MATCH/SAME_INSTALL pins (idempotently fills
+     * unpinned components) and proceeds. The store's own same-install
+     * newest-wins session rule is untouched — this only decides whether
+     * the *identity* may negotiate at all.
+     */
+    private suspend fun enforcePeerPin(peerId: String, bundle: VerifiedBundle) {
+        val ownIk = prekeyManager.ownIdentityPublicKeyB64()
+        val ownSigner = crypto.protocolSigningPublicKeyBase64()
+        val sameInstall = ownIk != null && ownSigner != null &&
+            bundle.identityIkB64 == ownIk && bundle.signerX509B64 == ownSigner
+        val decision = WireProtocol.decidePeerPin(
+            pinnedIk = keyTrustStore.pinnedIk(peerId),
+            pinnedSigner = keyTrustStore.pinnedSigner(peerId),
+            incomingIk = bundle.identityIkB64,
+            incomingSigner = bundle.signerX509B64,
+            isSameInstall = sameInstall,
+        )
+        when (decision) {
+            WireProtocol.PinDecision.REJECT -> {
+                ProtocolDiagnostics.increment("x3dh.pinMismatch")
+                val kid = runCatching {
+                    SessionCrypto.sha256(Base64.decode(bundle.identityIkB64, Base64.NO_WRAP))
+                        .joinToString("") { "%02x".format(it) }.take(12)
+                }.getOrDefault(bundle.identityIkB64.take(12))
+                keyTrustStore.markPinBlocked(peerId, kid)
+                throw PeerIdentityChangedException("peer identity changed for ${peerId.take(6)}…")
+            }
+            WireProtocol.PinDecision.SAME_INSTALL ->
+                ProtocolDiagnostics.increment("x3dh.pinSameInstall")
+            WireProtocol.PinDecision.TOFU_PIN ->
+                ProtocolDiagnostics.increment("x3dh.pinTofu")
+            WireProtocol.PinDecision.MATCH -> Unit
+        }
+        keyTrustStore.pinPeerIdentity(
+            userId = peerId,
+            ik = bundle.identityIkB64,
+            signer = bundle.signerX509B64,
+            signerHistory = bundle.signerCertsB64,
+        )
+    }
+
     /** Initiator side. Header MUST ride on the next envelope to this peer. */
     suspend fun initiateSession(peerId: String): Result<InitiatedSession> = runCatching {
         // V6 (planwhisper.md §3.3): single fetch+verify source shared with the
         // repository's establishOutbound — signature failure is a HARD error.
         val bundle = fetchAndVerifyBundle(peerId).getOrThrow()
+        // C1: pinned-identity gate before any DH (audit C1). The OPK was
+        // already consumed by the fetch above; a REJECT here wastes one OPK
+        // but never derives a key with an impostor identity.
+        enforcePeerPin(peerId, bundle)
 
         val spkPub = Base64.decode(bundle.spkPubB64, Base64.NO_WRAP)
         val ikB = Base64.decode(bundle.identityIkB64, Base64.NO_WRAP)
@@ -131,9 +186,12 @@ class WhisperSessionFactory @Inject constructor(
             createdMs = System.currentTimeMillis(),
         )
         ProtocolDiagnostics.log("x3dh: initiated $sessionId with ${peerId.take(6)}…")
-        InitiatedSession(sk, header, bundle.spkPubB64, bundle.identityIkB64)
+        InitiatedSession(
+            sk, header, bundle.spkPubB64, bundle.identityIkB64,
+            bundle.signerX509B64, bundle.signerCertsB64,
+        )
     }.onFailure {
-        Log.w(TAG, "initiateSession failed", it)
+        Log.w(TAG, "initiateSession failed: ${it.javaClass.simpleName}")
         ProtocolDiagnostics.increment("x3dh.initiateFail")
     }
 
@@ -354,21 +412,51 @@ class WhisperSessionFactory @Inject constructor(
             // Transport — the pin was verified against the trusted edge before.
             return signerCache[peerId]?.certs
         }
+        // C1 pin filter (§4): intersect the returned signer set with the
+        // pinned set once pinned — server-added certs (fabricated admin
+        // events under a fresh signer) are dropped. No pin → TOFU snapshot
+        // pins the returned set. Deleted-account signers-only bundles are
+        // filtered the same way (their archive certs were pinned while the
+        // account lived; a first-seen departed member TOFU-pins here).
+        suspend fun pinFiltered(current: String?, all: List<String>): List<String> {
+            val pinnedCurrent = keyTrustStore.pinnedSigner(peerId)
+            val pinnedHistory = keyTrustStore.pinnedSignerHistory(peerId)
+            val filtered = WireProtocol.filterPinnedSignerCerts(
+                pinnedHistory, pinnedCurrent, current, all,
+            )
+            if (pinnedCurrent == null && pinnedHistory.isEmpty()) {
+                if (current != null || all.isNotEmpty()) {
+                    keyTrustStore.pinPeerIdentity(
+                        userId = peerId,
+                        signer = current,
+                        signerHistory = all,
+                    )
+                }
+            } else if (current != null && current != pinnedCurrent && current !in pinnedHistory) {
+                ProtocolDiagnostics.increment("signer.pinMismatch")
+            }
+            return filtered
+        }
         // Signers-only bundle (deleted account): there is no SPK to verify, but
         // the service-role archive is exactly the material group verification
         // needs. Without this branch the fetch would fail on the missing SPK
         // and any fresh peer would truncate the departed member's events.
         if (raw.spk == null) {
-            val certs = (listOfNotNull(raw.identity_binding?.signer) + (raw.signer_history ?: emptyList()))
-                .filter { it.isNotBlank() }
-                .distinct()
+            val certs = pinFiltered(
+                raw.identity_binding?.signer,
+                (listOfNotNull(raw.identity_binding?.signer) + (raw.signer_history ?: emptyList()))
+                    .filter { it.isNotBlank() }
+                    .distinct(),
+            )
             if (certs.isEmpty()) return null
             signerCache[peerId] = SignerCacheEntry(System.currentTimeMillis(), certs)
             return certs
         }
         val verified = runCatching { raw.verified() }.getOrNull() ?: return null
-        signerCache[peerId] = SignerCacheEntry(System.currentTimeMillis(), verified.signerCertsB64)
-        return verified.signerCertsB64
+        val certs = pinFiltered(verified.signerX509B64, verified.signerCertsB64)
+        if (certs.isEmpty()) return null
+        signerCache[peerId] = SignerCacheEntry(System.currentTimeMillis(), certs)
+        return certs
     }
 
     /** Drops the cached signer set for [peerId] (rotation suspect) — next read refetches. */

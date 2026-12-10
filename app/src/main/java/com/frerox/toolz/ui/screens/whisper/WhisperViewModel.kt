@@ -1326,9 +1326,13 @@ class WhisperViewModel @Inject constructor(
             return cachedMyFingerprint
         }
 
-    /** Recomputes my public-key fingerprint from the CURRENT KeyStore entry. */
+    /** Recomputes my composite identity fingerprint (ECDH+IK+signer, audit C1). */
     private fun refreshFingerprint() {
-        cachedMyFingerprint = crypto.getPublicKeyBase64()?.let { crypto.fingerprint(it) }
+        cachedMyFingerprint = WhisperCrypto.computeIdentityFingerprint(
+            crypto.getPublicKeyBase64(),
+            prekeyManager.ownIdentityPublicKeyB64(),
+            crypto.protocolSigningPublicKeyBase64(),
+        )
         isMyFingerprintComputed = true
     }
 

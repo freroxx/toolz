@@ -1049,6 +1049,33 @@ class WhisperRepository @Inject constructor(
                 val sameInstall = prekeyManager.isOwnIdentityPublicKey(wire.ikPubB64)
                 val replay = existing != null &&
                     existing.sessionId == frame.sessionId && existing.ratchet != null
+                // C1 responder pin gate (audit C1): the X3DH IK is pinned per
+                // peer on first handshake (initiator bundle or responder
+                // header). A later header naming a different IK — the classic
+                // server MITM re-handshake — is REJECTED here, before any
+                // session is built (not even retained read-only). Replays of
+                // an already-bootstrapped session and the same-install case
+                // are exempt. The signer's pin fills in on the next bundle
+                // fetch (headers carry no signer); IK-only gate here.
+                if (!replay && !sameInstall) {
+                    val pinnedIk = keyTrustStore.pinnedIk(partnerId)
+                    if (pinnedIk != null && pinnedIk != wire.ikPubB64) {
+                        ProtocolDiagnostics.increment("x3dh.pinMismatch")
+                        runCatchingCE {
+                            val kid = com.frerox.toolz.crypto.SessionCrypto
+                                .sha256(java.util.Base64.getDecoder().decode(wire.ikPubB64))
+                                .joinToString("") { "%02x".format(it) }.take(12)
+                            keyTrustStore.markPinBlocked(partnerId, kid)
+                        }
+                        if (receiveKeyNotified.add("$partnerId|x3dh-pin")) {
+                            _receiveKeyChanged.tryEmit(partnerId)
+                        }
+                        tryInsurance()?.let {
+                            return@withLock maybeHealFromPlaintext(it, msgSenderId, partnerId, System.currentTimeMillis())
+                        }
+                        return@withLock null
+                    }
+                }
                 val accept = when {
                     // Idempotent redelivery of a handshake we already bootstrapped:
                     // re-running X3DH here would reset the advanced ratchet chains.
@@ -1144,6 +1171,12 @@ class WhisperRepository @Inject constructor(
                     // secondary automatically, so old frames stay readable.
                     sessionStore.save(partnerId, accepted)
                     sessionStore.clearSessionDesync(partnerId)
+                    // C1: first responder handshake TOFU-pins the IK (signer
+                    // fills in on the next bundle fetch); same-install accepts
+                    // refresh the pin to our own IK (no-op while intact).
+                    runCatchingCE {
+                        keyTrustStore.pinPeerIdentity(partnerId, ik = wire.ikPubB64)
+                    }
                     ProtocolDiagnostics.log("v3: accepted peer session ${frame.sessionId}")
                 }
             }
@@ -3791,21 +3824,87 @@ class WhisperRepository @Inject constructor(
      * later server-side key swap can never silently decrypt old or new material).
      * Only a *change* of a previously known key ever surfaces via [classifyKeyChange].
      */
+    /** Own composite identity fingerprint (ECDH+IK+signer), null if any part is unavailable. */
+    private fun ownCompositeFingerprint(): String? =
+        WhisperCrypto.computeIdentityFingerprint(
+            crypto.getPublicKeyBase64(),
+            prekeyManager.ownIdentityPublicKeyB64(),
+            crypto.protocolSigningPublicKeyBase64(),
+        )
+
     suspend fun getKeyTrustInfo(otherUserId: String): KeyTrustInfo {
-        val myFingerprint = crypto.getPublicKeyBase64()?.let { crypto.fingerprint(it) }
+        val legacyMy = crypto.getPublicKeyBase64()?.let { crypto.fingerprint(it) }
+        val myFingerprint = ownCompositeFingerprint()
         // Force a fresh read so a changed key is never hidden behind the profile cache.
-        val profile = getProfile(otherUserId, forceRefresh = true).getOrNull() ?: return KeyTrustInfo(myFingerprint = myFingerprint)
+        val profile = getProfile(otherUserId, forceRefresh = true).getOrNull()
+            ?: return KeyTrustInfo(myFingerprint = myFingerprint, legacyMyFingerprint = legacyMy)
         val currentKey = profile.publicKey
-        if (currentKey.isNullOrBlank()) return KeyTrustInfo(myFingerprint = myFingerprint)
+        if (currentKey.isNullOrBlank()) {
+            return KeyTrustInfo(myFingerprint = myFingerprint, legacyMyFingerprint = legacyMy)
+        }
+
+        // C1: bundle identity (IK/signer) for pinning + composite fingerprint.
+        // consumeOpk=false — this is a read-only trust surface, never a session.
+        val bundle = sessionFactory.fetchAndVerifyBundle(otherUserId, consumeOpk = false).getOrNull()
+        val compositePartner = WhisperCrypto.computeIdentityFingerprint(
+            currentKey,
+            bundle?.identityIkB64 ?: keyTrustStore.pinnedIk(otherUserId),
+            bundle?.signerX509B64 ?: keyTrustStore.pinnedSigner(otherUserId),
+        )
 
         val known = keyTrustStore.knownKey(otherUserId)
         if (known == null) {
             // TOFU first contact (see KDoc): record and report MATCH without scary UI.
+            // ECDH == current by construction here, so IK/signer may TOFU-pin too.
             keyTrustStore.rememberKey(otherUserId, currentKey)
-            return KeyTrustInfo(status = KeyTrustStatus.MATCH, partnerFingerprint = crypto.fingerprint(currentKey), myFingerprint = myFingerprint, isVerified = false)
+            if (bundle != null) {
+                runCatchingCE {
+                    keyTrustStore.pinPeerIdentity(
+                        userId = otherUserId,
+                        ik = bundle.identityIkB64,
+                        signer = bundle.signerX509B64,
+                        signerHistory = bundle.signerCertsB64,
+                    )
+                }
+            }
+            return KeyTrustInfo(
+                status = KeyTrustStatus.MATCH,
+                partnerFingerprint = compositePartner,
+                myFingerprint = myFingerprint,
+                legacyPartnerFingerprint = crypto.fingerprint(currentKey),
+                legacyMyFingerprint = legacyMy,
+                isVerified = false,
+            )
         }
 
-        val status = classifyKeyChange(otherUserId, profile)
+        var status = classifyKeyChange(otherUserId, profile)
+        // C1: an IK/signer pin mismatch is CHANGED even when ECDH matches.
+        if (bundle != null) {
+            val ownIk = prekeyManager.ownIdentityPublicKeyB64()
+            val ownSigner = crypto.protocolSigningPublicKeyBase64()
+            val sameInstall = ownIk != null && ownSigner != null &&
+                bundle.identityIkB64 == ownIk && bundle.signerX509B64 == ownSigner
+            val decision = WireProtocol.decidePeerPin(
+                keyTrustStore.pinnedIk(otherUserId),
+                keyTrustStore.pinnedSigner(otherUserId),
+                bundle.identityIkB64, bundle.signerX509B64, sameInstall,
+            )
+            if (decision == WireProtocol.PinDecision.REJECT) {
+                status = KeyTrustStatus.CHANGED
+                ProtocolDiagnostics.increment("x3dh.pinMismatchInfo")
+            } else if (status == KeyTrustStatus.MATCH) {
+                // Fill unpinned IK/signer components only while ECDH matches —
+                // never lock an attacker IK behind an ECDH-only accept.
+                runCatchingCE {
+                    keyTrustStore.pinPeerIdentity(
+                        userId = otherUserId,
+                        ik = bundle.identityIkB64,
+                        signer = bundle.signerX509B64,
+                        signerHistory = bundle.signerCertsB64,
+                    )
+                }
+            }
+        }
 
         // V6-R5 (#2): per-chat-open key-state snapshot in the diagnostics buffer.
         // Only kid prefixes (8-hex, already public on the wire) and booleans — never
@@ -3842,30 +3941,116 @@ class WhisperRepository @Inject constructor(
         }
         return KeyTrustInfo(
             status = status,
-            partnerFingerprint = crypto.fingerprint(currentKey),
+            partnerFingerprint = compositePartner,
             myFingerprint = myFingerprint,
-            isVerified = status == KeyTrustStatus.MATCH && keyTrustStore.verifiedKey(otherUserId) == currentKey,
+            legacyPartnerFingerprint = crypto.fingerprint(currentKey),
+            legacyMyFingerprint = legacyMy,
+            isVerified = status == KeyTrustStatus.MATCH && keyTrustStore.isVerified(otherUserId),
             rotateMessage = rotateMsg,
             isExpectedRotation = status == KeyTrustStatus.ROTATED_AUTO,
         )
     }
 
-    /** Mark the partner's current key as verified (fingerprint compared in person). */
-    suspend fun verifyUserKey(otherUserId: String): Boolean {
+    /**
+     * Pins the partner's CURRENT identities (ECDH + IK + signer + history)
+     * atomically. Bundle fetch failure = false (fail closed): a verify or
+     * accept must never half-pin ECDH-only, or the composite verified
+     * semantics (and the C1 pin gate) would silently not cover the session
+     * identity the user actually reviewed.
+     */
+    private suspend fun pinCurrentIdentities(otherUserId: String, verified: Boolean): Boolean {
         val profile = getProfile(otherUserId, forceRefresh = true).getOrNull() ?: return false
         val currentKey = profile.publicKey ?: return false
-        keyTrustStore.markVerified(otherUserId, currentKey)
+        val bundle = sessionFactory.fetchAndVerifyBundle(otherUserId, consumeOpk = false)
+            .getOrNull() ?: return false
+        val record = rotationCertRecordFor(currentKey)
+        keyTrustStore.pinPeerIdentity(
+            userId = otherUserId,
+            ecdh = currentKey,
+            ik = bundle.identityIkB64,
+            signer = bundle.signerX509B64,
+            signerHistory = bundle.signerCertsB64,
+            ecdhRotationCounter = record?.counter,
+            verified = verified,
+        )
         cachePeerKey(otherUserId, currentKey)
         return true
     }
 
-    /** Accept the partner's new key without verifying it in person. */
-    suspend fun acceptNewKey(otherUserId: String): Boolean {
-        val profile = getProfile(otherUserId, forceRefresh = true).getOrNull() ?: return false
-        val currentKey = profile.publicKey ?: return false
-        keyTrustStore.rememberKey(otherUserId, currentKey)
-        cachePeerKey(otherUserId, currentKey)
-        return true
+    /** Mark the partner's current keys as verified (composite compared in person). */
+    suspend fun verifyUserKey(otherUserId: String): Boolean =
+        pinCurrentIdentities(otherUserId, verified = true)
+
+    /** Accept the partner's new keys without verifying them in person. */
+    suspend fun acceptNewKey(otherUserId: String): Boolean =
+        pinCurrentIdentities(otherUserId, verified = false)
+
+    /**
+     * ECDH identity rotation with ROTv2 minting (audit H2, Dec 2026).
+     *
+     * Exact sequence: signer must be published first (peers verify the cert
+     * against the pinned signer); stage a fresh keypair; sign
+     * `ROTv2(old,new,counter,ts)` with the protocol signer BEFORE switching;
+     * publish key+cert+counter+ts in ONE atomic profile update; only then
+     * commit the staged alias (which destroys the old private half last).
+     * Peers who pinned the old key auto-accept via the cert chain; peers
+     * with no pin TOFU as before. Heal paths (republish/divergence) must NOT
+     * mint — they remain manual CHANGED by design.
+     */
+    suspend fun rotateEcdhKey(): Result<Unit> = runCatching {
+        val uid = myId
+        check(uid.isNotBlank()) { "not signed in" }
+        prekeyManager.ensurePublished(uid).getOrThrow()
+        val oldPub = crypto.getPublicKeyBase64() ?: error("current identity unavailable")
+        val staged = crypto.stageNewKeyPair() ?: error("key staging failed")
+        val counter = prekeyManager.ecdhRotationCounter() + 1
+        val ts = System.currentTimeMillis()
+        val cert = crypto.signRotationCert(oldPub, staged.publicKeyBase64, counter, ts)
+            ?: run {
+                crypto.abortStagedKeyPair(staged)
+                error("rotation cert signing failed")
+            }
+        val publish = updateProfile(
+            WhisperProfileUpdate(
+                publicKey = staged.publicKeyBase64,
+                rotationCert = cert,
+                rotationCounter = counter,
+                rotationTs = ts,
+            ),
+        )
+        if (publish.isFailure) {
+            // Ambiguous transport failure: the server may already carry the
+            // staged key. Re-read before deciding abort vs proceed.
+            val serverKey = getProfile(uid, forceRefresh = true).getOrNull()?.publicKey
+            when (serverKey) {
+                staged.publicKeyBase64 -> {
+                    ProtocolDiagnostics.increment("keyRotate.ambiguousPublished")
+                    // fall through to commit
+                }
+                oldPub -> {
+                    crypto.abortStagedKeyPair(staged)
+                    error("rotation publish failed")
+                }
+                else -> {
+                    // Unknown server state: leave the staged pair for startup
+                    // heal triage rather than destroying evidence.
+                    ProtocolDiagnostics.increment("keyRotate.ambiguousUnknown")
+                    error("rotation publish failed")
+                }
+            }
+        }
+        if (!crypto.commitStagedKeyPair(staged)) {
+            // Server already carries the staged key; best-effort rollback of
+            // the published row. Peers who already auto-accepted the staged
+            // key will see CHANGED (manual accept) — documented residual.
+            ProtocolDiagnostics.increment("keyRotate.commitFailed")
+            runCatching { updateProfile(WhisperProfileUpdate(publicKey = oldPub)) }
+            error("rotation commit failed")
+        }
+        prekeyManager.rememberEcdhRotationCounter(counter)
+        keyRotationStore.markRotated()
+        ProtocolDiagnostics.increment("keyRotate.completed")
+        Unit
     }
 
     /**

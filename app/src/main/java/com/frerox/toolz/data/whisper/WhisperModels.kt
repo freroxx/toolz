@@ -520,10 +520,18 @@ enum class KeyTrustStatus { NO_KEY, MATCH, CHANGED, ROTATED_AUTO, ROTATED_MANUAL
  */
 data class KeyTrustInfo(
     val status: KeyTrustStatus = KeyTrustStatus.NO_KEY,
-    /** Fingerprint of the partner's current public key. */
+    /**
+     * Composite identity fingerprint (ECDH + X3DH IK + signer, audit C1) of
+     * the partner. Null when any component is unavailable — never a partial
+     * ECDH-only value masquerading as the safety number.
+     */
     val partnerFingerprint: String? = null,
-    /** Fingerprint of my own public key, so the partner can compare theirs. */
+    /** Composite identity fingerprint of my own keys, for partner comparison. */
     val myFingerprint: String? = null,
+    /** Legacy ECDH-only partner fingerprint (display continuity during rollout). */
+    val legacyPartnerFingerprint: String? = null,
+    /** Legacy ECDH-only own fingerprint. */
+    val legacyMyFingerprint: String? = null,
     /** True only if this exact key was verified by the user (compared in person). */
     val isVerified: Boolean = false,
     /** Human-readable rotate reason for polished banner (P0-1: resource-backed, localizable). */

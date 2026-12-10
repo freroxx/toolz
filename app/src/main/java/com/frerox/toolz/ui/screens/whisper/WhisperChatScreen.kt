@@ -887,11 +887,9 @@ fun WhisperChatScreen(
         )
     }
 
-    // V3-FIX: QR verification scanner — compares the scanned fingerprint against the one
-    // computed LOCALLY from the stored partner public key (never against server data).
-    val qrExpectedFingerprint = remember(uiState.otherUser?.publicKey) {
-        uiState.otherUser?.publicKey?.let { WhisperCrypto.computeFingerprint(it) }
-    }
+    // Audit C1: QR scanner compares against the COMPOSITE identity fingerprint
+    // from key-trust state (ECDH+IK+signer), never an ECDH-only local compute.
+    val qrExpectedFingerprint = uiState.keyTrust?.partnerFingerprint
     if (showQrScanDialog) {
         WhisperQrScanDialog(
             partnerName = uiState.otherUser?.effectiveName ?: stringResource(R.string.st_Whisper_UserDefault),

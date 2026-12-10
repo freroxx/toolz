@@ -21,9 +21,24 @@ class WhisperVerifyPayloadTest {
 
     @Test
     fun payload_roundTripsCanonicalFingerprint() {
+        // Encoder emits v2 (composite fingerprint) since audit C1.
         val payload = whisperVerifyPayload("alice", canonical)
-        assertEquals("whisper-verify:alice:A1B2C3D4E5F60718293A4B5C6D7E8F90", payload)
-        assertEquals("alice" to canonical, parseWhisperVerifyPayload(payload))
+        assertEquals("whisper-verify-v2:alice:A1B2C3D4E5F60718293A4B5C6D7E8F90", payload)
+        assertEquals(VerifyPayload("alice", canonical, 2), parseWhisperVerifyPayloadV2(payload))
+        // The legacy v1 parser must NOT silently accept v2 payloads.
+        assertNull(parseWhisperVerifyPayload(payload))
+    }
+
+    @Test
+    fun parserV2_tagsLegacyV1PayloadsAsVersion1() {
+        val parsed = parseWhisperVerifyPayloadV2(
+            "whisper-verify:bob:a1b2-c3d4-e5f6-0718-293a-4b5c-6d7e-8f90",
+        )
+        assertEquals(VerifyPayload("bob", canonical, 1), parsed)
+        // Legacy parser unchanged for v1 payloads (compat/tests).
+        assertEquals("bob" to canonical, parseWhisperVerifyPayload(
+            "whisper-verify:bob:a1b2-c3d4-e5f6-0718-293a-4b5c-6d7e-8f90",
+        ))
     }
 
     @Test

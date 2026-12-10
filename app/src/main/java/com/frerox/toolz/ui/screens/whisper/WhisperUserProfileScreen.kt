@@ -129,11 +129,9 @@ fun WhisperUserProfileScreen(
         }
     }
 
-    // V3-FIX: QR verification scanner — compares against the fingerprint computed locally
-    // from THIS profile's stored public key, not against any server-provided string.
-    val qrExpectedFingerprint = remember(uiState.profile?.publicKey) {
-        uiState.profile?.publicKey?.let { WhisperCrypto.computeFingerprint(it) }
-    }
+    // Audit C1: QR scanner compares against the COMPOSITE identity fingerprint
+    // from key-trust state (ECDH+IK+signer), never an ECDH-only local compute.
+    val qrExpectedFingerprint = uiState.keyTrust?.partnerFingerprint
     if (showQrScanDialog) {
         WhisperQrScanDialog(
             partnerName = uiState.profile?.effectiveName ?: stringResource(R.string.st_Whisper_UserDefault),
@@ -344,9 +342,9 @@ fun WhisperUserProfileScreen(
                         // E2EE Security Verification Card
                         if (profile.publicKey != null) {
                             val keyTrust = uiState.keyTrust
-                            // V2-FIX: hash the public key once per key value — this used to run
-                            // SHA-256 inside the Text on every recomposition.
-                            val computedFingerprint = remember(profile.publicKey) { profile.publicKey?.let { computeFingerprint(it) } }
+                            // Audit C1: no ECDH-only fallback — a partial
+                            // fingerprint must never masquerade as the safety
+                            // number. Unavailable composite shows Unverified.
                             // V2-FIX L14: inert ExpressiveCard(onClick = {}) replaced with a
                             // visually identical Surface; actions live on the buttons below.
                             Surface(
@@ -399,7 +397,7 @@ fun WhisperUserProfileScreen(
                                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
                                     ) {
                                         Text(
-                                            text = uiState.keyTrust?.partnerFingerprint ?: computedFingerprint ?: stringResource(R.string.st_Whisper_Unverified),
+                                            text = uiState.keyTrust?.partnerFingerprint ?: stringResource(R.string.st_Whisper_Unverified),
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 13.sp,

@@ -94,6 +94,17 @@ import kotlinx.coroutines.withContext
 // any future decoder can never drift apart.
 private const val VERIFY_PAYLOAD_PREFIX = "whisper-verify:"
 
+// Audit C1 QR v2: payload binds the COMPOSITE identity fingerprint (ECDH +
+// X3DH IK + signer). v1 (ECDH-only) codes are legacy: parsed and rejected
+// with a distinct message — never accepted as verification post-C1.
+private const val VERIFY_PAYLOAD_PREFIX_V2 = "whisper-verify-v2:"
+
+data class VerifyPayload(
+    val username: String,
+    val fingerprint: String,
+    val version: Int,
+)
+
 /**
  * Canonical fingerprint length (8 groups x 4 uppercase hex chars) produced by
  * [com.frerox.toolz.data.whisper.WhisperCrypto.computeFingerprint].
@@ -107,11 +118,32 @@ private const val FINGERPRINT_HEX_LENGTH = 32
 private const val LEGACY_FINGERPRINT_HEX_LENGTH = 64
 
 /**
- * Builds "whisper-verify:<username>:<fingerprint-hex-without-dashes>" from a fingerprint in
- * the canonical dashed form produced by [com.frerox.toolz.data.whisper.WhisperCrypto.computeFingerprint].
+ * Builds "whisper-verify-v2:<username>:<composite-fingerprint-hex>" from a
+ * fingerprint in canonical dashed form. The fingerprint passed here must be
+ * the composite identity fingerprint (see
+ * [com.frerox.toolz.data.whisper.WhisperCrypto.computeIdentityFingerprint]);
+ * encoders emit v2 only.
  */
 internal fun whisperVerifyPayload(username: String, fingerprint: String): String =
-    VERIFY_PAYLOAD_PREFIX + username + ":" + fingerprint.replace("-", "").uppercase()
+    VERIFY_PAYLOAD_PREFIX_V2 + username + ":" + fingerprint.replace("-", "").uppercase()
+
+/** Parses both v1 (legacy ECDH-only) and v2 (composite) payloads, tagged by version. */
+internal fun parseWhisperVerifyPayloadV2(raw: String): VerifyPayload? {
+    val (prefix, version) = when {
+        raw.startsWith(VERIFY_PAYLOAD_PREFIX_V2) -> VERIFY_PAYLOAD_PREFIX_V2 to 2
+        raw.startsWith(VERIFY_PAYLOAD_PREFIX) -> VERIFY_PAYLOAD_PREFIX to 1
+        else -> return null
+    }
+    val parts = raw.removePrefix(prefix).split(":")
+    if (parts.size != 2) return null
+    val username = parts[0].trim()
+    val fullHex = parts[1].trim().replace("-", "").uppercase()
+    if (username.isEmpty()) return null
+    if (fullHex.length != FINGERPRINT_HEX_LENGTH && fullHex.length != LEGACY_FINGERPRINT_HEX_LENGTH) return null
+    if (fullHex.any { it !in '0'..'9' && it !in 'A'..'F' }) return null
+    val canonicalHex = fullHex.take(FINGERPRINT_HEX_LENGTH)
+    return VerifyPayload(username, canonicalHex.chunked(4).joinToString("-"), version)
+}
 
 /**
  * Parses and validates a scanned verification payload.
@@ -260,17 +292,23 @@ internal fun WhisperQrScanDialog(
     val expectedRef = rememberUpdatedState(expectedPartnerFingerprint)
     val verifiedMsgRef = rememberUpdatedState(context.getString(R.string.st_Whisper_QrVerifiedToast, partnerName))
     val invalidMsgRef = rememberUpdatedState(context.getString(R.string.st_Whisper_Error_QrInvalid))
+    val legacyMsgRef = rememberUpdatedState(context.getString(R.string.st_Whisper_Error_QrLegacy))
     val onVerifiedRef = rememberUpdatedState(onVerified)
     val showMismatchWarning: MutableState<Boolean> = remember { mutableStateOf(false) }
 
     val handleScan: (String) -> Unit = { raw ->
         if (!scanHandled.get()) {
-            val parsed = parseWhisperVerifyPayload(raw)
+            val parsed = parseWhisperVerifyPayloadV2(raw)
             val expected = expectedRef.value
             when {
                 parsed == null || expected == null ->
                     toastState.show(invalidMsgRef.value, WhisperToastType.ERROR)
-                parsed.second == expected -> {
+                parsed.version == 1 -> {
+                    // Legacy ECDH-only code: distinct failure, never verified.
+                    scanHandled.set(true)
+                    toastState.show(legacyMsgRef.value, WhisperToastType.ERROR)
+                }
+                parsed.fingerprint == expected -> {
                     // Match: verified state refreshes automatically via getKeyTrustInfo once
                     // the caller runs its verifyKey() path.
                     scanHandled.set(true)

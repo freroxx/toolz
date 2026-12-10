@@ -63,11 +63,156 @@ class WhisperKeyTrustStore @Inject constructor(
      * Phase-1A: true when this peer was QR-verified in person. Verified safety
      * numbers never auto-rotate — any key difference (even with a valid rotation
      * cert) stays CHANGED until the user manually re-verifies.
+     *
+     * Composite (audit C1): ECDH verified flag AND the currently pinned
+     * X3DH IK + signer both match the values covered at verification time.
+     * Legacy peers pinned before C1 have no verified_x3dh_* values, so they
+     * read unverified until re-verification — deliberate soft-migrate.
      */
-    fun isVerified(userId: String): Boolean = verifiedKey(userId) != null
+    fun isVerified(userId: String): Boolean {
+        if (verifiedKey(userId) == null) return false
+        val pinnedIk = pinnedIk(userId)
+        if (pinnedIk != null && prefs.getString("verified_x3dh_ik_$userId", null) != pinnedIk) return false
+        val pinnedSigner = pinnedSigner(userId)
+        if (pinnedSigner != null && prefs.getString("verified_x3dh_signer_$userId", null) != pinnedSigner) return false
+        // No IK/signer pin yet: ECDH verification predates C1; not composite.
+        return pinnedIk != null && pinnedSigner != null
+    }
+
+    // ── C1: X3DH identity pinning ──────────────────────────────────────────
+    // The ECDH pin above only ever covered the P-256 envelope identity.
+    // The ratchet identity actually negotiating sessions (X25519 IK) and
+    // the group signer cert are pinned here per peer, TOFU on first use.
+    // Any pinned component differing on a later handshake = REJECT (see
+    // WireProtocol.decidePeerPin); manual accept/verify re-pins.
+
+    fun pinnedIk(userId: String): String? = prefs.getString("x3dh_ik_$userId", null)
+
+    fun pinnedSigner(userId: String): String? = prefs.getString("x3dh_signer_$userId", null)
+
+    /** Pinned signer-history set (newline-joined; single-key atomic replace). */
+    fun pinnedSignerHistory(userId: String): Set<String> =
+        prefs.getString("x3dh_signer_hist_$userId", null)
+            ?.split("\n")?.filter { it.isNotBlank() }?.toSet().orEmpty()
+
+    /** Offending IK fingerprint kid when a pin mismatch was recorded, else null. */
+    fun pinBlocked(userId: String): String? = prefs.getString("x3dh_blocked_$userId", null)
+
+    suspend fun markPinBlocked(userId: String, offendingKid: String) {
+        withContext(Dispatchers.IO) {
+            val ok = prefs.edit().putString("x3dh_blocked_$userId", offendingKid).commit()
+            if (!ok) Log.w(TAG, "markPinBlocked commit failed")
+        }
+    }
+
+    /**
+     * One atomic commit pinning whichever components are supplied (null =
+     * leave unchanged). [verified]=true also records the supplied IK/signer
+     * as the QR-covered values and clears any pin-blocked marker. Always
+     * refreshes known_ts_ so C1 pins ride the existing freshness heuristic.
+     */
+    suspend fun pinPeerIdentity(
+        userId: String,
+        ecdh: String? = null,
+        ik: String? = null,
+        signer: String? = null,
+        signerHistory: Collection<String>? = null,
+        ecdhRotationCounter: Long? = null,
+        verified: Boolean = false,
+    ) {
+        withContext(Dispatchers.IO) {
+            val editor = prefs.edit()
+                .putLong("known_ts_$userId", System.currentTimeMillis())
+            if (ecdh != null) {
+                editor.putString("known_$userId", ecdh)
+                if (verified) editor.putString("verified_$userId", ecdh)
+            }
+            if (ik != null) {
+                editor.putString("x3dh_ik_$userId", ik)
+                if (verified) editor.putString("verified_x3dh_ik_$userId", ik)
+            }
+            if (signer != null) {
+                editor.putString("x3dh_signer_$userId", signer)
+                if (verified) editor.putString("verified_x3dh_signer_$userId", signer)
+            }
+            if (signerHistory != null) {
+                editor.putString(
+                    "x3dh_signer_hist_$userId",
+                    signerHistory.filter { it.isNotBlank() }.distinct().joinToString("\n")
+                )
+            }
+            if (ecdhRotationCounter != null) {
+                editor.putLong("rotation_counter_$userId", ecdhRotationCounter)
+            }
+            if (verified) editor.remove("x3dh_blocked_$userId")
+            val ok = editor.commit()
+            if (!ok) Log.w(TAG, "pinPeerIdentity commit failed")
+        }
+    }
+
+    /** Atomic ECDH rotation accept: known key + anti-replay counter together. */
+    suspend fun rememberRotatedKey(userId: String, ecdh: String, counter: Long) {
+        withContext(Dispatchers.IO) {
+            val ok = prefs.edit()
+                .putString("known_$userId", ecdh)
+                .putLong("rotation_counter_$userId", counter)
+                .putLong("known_ts_$userId", System.currentTimeMillis())
+                .commit()
+            if (!ok) Log.w(TAG, "rememberRotatedKey commit failed")
+        }
+    }
 
     /** Timestamp of when known key was last stored — for 7-day polished rotation. */
     fun knownKeyTimestamp(userId: String): Long = prefs.getLong("known_ts_$userId", 0L)
+
+    // ── A-5: proven peer protocol version + establish failure persistence ──
+    // Install-wide peer facts (like ECdh pins): a peer proved envelope-only
+    // (proven=2) must not be re-probed for v3 on every process start, and the
+    // residual-downgrade N-block must survive process death. Wiped by
+    // clearAll() on account deletion; retained across sign-out by design.
+
+    fun provenVersion(userId: String): Int? =
+        prefs.getInt("proven_$userId", -1).takeIf { it >= 0 }
+
+    fun provenTimestamp(userId: String): Long? =
+        prefs.getLong("proven_ts_$userId", 0L).takeIf { it > 0L }
+
+    suspend fun recordProvenVersion(userId: String, version: Int, atMs: Long) {
+        withContext(Dispatchers.IO) {
+            val ok = prefs.edit()
+                .putInt("proven_$userId", version)
+                .putLong("proven_ts_$userId", atMs)
+                .commit()
+            if (!ok) Log.w(TAG, "recordProvenVersion commit failed")
+        }
+    }
+
+    fun establishFailCount(userId: String): Int = prefs.getInt("x3dh_fails_$userId", 0)
+
+    suspend fun recordEstablishFailure(userId: String): Int {
+        val next = establishFailCount(userId) + 1
+        withContext(Dispatchers.IO) {
+            val ok = prefs.edit().putInt("x3dh_fails_$userId", next).commit()
+            if (!ok) Log.w(TAG, "recordEstablishFailure commit failed")
+        }
+        return next
+    }
+
+    suspend fun recordEstablishSuccess(userId: String) {
+        withContext(Dispatchers.IO) {
+            prefs.edit().remove("x3dh_fails_$userId").commit()
+        }
+    }
+
+    fun lastEstablishAttempt(userId: String): Long? =
+        prefs.getLong("x3dh_attempt_$userId", 0L).takeIf { it > 0L }
+
+    suspend fun recordEstablishAttempt(userId: String, atMs: Long) {
+        withContext(Dispatchers.IO) {
+            val ok = prefs.edit().putLong("x3dh_attempt_$userId", atMs).commit()
+            if (!ok) Log.w(TAG, "recordEstablishAttempt commit failed")
+        }
+    }
 
     /**
      * ROTv2 anti-replay: last accepted rotation counter for a peer (0 = no

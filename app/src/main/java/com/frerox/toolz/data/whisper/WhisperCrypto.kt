@@ -133,6 +133,52 @@ class WhisperCrypto @Inject constructor(
         }
 
         /**
+         * Composite identity fingerprint (audit C1): binds ALL THREE public
+         * identities — P-256 ECDH envelope key, X25519 X3DH IK, protocol
+         * signer X509 — so a swap of any one component (e.g. attacker
+         * IK+signer with genuine ECDH) changes the safety number. Domain
+         * separated with 4-byte BE length prefixes (no concatenation
+         * ambiguity); same 32-hex/8×4 dashed rendering as [computeFingerprint]
+         * so existing 8-group formatting works unchanged. Any component
+         * null/blank/malformed → null (never a partial fingerprint).
+         */
+        fun computeIdentityFingerprint(
+            ecdhB64: String?,
+            ikB64: String?,
+            signerB64: String?,
+        ): String? {
+            if (ecdhB64.isNullOrBlank() || ikB64.isNullOrBlank() || signerB64.isNullOrBlank()) return null
+            return try {
+                val decoder = java.util.Base64.getDecoder()
+                val parts = listOf(
+                    decoder.decode(ecdhB64.trim()),
+                    decoder.decode(ikB64.trim()),
+                    decoder.decode(signerB64.trim()),
+                )
+                val md = MessageDigest.getInstance("SHA-256")
+                md.update("WHISPER-ID-v2:".toByteArray(Charsets.UTF_8))
+                for (part in parts) {
+                    md.update(
+                        byteArrayOf(
+                            (part.size ushr 24).toByte(), (part.size ushr 16).toByte(),
+                            (part.size ushr 8).toByte(), part.size.toByte(),
+                        )
+                    )
+                    md.update(part)
+                }
+                md.digest().joinToString("") { "%02X".format(it) }.chunked(4).take(8).joinToString("-")
+            } catch (_: Exception) { null }
+        }
+
+        /** Raw (undashed, uppercase) composite fingerprint hex for QR v2 payloads. */
+        fun computeIdentityFingerprintHex(
+            ecdhB64: String?,
+            ikB64: String?,
+            signerB64: String?,
+        ): String? = computeIdentityFingerprint(ecdhB64, ikB64, signerB64)
+            ?.replace("-", "")
+
+        /**
          * P1: single source for the SPK signature payload ("SPK:<kid><pubB64>") so the
          * signer ([WhisperPrekeyManager]) and every verifier ([WhisperSessionFactory],
          * [WhisperPrekeyManager]) construct byte-identical material by construction.
