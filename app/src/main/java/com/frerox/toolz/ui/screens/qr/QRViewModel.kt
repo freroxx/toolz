@@ -368,6 +368,7 @@ class QRViewModel @Inject constructor(
 
     fun saveQrCode(context: Context, bitmap: Bitmap, onSuccess: (Uri) -> Unit, onError: (Throwable) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
+            var pendingUri: Uri? = null
             try {
                 val filename = "QR_${System.currentTimeMillis()}.png"
                 val contentValues = ContentValues().apply {
@@ -382,17 +383,25 @@ class QRViewModel @Inject constructor(
                 val resolver = context.contentResolver
                 val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
                     ?: throw IOException("Failed to create MediaStore entry")
+                pendingUri = uri
 
-                resolver.openOutputStream(uri).use { it?.let { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+                val streamed = resolver.openOutputStream(uri).use { out ->
+                    out != null && bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+                if (!streamed) throw IOException("Failed to write QR image")
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     contentValues.clear()
                     contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                    resolver.update(uri, contentValues, null, null)
+                    val updated = resolver.update(uri, contentValues, null, null)
+                    if (updated != 1) throw IOException("Failed to finalize QR image")
                 }
+                pendingUri = null
 
                 withContext(Dispatchers.Main) { onSuccess(uri) }
             } catch (e: Exception) {
+                // Never leave an IS_PENDING orphan row behind on failure.
+                pendingUri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
                 withContext(Dispatchers.Main) { onError(e) }
             }
         }
