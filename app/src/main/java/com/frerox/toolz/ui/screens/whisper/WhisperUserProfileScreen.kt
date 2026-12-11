@@ -140,7 +140,11 @@ fun WhisperUserProfileScreen(
             haptic = haptic,
             onVerified = {
                 showQrScanDialog = false
-                viewModel.verifyKey()
+                viewModel.verifyKey { ok ->
+                    if (ok) {
+                        toastState.show(context.getString(R.string.st_Whisper_KeyVerify_Success), WhisperToastType.SUCCESS)
+                    }
+                }
             },
             onDismiss = { showQrScanDialog = false },
         )
@@ -415,14 +419,30 @@ fun WhisperUserProfileScreen(
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 ToolzTonalExpressiveButton(
-                                                    onClick = { haptic.success(); viewModel.verifyKey() },
-                                                    modifier = Modifier.weight(1f)
+                                                    onClick = {
+                                                        haptic.success()
+                                                        viewModel.verifyKey { ok ->
+                                                            if (ok) {
+                                                                toastState.show(context.getString(R.string.st_Whisper_KeyVerify_Success), WhisperToastType.SUCCESS)
+                                                            }
+                                                        }
+                                                    },
+                                                    modifier = Modifier.weight(1f),
+                                                    enabled = !uiState.isVerifyingKey,
                                                 ) {
                                                     Text(if (isWarning) stringResource(R.string.st_Whisper_Verify) else stringResource(R.string.st_Whisper_VerifyOptional), fontWeight = FontWeight.Bold)
                                                 }
                                                 ToolzOutlinedExpressiveButton(
-                                                    onClick = { haptic.click(); viewModel.acceptNewKey() },
-                                                    modifier = Modifier.weight(1f)
+                                                    onClick = {
+                                                        haptic.click()
+                                                        viewModel.acceptNewKey { ok ->
+                                                            if (ok) {
+                                                                toastState.show(context.getString(R.string.st_Whisper_KeyAccept_Success), WhisperToastType.SUCCESS)
+                                                            }
+                                                        }
+                                                    },
+                                                    modifier = Modifier.weight(1f),
+                                                    enabled = !uiState.isVerifyingKey,
                                                 ) {
                                                     Text(if (isWarning) stringResource(R.string.st_Whisper_Profile_AcceptNewKey) else stringResource(R.string.st_Whisper_AcceptShort), fontWeight = FontWeight.Bold)
                                                 }

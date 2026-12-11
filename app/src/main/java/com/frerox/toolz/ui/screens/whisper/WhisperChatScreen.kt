@@ -518,8 +518,26 @@ fun WhisperChatScreen(
                     }
                 }
 
-                // Key trust banners — V6-R2 (review): the unreachable ROTATED_MANUAL arm
-                // is gone; classifyKeyChange can only return MATCH / ROTATED_AUTO / CHANGED.
+                // Trust-checking placeholder (round-3): the banner slot stays
+                // reserved while the first verdict loads — no pop-in and no
+                // send-before-verdict blind spot. (Send enforcement itself
+                // lives in the repository gates, never in this UI state.)
+                if (!uiState.isKeyTrustLoaded) {
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text(
+                                stringResource(R.string.st_Whisper_Chat_TrustChecking),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                // Key trust banner (round-3): CHANGED is the only banner. A
+                // cert-chained ROTATED_AUTO already adopted silently in the
+                // repository (cryptographic proof) — warning about it here
+                // contradicted its own "messages open automatically" copy.
                 when (uiState.keyTrust?.status) {
                     KeyTrustStatus.CHANGED -> {
                         Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
@@ -531,27 +549,14 @@ fun WhisperChatScreen(
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                     style = MaterialTheme.typography.bodySmall
                                 )
-                                ToolzTonalExpressiveButton(onClick = { haptic.click(); showKeyVerifyDialog = true }) {
-                                    Text(stringResource(R.string.st_Whisper_Review), fontWeight = FontWeight.Bold)
+                                // One-tap update: pins the reviewed snapshot on screen
+                                // (zero network). Explicit tap still required — a
+                                // server-side change never auto-pins from here.
+                                ToolzTonalExpressiveButton(onClick = { haptic.click(); viewModel.acceptNewKey() }) {
+                                    Text(stringResource(R.string.st_Whisper_Chat_KeyChanged_Update), fontWeight = FontWeight.Bold)
                                 }
-                            }
-                        }
-                    }
-                    KeyTrustStatus.ROTATED_AUTO -> {
-                        Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-                            Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Autorenew, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                                Text(
-                                    // P0-1 FIX: rotateMessage is now a localized UiText aligned
-                                    // with the real 30-day interval ("every week" is gone).
-                                    uiState.keyTrust?.rotateMessage?.asString(context)
-                                        ?: stringResource(R.string.st_Whisper_KeyRotate_AutoMonthly, 30),
-                                    modifier = Modifier.weight(1f),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                ToolzTonalExpressiveButton(onClick = { haptic.click(); showKeyVerifyDialog = true }) {
-                                    Text(stringResource(R.string.st_Whisper_Review), fontWeight = FontWeight.Bold)
+                                TextButton(onClick = { haptic.click(); showKeyVerifyDialog = true }) {
+                                    Text(stringResource(R.string.st_Whisper_Review))
                                 }
                             }
                         }
@@ -680,7 +685,8 @@ fun WhisperChatScreen(
                                         },
                                         onDoubleTap = { haptic.click(); quickReactionTargetMessage = message },
                                         onReactionClick = { emoji -> haptic.click(); viewModel.toggleReaction(message, emoji) },
-                                        onLongClick = { if (!message.isDeletedForEveryone && !isPending) { haptic.longClick(); selectedMessageForDelete = message } }
+                                        onLongClick = { if (!message.isDeletedForEveryone && !isPending) { haptic.longClick(); selectedMessageForDelete = message } },
+                                        onRetrySend = if (message.sendFailed) ({ haptic.click(); viewModel.retryFailedMessage(message.id) }) else null
                                     )
                                     }
                                 }
@@ -829,6 +835,8 @@ fun WhisperChatScreen(
             // pending / delivered / read.
             statusLine = if (msg.isSentByMe(viewModel.myUserId)) {
                 when {
+                    msg.sendFailed ->
+                        MessageStatusLine(Icons.Rounded.ErrorOutline, stringResource(R.string.st_Whisper_MsgStatus_Failed))
                     msg.isPending || msg.id.startsWith("pending_") ->
                         MessageStatusLine(Icons.Rounded.Schedule, stringResource(R.string.st_Whisper_MsgStatus_Pending))
                     msg.isRead -> MessageStatusLine(Icons.Rounded.DoneAll, stringResource(R.string.st_Whisper_MsgStatus_Read))
@@ -877,10 +885,31 @@ fun WhisperChatScreen(
     if (showKeyVerifyDialog) {
         KeyVerifyDialog(
             partnerName = uiState.otherUser?.effectiveName ?: stringResource(R.string.st_Whisper_UserDefault),
-            partnerFingerprint = uiState.keyTrust?.partnerFingerprint,
+            partnerFingerprint = uiState.keyTrust?.partnerFingerprint
+                ?: uiState.keyTrust?.legacyPartnerFingerprint,
             myFingerprint = uiState.keyTrust?.myFingerprint,
-            onVerify = { showKeyVerifyDialog = false; viewModel.verifyKey() },
-            onAccept = { showKeyVerifyDialog = false; viewModel.acceptNewKey() },
+            verifying = uiState.isVerifyingKey,
+            verifyDisabledReason = if (uiState.keyTrust?.bundleState == "sigfail") {
+                stringResource(R.string.st_Whisper_KeyChanged_SigInvalid)
+            } else {
+                null
+            },
+            onVerify = {
+                viewModel.verifyKey { ok ->
+                    if (ok) {
+                        showKeyVerifyDialog = false
+                        toastState.show(context.getString(R.string.st_Whisper_KeyVerify_Success), WhisperToastType.SUCCESS)
+                    }
+                }
+            },
+            onAccept = {
+                viewModel.acceptNewKey { ok ->
+                    if (ok) {
+                        showKeyVerifyDialog = false
+                        toastState.show(context.getString(R.string.st_Whisper_KeyAccept_Success), WhisperToastType.SUCCESS)
+                    }
+                }
+            },
             onDismiss = { showKeyVerifyDialog = false },
             // V3-FIX: offer the QR path instead of eyeballing fingerprints.
             onScanQr = { showKeyVerifyDialog = false; showQrScanDialog = true },
@@ -898,7 +927,11 @@ fun WhisperChatScreen(
             haptic = haptic,
             onVerified = {
                 showQrScanDialog = false
-                viewModel.verifyKey()
+                viewModel.verifyKey { ok ->
+                    if (ok) {
+                        toastState.show(context.getString(R.string.st_Whisper_KeyVerify_Success), WhisperToastType.SUCCESS)
+                    }
+                }
             },
             onDismiss = { showQrScanDialog = false },
         )
@@ -1599,6 +1632,8 @@ private fun KeyVerifyDialog(
     onVerify: () -> Unit,
     onAccept: () -> Unit,
     onDismiss: () -> Unit,
+    verifying: Boolean = false,
+    verifyDisabledReason: String? = null,
     // V3-FIX: when provided, a "Scan verification QR" shortcut is offered next to the
     // manual compare path.
     onScanQr: (() -> Unit)? = null,
@@ -1678,6 +1713,13 @@ private fun KeyVerifyDialog(
                 // V6-R2 (review): state the forward-secrecy reassurance explicitly — a key
                 // change never endangers already-delivered mail because those message keys
                 // were destroyed after use.
+                if (verifyDisabledReason != null) {
+                    Text(
+                        verifyDisabledReason,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 Text(
                     stringResource(R.string.st_Whisper_KeyChanged_FsNote),
                     style = MaterialTheme.typography.labelSmall,
@@ -1695,13 +1737,19 @@ private fun KeyVerifyDialog(
                         Text(stringResource(R.string.st_Whisper_QrScanButton), fontWeight = FontWeight.SemiBold)
                     }
                 }
-                TextButton(onClick = onVerify) { Text(stringResource(R.string.st_Whisper_Verify), fontWeight = FontWeight.Bold) }
+                TextButton(onClick = onVerify, enabled = !verifying && verifyDisabledReason == null) {
+                    if (verifying) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(stringResource(R.string.st_Whisper_Verify), fontWeight = FontWeight.Bold)
+                }
             }
         },
         dismissButton = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onAccept) { Text(stringResource(R.string.st_Whisper_AcceptAnyway)) }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.st_Whisper_Cancel)) }
+                TextButton(onClick = onAccept, enabled = !verifying) { Text(stringResource(R.string.st_Whisper_AcceptAnyway)) }
+                TextButton(onClick = onDismiss, enabled = !verifying) { Text(stringResource(R.string.st_Whisper_Cancel)) }
             }
         }
     )
@@ -1755,7 +1803,8 @@ private fun MessageBubble(
     onQuotedClick: (String) -> Unit,
     onDoubleTap: () -> Unit,
     onReactionClick: (String) -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    onRetrySend: (() -> Unit)? = null
 ) {
     val bubbleShape = if (isMine) RoundedCornerShape(20.dp, 4.dp, 20.dp, 20.dp) else RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
     val performanceMode = LocalPerformanceMode.current
@@ -2101,7 +2150,19 @@ private fun MessageBubble(
                                 isRead = message.isRead,
                                 isHighlighted = isHighlighted,
                                 bubbleContentColor = bubbleContentColor,
+                                isFailed = message.sendFailed,
                             )
+                            if (message.sendFailed && onRetrySend != null) {
+                                Spacer(Modifier.width(2.dp))
+                                TextButton(
+                                    onClick = onRetrySend,
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(R.string.st_Whisper_Retry), fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
@@ -2201,6 +2262,7 @@ private fun MessageStatusTick(
     isRead: Boolean,
     isHighlighted: Boolean,
     bubbleContentColor: Color,
+    isFailed: Boolean = false,
 ) {
     val readPulse = remember { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(isRead) {
@@ -2214,6 +2276,7 @@ private fun MessageStatusTick(
     }
     val tint by androidx.compose.animation.animateColorAsState(
         targetValue = when {
+            isFailed -> MaterialTheme.colorScheme.error
             isHighlighted -> bubbleContentColor.copy(alpha = 0.8f)
             isRead -> MaterialTheme.colorScheme.primary
             else -> MaterialTheme.colorScheme.outline
@@ -2223,6 +2286,7 @@ private fun MessageStatusTick(
     )
     Icon(
         imageVector = when {
+            isFailed -> Icons.Rounded.ErrorOutline
             isPending -> Icons.Rounded.Schedule
             isRead -> Icons.Rounded.DoneAll
             else -> Icons.Rounded.Done

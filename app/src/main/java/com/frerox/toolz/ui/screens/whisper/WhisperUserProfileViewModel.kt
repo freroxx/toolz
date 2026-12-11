@@ -33,6 +33,7 @@ import javax.inject.Inject
 
 data class WhisperUserProfileUiState(
     val isLoading: Boolean = false,
+    val isVerifyingKey: Boolean = false,
     val profile: WhisperProfile? = null,
     val loadFailed: Boolean = false,
     val friendshipStatus: FriendStatus = FriendStatus.NONE,
@@ -222,11 +223,14 @@ class WhisperUserProfileViewModel @Inject constructor(
         }
     }
 
-    fun verifyKey() {
-        if (userProfileSandboxActive) return
+    fun verifyKey(onResult: (Boolean) -> Unit = {}) {
+        if (userProfileSandboxActive) { onResult(true); return }
+        if (_uiState.value.isVerifyingKey) return
+        _uiState.update { it.copy(isVerifyingKey = true) }
         viewModelScope.launch {
-            runCatching { repository.verifyUserKey(targetUserId) }
+            runCatching { repository.verifyUserKey(targetUserId, _uiState.value.keyTrust) }
                 .onSuccess { verified ->
+                    _uiState.update { it.copy(isVerifyingKey = false) }
                     if (verified) {
                         loadData()
                     } else {
@@ -234,30 +238,39 @@ class WhisperUserProfileViewModel @Inject constructor(
                         // missing); surface it instead of silently succeeding.
                         _uiState.update { it.copy(error = UiText.StringResource(R.string.st_Whisper_Error_KeyVerifyFailed)) }
                     }
+                    onResult(verified)
                 }
                 .onFailure { err ->
+                    _uiState.update { it.copy(isVerifyingKey = false) }
                     // V2-FIX (CE guard): rethrow so cancellation propagates, not maps to a toast.
                     if (err is kotlinx.coroutines.CancellationException) throw err
                     handleError(err, "verifyKey")
+                    onResult(false)
                 }
         }
     }
 
-    fun acceptNewKey() {
-        if (userProfileSandboxActive) return
+    fun acceptNewKey(onResult: (Boolean) -> Unit = {}) {
+        if (userProfileSandboxActive) { onResult(true); return }
+        if (_uiState.value.isVerifyingKey) return
+        _uiState.update { it.copy(isVerifyingKey = true) }
         viewModelScope.launch {
-            runCatching { repository.acceptNewKey(targetUserId) }
+            runCatching { repository.acceptNewKey(targetUserId, _uiState.value.keyTrust) }
                 .onSuccess { accepted ->
+                    _uiState.update { it.copy(isVerifyingKey = false) }
                     if (accepted) {
                         loadData()
                     } else {
                         _uiState.update { it.copy(error = UiText.StringResource(R.string.st_Whisper_Error_KeyAcceptFailed)) }
                     }
+                    onResult(accepted)
                 }
                 .onFailure { err ->
+                    _uiState.update { it.copy(isVerifyingKey = false) }
                     // V2-FIX (CE guard): rethrow so cancellation propagates, not maps to a toast.
                     if (err is kotlinx.coroutines.CancellationException) throw err
                     handleError(err, "acceptNewKey")
+                    onResult(false)
                 }
         }
     }

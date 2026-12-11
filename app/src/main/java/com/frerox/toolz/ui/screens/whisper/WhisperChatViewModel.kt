@@ -100,7 +100,7 @@ class WhisperChatViewModel @Inject constructor(
         }
     }
 
-    private val _uiState = MutableStateFlow(WhisperChatUiState())
+    private val _uiState = MutableStateFlow(WhisperChatUiState(isLoading = true))
 
     // DEV-SPOOF streams: the fixture thread (null = not sandboxed) and the fake
     // partner typing ping while a canned auto-reply is being "composed".
@@ -126,8 +126,9 @@ class WhisperChatViewModel @Inject constructor(
             isSearchActive = s.isSearchActive,
             searchQuery = s.searchQuery,
             isMuted = s.isMuted,
+            isKeyTrustLoaded = true,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WhisperChatUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WhisperChatUiState(isLoading = true))
 
     private val _draftText = MutableStateFlow("")
     val draftText: StateFlow<String> = _draftText.asStateFlow()
@@ -162,6 +163,10 @@ class WhisperChatViewModel @Inject constructor(
     // re-included in every merge until their server row shows up in Room (echo match) or
     // the send resolves.
     private val pendingMessagesById = java.util.concurrent.ConcurrentHashMap<String, WhisperMessage>()
+    /** Round-3: failed bubbles kept for inline Retry (VM memory only — plaintext never persists). */
+    private val failedMessagesById = mutableMapOf<String, WhisperMessage>()
+    /** Round-3: cold-chat skeleton stays up until the first network sync settles. */
+    @Volatile private var messagesSynced = false
 
     // V2-FIX (reviewwhisper.md) L: in-flight image downloads are deduped by message id —
     // recomposition used to fire parallel identical downloads for one bubble.
@@ -363,6 +368,9 @@ class WhisperChatViewModel @Inject constructor(
             // metadata RPC. The three metadata fetches then run in parallel on IO
             // so a slow profile/presence call never stalls the list.
             loadMessages()
+            // Round-3: trust verdict loads in PARALLEL with the metadata batch
+            // (was awaited after it) — banner lands while the user reads.
+            loadKeyTrust()
             kotlinx.coroutines.coroutineScope {
                 val profileDeferred = async(Dispatchers.IO) {
                     repository.getProfile(otherUserId, forceRefresh = true)
@@ -401,9 +409,23 @@ class WhisperChatViewModel @Inject constructor(
                     }
                     .onFailure { err -> handleError(err, "getBlockStatus") }
             }
-            // Key trust depends on having seen the profile at least once but is
-            // non-critical for first paint — load it after the parallel batch.
-            loadKeyTrust()
+        }
+    }
+
+    private val keyTrustMutex = Mutex()
+
+    /**
+     * Suspending trust refresh (round-3): serialised on [keyTrustMutex], so a
+     * slow pre-tap load can never land after a post-tap state (the old
+     * cancel-coalesce dropped the NEWER load), and failure paths can await
+     * the fresh verdict BEFORE surfacing anything — banner and error always
+     * appear together for genuine changes, never toast-with-no-banner.
+     */
+    suspend fun refreshKeyTrust(): KeyTrustInfo {
+        keyTrustMutex.withLock {
+            val info = repository.getKeyTrustInfo(otherUserId)
+            _uiState.update { it.copy(keyTrust = info, isKeyTrustLoaded = true) }
+            return info
         }
     }
 
@@ -411,44 +433,63 @@ class WhisperChatViewModel @Inject constructor(
         // DEV-SPOOF: fixture trust state is local — no RPC in sandbox.
         if (chatSandboxActive) return
         viewModelScope.launch {
-            val info = repository.getKeyTrustInfo(otherUserId)
-            _uiState.update { it.copy(keyTrust = info) }
+            try {
+                refreshKeyTrust()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+            }
         }
     }
 
-    fun verifyKey() {
+    fun verifyKey(onResult: (Boolean) -> Unit = {}) {
         // DEV-SPOOF: fixture keys always verify locally — no RPC in sandbox.
-        if (chatSandboxActive) return
+        if (chatSandboxActive) { onResult(true); return }
+        if (_uiState.value.isVerifyingKey) return
+        _uiState.update { it.copy(isVerifyingKey = true) }
         viewModelScope.launch {
             // V2-FIX (reviewwhisper.md) H-4/V-4: failures used to vanish silently, leaving
             // the user thinking the key was verified when it wasn't.
-            runCatching { repository.verifyUserKey(otherUserId) }
+            runCatching { repository.verifyUserKey(otherUserId, _uiState.value.keyTrust) }
                 .onSuccess { verified ->
+                    _uiState.update { it.copy(isVerifyingKey = false) }
                     if (!verified) {
                         _uiState.update {
                             it.copy(error = UiText.StringResource(R.string.st_Whisper_KeyVerify_Failed))
                         }
                     }
                     loadKeyTrust()
+                    onResult(verified)
                 }
-                .onFailure { err -> handleError(err, "verifyUserKey") }
+                .onFailure { err ->
+                    _uiState.update { it.copy(isVerifyingKey = false) }
+                    handleError(err, "verifyUserKey")
+                    onResult(false)
+                }
         }
     }
 
-    fun acceptNewKey() {
-        if (chatSandboxActive) return
+    fun acceptNewKey(onResult: (Boolean) -> Unit = {}) {
+        if (chatSandboxActive) { onResult(true); return }
+        if (_uiState.value.isVerifyingKey) return
+        _uiState.update { it.copy(isVerifyingKey = true) }
         viewModelScope.launch {
             // V2-FIX (reviewwhisper.md) H-4/V-4: same silent-failure hole as verifyKey.
-            runCatching { repository.acceptNewKey(otherUserId) }
+            runCatching { repository.acceptNewKey(otherUserId, _uiState.value.keyTrust) }
                 .onSuccess { accepted ->
+                    _uiState.update { it.copy(isVerifyingKey = false) }
                     if (!accepted) {
                         _uiState.update {
                             it.copy(error = UiText.StringResource(R.string.st_Whisper_KeyAccept_Failed))
                         }
                     }
                     loadKeyTrust()
+                    onResult(accepted)
                 }
-                .onFailure { err -> handleError(err, "acceptNewKey") }
+                .onFailure { err ->
+                    _uiState.update { it.copy(isVerifyingKey = false) }
+                    handleError(err, "acceptNewKey")
+                    onResult(false)
+                }
         }
     }
 
@@ -506,7 +547,9 @@ class WhisperChatViewModel @Inject constructor(
                     _uiState.update { state ->
                         state.copy(
                             messages = sorted,
-                            isLoading = false,
+                            // Round-3: an EMPTY Room emission (cold chat) must not
+                            // dismiss the skeleton before the network sync lands rows.
+                            isLoading = if (newMessages.isNotEmpty() || messagesSynced) false else state.isLoading,
                             matchingMessageIds = matchingIds,
                         )
                     }
@@ -533,6 +576,8 @@ class WhisperChatViewModel @Inject constructor(
                 .onFailure { err ->
                     handleError(err, "getMessagesSync")
                 }
+            messagesSynced = true
+            _uiState.update { it.copy(isLoading = false) }
         }
     }
 
@@ -785,17 +830,38 @@ class WhisperChatViewModel @Inject constructor(
             _uiState.update { it.copy(error = UiText.StringResource(R.string.st_Whisper_Chat_InputUnblock)) }
             return
         }
+        dispatchTextSend(
+            originalText = content,
+            replyTarget = uiState.value.replyingToMessage,
+            fromComposer = true,
+        )
+    }
 
-        val originalText = content
-        val replyTarget = uiState.value.replyingToMessage
-        _draftText.value = ""
-        clearReplyTarget()
-        // V2-FIX (reviewwhisper.md) M-6/V-9: sending ends typing — cancel the debounce so
-        // it can't flip the typing flag back on after the message went out.
-        typingDebounceJob?.cancel()
-        isCurrentlyTyping = false
-        sendTypingSignal(false)
-        val trimmedContent = content.trim()
+    /**
+     * Shared text-send pipeline (composer + failed-bubble retry), round-3.
+     * A pre-encryption failure NEVER vaporizes the bubble: the optimistic row
+     * converts to a failed bubble holding the text (safe even if the user has
+     * typed something newer since). Trust state refreshes BEFORE anything
+     * surfaces; healable/transient failures auto-retry once in the same
+     * launch; genuine key changes surface as CHANGED banner + failed bubble,
+     * and Retry re-runs every gate after the user taps Update/Review there.
+     */
+    private fun dispatchTextSend(
+        originalText: String,
+        replyTarget: WhisperMessage?,
+        fromComposer: Boolean,
+    ) {
+        val trimmedContent = originalText.trim()
+        if (trimmedContent.isEmpty()) return
+        if (fromComposer) {
+            _draftText.value = ""
+            clearReplyTarget()
+            // V2-FIX (reviewwhisper.md) M-6/V-9: sending ends typing — cancel the debounce so
+            // it can't flip the typing flag back on after the message went out.
+            typingDebounceJob?.cancel()
+            isCurrentlyTyping = false
+            sendTypingSignal(false)
+        }
         val replySnippet = replyTarget?.let { target ->
             // Image targets use the attachment prefix marker so the UI can detect them
             // model-robustly (normalized back to display labels at render time).
@@ -828,35 +894,88 @@ class WhisperChatViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            repository.sendMessage(otherUserId, trimmedContent, replyTarget?.id)
-                .onSuccess { newMsg ->
-                    pendingMessagesById.remove(optimisticMsg.id)
-                    _uiState.update { state ->
-                        val filtered = state.messages.filter { it.id != optimisticMsg.id && it.id != newMsg.id }
-                        // V2-FIX (reviewwhisper.md) M-5/V-8: id-only enrichment — the quoted
-                        // sender name is resolved at render time from the stored ids.
-                        val enrichedMsg = newMsg.copy(
-                            replyToContent = replySnippet,
-                            replyToSenderName = null
-                        )
-                        state.copy(messages = sortedMessages(filtered + enrichedMsg))
+            var result = repository.sendMessage(otherUserId, trimmedContent, replyTarget?.id)
+            if (result.isFailure) {
+                // Refresh trust BEFORE surfacing anything: genuine changes get
+                // banner + failed bubble together; healed/transient states
+                // retry once silently instead of toast-and-drop.
+                val info = try {
+                    refreshKeyTrust()
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    null
+                }
+                val errText = result.exceptionOrNull()?.message.orEmpty()
+                val keyBlocked = info?.status == KeyTrustStatus.CHANGED ||
+                    errText.contains("key changed", ignoreCase = true) ||
+                    errText.contains("peer identity changed", ignoreCase = true)
+                if (!keyBlocked) {
+                    result = repository.sendMessage(otherUserId, trimmedContent, replyTarget?.id)
+                    if (result.isFailure) {
+                        try {
+                            refreshKeyTrust()
+                        } catch (e: Exception) {
+                            if (e is CancellationException) throw e
+                        }
                     }
                 }
-                .onFailure { err ->
-                    pendingMessagesById.remove(optimisticMsg.id)
-                    // Only restore the draft if the user hasn't already typed something
-                    // newer; the reply target likewise survives only if still unset.
-                    if (_draftText.value.isBlank()) _draftText.value = originalText
-                    _uiState.update { state ->
-                        val filtered = state.messages.filter { it.id != optimisticMsg.id }
-                        state.copy(
-                            messages = filtered,
-                            replyingToMessage = if (state.replyingToMessage == null) replyTarget else state.replyingToMessage
-                        )
-                    }
-                    handleError(err, "sendMessage")
+            }
+            result.onSuccess { newMsg ->
+                pendingMessagesById.remove(optimisticMsg.id)
+                _uiState.update { state ->
+                    val filtered = state.messages.filter { it.id != optimisticMsg.id && it.id != newMsg.id }
+                    // V2-FIX (reviewwhisper.md) M-5/V-8: id-only enrichment — the quoted
+                    // sender name is resolved at render time from the stored ids.
+                    val enrichedMsg = newMsg.copy(
+                        replyToContent = replySnippet,
+                        replyToSenderName = null
+                    )
+                    state.copy(messages = sortedMessages(filtered + enrichedMsg))
                 }
+            }.onFailure {
+                // Convert (don't delete) the optimistic bubble: the text survives
+                // in a failed bubble with inline Retry, whatever the composer
+                // holds by now. No red toast — the bubble IS the signal, and a
+                // genuine key change also raised its banner above.
+                val failedMsg = optimisticMsg.copy(
+                    id = "failed_${System.currentTimeMillis()}_${pendingIdCounter++}",
+                    isPending = false,
+                    sendFailed = true,
+                )
+                pendingMessagesById.remove(optimisticMsg.id)
+                pendingMessagesById[failedMsg.id] = failedMsg
+                failedMessagesById[failedMsg.id] = failedMsg
+                _uiState.update { state ->
+                    state.copy(
+                        messages = sortedMessages(
+                            state.messages.map { if (it.id == optimisticMsg.id) failedMsg else it }
+                        )
+                    )
+                }
+            }
         }
+    }
+
+    /**
+     * Inline Retry on a failed bubble: re-runs the full send pipeline (every
+     * trust gate included) with the preserved text/reply. Composer untouched.
+     */
+    fun retryFailedMessage(messageId: String) {
+        if (chatSandboxActive) return
+        val failed = failedMessagesById.remove(messageId) ?: return
+        pendingMessagesById.remove(messageId)
+        _uiState.update { state ->
+            state.copy(messages = state.messages.filterNot { it.id == messageId })
+        }
+        val replyStub = failed.replyToId?.let { rid ->
+            _uiState.value.messages.firstOrNull { it.id == rid }
+                ?: WhisperMessage(id = rid, content = failed.replyToContent.orEmpty())
+        }
+        dispatchTextSend(
+            originalText = failed.content,
+            replyTarget = replyStub,
+            fromComposer = false,
+        )
     }
 
     /** DEV-SPOOF: appends a bubble to the RAM thread and fakes a local peer reply. */
@@ -906,19 +1025,36 @@ class WhisperChatViewModel @Inject constructor(
         if (uiState.value.isBlockedByMe || uiState.value.isBlockedByOther) return
         viewModelScope.launch {
             _uiState.update { it.copy(isUploadingAttachment = true) }
-            repository.sendEncryptedImage(otherUserId, imageBytes, mimeType, expiresAfterSeconds)
-                .onSuccess { message ->
-                    _uiState.update { state ->
-                        state.copy(
-                            messages = sortedMessages(state.messages.filterNot { it.id == message.id } + message),
-                            isUploadingAttachment = false,
-                        )
-                    }
+            var result = repository.sendEncryptedImage(otherUserId, imageBytes, mimeType, expiresAfterSeconds)
+            if (result.isFailure) {
+                // Refresh trust first so a genuine key change shows its banner
+                // alongside the error (the image path skipped this entirely),
+                // then one silent retry for transient failures.
+                val info = try {
+                    refreshKeyTrust()
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    null
                 }
-                .onFailure { error ->
-                    _uiState.update { it.copy(isUploadingAttachment = false) }
-                    handleError(error, "sendEncryptedImage")
+                val errText = result.exceptionOrNull()?.message.orEmpty()
+                val keyBlocked = info?.status == KeyTrustStatus.CHANGED ||
+                    errText.contains("key changed", ignoreCase = true) ||
+                    errText.contains("peer identity changed", ignoreCase = true)
+                if (!keyBlocked) {
+                    result = repository.sendEncryptedImage(otherUserId, imageBytes, mimeType, expiresAfterSeconds)
                 }
+            }
+            result.onSuccess { message ->
+                _uiState.update { state ->
+                    state.copy(
+                        messages = sortedMessages(state.messages.filterNot { it.id == message.id } + message),
+                        isUploadingAttachment = false,
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update { it.copy(isUploadingAttachment = false) }
+                handleError(error, "sendEncryptedImage")
+            }
         }
     }
 
