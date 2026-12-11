@@ -2,13 +2,32 @@ package com.frerox.toolz.shortcuts
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.widget.Toast
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.PathNode
+import androidx.compose.ui.graphics.vector.VectorGroup
+import androidx.compose.ui.graphics.vector.VectorNode
+import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.frerox.toolz.MainActivity
 import com.frerox.toolz.R
 import com.frerox.toolz.data.dashboard.CustomActionEntity
+import com.frerox.toolz.data.dashboard.DashboardIconCatalog
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * Manages Tool Shortcuts – 49 tools pinnable to home screen.
@@ -120,15 +139,244 @@ object ToolShortcutManager {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         }
 
-        val iconRes = ToolShortcutDefinitions.findByRoute(action.toolRoute)?.iconRes
-            ?: android.R.drawable.sym_def_app_icon
-
         return ShortcutInfoCompat.Builder(context, shortcutId)
             .setShortLabel(title)
             .setLongLabel(action.subtitle?.trim()?.takeIf { it.isNotEmpty() } ?: title)
-            .setIcon(IconCompat.createWithResource(context, iconRes))
+            .setIcon(customActionIcon(context, action))
             .setIntent(intent)
+            .setLongLived(true)
             .build()
+    }
+
+    /**
+     * Launcher icon for a custom action: the action's glyph rendered white
+     * (dark ink on light accents) on its accent color, falling back to the
+     * tool's drawable when the vector cannot be rasterized. Launchers render
+     * pinned shortcut icons from this bitmap, so a resource icon would lose
+     * both the chosen glyph and the accent.
+     */
+    private fun customActionIcon(context: Context, action: CustomActionEntity): IconCompat {
+        val bitmap = renderCustomActionBitmap(action)
+        if (bitmap != null) return IconCompat.createWithBitmap(bitmap)
+        val iconRes = ToolShortcutDefinitions.findByRoute(action.toolRoute)?.iconRes
+            ?: android.R.drawable.sym_def_app_icon
+        return IconCompat.createWithResource(context, iconRes)
+    }
+
+    private fun renderCustomActionBitmap(action: CustomActionEntity): Bitmap? = try {
+        val accent = if (action.colorHex != 0L) Color(action.colorHex) else Color(0xFF6750A4)
+        val ink = if (accent.luminance() > 0.20f) Color(0xFF1B1408) else Color.White
+        val vector = DashboardIconCatalog.resolve(action.iconName, Icons.Rounded.Bolt)
+        val sizePx = 192
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(accent.toArgb())
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ink.toArgb()
+            style = Paint.Style.FILL
+        }
+        val vw = vector.viewportWidth.takeIf { it > 0f } ?: 24f
+        val vh = vector.viewportHeight.takeIf { it > 0f } ?: 24f
+        val scale = (sizePx * 0.6f) / max(vw, vh)
+        canvas.save()
+        canvas.translate((sizePx - vw * scale) / 2f, (sizePx - vh * scale) / 2f)
+        canvas.scale(scale, scale)
+        drawVectorNode(canvas, vector.root, paint)
+        canvas.restore()
+        bitmap
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun drawVectorNode(canvas: Canvas, node: VectorNode, paint: Paint) {
+        when (node) {
+            is VectorGroup -> {
+                val saved = canvas.save()
+                canvas.translate(node.translationX, node.translationY)
+                canvas.rotate(node.rotation, node.pivotX, node.pivotY)
+                canvas.scale(node.scaleX, node.scaleY, node.pivotX, node.pivotY)
+                node.forEach { drawVectorNode(canvas, it, paint) }
+                canvas.restoreToCount(saved)
+            }
+            is VectorPath -> {
+                if (node.fill == null && node.stroke == null) return
+                val path = android.graphics.Path().apply {
+                    if (node.pathFillType == PathFillType.EvenOdd) {
+                        fillType = android.graphics.Path.FillType.EVEN_ODD
+                    }
+                    appendPathData(node.pathData)
+                }
+                val savedAlpha = paint.alpha
+                paint.alpha = (node.fillAlpha.coerceIn(0f, 1f) * 255f).toInt()
+                canvas.drawPath(path, paint)
+                paint.alpha = savedAlpha
+            }
+        }
+    }
+
+    /**
+     * Convert Compose [PathNode] commands to an [android.graphics.Path].
+     * Axis-aligned elliptical arcs are converted endpoint→center; a rotated
+     * arc (or anything unexpected) throws so the caller falls back to the
+     * resource icon instead of drawing a wrong glyph.
+     */
+    private fun android.graphics.Path.appendPathData(nodes: List<PathNode>) {
+        var curX = 0f
+        var curY = 0f
+        var startX = 0f
+        var startY = 0f
+        var prevCurveCp2X = 0f
+        var prevCurveCp2Y = 0f
+        var hasPrevCurve = false
+        var prevQuadCpX = 0f
+        var prevQuadCpY = 0f
+        var hasPrevQuad = false
+
+        fun resetReflective() {
+            hasPrevCurve = false
+            hasPrevQuad = false
+        }
+
+        fun moveAndTrack(x: Float, y: Float) {
+            moveTo(x, y)
+            curX = x
+            curY = y
+            startX = x
+            startY = y
+            resetReflective()
+        }
+
+        fun lineAndTrack(x: Float, y: Float) {
+            lineTo(x, y)
+            curX = x
+            curY = y
+            resetReflective()
+        }
+
+        fun curveAndTrack(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
+            cubicTo(x1, y1, x2, y2, x3, y3)
+            prevCurveCp2X = x2
+            prevCurveCp2Y = y2
+            hasPrevCurve = true
+            hasPrevQuad = false
+            curX = x3
+            curY = y3
+        }
+
+        fun quadAndTrack(x1: Float, y1: Float, x2: Float, y2: Float) {
+            quadTo(x1, y1, x2, y2)
+            prevQuadCpX = x1
+            prevQuadCpY = y1
+            hasPrevQuad = true
+            hasPrevCurve = false
+            curX = x2
+            curY = y2
+        }
+
+        fun arcAndTrack(
+            rxIn: Float, ryIn: Float, theta: Float,
+            largeArc: Boolean, sweep: Boolean, endX: Float, endY: Float,
+        ) {
+            if (theta != 0f) throw IllegalArgumentException("rotated arc unsupported")
+            if (curX == endX && curY == endY) return
+            var rx = abs(rxIn)
+            var ry = abs(ryIn)
+            if (rx == 0f || ry == 0f) {
+                lineAndTrack(endX, endY)
+                return
+            }
+            val dx = (curX - endX) / 2f
+            val dy = (curY - endY) / 2f
+            val lambda = dx * dx / (rx * rx) + dy * dy / (ry * ry)
+            if (lambda > 1f) {
+                val s = sqrt(lambda)
+                rx *= s
+                ry *= s
+            }
+            val num = rx * rx * ry * ry - rx * rx * dy * dy - ry * ry * dx * dx
+            val den = rx * rx * dy * dy + ry * ry * dx * dx
+            val co = if (den == 0f) 0f
+                else (if (largeArc != sweep) 1f else -1f) * sqrt(max(num / den, 0f))
+            val cx = co * rx * dy / ry + (curX + endX) / 2f
+            val cy = co * (-ry * dx / rx) + (curY + endY) / 2f
+            fun angleOf(px: Float, py: Float): Float =
+                (atan2((py - cy) / ry, (px - cx) / rx) * 180f / PI.toFloat())
+            val startDeg = angleOf(curX, curY)
+            var sweepDeg = angleOf(endX, endY) - startDeg
+            if (sweep) {
+                while (sweepDeg <= 0f) sweepDeg += 360f
+            } else {
+                while (sweepDeg >= 0f) sweepDeg -= 360f
+            }
+            arcTo(android.graphics.RectF(cx - rx, cy - ry, cx + rx, cy + ry), startDeg, sweepDeg)
+            curX = endX
+            curY = endY
+            resetReflective()
+        }
+
+        for (node in nodes) {
+            when (node) {
+                is PathNode.MoveTo -> moveAndTrack(node.x, node.y)
+                is PathNode.RelativeMoveTo -> moveAndTrack(curX + node.dx, curY + node.dy)
+                is PathNode.LineTo -> lineAndTrack(node.x, node.y)
+                is PathNode.RelativeLineTo -> lineAndTrack(curX + node.dx, curY + node.dy)
+                is PathNode.HorizontalTo -> lineAndTrack(node.x, curY)
+                is PathNode.RelativeHorizontalTo -> lineAndTrack(curX + node.dx, curY)
+                is PathNode.VerticalTo -> lineAndTrack(curX, node.y)
+                is PathNode.RelativeVerticalTo -> lineAndTrack(curX, curY + node.dy)
+                is PathNode.CurveTo ->
+                    curveAndTrack(node.x1, node.y1, node.x2, node.y2, node.x3, node.y3)
+                is PathNode.RelativeCurveTo -> curveAndTrack(
+                    curX + node.dx1, curY + node.dy1,
+                    curX + node.dx2, curY + node.dy2,
+                    curX + node.dx3, curY + node.dy3,
+                )
+                is PathNode.ReflectiveCurveTo -> {
+                    val rx = if (hasPrevCurve) 2f * curX - prevCurveCp2X else curX
+                    val ry = if (hasPrevCurve) 2f * curY - prevCurveCp2Y else curY
+                    curveAndTrack(rx, ry, node.x1, node.y1, node.x2, node.y2)
+                }
+                is PathNode.RelativeReflectiveCurveTo -> {
+                    val rx = if (hasPrevCurve) 2f * curX - prevCurveCp2X else curX
+                    val ry = if (hasPrevCurve) 2f * curY - prevCurveCp2Y else curY
+                    curveAndTrack(
+                        rx, ry,
+                        curX + node.dx1, curY + node.dy1,
+                        curX + node.dx2, curY + node.dy2,
+                    )
+                }
+                is PathNode.QuadTo -> quadAndTrack(node.x1, node.y1, node.x2, node.y2)
+                is PathNode.RelativeQuadTo -> quadAndTrack(
+                    curX + node.dx1, curY + node.dy1,
+                    curX + node.dx2, curY + node.dy2,
+                )
+                is PathNode.ReflectiveQuadTo -> {
+                    val rx = if (hasPrevQuad) 2f * curX - prevQuadCpX else curX
+                    val ry = if (hasPrevQuad) 2f * curY - prevQuadCpY else curY
+                    quadAndTrack(rx, ry, node.x, node.y)
+                }
+                is PathNode.RelativeReflectiveQuadTo -> {
+                    val rx = if (hasPrevQuad) 2f * curX - prevQuadCpX else curX
+                    val ry = if (hasPrevQuad) 2f * curY - prevQuadCpY else curY
+                    quadAndTrack(rx, ry, curX + node.dx, curY + node.dy)
+                }
+                is PathNode.ArcTo -> arcAndTrack(
+                    node.horizontalEllipseRadius, node.verticalEllipseRadius, node.theta,
+                    node.isMoreThanHalf, node.isPositiveArc, node.arcStartX, node.arcStartY,
+                )
+                is PathNode.RelativeArcTo -> arcAndTrack(
+                    node.horizontalEllipseRadius, node.verticalEllipseRadius, node.theta,
+                    node.isMoreThanHalf, node.isPositiveArc,
+                    curX + node.arcStartDx, curY + node.arcStartDy,
+                )
+                is PathNode.Close -> {
+                    close()
+                    curX = startX
+                    curY = startY
+                    resetReflective()
+                }
+            }
+        }
     }
 
     /**

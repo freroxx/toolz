@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.service
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -54,6 +55,19 @@ class QuickToolzActivity : ComponentActivity() {
                             startActivity(android.content.Intent(this, com.frerox.toolz.MainActivity::class.java).apply {
                                 putExtra(com.frerox.toolz.MainActivity.EXTRA_NAVIGATE_TO, route)
                                 flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            })
+                            showSheet = false
+                            finish()
+                        },
+                        onExecuteAction = { action ->
+                            // Forward the execute extras to MainActivity (the
+                            // route mirrors the pinned-shortcut fallback);
+                            // MainActivity executes the DB-resolved action.
+                            startActivity(Intent(this, com.frerox.toolz.MainActivity::class.java).apply {
+                                putExtra(com.frerox.toolz.MainActivity.EXTRA_NAVIGATE_TO, action.toolRoute)
+                                putExtra(com.frerox.toolz.MainActivity.EXTRA_EXECUTE_ACTION_ID, action.id)
+                                putExtra(com.frerox.toolz.MainActivity.EXTRA_FROM_SHORTCUT, true)
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                             })
                             showSheet = false
                             finish()

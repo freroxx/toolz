@@ -85,6 +85,7 @@ import com.frerox.toolz.data.dashboard.ActionExecutionResult
 import com.frerox.toolz.data.dashboard.CustomActionEntity
 import com.frerox.toolz.data.dashboard.DashboardDao
 import com.frerox.toolz.data.dashboard.ToolActionExecutor
+import com.frerox.toolz.data.dashboard.ToolActionRegistry
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.shortcuts.ToolShortcutManager
 import com.frerox.toolz.data.update.pendingUpdate
@@ -136,6 +137,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.frerox.toolz.util.NotificationHelper
 import com.frerox.toolz.ui.components.MarkdownContent
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
+import com.frerox.toolz.ui.components.ToolzLoadingIndicator
 import com.frerox.toolz.ui.theme.ToolzTheme
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -1314,12 +1316,65 @@ fun ToolzNavHost(
     var pendingExternalRoute by remember { mutableStateOf<String?>(null) }
     var pendingIsShortcut by remember { mutableStateOf(false) }
     var pendingNewsId by remember { mutableStateOf<String?>(null) }
+    var pendingExternalActionId by remember { mutableStateOf<String?>(null) }
+    val inFlightExternalActionIds = remember { mutableSetOf<String>() }
     var launchedFromShortcut by remember { mutableStateOf(MainActivity.isShortcutIntent(incomingIntent)) }
     var showShortcutExitDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     // One-shot bridge for Clipboard → Notepad/Todo/QR/Encrypter. The target
     // screen consumes the value and clears it so it is never replayed.
     var clipboardIntegrationText by remember { mutableStateOf<String?>(null) }
+
+    // Execute a shortcut-referenced action (resolved against the DB in
+    // MainActivity, never a baked-in snapshot) and surface its receipt
+    // honestly: the executor's feedbackMessage always reaches the user via
+    // Toast — including the degraded navigate-only path where the tool
+    // opens instead of running — before any navigation is queued.
+    // Returns true when handled (ran, queued navigation, or already in
+    // flight — duplicate taps/intents for the same id are dropped), false
+    // when the action could not be resolved after bounded retries (the
+    // Hilt-backed executor/DAO can still be uninitialized on the first
+    // frames after a cold shortcut launch).
+    suspend fun executeExternalAction(actionId: String): Boolean {
+        if (!inFlightExternalActionIds.add(actionId)) return true
+        try {
+            var outcome: ExternalActionOutcome? = null
+            var attemptFailed = false
+            repeat(3) { attempt ->
+                // Retry only the not-yet-initialized case (null outcome, no
+                // exception). An executor exception may already have fired a
+                // side effect — never re-run it; cancellation propagates.
+                outcome = try {
+                    onExecuteCustomAction(actionId)
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    throw ce
+                } catch (e: Exception) {
+                    attemptFailed = true
+                    null
+                }
+                if (outcome != null || attemptFailed || attempt == 2) return@repeat
+                delay(300)
+            }
+            val handled = outcome ?: return false
+            if (handled.result.feedbackMessage.isNotBlank()) {
+                Toast.makeText(context, handled.result.feedbackMessage, Toast.LENGTH_SHORT).show()
+            }
+            val route = handled.result.navigateRoute
+                ?: if (!handled.result.success) {
+                    ToolActionRegistry.resolveRoute(
+                        handled.action.actionTypeId,
+                        handled.action.toolRoute,
+                    )
+                } else null
+            if (!route.isNullOrBlank()) {
+                pendingExternalRoute = route
+                pendingIsShortcut = true
+            }
+            return true
+        } finally {
+            inFlightExternalActionIds.remove(actionId)
+        }
+    }
 
     // Reset shortcut flag when returning to dashboard/onboarding
     LaunchedEffect(currentRoute) {
@@ -1435,19 +1490,16 @@ fun ToolzNavHost(
         // falls through to the navigate_to route below (opens the tool).
         val executeActionId = latestIntent.getStringExtra(MainActivity.EXTRA_EXECUTE_ACTION_ID)?.trim()
         if (isShortcut && ToolShortcutManager.isValidCustomActionId(executeActionId)) {
-            val outcome = runCatching { onExecuteCustomAction(executeActionId!!) }.getOrNull()
-            if (outcome != null) {
-                val route = outcome.result.navigateRoute
-                    ?: if (!outcome.result.success) outcome.action.toolRoute else null
-                if (route.isNullOrBlank()) {
-                    // Silent success with no navigation: tell the user it ran.
-                    Toast.makeText(context, outcome.result.feedbackMessage, Toast.LENGTH_SHORT).show()
-                } else {
-                    pendingExternalRoute = route
-                    pendingIsShortcut = true
-                }
+            if (!onboardingCompleted) {
+                // Defer execution until onboarding completes; the resolved
+                // route stays queued as the bare-route fallback in case the
+                // action no longer resolves by then.
+                pendingExternalActionId = executeActionId
+                pendingExternalRoute = resolvedRoute
+                pendingIsShortcut = isShortcut && resolvedRoute != null
                 return@LaunchedEffect
             }
+            if (executeExternalAction(executeActionId!!)) return@LaunchedEffect
             android.util.Log.w(
                 "MainActivity",
                 "Custom-action pin ignored (unknown/deleted id): $executeActionId",
@@ -1489,7 +1541,26 @@ fun ToolzNavHost(
         pendingIsShortcut = isShortcut && resolvedRoute != null
     }
 
-    LaunchedEffect(pendingExternalRoute, onboardingCompleted, currentRoute) {
+    // Run a shortcut action that arrived before onboarding completed. The
+    // bare resolved route queued at deferral time is only a fallback: if
+    // the action resolves now, its own receipt (toast + optional route)
+    // replaces it; if it does not, the fallback route is restored.
+    LaunchedEffect(pendingExternalActionId, onboardingCompleted) {
+        val actionId = pendingExternalActionId ?: return@LaunchedEffect
+        if (!onboardingCompleted) return@LaunchedEffect
+        pendingExternalActionId = null
+        val fallbackRoute = pendingExternalRoute
+        pendingExternalRoute = null
+        if (!executeExternalAction(actionId) && fallbackRoute != null) {
+            pendingExternalRoute = fallbackRoute
+            pendingIsShortcut = true
+        }
+    }
+
+    LaunchedEffect(pendingExternalRoute, onboardingCompleted, currentRoute, pendingExternalActionId) {
+        // A deferred (pre-onboarding) action owns the fallback route until
+        // its own execution settles; never navigate it from here first.
+        if (pendingExternalActionId != null) return@LaunchedEffect
         val route = pendingExternalRoute ?: return@LaunchedEffect
         if (!onboardingCompleted) return@LaunchedEffect
         if (currentRoute == null || currentRoute == "onboarding") return@LaunchedEffect
@@ -2258,6 +2329,12 @@ fun ToolzNavHost(
                     },
                     onNavigateBack = { toolOnBack() }
                 )
+            } else if (onboardingShown == null) {
+                // DataStore hasn't answered yet — spinner, not a blank screen
+                // (the hub/auth gates composed nothing during this window).
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    ToolzLoadingIndicator()
+                }
             }
         }
         composable(Screen.Whisper.route) {
@@ -2304,6 +2381,10 @@ fun ToolzNavHost(
                     },
                     viewModel = whisperViewModel
                 )
+            } else if (onboardingShown == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    ToolzLoadingIndicator()
+                }
             }
         }
         composable(Screen.WhisperChat.route) {

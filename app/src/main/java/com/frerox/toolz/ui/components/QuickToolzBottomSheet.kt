@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.ui.components
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -34,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -41,6 +43,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.frerox.toolz.MainActivity
+import com.frerox.toolz.R
+import com.frerox.toolz.data.dashboard.CustomActionEntity
 import com.frerox.toolz.ui.screens.dashboard.DashboardViewModel
 import com.frerox.toolz.ui.screens.dashboard.ToolItem
 
@@ -49,12 +54,33 @@ import com.frerox.toolz.ui.screens.dashboard.ToolItem
 fun QuickToolzBottomSheet(
     onDismiss: () -> Unit,
     onNavigate: (String) -> Unit,
+    onExecuteAction: ((CustomActionEntity) -> Unit)? = null,
     viewModel: DashboardViewModel = hiltViewModel()
 ) {
     val categories by viewModel.categories.collectAsState(initial = emptyList())
     val pinnedTools by viewModel.pinnedTools.collectAsState(initial = emptySet())
     val recentTools by viewModel.recentTools.collectAsState(initial = emptyList())
     val customActions by viewModel.customActions.collectAsState(initial = emptyList())
+    val context = LocalContext.current
+
+    // Custom actions never run VM-less from this sheet: handing the id to
+    // MainActivity is the only execution path (DB-resolved at tap time,
+    // executor receipt toasted there). The route extra mirrors the pinned
+    // shortcut builder as the fallback landing spot for a deleted action.
+    fun runActionViaMainActivity(action: CustomActionEntity) {
+        val callback = onExecuteAction
+        if (callback != null) {
+            callback(action)
+            return
+        }
+        context.startActivity(Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_NAVIGATE_TO, action.toolRoute)
+            putExtra(MainActivity.EXTRA_EXECUTE_ACTION_ID, action.id)
+            putExtra(MainActivity.EXTRA_FROM_SHORTCUT, true)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        })
+        onDismiss()
+    }
 
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val containerColor = if (liquidGlassEnabled) {
@@ -153,7 +179,7 @@ fun QuickToolzBottomSheet(
                     itemsIndexed(items = customActions.distinctBy { it.id }.take(10)) { index, action ->
                         StaggeredEntrance(index = index + 6) {
                             QuickActionItem(action, onRun = {
-                                viewModel.executeCustomAction(action, onNavigate = onNavigate)
+                                runActionViaMainActivity(action)
                             })
                         }
                     }
@@ -195,7 +221,10 @@ fun QuickActionItem(
     onRun: () -> Unit,
 ) {
     val haptic = rememberToolzHapticFeedback()
-    val accent = Color(action.colorHex)
+    // colorHex 0 is the unset accent (transparent): fall back to primary,
+    // matching the dashboard action tile.
+    val accent = if (action.colorHex != 0L) Color(action.colorHex)
+        else MaterialTheme.colorScheme.primary
 
     ExpressiveCard(
         onClick = {
@@ -239,7 +268,8 @@ fun QuickActionItem(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = action.subtitle?.takeIf { it.isNotBlank() } ?: "Run action",
+                text = action.subtitle?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.st_Grid_RunActionMenu),
                 style = MaterialTheme.typography.labelSmall,
                 textAlign = TextAlign.Center,
                 maxLines = 1,

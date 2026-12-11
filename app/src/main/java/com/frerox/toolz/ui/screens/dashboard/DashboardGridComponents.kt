@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.res.stringResource
+import com.frerox.toolz.R
 import com.frerox.toolz.ui.theme.SquircleShape
 import kotlin.math.absoluteValue
 import kotlinx.coroutines.flow.drop
@@ -98,6 +100,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1273,10 +1276,10 @@ private fun rememberToolLiveStatus(tool: ToolItem, data: DashboardWidgetData): S
         Screen.Timer.route -> if (data.timerState.isRunning) formatClock(data.timerState.remainingTime) else null
         Screen.Pomodoro.route -> if (data.pomodoroState.isRunning) formatClock(data.pomodoroState.remainingTime) else null
         Screen.Stopwatch.route -> if (data.stopwatchState.isRunning) formatClock(data.stopwatchState.elapsedTime) else null
-        Screen.VoiceRecorder.route -> if (data.recordingState.isRecording) "Recording" else null
-        Screen.Flashlight.route -> if (isFlashlightOn) "On" else null
+        Screen.VoiceRecorder.route -> if (data.recordingState.isRecording) stringResource(R.string.st_VoiceRecorderScreen_r1e3) else null
+        Screen.Flashlight.route -> if (isFlashlightOn) stringResource(R.string.st_Grid_On) else null
         else -> if (tool.route.startsWith("music_player") && data.musicState.isPlaying) {
-            data.musicState.currentTrack?.title ?: "Playing"
+            data.musicState.currentTrack?.title ?: stringResource(R.string.st_Grid_Playing)
         } else null
     }
 }
@@ -1317,7 +1320,7 @@ private fun DashboardWidgetContent(
                 )
             } else if (isEditMode) {
                 EmptyDashboardWidgetGhost(
-                    title = "Recently used",
+                    title = stringResource(R.string.st_Grid_RecentlyUsed),
                     icon = Icons.Rounded.History,
                     height = (56 * data.recentToolsRows.coerceIn(1, 4)).dp,
                 )
@@ -1328,7 +1331,7 @@ private fun DashboardWidgetContent(
                 NotesSection(data.notes, onNavigate, data.musicViewModel, data.pdfViewModel)
             } else if (isEditMode) {
                 EmptyDashboardWidgetGhost(
-                    title = "Quick notes",
+                    title = stringResource(R.string.st_Grid_WidgetQuickNotes),
                     icon = Icons.Rounded.StickyNote2,
                     height = (60 * spanY.coerceIn(1, 2)).dp,
                 )
@@ -1473,7 +1476,7 @@ fun DashboardSectionHeader(
             if (!isEnabled && isEditMode) {
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "HIDDEN",
+                    text = stringResource(R.string.st_Grid_Hidden),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = cs.error.copy(alpha = 0.85f),
@@ -1487,7 +1490,7 @@ fun DashboardSectionHeader(
                     IconButton(onClick = onMoveUp, modifier = Modifier.size(30.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowUpward,
-                            contentDescription = "Move section up",
+                            contentDescription = stringResource(R.string.st_Grid_MoveSectionUp),
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
                         )
@@ -1497,7 +1500,7 @@ fun DashboardSectionHeader(
                     IconButton(onClick = onMoveDown, modifier = Modifier.size(30.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowDownward,
-                            contentDescription = "Move section down",
+                            contentDescription = stringResource(R.string.st_Grid_MoveSectionDown),
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
                         )
@@ -1507,7 +1510,7 @@ fun DashboardSectionHeader(
                     IconButton(onClick = onToggleEnabled, modifier = Modifier.size(30.dp)) {
                         Icon(
                             imageVector = if (isEnabled) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                            contentDescription = if (isEnabled) "Hide section" else "Show section",
+                            contentDescription = stringResource(if (isEnabled) R.string.st_Grid_HideSection else R.string.st_Grid_ShowSection),
                             tint = if (isEnabled) cs.onSurfaceVariant else cs.error,
                             modifier = Modifier.size(16.dp),
                         )
@@ -1517,7 +1520,7 @@ fun DashboardSectionHeader(
                     IconButton(onClick = onRename, modifier = Modifier.size(30.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Edit,
-                            contentDescription = "Rename section",
+                            contentDescription = stringResource(R.string.st_Grid_RenameSection),
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
                         )
@@ -1527,7 +1530,7 @@ fun DashboardSectionHeader(
                     IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Delete section",
+                            contentDescription = stringResource(R.string.st_Grid_DeleteSection),
                             tint = cs.error,
                             modifier = Modifier.size(16.dp),
                         )
@@ -1542,7 +1545,7 @@ fun DashboardSectionHeader(
             )
             Icon(
                 imageVector = Icons.Rounded.ExpandMore,
-                contentDescription = if (isCollapsed) "Expand" else "Collapse",
+                contentDescription = stringResource(if (isCollapsed) R.string.st_TodoScreen_y5z6 else R.string.st_TodoScreen_w3x4),
                 tint = cs.onSurfaceVariant.copy(alpha = 0.65f),
                 modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = rotation },
             )
@@ -1573,7 +1576,7 @@ private fun RemoveBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
             modifier = Modifier.size(22.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Remove, "Remove", modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.Remove, stringResource(R.string.st_Grid_Remove), modifier = Modifier.size(14.dp))
             }
         }
     }
@@ -1698,7 +1701,7 @@ fun HomeEditTopBar(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "Hold to move, pull a corner to resize",
+                    text = stringResource(R.string.st_Grid_HoldToMove),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -1706,13 +1709,13 @@ fun HomeEditTopBar(
                 )
             }
             FilledTonalIconButton(onClick = onAddClick, enabled = progress.value > 0.4f) {
-                Icon(Icons.Rounded.Add, "Add to home", modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.Add, stringResource(R.string.st_Grid_AddToHome), modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = onManageHomesClick, enabled = progress.value > 0.4f) {
-                Icon(Icons.Rounded.ViewCarousel, "Manage homes", modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.ViewCarousel, stringResource(R.string.st_Grid_ManageHomes), modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = onActionsClick, enabled = progress.value > 0.4f) {
-                Icon(Icons.Rounded.Tune, "Customize control bar", modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.Tune, stringResource(R.string.st_Grid_CustomizeControlBar), modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(4.dp))
             Button(
@@ -1721,7 +1724,7 @@ fun HomeEditTopBar(
                 shape = CircleShape,
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
             ) {
-                Text("Done", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.lw_done), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -1837,6 +1840,8 @@ fun HomeGridPage(
     onCreateSection: (String) -> Unit = {},
     onReorderSections: (List<String>) -> Unit = {},
     topChrome: (@Composable () -> Unit)? = null,
+    onCreateActionFromTool: ((String) -> Unit)? = null,
+    onPinActionToHome: ((String) -> Unit)? = null,
 ) {
     val performanceMode = LocalPerformanceMode.current
     val vibrationManager = LocalVibrationManager.current
@@ -1889,13 +1894,20 @@ fun HomeGridPage(
         stats.storageTotalGb > 0 || stats.storageAvailableGb > 0 ||
         stats.storageUsedPercentage > 0f
 
+    // Fade the edges out while a tile is held instead of uninstalling the
+    // modifier (which popped the fade in/out abruptly).
+    val dragFade by animateFloatAsState(
+        targetValue = if (dragCoordinator?.isDragging == true) 0f else 1f,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
+        label = "homeGridDragFade",
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .let {
-                // fadingEdges repaints every frame; skip it while a tile is held.
-                if (performanceMode || dragCoordinator?.isDragging == true) it
-                else it.fadingEdges(scrollState, top = 22.dp, bottom = 36.dp)
+                if (performanceMode) it
+                else it.fadingEdges(scrollState, top = 22.dp, bottom = 36.dp, fadeScale = dragFade)
             }
             .verticalScroll(scrollState, enabled = dragCoordinator?.isDragging != true)
             .combinedClickable(
@@ -2236,7 +2248,7 @@ fun HomeGridPage(
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Text(
-                                        text = "Add items to ${section.title}",
+                                        text = stringResource(R.string.st_Grid_AddItemsTo, section.title),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -2325,6 +2337,8 @@ fun HomeGridPage(
                                             onAddItem = { onAddItem(section?.id) },
                                             onRemoveItem = onRemoveItem,
                                             onInspectItem = onInspectItem,
+                                            onCreateActionFromTool = onCreateActionFromTool,
+                                            onPinActionToHome = onPinActionToHome,
                                         )
                                     }
                                 }
@@ -2350,7 +2364,7 @@ fun HomeGridPage(
                     ) {
                         Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("New section")
+                        Text(stringResource(R.string.st_Grid_NewSection))
                     }
                 }
             }
@@ -2359,13 +2373,13 @@ fun HomeGridPage(
         renamingSection?.let { sec ->
             AlertDialog(
                 onDismissRequest = { renamingSection = null },
-                title = { Text("Rename section") },
+                title = { Text(stringResource(R.string.st_Grid_RenameSection)) },
                 text = {
                     OutlinedTextField(
                         value = renameInput,
                         onValueChange = { renameInput = it },
                         singleLine = true,
-                        label = { Text("Section title") },
+                        label = { Text(stringResource(R.string.st_Grid_SectionTitleLabel)) },
                     )
                 },
                 confirmButton = {
@@ -2374,10 +2388,10 @@ fun HomeGridPage(
                             if (renameInput.isNotBlank()) onRenameSection(sec.id, renameInput.trim())
                             renamingSection = null
                         },
-                    ) { Text("Save") }
+                    ) { Text(stringResource(R.string.lw_save)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { renamingSection = null }) { Text("Cancel") }
+                    TextButton(onClick = { renamingSection = null }) { Text(stringResource(R.string.st_Common_Cancel)) }
                 },
             )
         }
@@ -2385,10 +2399,11 @@ fun HomeGridPage(
         deletingSection?.let { (sec, count) ->
             AlertDialog(
                 onDismissRequest = { deletingSection = null },
-                title = { Text("Delete section?") },
+                title = { Text(stringResource(R.string.st_Grid_DeleteSectionQuestion)) },
                 text = {
-                    val itemText = if (count == 1) "1 item" else "$count items"
-                    Text("Delete \"${sec.title}\" and $itemText inside it? You can undo this right after.")
+                    val itemText = if (count == 1) stringResource(R.string.st_Grid_DeleteSectionOneItem)
+                        else stringResource(R.string.st_Grid_DeleteSectionManyItems, count)
+                    Text(stringResource(R.string.st_Grid_DeleteSectionBody, sec.title, itemText))
                 },
                 confirmButton = {
                     TextButton(
@@ -2396,10 +2411,10 @@ fun HomeGridPage(
                             onDeleteSection(sec, count)
                             deletingSection = null
                         },
-                    ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    ) { Text(stringResource(R.string.lw_delete), color = MaterialTheme.colorScheme.error) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { deletingSection = null }) { Text("Cancel") }
+                    TextButton(onClick = { deletingSection = null }) { Text(stringResource(R.string.st_Common_Cancel)) }
                 },
             )
         }
@@ -2407,13 +2422,13 @@ fun HomeGridPage(
         if (creatingSection) {
             AlertDialog(
                 onDismissRequest = { creatingSection = false },
-                title = { Text("New section") },
+                title = { Text(stringResource(R.string.st_Grid_NewSection)) },
                 text = {
                     OutlinedTextField(
                         value = newSectionTitle,
                         onValueChange = { newSectionTitle = it },
                         singleLine = true,
-                        label = { Text("Section name") },
+                        label = { Text(stringResource(R.string.st_Grid_SectionNameLabel)) },
                     )
                 },
                 confirmButton = {
@@ -2422,10 +2437,10 @@ fun HomeGridPage(
                             if (newSectionTitle.isNotBlank()) onCreateSection(newSectionTitle.trim())
                             creatingSection = false
                         },
-                    ) { Text("Create") }
+                    ) { Text(stringResource(R.string.st_Grid_Create)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { creatingSection = false }) { Text("Cancel") }
+                    TextButton(onClick = { creatingSection = false }) { Text(stringResource(R.string.st_Common_Cancel)) }
                 },
             )
         }
@@ -2498,7 +2513,7 @@ private fun CustomHomeHeader(
             exit = scaleOut(tween(220)) + fadeOut(tween(220)),
         ) {
             IconButton(onClick = onCustomize) {
-                Icon(Icons.Rounded.Tune, "Customize Home")
+                Icon(Icons.Rounded.Tune, stringResource(R.string.st_Grid_CustomizeHome))
             }
         }
     }
@@ -2544,13 +2559,13 @@ private fun EmptyHomeCard(onClick: () -> Unit) {
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                text = "Nothing here yet",
+                text = stringResource(R.string.st_Grid_NothingHereYet),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Tap to add tools, widgets or actions.",
+                text = stringResource(R.string.st_Grid_TapToAddItems),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -2700,6 +2715,8 @@ private fun ControlCenter2DGrid(
     onAddItem: () -> Unit = {},
     onRemoveItem: (itemId: String) -> Unit,
     onInspectItem: (DashboardGridItemEntity) -> Unit,
+    onCreateActionFromTool: ((String) -> Unit)? = null,
+    onPinActionToHome: ((String) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
@@ -2961,6 +2978,8 @@ private fun ControlCenter2DGrid(
                         onCommitOrder = { onCommitOrder(effectiveItems.map { it.id }) },
                         onRemoveItem = onRemoveItem,
                         onInspectItem = onInspectItem,
+                        onCreateActionFromTool = onCreateActionFromTool,
+                        onPinActionToHome = onPinActionToHome,
                     )
                 }
             }
@@ -2994,7 +3013,7 @@ private fun ControlCenter2DGrid(
                 ) {
                     Icon(
                         Icons.Rounded.Add,
-                        contentDescription = "Add to home",
+                        contentDescription = stringResource(R.string.st_Grid_AddToHome),
                         tint = slotColor.copy(alpha = 0.75f),
                         modifier = Modifier.size(26.dp),
                     )
@@ -3031,6 +3050,8 @@ private fun BoxScope.GridCell(
     onCommitOrder: () -> Unit,
     onRemoveItem: (itemId: String) -> Unit,
     onInspectItem: (DashboardGridItemEntity) -> Unit,
+    onCreateActionFromTool: ((String) -> Unit)? = null,
+    onPinActionToHome: ((String) -> Unit)? = null,
 ) {
     val item = placed.item
     val vibrationManager = LocalVibrationManager.current
@@ -3697,10 +3718,11 @@ private fun BoxScope.GridCell(
                 modifier = Modifier.align(Alignment.BottomEnd),
             ) {
                 val gripColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                val resizeTileCd = stringResource(R.string.st_Grid_ResizeTile)
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .semantics { contentDescription = "Resize tile" }
+                        .semantics { contentDescription = resizeTileCd }
                         .pointerInput(item.id) {
                             var accum = Offset.Zero
                             var startSpan = 1 to 1
@@ -3790,7 +3812,7 @@ private fun BoxScope.GridCell(
             ) {
                 if (tool != null) {
                     DropdownMenuItem(
-                        text = { Text("Open utility") },
+                        text = { Text(stringResource(R.string.st_Dashboard_OpenUtility)) },
                         leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) },
                         onClick = {
                             showContextMenu = false
@@ -3800,7 +3822,7 @@ private fun BoxScope.GridCell(
                     )
                     if (shortcutDef != null) {
                         DropdownMenuItem(
-                            text = { Text("Add to home screen") },
+                            text = { Text(stringResource(R.string.lw_add_to_home)) },
                             leadingIcon = { Icon(Icons.Rounded.AddToHomeScreen, null) },
                             onClick = {
                                 showContextMenu = false
@@ -3809,9 +3831,20 @@ private fun BoxScope.GridCell(
                             },
                         )
                     }
+                    if (onCreateActionFromTool != null) {
+                        DropdownMenuItem(
+                            text = { Text("Create action") },
+                            leadingIcon = { Icon(Icons.Rounded.Bolt, null) },
+                            onClick = {
+                                showContextMenu = false
+                                vibrationManager?.vibrateClick()
+                                onCreateActionFromTool.invoke(tool.route)
+                            },
+                        )
+                    }
                 } else if (action != null) {
                     DropdownMenuItem(
-                        text = { Text("Run action") },
+                        text = { Text(stringResource(R.string.st_Grid_RunActionMenu)) },
                         leadingIcon = { Icon(Icons.Rounded.PlayArrow, null) },
                         onClick = {
                             showContextMenu = false
@@ -3819,10 +3852,21 @@ private fun BoxScope.GridCell(
                             onExecuteAction(action)
                         },
                     )
+                    if (onPinActionToHome != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.lw_add_to_home)) },
+                            leadingIcon = { Icon(Icons.Rounded.AddToHomeScreen, null) },
+                            onClick = {
+                                showContextMenu = false
+                                vibrationManager?.vibrateTick()
+                                onPinActionToHome.invoke(action.id)
+                            },
+                        )
+                    }
                 }
                 if (canResize) {
                     DropdownMenuItem(
-                        text = { Text("Resize & move") },
+                        text = { Text(stringResource(R.string.st_Grid_ResizeAndMove)) },
                         leadingIcon = { Icon(Icons.Rounded.OpenInFull, null) },
                         onClick = {
                             showContextMenu = false
@@ -3831,7 +3875,7 @@ private fun BoxScope.GridCell(
                     )
                 }
                 DropdownMenuItem(
-                    text = { Text("Edit grid") },
+                    text = { Text(stringResource(R.string.st_CtrlBar_EditGrid)) },
                     leadingIcon = { Icon(Icons.Rounded.Tune, null) },
                     onClick = {
                         showContextMenu = false
@@ -3839,7 +3883,7 @@ private fun BoxScope.GridCell(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Remove", color = MaterialTheme.colorScheme.error) },
+                    text = { Text(stringResource(R.string.st_Grid_Remove), color = MaterialTheme.colorScheme.error) },
                     leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
                     onClick = {
                         showContextMenu = false
@@ -3979,6 +4023,7 @@ private fun GridTileContent(
                     // Orphaned tile (action deleted/imported away): render a
                     // visible placeholder instead of a dead blank cell, and
                     // let a tap open the options sheet so it can be removed.
+                    val missingActionCd = stringResource(R.string.st_Grid_MissingActionCd)
                     Surface(
                         shape = RoundedCornerShape(cornerDp.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -3986,7 +4031,7 @@ private fun GridTileContent(
                             .fillMaxSize()
                             .clip(RoundedCornerShape(cornerDp.dp))
                             .clickable { onInspectItem(item) }
-                            .semantics { contentDescription = "Missing action. Tap for options." },
+                            .semantics { contentDescription = missingActionCd },
                     ) {
                         Column(
                             modifier = Modifier
@@ -4003,7 +4048,7 @@ private fun GridTileContent(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "Missing action",
+                                text = stringResource(R.string.st_Grid_MissingAction),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -4235,31 +4280,31 @@ private fun ResizableActionTile(
     val icon = DashboardIconCatalog.resolve(action.iconName, Icons.Rounded.Bolt)
     val sandboxed = isRouteSandboxed(action.toolRoute)
     val displayTitle = action.title.ifBlank {
-        action.subtitle?.takeIf { it.isNotBlank() } ?: "Action"
+        action.subtitle?.takeIf { it.isNotBlank() } ?: stringResource(R.string.st_Grid_Action)
     }
     // Live state mirrors the tool tile (rememberToolLiveStatus): timer,
     // pomodoro, stopwatch, music and recorder actions report their running
     // state instead of the static subtitle.
     val liveSubtitle: String? = when {
         action.actionTypeId.startsWith("timer") && data.timerState.isRunning ->
-            "${formatClock(data.timerState.remainingTime)} running"
+            stringResource(R.string.st_Grid_ClockRunning, formatClock(data.timerState.remainingTime))
         action.actionTypeId.startsWith("pomodoro") && data.pomodoroState.isRunning ->
-            "${formatClock(data.pomodoroState.remainingTime)} running"
+            stringResource(R.string.st_Grid_ClockRunning, formatClock(data.pomodoroState.remainingTime))
         action.actionTypeId.startsWith("stopwatch") && data.stopwatchState.isRunning ->
             formatClock(data.stopwatchState.elapsedTime)
         action.actionTypeId.startsWith("music") && data.musicState.isPlaying ->
-            data.musicState.currentTrack?.title ?: "Playing"
+            data.musicState.currentTrack?.title ?: stringResource(R.string.st_Grid_Playing)
         action.actionTypeId.startsWith("recorder") && data.recordingState.isRecording ->
-            "Recording"
+            stringResource(R.string.st_VoiceRecorderScreen_r1e3)
         else -> null
     }
     val subtitle = liveSubtitle
         ?: action.subtitle?.takeIf { it.isNotBlank() }
-        ?: "Tap to run"
+        ?: stringResource(R.string.st_Dashboard_TapToRun)
     val tileSemantics = if (isEditMode) {
-        "$displayTitle, action options"
+        stringResource(R.string.st_Grid_ActionOptionsCd, displayTitle)
     } else {
-        "$displayTitle. $subtitle"
+        stringResource(R.string.st_Grid_TitleSubtitleCd, displayTitle, subtitle)
     }
 
     val shape = RoundedCornerShape(cornerDp)
@@ -4454,8 +4499,12 @@ fun GridItemOptionsSheet(
     onOpenDeviceInfo: (() -> Unit)? = null,
     onExecuteAction: (() -> Unit)? = null,
     onEditAction: (() -> Unit)? = null,
+    onCreateActionFromTool: ((String) -> Unit)? = null,
+    onPinActionToHome: ((String) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val perf = LocalPerformanceMode.current
+    val optionsScrollState = rememberScrollState()
     val vibrationManager = LocalVibrationManager.current
     val capabilities = remember(item.itemType, item.refId) {
         GridItemCapabilities.forItem(item.itemType, item.refId)
@@ -4463,11 +4512,13 @@ fun GridItemOptionsSheet(
     val homeSections = remember(sections, item.homeId) {
         sections.filter { it.homeId == item.homeId }.sortedBy { it.sortOrder }
     }
-    val currentSectionTitle = remember(homeSections, item.sectionId) {
-        homeSections.firstOrNull { it.id == item.sectionId }?.title ?: "General"
+    val generalTitle = stringResource(R.string.st_Grid_General)
+    val currentSectionTitle = remember(homeSections, item.sectionId, generalTitle) {
+        homeSections.firstOrNull { it.id == item.sectionId }?.title ?: generalTitle
     }
-    val currentHomeTitle = remember(homes, item.homeId) {
-        homes.firstOrNull { it.id == item.homeId }?.title ?: "Home"
+    val homeTitle = stringResource(R.string.st_Dashboard_Tab_Home)
+    val currentHomeTitle = remember(homes, item.homeId, homeTitle) {
+        homes.firstOrNull { it.id == item.homeId }?.title ?: homeTitle
     }
 
     val isStats = item.itemType == GridItemType.WIDGET && item.refId == DashboardWidgetRef.STATS
@@ -4478,23 +4529,30 @@ fun GridItemOptionsSheet(
     val isAction = item.itemType == GridItemType.ACTION_BUTTON || item.itemType == GridItemType.ACTION_WIDGET
 
     val sheetTitle = when {
-        isStats -> "System stats"
-        isNotes -> "Quick notes"
-        isFeatured -> "Featured for you"
-        isRecentTools -> "Recently used"
+        isStats -> stringResource(R.string.st_Grid_SystemStats)
+        isNotes -> stringResource(R.string.st_Grid_WidgetQuickNotes)
+        isFeatured -> stringResource(R.string.st_Grid_FeaturedForYou)
+        isRecentTools -> stringResource(R.string.st_Grid_RecentlyUsed)
         isTool -> toolTitle ?: item.customLabel ?: item.refId
-        isAction -> matchedAction?.title ?: actionTitle ?: item.customLabel ?: "Action"
+        isAction -> matchedAction?.title ?: actionTitle ?: item.customLabel ?: stringResource(R.string.st_Grid_Action)
         else -> item.customLabel ?: item.refId
     }
     val sheetSubtitle = when {
-        isStats -> "${stats.batteryLevel}% battery · ${stats.storageAvailableGb.toInt()} GB free"
-        isNotes -> "Synced with Notepad · $currentSectionTitle"
-        isFeatured -> "Local context-aware picks · $currentSectionTitle"
-        isRecentTools -> "$recentToolsRows ${if (recentToolsRows == 1) "row" else "rows"} visible · $currentSectionTitle"
-        isAction && matchedAction == null -> "Missing action · $currentHomeTitle · $currentSectionTitle"
-        isAction && matchedAction != null -> "${matchedAction.subtitle?.takeIf { it.isNotBlank() } ?: "Tap to run"} · $currentSectionTitle"
+        isStats -> stringResource(R.string.st_Grid_StatsSubtitle, stats.batteryLevel, stats.storageAvailableGb.toInt())
+        isNotes -> stringResource(R.string.st_Grid_NotesSubtitle, currentSectionTitle)
+        isFeatured -> stringResource(R.string.st_Grid_FeaturedSubtitle, currentSectionTitle)
+        isRecentTools -> stringResource(
+            if (recentToolsRows == 1) R.string.st_Grid_RecentRowsOne else R.string.st_Grid_RecentRowsMany,
+            recentToolsRows, currentSectionTitle
+        )
+        isAction && matchedAction == null -> stringResource(R.string.st_Grid_MissingActionSubtitle, currentHomeTitle, currentSectionTitle)
+        isAction && matchedAction != null -> stringResource(
+            R.string.st_Grid_ActionSubtitle,
+            matchedAction.subtitle?.takeIf { it.isNotBlank() } ?: stringResource(R.string.st_Dashboard_TapToRun),
+            currentSectionTitle
+        )
         isTool && toolItem != null -> stringResource(toolItem.descriptionRes)
-        else -> "$currentHomeTitle · $currentSectionTitle"
+        else -> stringResource(R.string.st_Grid_ActionSubtitle, currentHomeTitle, currentSectionTitle)
     }
     val headerIcon = when {
         isStats -> Icons.Rounded.Insights
@@ -4508,7 +4566,7 @@ fun GridItemOptionsSheet(
     }
     val accentColor = when {
         isTool && toolItem != null -> toolItem.color
-        isAction && matchedAction?.colorHex != null -> Color(matchedAction.colorHex)
+        isAction && matchedAction != null && matchedAction.colorHex != 0L -> Color(matchedAction.colorHex)
         isNotes -> Color(0xFFFBC02D)
         isStats -> cs.tertiary
         isRecentTools -> cs.secondary
@@ -4526,7 +4584,11 @@ fun GridItemOptionsSheet(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .heightIn(max = 600.dp)
-                .verticalScroll(rememberScrollState())
+                .let {
+                    if (perf) it
+                    else it.fadingEdges(optionsScrollState, top = 16.dp, bottom = 28.dp)
+                }
+                .verticalScroll(optionsScrollState)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -4560,15 +4622,15 @@ fun GridItemOptionsSheet(
                     )
                 }
                 val primaryCta: Pair<String, () -> Unit>? = when {
-                    isTool && onOpenToolOrNotes != null -> "Open" to {
+                    isTool && onOpenToolOrNotes != null -> stringResource(R.string.st_Grid_Open) to {
                         onDismiss()
                         onOpenToolOrNotes()
                     }
-                    isNotes && onOpenToolOrNotes != null -> "Open" to {
+                    isNotes && onOpenToolOrNotes != null -> stringResource(R.string.st_Grid_Open) to {
                         onDismiss()
                         onOpenToolOrNotes()
                     }
-                    isAction && matchedAction != null && onExecuteAction != null -> "Run" to {
+                    isAction && matchedAction != null && onExecuteAction != null -> stringResource(R.string.st_Grid_Run) to {
                         onDismiss()
                         onExecuteAction()
                     }
@@ -4598,7 +4660,7 @@ fun GridItemOptionsSheet(
             if (isRecentTools) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Visible rows",
+                        text = stringResource(R.string.st_Grid_VisibleRows),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = cs.onSurfaceVariant,
@@ -4644,8 +4706,8 @@ fun GridItemOptionsSheet(
                     color = cs.surfaceContainer,
                 ) {
                     ListItem(
-                        headlineContent = { Text("Show pick reasons", fontWeight = FontWeight.SemiBold) },
-                        supportingContent = { Text("Explain why each tool is suggested") },
+                        headlineContent = { Text(stringResource(R.string.st_Grid_ShowPickReasons), fontWeight = FontWeight.SemiBold) },
+                        supportingContent = { Text(stringResource(R.string.st_Grid_ShowPickReasonsDesc)) },
                         trailingContent = {
                             Switch(
                                 checked = featuredShowReasons,
@@ -4677,7 +4739,7 @@ fun GridItemOptionsSheet(
                         ) {
                             Icon(Icons.Rounded.BatteryChargingFull, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Battery", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.st_DeviceInfoScreen_g3h4), fontWeight = FontWeight.SemiBold)
                         }
                     }
                     if (onOpenDeviceInfo != null) {
@@ -4692,7 +4754,7 @@ fun GridItemOptionsSheet(
                         ) {
                             Icon(Icons.Rounded.Storage, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Storage", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.lw_storage), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -4704,8 +4766,8 @@ fun GridItemOptionsSheet(
                     color = cs.surfaceContainer,
                 ) {
                     ListItem(
-                        headlineContent = { Text("Edit in Actions Studio", fontWeight = FontWeight.SemiBold) },
-                        supportingContent = { Text("Change trigger, icon, or color") },
+                        headlineContent = { Text(stringResource(R.string.st_Grid_EditInActionsStudio), fontWeight = FontWeight.SemiBold) },
+                        supportingContent = { Text(stringResource(R.string.st_Grid_EditInActionsStudioDesc)) },
                         leadingContent = { Icon(Icons.Rounded.Tune, null, tint = accentColor) },
                         trailingContent = { Icon(Icons.Rounded.ChevronRight, null, tint = cs.onSurfaceVariant) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -4713,6 +4775,44 @@ fun GridItemOptionsSheet(
                             vibrationManager?.vibrateClick()
                             onDismiss()
                             onEditAction()
+                        },
+                    )
+                }
+            }
+
+            if (isAction && matchedAction != null && onPinActionToHome != null) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = cs.surfaceContainer,
+                ) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.lw_add_to_home), fontWeight = FontWeight.SemiBold) },
+                        leadingContent = { Icon(Icons.Rounded.AddToHomeScreen, null, tint = accentColor) },
+                        trailingContent = { Icon(Icons.Rounded.ChevronRight, null, tint = cs.onSurfaceVariant) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable {
+                            vibrationManager?.vibrateClick()
+                            onDismiss()
+                            onPinActionToHome.invoke(matchedAction.id)
+                        },
+                    )
+                }
+            }
+
+            if (isTool && onCreateActionFromTool != null) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = cs.surfaceContainer,
+                ) {
+                    ListItem(
+                        headlineContent = { Text("Create action", fontWeight = FontWeight.SemiBold) },
+                        leadingContent = { Icon(Icons.Rounded.Bolt, null, tint = accentColor) },
+                        trailingContent = { Icon(Icons.Rounded.ChevronRight, null, tint = cs.onSurfaceVariant) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable {
+                            vibrationManager?.vibrateClick()
+                            onDismiss()
+                            onCreateActionFromTool.invoke(item.refId)
                         },
                     )
                 }
@@ -4732,7 +4832,7 @@ fun GridItemOptionsSheet(
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Size",
+                            text = stringResource(R.string.st_Grid_Size),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = cs.onSurfaceVariant,
@@ -4770,9 +4870,9 @@ fun GridItemOptionsSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Order", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.st_Grid_Order), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        text = "Shift within $currentSectionTitle",
+                                        text = stringResource(R.string.st_Grid_ShiftWithin, currentSectionTitle),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = cs.onSurfaceVariant,
                                     )
@@ -4785,7 +4885,7 @@ fun GridItemOptionsSheet(
                                         },
                                         modifier = Modifier.size(36.dp),
                                     ) {
-                                        Icon(Icons.Rounded.ArrowUpward, "Move earlier", modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.ArrowUpward, stringResource(R.string.st_Grid_MoveEarlier), modifier = Modifier.size(18.dp))
                                     }
                                     FilledTonalIconButton(
                                         onClick = {
@@ -4794,7 +4894,7 @@ fun GridItemOptionsSheet(
                                         },
                                         modifier = Modifier.size(36.dp),
                                     ) {
-                                        Icon(Icons.Rounded.ArrowDownward, "Move later", modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.ArrowDownward, stringResource(R.string.st_Grid_MoveLater), modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -4804,7 +4904,7 @@ fun GridItemOptionsSheet(
                             if (capabilities.canMove) HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.2f))
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
-                                    text = "Section",
+                                    text = stringResource(R.string.st_Grid_Section),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = cs.onSurfaceVariant,
@@ -4834,7 +4934,7 @@ fun GridItemOptionsSheet(
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
-                                    text = "Move to Home",
+                                    text = stringResource(R.string.st_Grid_MoveToHome),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = cs.onSurfaceVariant,
@@ -4883,7 +4983,7 @@ fun GridItemOptionsSheet(
                 ) {
                     Icon(Icons.Rounded.DragIndicator, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Arrange grid", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.st_Grid_ArrangeGrid), fontWeight = FontWeight.SemiBold)
                 }
 
                 if (capabilities.canRemove) {
@@ -4906,7 +5006,7 @@ fun GridItemOptionsSheet(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(if (isNotes) "Hide" else "Remove", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(if (isNotes) R.string.st_Onboarding_Access_Hide else R.string.st_Grid_Remove), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -4922,8 +5022,8 @@ fun GridItemOptionsSheet(
 
 private data class WidgetOption(
     val ref: String,
-    val label: String,
-    val subtitle: String,
+    @androidx.annotation.StringRes val labelRes: Int,
+    @androidx.annotation.StringRes val subtitleRes: Int,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
     val spanX: Int,
     val spanY: Int,
@@ -4962,6 +5062,7 @@ private fun PickerTile(
     tonal: Boolean = false,
     count: Int = 0,
     allowRepeat: Boolean = false,
+    iconTint: Color? = null,
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -5001,7 +5102,7 @@ private fun PickerTile(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = color,
+                        tint = iconTint ?: color,
                         // Box above is a fixed 38dp footprint, so the glyph is
                         // the shared fraction of it (23.6dp, was 20dp); no fill.
                         modifier = Modifier.size(toolIconSizeForWell(38.dp)),
@@ -5099,13 +5200,13 @@ fun AddToHomeSheet(
     }
     val widgetOptions = remember {
         listOf(
-            WidgetOption(DashboardWidgetRef.FEATURED, "Featured", "Tools picked for you", Icons.Rounded.AutoAwesome, 4, 2),
-            WidgetOption(DashboardWidgetRef.STATS, "Device stats", "Your device at a glance", Icons.Rounded.Speed, 4, 1),
-            WidgetOption(DashboardWidgetRef.RECENT_TOOLS, "Recent tools", "Pick up where you left off", Icons.Rounded.History, 4, 1),
-            WidgetOption(DashboardWidgetRef.QUICK_NOTES, "Quick notes", "Your latest notes", Icons.Rounded.StickyNote2, 4, 2),
+            WidgetOption(DashboardWidgetRef.FEATURED, R.string.st_Grid_WidgetFeatured, R.string.st_Grid_WidgetFeaturedDesc, Icons.Rounded.AutoAwesome, 4, 2),
+            WidgetOption(DashboardWidgetRef.STATS, R.string.st_Grid_WidgetStats, R.string.st_Grid_WidgetStatsDesc, Icons.Rounded.Speed, 4, 1),
+            WidgetOption(DashboardWidgetRef.RECENT_TOOLS, R.string.st_Grid_WidgetRecentTools, R.string.st_Grid_WidgetRecentToolsDesc, Icons.Rounded.History, 4, 1),
+            WidgetOption(DashboardWidgetRef.QUICK_NOTES, R.string.st_Grid_WidgetQuickNotes, R.string.st_Grid_WidgetQuickNotesDesc, Icons.Rounded.StickyNote2, 4, 2),
         )
     }
-    val tabs = remember { listOf("TOOLS" to "Tools", "WIDGETS" to "Widgets", "ACTIONS" to "Actions") }
+    val tabs = remember { listOf("TOOLS" to R.string.st_Grid_TabTools, "WIDGETS" to R.string.st_Grid_TabWidgets, "ACTIONS" to R.string.st_Grid_TabActions) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -5127,17 +5228,18 @@ fun AddToHomeSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Add to ${home.title}",
+                        text = stringResource(R.string.st_Grid_AddToTitle, home.title),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Black,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val targetHint = selectedSectionTitle?.let { "Section: $it" } ?: "Tap to add"
+                    val targetHint = selectedSectionTitle?.let { stringResource(R.string.st_Grid_SectionHint, it) }
+                        ?: stringResource(R.string.st_Grid_TapToAdd)
                     val statusHint = when (totalAdded) {
-                        0 -> "$targetHint · Tap any tile"
-                        1 -> "$targetHint · 1 added"
-                        else -> "$targetHint · $totalAdded added"
+                        0 -> stringResource(R.string.st_Grid_HintTapAnyTile, targetHint)
+                        1 -> stringResource(R.string.st_Grid_HintOneAdded, targetHint)
+                        else -> stringResource(R.string.st_Grid_HintManyAdded, targetHint, totalAdded)
                     }
                     Text(
                         text = statusHint,
@@ -5152,7 +5254,7 @@ fun AddToHomeSheet(
                     shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                 ) {
-                    Text("Done", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.lw_done), fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -5166,7 +5268,7 @@ fun AddToHomeSheet(
                             tab = k
                         },
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = tabs.size),
-                        label = { Text(label, fontWeight = FontWeight.SemiBold) },
+                        label = { Text(stringResource(label), fontWeight = FontWeight.SemiBold) },
                     )
                 }
             }
@@ -5215,12 +5317,12 @@ fun AddToHomeSheet(
                     OutlinedTextField(
                         value = search,
                         onValueChange = { search = it },
-                        placeholder = { Text(if (tab == "ACTIONS") "Search actions" else "Search tools") },
+                        placeholder = { Text(stringResource(if (tab == "ACTIONS") R.string.st_Grid_SearchActions else R.string.st_Grid_SearchTools)) },
                         leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
                         trailingIcon = {
                             if (search.isNotEmpty()) {
                                 IconButton(onClick = { search = "" }) {
-                                    Icon(Icons.Rounded.Close, "Clear search")
+                                    Icon(Icons.Rounded.Close, stringResource(R.string.cd_Whisper_ClearSearch))
                                 }
                             }
                         },
@@ -5252,7 +5354,7 @@ fun AddToHomeSheet(
                         if (filteredTools.isEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
                                 Text(
-                                    text = "No tools match “$search”",
+                                    text = stringResource(R.string.st_Dashboard_NoToolsMatch, search),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = cs.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
@@ -5323,12 +5425,12 @@ fun AddToHomeSheet(
                                         }
                                         Spacer(Modifier.height(12.dp))
                                         Text(
-                                            text = option.label,
+                                            text = stringResource(option.labelRes),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
                                         )
                                         Text(
-                                            text = option.subtitle,
+                                            text = stringResource(option.subtitleRes),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = cs.onSurfaceVariant,
                                             maxLines = 2,
@@ -5359,13 +5461,13 @@ fun AddToHomeSheet(
                             ) {
                                 Icon(Icons.Rounded.Bolt, null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Create custom action")
+                                Text(stringResource(R.string.st_Grid_CreateCustomAction))
                             }
                         }
                         if (customActions.isEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty_actions") {
                                 Text(
-                                    text = "Actions you create will show up here.",
+                                    text = stringResource(R.string.st_Grid_ActionsYouCreate),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = cs.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
@@ -5377,7 +5479,7 @@ fun AddToHomeSheet(
                         } else if (filteredActions.isEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }, contentType = "no_match_actions") {
                                 Text(
-                                    text = "No actions match “$search”",
+                                    text = stringResource(R.string.st_Grid_NoActionsMatch, search),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = cs.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
@@ -5397,9 +5499,18 @@ fun AddToHomeSheet(
                             // this session's adds; repeats stay tappable so
                             // the same action can sit in several sections.
                             val count = (existingActionCounts[action.id] ?: 0) + (added[key] ?: 0)
+                            val resolvedAccent =
+                                if (action.colorHex != 0L) Color(action.colorHex) else cs.primary
                             PickerTile(
                                 icon = DashboardIconCatalog.resolve(action.iconName, Icons.Rounded.Bolt),
-                                color = if (action.colorHex != 0L) Color(action.colorHex) else cs.primary,
+                                color = resolvedAccent,
+                                // Light accents wash out on the tonal ground:
+                                // use the tile's dark on-accent ink for the glyph.
+                                iconTint = if (resolvedAccent.luminance() > 0.20f) {
+                                    onAccent(resolvedAccent)
+                                } else {
+                                    resolvedAccent
+                                },
                                 label = action.title,
                                 tonal = true,
                                 count = count,
