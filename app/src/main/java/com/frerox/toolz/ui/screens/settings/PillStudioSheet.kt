@@ -17,6 +17,9 @@
 
 package com.frerox.toolz.ui.screens.settings
 
+import androidx.compose.ui.res.stringResource
+import com.frerox.toolz.R
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -149,26 +152,27 @@ import kotlin.math.roundToInt
 @Immutable
 private data class PillIntegration(
     val id: String,
-    val title: String,
-    val subtitle: String,
+    @androidx.annotation.StringRes val titleRes: Int,
+    @androidx.annotation.StringRes val subtitleRes: Int,
     val icon: ImageVector,
     val color: Color,
+    val subtitleOverride: String? = null,
 )
 
 private val pageIntegrations = listOf(
-    PillIntegration(PillPageId.MUSIC, "Music", "Now playing & quick controls", Icons.Rounded.MusicNote, Color(0xFF2196F3)),
-    PillIntegration(PillPageId.TIMER, "Timer", "Running countdown", Icons.Rounded.Timer, Color(0xFF4CAF50)),
-    PillIntegration(PillPageId.STOPWATCH, "Stopwatch", "Elapsed time", Icons.Rounded.AvTimer, Color(0xFF00BCD4)),
-    PillIntegration(PillPageId.POMODORO, "Pomodoro", "Focus session progress", Icons.Rounded.Spa, Color(0xFFF44336)),
-    PillIntegration(PillPageId.RECORDER, "Recorder", "Recording & paused takes", Icons.Rounded.FiberManualRecord, Color(0xFFE91E63)),
-    PillIntegration(PillPageId.DOWNLOADS, "Downloads", "Catalog download progress", Icons.Rounded.Download, Color(0xFF2196F3)),
-    PillIntegration(PillPageId.TODO, "Next task", "Your next todo, one tap away", Icons.AutoMirrored.Rounded.PlaylistAddCheck, Color(0xFF673AB7)),
-    PillIntegration(PillPageId.STEPS, "Steps", "Live step count while moving", Icons.Rounded.DirectionsWalk, Color(0xFF9C27B0)),
-    PillIntegration(PillPageId.BATTERY, "Battery", "Charging & low-battery alerts", Icons.Rounded.BatteryChargingFull, Color(0xFF43A047)),
-    PillIntegration(PillPageId.CAFFEINATE, "Caffeinate", "Keep the screen awake", Icons.Rounded.Coffee, Color(0xFF795548)),
-    PillIntegration(PillPageId.FLASHLIGHT, "Flashlight", "Torch state & controls", Icons.Rounded.FlashlightOn, Color(0xFFFFC107)),
-    PillIntegration(PillPageId.FOCUS, "Focus score", "Productivity score while authorized", Icons.Rounded.CenterFocusStrong, Color(0xFF4CAF50)),
-    PillIntegration(PillPageId.ACTIONS, "Custom actions", "Run pinned actions from the pill", Icons.Rounded.Bolt, Color(0xFF6750A4)),
+    PillIntegration(PillPageId.MUSIC, R.string.st_PillStudio_Music, R.string.st_PillStudio_MusicDesc, Icons.Rounded.MusicNote, Color(0xFF2196F3)),
+    PillIntegration(PillPageId.TIMER, R.string.st_PillStudio_Timer, R.string.st_PillStudio_TimerDesc, Icons.Rounded.Timer, Color(0xFF4CAF50)),
+    PillIntegration(PillPageId.STOPWATCH, R.string.st_PillStudio_Stopwatch, R.string.st_PillStudio_StopwatchDesc, Icons.Rounded.AvTimer, Color(0xFF00BCD4)),
+    PillIntegration(PillPageId.POMODORO, R.string.st_PillStudio_Pomodoro, R.string.st_PillStudio_PomodoroDesc, Icons.Rounded.Spa, Color(0xFFF44336)),
+    PillIntegration(PillPageId.RECORDER, R.string.st_PillStudio_Recorder, R.string.st_PillStudio_RecorderDesc, Icons.Rounded.FiberManualRecord, Color(0xFFE91E63)),
+    PillIntegration(PillPageId.DOWNLOADS, R.string.st_PillStudio_Downloads, R.string.st_PillStudio_DownloadsDesc, Icons.Rounded.Download, Color(0xFF2196F3)),
+    PillIntegration(PillPageId.TODO, R.string.st_PillStudio_NextTask, R.string.st_PillStudio_NextTaskDesc, Icons.AutoMirrored.Rounded.PlaylistAddCheck, Color(0xFF673AB7)),
+    PillIntegration(PillPageId.STEPS, R.string.st_PillStudio_Steps, R.string.st_PillStudio_StepsDesc, Icons.Rounded.DirectionsWalk, Color(0xFF9C27B0)),
+    PillIntegration(PillPageId.BATTERY, R.string.st_PillStudio_Battery, R.string.st_PillStudio_BatteryDesc, Icons.Rounded.BatteryChargingFull, Color(0xFF43A047)),
+    PillIntegration(PillPageId.CAFFEINATE, R.string.st_PillStudio_Caffeinate, R.string.st_PillStudio_CaffeinateDesc, Icons.Rounded.Coffee, Color(0xFF795548)),
+    PillIntegration(PillPageId.FLASHLIGHT, R.string.st_PillStudio_Flashlight, R.string.st_PillStudio_FlashlightDesc, Icons.Rounded.FlashlightOn, Color(0xFFFFC107)),
+    PillIntegration(PillPageId.FOCUS, R.string.st_PillStudio_FocusScore, R.string.st_PillStudio_FocusScoreDesc, Icons.Rounded.CenterFocusStrong, Color(0xFF4CAF50)),
+    PillIntegration(PillPageId.ACTIONS, R.string.st_PillStudio_CustomActions, R.string.st_PillStudio_CustomActionsDesc, Icons.Rounded.Bolt, Color(0xFF6750A4)),
 )
 
 private val pageMetaById: Map<String, PillIntegration> = pageIntegrations.associateBy { it.id }
@@ -287,12 +291,12 @@ fun PillStudioSheet(
             item(key = "title") {
                 Column {
                     Text(
-                        text = "Pill Studio",
+                        text = stringResource(R.string.st_PillStudio_Title),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Choose what the pill shows, and in what order.",
+                        text = stringResource(R.string.st_PillStudio_Subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -323,21 +327,24 @@ fun PillStudioSheet(
                     fullOrder = fullOrder,
                     onToggle = ::setPage,
                     actionsSubtitle = when { /* dynamic count/empty state for the ACTIONS page */
-                        !actions -> "Pill actions are off"
-                        customActions.none { it.pinToPill } -> "No pinned actions yet"
-                        else -> "${customActions.count { it.pinToPill }} pinned · run from the pill"
+                        !actions -> stringResource(R.string.st_PillStudio_ActionsOff)
+                        customActions.none { it.pinToPill } -> stringResource(R.string.st_PillStudio_NoPinnedYet)
+                        else -> stringResource(R.string.st_PillStudio_PinnedCount, customActions.count { it.pinToPill })
                     },
                 )
             }
 
             item(key = "pill-actions") {
-                val pinnedCount = customActions.count { it.pinToPill }
+                val orderedActions = customActions.sortedWith(
+                    compareBy({ it.sortOrder }, { it.createdAt }, { it.id }),
+                )
+                val pinnedCount = orderedActions.count { it.pinToPill }
                 Column {
                     Spacer(Modifier.height(24.dp))
-                    SectionTitle("Pill actions")
+                    SectionTitle(stringResource(R.string.st_PillStudio_ActionsSection))
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "$pinnedCount of ${PillPageId.MAX_PINNED_ACTIONS} pinned · shown in creation order",
+                        text = stringResource(R.string.st_PillStudio_ActionsCount, pinnedCount, PillPageId.MAX_PINNED_ACTIONS),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -348,24 +355,37 @@ fun PillStudioSheet(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(Modifier.padding(4.dp)) {
-                            if (customActions.isEmpty()) {
-                                Text(
-                                    text = "No saved actions yet. Create one from the Actions studio on the dashboard, then pin it here.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                )
+                            if (orderedActions.isEmpty()) {
+                                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.st_PillStudio_NoSavedActions),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = "Create and pin actions from the dashboard Actions studio.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             } else {
-                                customActions.sortedBy { it.createdAt }.forEach { action ->
+                                orderedActions.forEach { action ->
+                                    val atCap = pinnedCount >= PillPageId.MAX_PINNED_ACTIONS
+                                    val toggleEnabled = action.pinToPill || !atCap
                                     ToggleRow(
                                         title = action.title,
-                                        subtitle = action.subtitle?.takeIf { it.isNotBlank() }
-                                            ?: "Saved action",
+                                        subtitle = if (!action.pinToPill && atCap) {
+                                            "Pill full (${PillPageId.MAX_PINNED_ACTIONS} max)"
+                                        } else {
+                                            action.subtitle?.takeIf { it.isNotBlank() }
+                                                ?: stringResource(R.string.st_PillStudio_SavedAction)
+                                        },
                                         icon = com.frerox.toolz.data.dashboard.DashboardIconCatalog.resolve(
                                             action.iconName, Icons.Rounded.Bolt,
                                         ),
-                                        tint = Color(action.colorHex),
+                                        tint = com.frerox.toolz.ui.screens.dashboard.resolvedAccent(action.colorHex),
                                         checked = action.pinToPill,
+                                        enabled = toggleEnabled,
                                         onCheckedChange = { pinned ->
                                             vibration?.vibrateTick()
                                             viewModel.setCustomActionPinnedToPill(action.id, pinned)
@@ -381,7 +401,7 @@ fun PillStudioSheet(
             item(key = "appearance") {
                 Column {
                     Spacer(Modifier.height(24.dp))
-                    SectionTitle("Appearance")
+                    SectionTitle(stringResource(R.string.st_PillStudio_Appearance))
                     Spacer(Modifier.height(8.dp))
                     Surface(
                         shape = DashShape.Card,
@@ -390,8 +410,8 @@ fun PillStudioSheet(
                     ) {
                         Column(Modifier.padding(4.dp)) {
                             ToggleRow(
-                                title = "Liquid glass",
-                                subtitle = "Refract the dashboard behind the pill",
+                                title = stringResource(R.string.st_PillStudio_LiquidGlass),
+                                subtitle = stringResource(R.string.st_PillStudio_LiquidGlassDesc),
                                 icon = Icons.Rounded.BlurOn,
                                 tint = MaterialTheme.colorScheme.secondary,
                                 checked = liquidGlass,
@@ -401,8 +421,8 @@ fun PillStudioSheet(
                                 },
                             )
                             ToggleRow(
-                                title = "Fill the pill",
-                                subtitle = "Suggestions when nothing else is showing",
+                                title = stringResource(R.string.st_PillStudio_FillTitle),
+                                subtitle = stringResource(R.string.st_PillStudio_FillDesc),
                                 icon = Icons.Rounded.AutoAwesome,
                                 tint = MaterialTheme.colorScheme.tertiary,
                                 checked = fillThePill,
@@ -430,7 +450,7 @@ fun PillStudioSheet(
                     ) {
                         Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Reset pill to defaults")
+                        Text(stringResource(R.string.st_PillStudio_ResetDefaults))
                     }
                 }
             }
@@ -481,12 +501,12 @@ private fun PillStage(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "Universal pill",
+                        stringResource(R.string.st_PillStudio_UniversalTitle),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        "Home switcher and live tools",
+                        stringResource(R.string.st_PillStudio_UniversalDesc),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -542,7 +562,7 @@ private fun PillPreview(active: List<String>, visible: Boolean) {
                     }
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = meta?.title ?: "Home",
+                        text = meta?.let { stringResource(it.titleRes) } ?: stringResource(R.string.st_Dashboard_Tab_Home),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -629,14 +649,16 @@ private fun PageList(
             },
     ) {
         ZoneHeader(
-            title = "On the pill",
-            subtitle = if (countA == 0) "Turn a page on below to add it."
-            else "Drag to reorder. The top one shows first.",
+            title = stringResource(R.string.st_PillStudio_OnThePill),
+            subtitle = stringResource(
+                if (countA == 0) R.string.st_PillStudio_OnThePillEmpty
+                else R.string.st_PillStudio_OnThePillHint
+            ),
             height = HeaderAHeight,
             y = { 0f },
         )
         ZoneHeader(
-            title = "Not shown",
+            title = stringResource(R.string.st_PillStudio_NotShown),
             subtitle = null,
             height = HeaderBHeight,
             y = { headerBY.value },
@@ -645,7 +667,7 @@ private fun PageList(
         fullOrder.forEach { id ->
             val baseMeta = pageMetaById[id]
             val meta = if (id == PillPageId.ACTIONS && actionsSubtitle != null) {
-                baseMeta?.copy(subtitle = actionsSubtitle)
+                baseMeta?.copy(subtitleOverride = actionsSubtitle)
             } else baseMeta
             if (meta != null) {
                 key(id) {
@@ -741,6 +763,8 @@ private fun PageRow(
     onMove: (delta: Int) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val moveUpLabel = stringResource(R.string.st_PillStudio_MoveUp)
+    val moveDownLabel = stringResource(R.string.st_PillStudio_MoveDown)
 
     // The row being dragged follows the finger exactly, so its slot never animates.
     val slotSpec: AnimationSpec<Float> =
@@ -776,8 +800,8 @@ private fun PageRow(
             .semantics {
                 if (active) {
                     customActions = listOf(
-                        CustomAccessibilityAction("Move up") { onMove(-1); true },
-                        CustomAccessibilityAction("Move down") { onMove(1); true },
+                        CustomAccessibilityAction(moveUpLabel) { onMove(-1); true },
+                        CustomAccessibilityAction(moveDownLabel) { onMove(1); true },
                     )
                 }
             }
@@ -838,14 +862,14 @@ private fun PageRow(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = meta.title,
+                            text = stringResource(meta.titleRes),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = meta.subtitle,
+                            text = meta.subtitleOverride ?: stringResource(meta.subtitleRes),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
@@ -1054,13 +1078,20 @@ private fun ToggleRow(
     tint: Color,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                enabled = enabled,
+                onValueChange = onCheckedChange,
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.55f },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
@@ -1084,16 +1115,17 @@ private fun ToggleRow(
             )
         }
         Spacer(Modifier.width(8.dp))
-        CheckSwitch(checked = checked)
+        CheckSwitch(checked = checked, enabled = enabled)
     }
 }
 
 /** Display-only: the surrounding row owns the toggle so the whole row is one target. */
 @Composable
-private fun CheckSwitch(checked: Boolean) {
+private fun CheckSwitch(checked: Boolean, enabled: Boolean = true) {
     Switch(
         checked = checked,
         onCheckedChange = null,
+        enabled = enabled,
         thumbContent = if (checked) {
             { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
         } else null,

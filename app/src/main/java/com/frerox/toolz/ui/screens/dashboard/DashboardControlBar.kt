@@ -71,6 +71,7 @@ import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shortcut
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -101,6 +102,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.frerox.toolz.R
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.ui.liquidglass.GlassCard
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
@@ -110,21 +113,21 @@ import com.frerox.toolz.util.OfflineState
 
 enum class ControlBarAction(
     val id: String,
-    val label: String,
-    val shortLabel: String,
+    @androidx.annotation.StringRes val labelRes: Int,
+    @androidx.annotation.StringRes val shortLabelRes: Int,
     val icon: ImageVector,
     val activeIcon: ImageVector? = null,
 ) {
-    OFFLINE("OFFLINE", "Offline", "Offline", Icons.Rounded.Cloud, Icons.Rounded.CloudOff),
-    PERFORMANCE("PERFORMANCE", "Performance", "Boost", Icons.Rounded.AutoAwesome, Icons.Rounded.Bolt),
-    ACTIONS("ACTIONS", "Actions", "Actions", Icons.Rounded.Bolt),
-    NEWS("NEWS", "News", "News", Icons.Rounded.Newspaper),
-    EDIT("EDIT", "Edit Grid", "Edit", Icons.Rounded.Edit, Icons.Rounded.Check),
-    UPDATER("UPDATER", "Updater", "Update", Icons.Rounded.SystemUpdate),
-    BACKUP_RESTORE("BACKUP_RESTORE", "Backup", "Backup", Icons.Rounded.Backup),
-    TOOL_SHORTCUTS("TOOL_SHORTCUTS", "Shortcuts", "Shortcuts", Icons.Rounded.Shortcut),
-    DEVELOPER("DEVELOPER", "Developer", "Dev", Icons.Rounded.Code),
-    SETTINGS("SETTINGS", "Settings", "Settings", Icons.Rounded.Settings);
+    OFFLINE("OFFLINE", R.string.st_CtrlBar_Offline, R.string.st_CtrlBar_Offline, Icons.Rounded.Cloud, Icons.Rounded.CloudOff),
+    PERFORMANCE("PERFORMANCE", R.string.st_CtrlBar_Performance, R.string.st_CtrlBar_PerformanceShort, Icons.Rounded.AutoAwesome, Icons.Rounded.Speed),
+    ACTIONS("ACTIONS", R.string.st_CtrlBar_Actions, R.string.st_CtrlBar_Actions, Icons.Rounded.Bolt),
+    NEWS("NEWS", R.string.st_CtrlBar_News, R.string.st_CtrlBar_News, Icons.Rounded.Newspaper),
+    EDIT("EDIT", R.string.st_CtrlBar_EditGrid, R.string.st_CtrlBar_Edit, Icons.Rounded.Edit, Icons.Rounded.Check),
+    UPDATER("UPDATER", R.string.st_CtrlBar_Updater, R.string.st_CtrlBar_Update, Icons.Rounded.SystemUpdate),
+    BACKUP_RESTORE("BACKUP_RESTORE", R.string.st_CtrlBar_Backup, R.string.st_CtrlBar_Backup, Icons.Rounded.Backup),
+    TOOL_SHORTCUTS("TOOL_SHORTCUTS", R.string.st_CtrlBar_Shortcuts, R.string.st_CtrlBar_Shortcuts, Icons.Rounded.Shortcut),
+    DEVELOPER("DEVELOPER", R.string.st_CtrlBar_Developer, R.string.st_CtrlBar_DeveloperShort, Icons.Rounded.Code),
+    SETTINGS("SETTINGS", R.string.st_CtrlBar_Settings, R.string.st_CtrlBar_Settings, Icons.Rounded.Settings);
 
     companion object {
         fun fromId(id: String): ControlBarAction? = entries.firstOrNull { it.id == id }
@@ -140,6 +143,7 @@ fun DashboardControlBar(
     newsUnread: Int,
     updateAvailable: Boolean,
     developerModeActive: Boolean,
+    savedActionsCount: Int = 0,
     onActionClick: (ControlBarAction) -> Unit,
     onRemoveItem: (String) -> Unit,
     onOpenEditor: () -> Unit,
@@ -198,11 +202,14 @@ fun DashboardControlBar(
                 }
                 val hasBadge = when (action) {
                     ControlBarAction.NEWS -> newsUnread > 0
+                    ControlBarAction.ACTIONS -> savedActionsCount > 0
                     ControlBarAction.UPDATER -> updateAvailable
                     ControlBarAction.DEVELOPER -> developerModeActive
                     else -> false
                 }
-                val label = if (action == ControlBarAction.EDIT && isEditMode) "Done" else action.label
+                val label = stringResource(
+                    if (action == ControlBarAction.EDIT && isEditMode) R.string.lw_done else action.labelRes
+                )
 
                 ControlBarButton(
                     icon = action.icon,
@@ -211,11 +218,17 @@ fun DashboardControlBar(
                     isActive = isActive,
                     hasBadge = hasBadge && !isEditMode,
                     badgeDescription = when (action) {
-                        ControlBarAction.NEWS -> if (newsUnread > 0) {
-                            "$newsUnread unread news ${if (newsUnread == 1) "story" else "stories"}"
+                        ControlBarAction.ACTIONS -> if (savedActionsCount > 0) {
+                            "$savedActionsCount saved actions"
                         } else null
-                        ControlBarAction.UPDATER -> if (updateAvailable) "update available" else null
-                        ControlBarAction.DEVELOPER -> if (developerModeActive) "developer mode active" else null
+                        ControlBarAction.NEWS -> if (newsUnread > 0) {
+                            stringResource(
+                                if (newsUnread == 1) R.string.st_CtrlBar_NewsUnreadOne else R.string.st_CtrlBar_NewsUnreadMany,
+                                newsUnread
+                            )
+                        } else null
+                        ControlBarAction.UPDATER -> if (updateAvailable) stringResource(R.string.st_CtrlBar_UpdateAvailable) else null
+                        ControlBarAction.DEVELOPER -> if (developerModeActive) stringResource(R.string.st_CtrlBar_DeveloperActive) else null
                         else -> null
                     },
                     showRemoveBadge = isEditMode && action != ControlBarAction.EDIT && actions.size > 1,
@@ -259,7 +272,7 @@ fun DashboardControlBar(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
-                                contentDescription = "Add control bar button",
+                                contentDescription = stringResource(R.string.st_CtrlBar_AddButton),
                                 tint = cs.primary,
                                 modifier = Modifier.size(22.dp),
                             )
@@ -312,6 +325,9 @@ private fun ControlBarButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val perf = LocalPerformanceMode.current
+    val editControlBarLabel = stringResource(R.string.st_CtrlBar_EditControlBar)
+    val removeLabel = stringResource(R.string.st_CtrlBar_Remove, label)
+    val labelWithBadge = if (badgeDescription != null) stringResource(R.string.st_CtrlBar_LabelWithBadge, label, badgeDescription) else label
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
@@ -351,13 +367,12 @@ private fun ControlBarButton(
                     interactionSource = interactionSource,
                     indication = null,
                     role = Role.Button,
-                    onLongClickLabel = "Edit control bar",
+                    onLongClickLabel = editControlBarLabel,
                     onClick = onClick,
                     onLongClick = onLongClick,
                 )
                 .semantics {
-                    contentDescription =
-                        if (hasBadge && badgeDescription != null) "$label, $badgeDescription" else label
+                    contentDescription = if (hasBadge && badgeDescription != null) labelWithBadge else label
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -409,7 +424,7 @@ private fun ControlBarButton(
                 modifier = Modifier
                     .size(32.dp)
                     .clickable(enabled = showRemoveBadge, role = Role.Button, onClick = onRemove)
-                    .semantics { contentDescription = "Remove $label" },
+                    .semantics { contentDescription = removeLabel },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
@@ -478,11 +493,11 @@ fun ControlBarEditorSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Control bar",
+                        text = stringResource(R.string.st_CtrlBar_Title),
                         style = MaterialTheme.typography.titleLarge,
                     )
                     Text(
-                        text = "${activeActions.size} of ${SettingsRepository.CONTROL_BAR_MAX_ITEMS} max buttons",
+                        text = stringResource(R.string.st_CtrlBar_MaxButtons, activeActions.size, SettingsRepository.CONTROL_BAR_MAX_ITEMS),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isFull) cs.primary else cs.onSurfaceVariant,
                     )
@@ -493,7 +508,7 @@ fun ControlBarEditorSheet(
                 ) {
                     Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(DashSpace.Xs))
-                    Text("Reset")
+                    Text(stringResource(R.string.st_Settings_ResetDeviceInfo_Button))
                 }
             }
 
@@ -533,7 +548,7 @@ fun ControlBarEditorSheet(
             }
 
             Text(
-                text = "Active buttons",
+                text = stringResource(R.string.st_CtrlBar_ActiveButtons),
                 style = MaterialTheme.typography.labelLarge,
                 color = cs.onSurfaceVariant,
             )
@@ -546,7 +561,7 @@ fun ControlBarEditorSheet(
                     activeActions.forEachIndexed { index, action ->
                         ListItem(
                             headlineContent = {
-                                Text(action.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(stringResource(action.labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             leadingContent = {
                                 Icon(action.icon, null, tint = cs.primary)
@@ -564,7 +579,7 @@ fun ControlBarEditorSheet(
                                         },
                                         enabled = index > 0,
                                     ) {
-                                        Icon(Icons.Rounded.ArrowUpward, "Move ${action.label} up", modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.ArrowUpward, stringResource(R.string.st_CtrlBar_MoveUp, stringResource(action.labelRes)), modifier = Modifier.size(18.dp))
                                     }
                                     IconButton(
                                         onClick = {
@@ -577,7 +592,7 @@ fun ControlBarEditorSheet(
                                         },
                                         enabled = index < activeActions.lastIndex,
                                     ) {
-                                        Icon(Icons.Rounded.ArrowDownward, "Move ${action.label} down", modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.ArrowDownward, stringResource(R.string.st_CtrlBar_MoveDown, stringResource(action.labelRes)), modifier = Modifier.size(18.dp))
                                     }
                                     IconButton(
                                         onClick = {
@@ -587,7 +602,7 @@ fun ControlBarEditorSheet(
                                         },
                                         enabled = activeActions.size > 1 && action != ControlBarAction.EDIT,
                                     ) {
-                                        Icon(Icons.Rounded.Close, "Remove ${action.label}", modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.Close, stringResource(R.string.st_CtrlBar_Remove, stringResource(action.labelRes)), modifier = Modifier.size(18.dp))
                                     }
                                 }
                             },
@@ -602,7 +617,8 @@ fun ControlBarEditorSheet(
 
             if (availableExtras.isNotEmpty()) {
                 Text(
-                    text = if (isFull) "Remove a button to add another (${SettingsRepository.CONTROL_BAR_MAX_ITEMS} max)" else "Available to add",
+                    text = if (isFull) stringResource(R.string.st_CtrlBar_RemoveButtonFull, SettingsRepository.CONTROL_BAR_MAX_ITEMS)
+                        else stringResource(R.string.st_CtrlBar_AvailableToAdd),
                     style = MaterialTheme.typography.labelLarge,
                     color = if (isFull) cs.error else cs.onSurfaceVariant,
                 )
@@ -613,7 +629,7 @@ fun ControlBarEditorSheet(
                     Column {
                         availableExtras.forEachIndexed { idx, action ->
                             ListItem(
-                                headlineContent = { Text(action.label) },
+                                headlineContent = { Text(stringResource(action.labelRes)) },
                                 leadingContent = { Icon(action.icon, null, tint = cs.onSurfaceVariant) },
                                 trailingContent = {
                                     IconButton(
@@ -624,7 +640,7 @@ fun ControlBarEditorSheet(
                                         },
                                         enabled = !isFull,
                                     ) {
-                                        Icon(Icons.Rounded.Add, "Add ${action.label}")
+                                        Icon(Icons.Rounded.Add, stringResource(R.string.st_CtrlBar_Add, stringResource(action.labelRes)))
                                     }
                                 },
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),

@@ -17,9 +17,15 @@
 
 package com.frerox.toolz.ui.screens.dashboard
 
+import androidx.compose.ui.res.stringResource
+import com.frerox.toolz.R
+
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,10 +56,11 @@ import com.frerox.toolz.data.dashboard.ToolActionRegistry
 import com.frerox.toolz.data.dashboard.ToolActionTemplate
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -83,6 +90,109 @@ private val ACTION_COLOR_SWATCHES: List<Long> = listOf(
     0xFF6F4E37,
 )
 
+private val ACTION_SWATCH_NAMES: Map<Long, String> = mapOf(
+    0xFF43A047L to "Green",
+    0xFFFF5252L to "Red",
+    0xFFFB8C00L to "Orange",
+    0xFFFFD600L to "Yellow",
+    0xFFD81B60L to "Pink",
+    0xFF8E24AAL to "Purple",
+    0xFF1976D2L to "Blue",
+    0xFF00ACC1L to "Cyan",
+    0xFF00897BL to "Teal",
+    0xFF546E7AL to "Gray",
+    0xFF6F4E37L to "Brown",
+)
+
+private val ACTION_ICON_NAMES: Map<String, String> = mapOf(
+    "bolt" to "Bolt",
+    "timer" to "Timer",
+    "play" to "Play",
+    "mic" to "Microphone",
+    "flashlight" to "Flashlight",
+    "note" to "Note",
+    "task" to "Task",
+    "coffee" to "Coffee",
+    "pomodoro" to "Pomodoro",
+    "qr" to "QR code",
+    "music" to "Music",
+    "key" to "Key",
+    "cleaning" to "Cleaning",
+    "ai" to "AI",
+    "compass" to "Compass",
+    "calculate" to "Calculator",
+    "download" to "Download",
+    "speed" to "Speed",
+)
+
+private fun actionIconHumanName(iconName: String): String =
+    ACTION_ICON_NAMES[iconName] ?: iconName.replaceFirstChar { it.uppercase() }
+
+private data class DraftSnapshot(
+    val templateId: String?,
+    val intParams: Map<String, Int>,
+    val stringParams: Map<String, String>,
+    val title: String,
+    val colorHex: Long,
+    val iconName: String,
+    val placementMode: String,
+    val homeId: String,
+    val pinToPill: Boolean,
+    val openAfterRun: Boolean,
+)
+
+/**
+ * Rotation/process-death saver for [DraftSnapshot]: params ride as one
+ * normalized JSON string (parsed back via [ActionParamsPayload.fromJson]),
+ * everything else as primitives. Null snapshot saves as null.
+ */
+private val DraftSnapshotSaver: Saver<DraftSnapshot?, List<Any?>> = Saver(
+    save = { snapshot ->
+        snapshot?.let { snap ->
+            listOf(
+                snap.templateId ?: "",
+                ActionParamsPayload(
+                    intValues = snap.intParams,
+                    stringValues = snap.stringParams,
+                ).toJson(),
+                snap.title,
+                snap.colorHex,
+                snap.iconName,
+                snap.placementMode,
+                snap.homeId,
+                snap.pinToPill,
+                snap.openAfterRun,
+            )
+        }
+    },
+    restore = { saved ->
+        if (saved.size < 9) {
+            null
+        } else {
+            val payload = ActionParamsPayload.fromJson(saved[1] as? String ?: "")
+            DraftSnapshot(
+                templateId = (saved[0] as? String)?.takeIf { it.isNotEmpty() },
+                intParams = payload.intValues,
+                stringParams = payload.stringValues,
+                title = saved[2] as? String ?: "",
+                colorHex = saved[3] as? Long ?: 0L,
+                iconName = saved[4] as? String ?: "",
+                placementMode = saved[5] as? String ?: "",
+                homeId = saved[6] as? String ?: "",
+                pinToPill = saved[7] as? Boolean ?: false,
+                openAfterRun = saved[8] as? Boolean ?: false,
+            )
+        }
+    },
+)
+
+private data class LastTemplateDefaults(
+    val templateId: String,
+    val defaultTitle: String,
+    val defaultColorHex: Long,
+    val defaultIconName: String,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActionsStudioSheet(
@@ -98,9 +208,16 @@ fun ActionsStudioSheet(
     onTogglePin: (CustomActionEntity, Boolean) -> Unit = { _, _ -> },
     onDeleteActionWithUndo: (String, () -> Unit) -> Unit = { id, done -> onDeleteAction(id); done() },
     onUndoDeleteAction: () -> Unit = {},
+    executingIds: Set<String> = emptySet(),
+    onPinActionToHomeClick: (String) -> Unit = {},
+    onReorderActions: (List<String>) -> Unit = {},
+    allTools: List<ToolItem> = emptyList(),
+    initialToolRoute: String? = null,
 ) {
     val vibrationManager = LocalVibrationManager.current
     val glassEnabled = LocalLiquidGlassEnabled.current
+    val performanceMode = LocalPerformanceMode.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val grouped = remember { ToolActionRegistry.groupedByTool() }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -159,6 +276,75 @@ fun ActionsStudioSheet(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var savedOnce by rememberSaveable(initialAction?.id) { mutableStateOf(false) }
     var deleteCandidate by remember { mutableStateOf<CustomActionEntity?>(null) }
+    var menuForId by remember { mutableStateOf<String?>(null) }
+    var draftSnapshot by rememberSaveable(stateSaver = DraftSnapshotSaver) {
+        mutableStateOf(
+            if (initialAction != null && initialTemplate != null) {
+                DraftSnapshot(
+                    templateId = initialTemplate.id,
+                    intParams = initialNormalized.intValues,
+                    stringParams = initialNormalized.stringValues,
+                    title = initialAction.title,
+                    colorHex = initialAction.colorHex,
+                    iconName = initialAction.iconName,
+                    placementMode = "SAVED_ONLY",
+                    homeId = activeHomeId,
+                    pinToPill = initialAction.pinToPill,
+                    openAfterRun = initialAction.openToolAfterRun,
+                )
+            } else {
+                null
+            },
+        )
+    }
+    var showDiscardConfirm by rememberSaveable { mutableStateOf(false) }
+    var pendingDiscardDismiss by rememberSaveable { mutableStateOf(false) }
+    // Defaults of the last template shown in configure; survives performBack
+    // clearing selectedTemplateId so re-pick adoption can still compare
+    // against them. Seeded from the parent-opened template when present.
+    var lastTemplateDefaults by remember {
+        mutableStateOf(
+            initialTemplate?.let { tpl ->
+                LastTemplateDefaults(tpl.id, tpl.title, tpl.defaultColorHex, tpl.iconName)
+            },
+        )
+    }
+
+    // Per-step saveable list states (rememberLazyListState is saveable).
+    val step1ListState = rememberLazyListState()
+    val step2ListState = rememberLazyListState()
+    val configureListState = rememberLazyListState()
+
+    fun captureSnapshot() {
+        draftSnapshot = DraftSnapshot(
+            templateId = selectedTemplateId,
+            intParams = intParams,
+            stringParams = stringParams,
+            title = customTitle,
+            colorHex = selectedColorHex,
+            iconName = selectedIconName,
+            placementMode = placementMode,
+            homeId = targetHomeId,
+            pinToPill = pinToPill,
+            openAfterRun = openAfterRun,
+        )
+    }
+
+    // homeId is stored in the snapshot but not dirty-compared: the async
+    // homes fix-up can legitimately retarget it after capture.
+    val isConfigureDirty: Boolean = draftSnapshot?.let { snapshot ->
+        selectedTemplate != null && (
+            snapshot.templateId != selectedTemplateId ||
+                snapshot.intParams != intParams ||
+                snapshot.stringParams != stringParams ||
+                snapshot.title != customTitle ||
+                snapshot.colorHex != selectedColorHex ||
+                snapshot.iconName != selectedIconName ||
+                snapshot.placementMode != placementMode ||
+                snapshot.pinToPill != pinToPill ||
+                snapshot.openAfterRun != openAfterRun
+            )
+    } ?: false
 
     LaunchedEffect(homes, activeHomeId) {
         if (homes.isNotEmpty() && homes.none { it.id == targetHomeId }) {
@@ -166,20 +352,50 @@ fun ActionsStudioSheet(
         }
     }
 
+    fun applyAutoTitleForMinutes(minutes: Int) {
+        if (titleAuto) {
+            customTitle = context.getString(R.string.st_Actions_StartTimerTitle, minutes)
+        }
+    }
+
     fun selectTemplate(tpl: ToolActionTemplate) {
+        // Same-id re-pick is a no-op: preserve params/color/icon/label.
+        if (tpl.id == selectedTemplateId && selectedTemplate != null) return
+        val oldTemplate = selectedTemplate
+        // When configure was cleared by back navigation, fall back to the
+        // last shown template's defaults for the adoption comparisons.
+        val oldDefaults = oldTemplate?.let { old ->
+            LastTemplateDefaults(old.id, old.title, old.defaultColorHex, old.iconName)
+        } ?: lastTemplateDefaults
+        // Adopt new template defaults only when the current look was never
+        // customized away from the old template's defaults.
+        val colorWasDefault = oldDefaults == null || selectedColorHex == 0L ||
+            selectedColorHex == oldDefaults.defaultColorHex
+        val iconWasDefault = oldDefaults == null || selectedIconName.isBlank() ||
+            selectedIconName == oldDefaults.defaultIconName
         selectedTemplateId = tpl.id
-        // Keep the user's label when re-picking a trigger while editing.
-        if (editingActionId == null) {
+        selectedToolName = tpl.toolName
+        if (titleAuto) {
+            customTitle = tpl.title
+        } else if (editingActionId == null && oldTemplate == null) {
+            // Keep the user's label when re-picking a trigger while editing.
             customTitle = tpl.title
             titleAuto = true
         }
         openAfterRun = !tpl.supportsSilentExecution
-        selectedColorHex = tpl.defaultColorHex
-        selectedIconName = tpl.iconName
+        if (colorWasDefault) selectedColorHex = tpl.defaultColorHex
+        if (iconWasDefault) selectedIconName = tpl.iconName
         savedOnce = false
         val defaults = normalizedActionPayload(tpl, ActionParamsPayload())
         intParams = defaults.intValues
         stringParams = defaults.stringValues
+        lastTemplateDefaults = LastTemplateDefaults(
+            tpl.id,
+            tpl.title,
+            tpl.defaultColorHex,
+            tpl.iconName,
+        )
+        if (oldTemplate == null) captureSnapshot()
     }
 
     fun startEditing(action: CustomActionEntity) {
@@ -198,11 +414,82 @@ fun ActionsStudioSheet(
         val normalized = normalizedActionPayload(tpl, ActionParamsPayload.fromJson(action.paramsJson))
         intParams = normalized.intValues
         stringParams = normalized.stringValues
+        lastTemplateDefaults = LastTemplateDefaults(
+            tpl.id,
+            tpl.title,
+            tpl.defaultColorHex,
+            tpl.iconName,
+        )
+        captureSnapshot()
     }
 
+    fun performBack() {
+        when {
+            selectedTemplate != null && editingActionId != null -> {
+                // Back from configure while editing returns to the saved list.
+                selectedTemplateId = null
+                selectedToolName = null
+                editingActionId = null
+            }
+            selectedTemplate != null -> {
+                selectedTemplateId = null
+                // Single-template tools were flattened straight to configure,
+                // so there is no template step to return to.
+                if (selectedToolName == null ||
+                    grouped[selectedToolName].orEmpty().size == 1
+                ) {
+                    selectedToolName = null
+                    editingActionId = null
+                }
+            }
+            selectedToolName != null -> {
+                selectedToolName = null
+                editingActionId = null
+            }
+            else -> onDismiss()
+        }
+    }
+
+    fun handleBack() {
+        if (showDiscardConfirm) return
+        if (selectedTemplate != null && isConfigureDirty) {
+            pendingDiscardDismiss = false
+            showDiscardConfirm = true
+        } else {
+            performBack()
+        }
+    }
+
+    LaunchedEffect(initialToolRoute) {
+        val route = initialToolRoute ?: return@LaunchedEffect
+        if (selectedTemplate != null || selectedToolName != null) return@LaunchedEffect
+        val seeded = ToolActionRegistry.templatesForRoute(route)
+        val templates = seeded.ifEmpty {
+            ToolActionRegistry.templates.filter { tpl ->
+                tpl.toolRoute == route ||
+                    route.startsWith(tpl.toolRoute.substringBefore('?'))
+            }
+        }
+        if (templates.size == 1) {
+            val tpl = templates.first()
+            selectedToolName = tpl.toolName
+            selectTemplate(tpl)
+        } else if (templates.isNotEmpty()) {
+            selectedToolName = templates.first().toolName
+        }
+    }
+
+    val studioSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = {
+            if (selectedTemplate != null && isConfigureDirty) {
+                pendingDiscardDismiss = true
+                showDiscardConfirm = true
+            } else {
+                onDismiss()
+            }
+        },
+        sheetState = studioSheetState,
         shape = DashShape.Sheet,
         containerColor = if (glassEnabled) {
             MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
@@ -210,9 +497,15 @@ fun ActionsStudioSheet(
             MaterialTheme.colorScheme.surfaceContainerLow
         },
     ) {
+        // Registered inside the sheet dialog so the activity back dispatcher
+        // reaches this handler instead of the dialog's own dismiss path.
+        BackHandler(enabled = true) {
+            handleBack()
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp)
         ) {
@@ -226,32 +519,28 @@ fun ActionsStudioSheet(
                         IconButton(
                             onClick = {
                                 vibrationManager?.vibrateTick()
-                                if (selectedTemplate != null) selectedTemplateId = null
-                                else {
-                                    selectedToolName = null
-                                    editingActionId = null
-                                }
+                                handleBack()
                             }
                         ) {
-                            Icon(Icons.Rounded.ArrowBack, "Back")
+                            Icon(Icons.Rounded.ArrowBack, stringResource(R.string.st_Actions_Back))
                         }
                     }
                     Column {
                         Text(
                             text = when {
                                 selectedTemplate != null ->
-                                    if (editingActionId != null) "Edit action" else "Configure action"
+                                    stringResource(if (editingActionId != null) R.string.st_Actions_EditTitle else R.string.st_Actions_ConfigureTitle)
                                 selectedToolName != null -> selectedToolName!!
-                                else -> "Toolz Actions"
+                                else -> stringResource(R.string.st_Actions_Title)
                             },
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
                             text = when {
-                                selectedTemplate != null -> "Customize and place on your dashboard"
-                                selectedToolName != null -> "Pick an action for $selectedToolName"
-                                else -> "Build 1-tap buttons, widgets & pill shortcuts"
+                                selectedTemplate != null -> stringResource(R.string.st_Actions_CustomizeSubtitle)
+                                selectedToolName != null -> stringResource(R.string.st_Actions_PickForTool, selectedToolName!!)
+                                else -> stringResource(R.string.st_Actions_DefaultSubtitle)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -262,46 +551,95 @@ fun ActionsStudioSheet(
 
             Spacer(Modifier.height(16.dp))
 
+            val configureTemplateForFooter = selectedTemplate
+            val footerAccentHex = configureTemplateForFooter?.let { tpl ->
+                selectedColorHex.takeIf { it != 0L } ?: tpl.defaultColorHex
+            } ?: 0L
+            val footerAccent = resolvedAccent(footerAccentHex)
+            val footerTrimmedTitle = customTitle.trim()
+            val footerSanitized = configureTemplateForFooter?.let { tpl ->
+                normalizedActionPayload(
+                    tpl,
+                    ActionParamsPayload(intValues = intParams, stringValues = stringParams),
+                )
+            } ?: ActionParamsPayload()
+            val draftFingerprint = footerSanitized.toJson()
+            val footerExactDuplicate = remember(
+                existingActions,
+                configureTemplateForFooter?.id,
+                footerTrimmedTitle,
+                draftFingerprint,
+                editingActionId,
+            ) {
+                configureTemplateForFooter != null &&
+                    footerTrimmedTitle.isNotEmpty() && existingActions.any { other ->
+                        other.id != editingActionId &&
+                            other.actionTypeId == configureTemplateForFooter.id &&
+                            other.title.trim().equals(footerTrimmedTitle, ignoreCase = true) &&
+                            normalizedActionPayload(
+                                configureTemplateForFooter,
+                                ActionParamsPayload.fromJson(other.paramsJson),
+                            ) == footerSanitized
+                    }
+            }
+            val footerCanSave = configureTemplateForFooter != null &&
+                footerTrimmedTitle.isNotEmpty() && !footerExactDuplicate && !savedOnce
+            val stepIndex = when {
+                selectedTemplate != null -> 2
+                selectedToolName != null -> 1
+                else -> 0
+            }
+
             AnimatedContent(
-                targetState = Triple(selectedToolName, selectedTemplate, existingActions.size),
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                targetState = stepIndex,
+                // Configure step: take the Column's remaining height (header
+                // and footer are measured first) so the pinned footer never
+                // starves the list. fill=false lets Steps 1-2 keep wrapping.
+                modifier = if (stepIndex == 2) Modifier.weight(1f, fill = false) else Modifier,
+                transitionSpec = {
+                    val direction = if (targetState >= initialState) 1 else -1
+                    (fadeIn() + slideInHorizontally { direction * it / 3 }) togetherWith
+                        (fadeOut() + slideOutHorizontally { -direction * it / 3 })
+                },
                 label = "actionsStudioStep",
-            ) { (toolName, template, _) ->
+            ) { step ->
                 when {
                     // Step 3: Configure selected action
-                    template != null -> {
+                    step == 2 && selectedTemplate != null -> {
+                        val template = selectedTemplate!!
                         val accentHex = selectedColorHex.takeIf { it != 0L } ?: template.defaultColorHex
-                        val accent = Color(accentHex)
-                        val trimmedTitle = customTitle.trim()
-                        val sanitized = normalizedActionPayload(
-                            template,
-                            ActionParamsPayload(intValues = intParams, stringValues = stringParams),
-                        )
-                        val exactDuplicate = trimmedTitle.isNotEmpty() && existingActions.any { other ->
-                            other.id != editingActionId &&
-                                other.actionTypeId == template.id &&
-                                other.title.trim().equals(trimmedTitle, ignoreCase = true) &&
-                                normalizedActionPayload(
-                                    template,
-                                    ActionParamsPayload.fromJson(other.paramsJson),
-                                ) == sanitized
-                        }
+                        val accent = resolvedAccent(accentHex)
+                        val trimmedTitle = footerTrimmedTitle
+                        val sanitized = footerSanitized
+                        val exactDuplicate = footerExactDuplicate
                         val sameLabelExists = trimmedTitle.isNotEmpty() && existingActions.any { other ->
                             other.id != editingActionId &&
                                 other.title.trim().equals(trimmedTitle, ignoreCase = true)
                         }
-                        val canSave = trimmedTitle.isNotEmpty() && !exactDuplicate && !savedOnce
+                        val canSave = footerCanSave
                         val previewSummary = actionParamsSummary(template, sanitized)
                         LazyColumn(
+                            state = configureListState,
                             verticalArrangement = Arrangement.spacedBy(14.dp),
-                            modifier = Modifier.heightIn(max = 460.dp),
+                            contentPadding = PaddingValues(bottom = DashSpace.Xl),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (performanceMode) Modifier
+                                    else Modifier.fadingEdges(
+                                        configureListState,
+                                        top = DashSpace.M,
+                                        bottom = DashSpace.Xxl,
+                                    ),
+                                ),
                         ) {
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
-                                        text = "Preview",
+                                        text = stringResource(R.string.st_Actions_Preview),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.semantics { heading() },
                                     )
                                     Surface(
                                         shape = DashShape.Card,
@@ -312,23 +650,14 @@ fun ActionsStudioSheet(
                                             modifier = Modifier.padding(12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Surface(
-                                                shape = DashShape.Tile,
-                                                color = accent.copy(alpha = 0.18f),
-                                                modifier = Modifier.size(38.dp),
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        DashboardIconCatalog.resolve(
-                                                            selectedIconName.ifBlank { template.iconName },
-                                                            Icons.Rounded.Bolt,
-                                                        ),
-                                                        null,
-                                                        tint = accent,
-                                                        modifier = Modifier.size(20.dp),
-                                                    )
-                                                }
-                                            }
+                                            ToolIconWell(
+                                                icon = DashboardIconCatalog.resolve(
+                                                    selectedIconName.ifBlank { template.iconName },
+                                                    Icons.Rounded.Bolt,
+                                                ),
+                                                wellSize = 38.dp,
+                                                tint = accent,
+                                            )
                                             Spacer(Modifier.width(12.dp))
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
@@ -342,7 +671,7 @@ fun ActionsStudioSheet(
                                                     text = if (previewSummary.isEmpty()) {
                                                         template.toolName
                                                     } else {
-                                                        "${template.toolName} · $previewSummary"
+                                                        stringResource(R.string.st_Actions_PreviewSummary, template.toolName, previewSummary)
                                                     },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -351,12 +680,21 @@ fun ActionsStudioSheet(
                                                 )
                                             }
                                             if (pinToPill) {
-                                                Text(
-                                                    text = "Pill",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = accent,
-                                                    fontWeight = FontWeight.Bold,
-                                                )
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Box(
+                                                        Modifier
+                                                            .size(8.dp)
+                                                            .clip(CircleShape)
+                                                            .background(accent),
+                                                    )
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text(
+                                                        text = stringResource(R.string.st_Actions_PillBadge),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        fontWeight = FontWeight.Bold,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -371,20 +709,20 @@ fun ActionsStudioSheet(
                                         customTitle = it.take(ACTION_TITLE_MAX_LENGTH)
                                         titleAuto = false
                                     },
-                                    label = { Text("Action label") },
+                                    label = { Text(stringResource(R.string.st_Actions_LabelField)) },
                                     singleLine = true,
                                     isError = titleError,
                                     supportingText = {
                                         Text(
                                             when {
                                                 trimmedTitle.isEmpty() ->
-                                                    "Give this action a label"
+                                                    stringResource(R.string.st_Actions_LabelEmpty)
                                                 exactDuplicate ->
-                                                    "An identical saved action already exists"
+                                                    stringResource(R.string.st_Actions_LabelDuplicateExact)
                                                 sameLabelExists ->
-                                                    "You already have an action with this label"
+                                                    stringResource(R.string.st_Actions_LabelDuplicateSame)
                                                 else ->
-                                                    "${trimmedTitle.length} / $ACTION_TITLE_MAX_LENGTH"
+                                                    stringResource(R.string.st_Actions_LabelCount, trimmedTitle.length, ACTION_TITLE_MAX_LENGTH)
                                             },
                                         )
                                     },
@@ -393,10 +731,11 @@ fun ActionsStudioSheet(
                                 )
                             }
 
-                            items(template.params) { spec ->
+                            items(template.params, key = { it.key }) { spec ->
                                 when (spec) {
                                     is ActionParamSpec.DurationMinutes -> {
-                                        val mins = (intParams[spec.key] ?: spec.defaultMinutes).coerceIn(1, 180)
+                                        val mins = (intParams[spec.key] ?: spec.defaultMinutes)
+                                            .coerceIn(spec.minMinutes, spec.maxMinutes)
                                         val presetValues = if (mins in spec.presets) {
                                             spec.presets
                                         } else {
@@ -404,7 +743,7 @@ fun ActionsStudioSheet(
                                         }
                                         Column {
                                             Text(
-                                                text = "${spec.label}: ${mins}m",
+                                                text = stringResource(R.string.st_Actions_DurationValue, spec.label, mins),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.SemiBold,
                                             )
@@ -419,14 +758,36 @@ fun ActionsStudioSheet(
                                                         onClick = {
                                                             vibrationManager?.vibrateTick()
                                                             intParams = intParams + (spec.key to preset)
-                                                            if (titleAuto) {
-                                                                customTitle = "Start ${preset}m timer"
-                                                            }
+                                                            applyAutoTitleForMinutes(preset)
                                                         },
-                                                        label = { Text("${preset}m") },
+                                                        label = { Text(stringResource(R.string.st_Actions_MinutesPreset, preset)) },
                                                     )
                                                 }
                                             }
+                                            Spacer(Modifier.height(8.dp))
+                                            Text(
+                                                text = "$mins min",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            Slider(
+                                                value = mins.toFloat(),
+                                                onValueChange = { raw ->
+                                                    val rounded = raw.roundToInt()
+                                                        .coerceIn(spec.minMinutes, spec.maxMinutes)
+                                                    intParams = intParams + (spec.key to rounded)
+                                                    applyAutoTitleForMinutes(rounded)
+                                                },
+                                                valueRange = spec.minMinutes.toFloat()..spec.maxMinutes.toFloat(),
+                                                steps = if (spec.maxMinutes - spec.minMinutes > 60) {
+                                                    0
+                                                } else {
+                                                    (spec.maxMinutes - spec.minMinutes - 1).coerceAtLeast(0)
+                                                },
+                                                modifier = Modifier.semantics {
+                                                    stateDescription = "$mins min"
+                                                },
+                                            )
                                         }
                                     }
                                     is ActionParamSpec.IntRangeValue -> {
@@ -434,7 +795,7 @@ fun ActionsStudioSheet(
                                             .coerceIn(spec.min, spec.max)
                                         Column {
                                             Text(
-                                                text = "${spec.label}: $value",
+                                                text = stringResource(R.string.st_Actions_ValueLabel, spec.label, value),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.SemiBold,
                                             )
@@ -469,8 +830,9 @@ fun ActionsStudioSheet(
                                         }
                                     }
                                     is ActionParamSpec.TextValue -> {
+                                        val textValue = stringParams[spec.key] ?: ""
                                         OutlinedTextField(
-                                            value = stringParams[spec.key] ?: "",
+                                            value = textValue,
                                             onValueChange = {
                                                 stringParams = stringParams + (
                                                     spec.key to it.take(ACTION_TEXT_PARAM_MAX_LENGTH)
@@ -478,6 +840,9 @@ fun ActionsStudioSheet(
                                             },
                                             label = { Text(spec.label) },
                                             placeholder = { Text(spec.placeholder) },
+                                            supportingText = {
+                                                Text("${textValue.length}/$ACTION_TEXT_PARAM_MAX_LENGTH")
+                                            },
                                             singleLine = true,
                                             shape = DashShape.Tile,
                                             modifier = Modifier.fillMaxWidth(),
@@ -489,9 +854,10 @@ fun ActionsStudioSheet(
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(
-                                        text = "Color",
+                                        text = stringResource(R.string.st_Actions_Color),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.semantics { heading() },
                                     )
                                     val colorOptions = if (accentHex in ACTION_COLOR_SWATCHES) {
                                         ACTION_COLOR_SWATCHES
@@ -504,41 +870,48 @@ fun ActionsStudioSheet(
                                     ) {
                                         colorOptions.forEach { hex ->
                                             val isSelected = hex == accentHex
+                                            val swatchName = ACTION_SWATCH_NAMES[hex]
+                                                ?: stringResource(R.string.st_Actions_ColorCd)
                                             Box(
                                                 modifier = Modifier
-                                                    .size(40.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(hex))
-                                                    .border(
-                                                        width = if (isSelected) 3.dp else 0.dp,
-                                                        color = MaterialTheme.colorScheme.onSurface,
-                                                        shape = CircleShape,
-                                                    )
-                                                    .clickable {
+                                                    .size(48.dp)
+                                                    .clickable(role = Role.RadioButton) {
                                                         vibrationManager?.vibrateTick()
                                                         selectedColorHex = hex
                                                     }
                                                     .semantics {
-                                                        role = Role.RadioButton
                                                         selected = isSelected
-                                                        contentDescription = "Action color"
+                                                        contentDescription = swatchName
                                                     },
                                                 contentAlignment = Alignment.Center,
                                             ) {
-                                                if (isSelected) {
-                                                    Icon(
-                                                        Icons.Rounded.Check,
-                                                        null,
-                                                        tint = contentOnColorHex(hex),
-                                                        modifier = Modifier.size(20.dp),
-                                                    )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(40.dp)
+                                                        .clip(CircleShape)
+                                                        .background(resolvedAccent(hex))
+                                                        .border(
+                                                            width = if (isSelected) 3.dp else 0.dp,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            shape = CircleShape,
+                                                        ),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    if (isSelected) {
+                                                        Icon(
+                                                            Icons.Rounded.Check,
+                                                            null,
+                                                            tint = onAccent(resolvedAccent(hex)),
+                                                            modifier = Modifier.size(20.dp),
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = "Icon",
+                                        text = stringResource(R.string.st_Actions_Icon),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
                                     )
@@ -551,41 +924,46 @@ fun ActionsStudioSheet(
                                                 (selectedIconName.isBlank() && template.iconName == iconName)
                                             Box(
                                                 modifier = Modifier
-                                                    .size(44.dp)
-                                                    .clip(DashShape.Tile)
-                                                    .background(
-                                                        if (isSelected) {
-                                                            accent.copy(alpha = 0.18f)
-                                                        } else {
-                                                            MaterialTheme.colorScheme.surfaceContainer
-                                                        },
-                                                    )
-                                                    .border(
-                                                        width = if (isSelected) 2.dp else 0.dp,
-                                                        color = accent,
-                                                        shape = DashShape.Tile,
-                                                    )
-                                                    .clickable {
+                                                    .size(48.dp)
+                                                    .clickable(role = Role.RadioButton) {
                                                         vibrationManager?.vibrateTick()
                                                         selectedIconName = iconName
                                                     }
                                                     .semantics {
-                                                        role = Role.RadioButton
                                                         selected = isSelected
-                                                        contentDescription = iconName
+                                                        contentDescription = actionIconHumanName(iconName)
                                                     },
                                                 contentAlignment = Alignment.Center,
                                             ) {
-                                                Icon(
-                                                    icon,
-                                                    null,
-                                                    tint = if (isSelected) {
-                                                        accent
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                    },
-                                                    modifier = Modifier.size(22.dp),
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(44.dp)
+                                                        .clip(DashShape.Tile)
+                                                        .background(
+                                                            if (isSelected) {
+                                                                accent.copy(alpha = 0.18f)
+                                                            } else {
+                                                                MaterialTheme.colorScheme.surfaceContainer
+                                                            },
+                                                        )
+                                                        .border(
+                                                            width = if (isSelected) 2.dp else 0.dp,
+                                                            color = accent,
+                                                            shape = DashShape.Tile,
+                                                        ),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        icon,
+                                                        null,
+                                                        tint = if (isSelected) {
+                                                            accent
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        },
+                                                        modifier = Modifier.size(22.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -600,31 +978,31 @@ fun ActionsStudioSheet(
                                 ) {
                                     Column(modifier = Modifier.padding(14.dp)) {
                                         Text(
-                                            text = "Placement",
+                                            text = stringResource(R.string.st_Actions_Placement),
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
                                         )
                                         Spacer(Modifier.height(8.dp))
                                         if (editingActionId != null) {
                                             Text(
-                                                text = "Editing keeps this action's current dashboard placement. Its pill pin below can still change.",
+                                                text = stringResource(R.string.st_Actions_PlacementEditingHint),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
                                         } else {
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             listOf(
-                                                "BUTTON" to "Button",
-                                                "WIDGET" to "Widget",
-                                                "SAVED_ONLY" to "Save only",
-                                            ).forEach { (key, label) ->
+                                                "BUTTON" to R.string.st_Actions_PlacementButton,
+                                                "WIDGET" to R.string.st_Actions_PlacementWidget,
+                                                "SAVED_ONLY" to R.string.st_Actions_PlacementSaveOnly,
+                                            ).forEach { (key, labelRes) ->
                                                 FilterChip(
                                                     selected = placementMode == key,
                                                     onClick = {
                                                         vibrationManager?.vibrateTick()
                                                         placementMode = key
                                                     },
-                                                    label = { Text(label) },
+                                                    label = { Text(stringResource(labelRes)) },
                                                 )
                                             }
                                         }
@@ -632,7 +1010,7 @@ fun ActionsStudioSheet(
                                         if (placementMode != "SAVED_ONLY" && homes.size > 1) {
                                             Spacer(Modifier.height(10.dp))
                                             Text(
-                                                text = "Target Home",
+                                                text = stringResource(R.string.st_Actions_TargetHome),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -675,12 +1053,12 @@ fun ActionsStudioSheet(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Column(Modifier.weight(1f)) {
-                                            Text("Pin to Universal Pill", style = MaterialTheme.typography.bodyMedium)
+                                            Text(stringResource(R.string.st_Actions_PinToPill), style = MaterialTheme.typography.bodyMedium)
                                             Text(
                                                 text = when {
-                                                    !pillActionsEnabled -> "Pill actions are off — enable them in Pill Studio"
-                                                    pinFull && !pinToPill -> "Pill is full (max ${com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS}) — unpin one first"
-                                                    else -> "Run this action from the pill"
+                                                    !pillActionsEnabled -> stringResource(R.string.st_Actions_PillOffHint)
+                                                    pinFull && !pinToPill -> stringResource(R.string.st_Actions_PillFullHint, com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS)
+                                                    else -> stringResource(R.string.st_Actions_RunFromPillHint)
                                                 },
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -704,118 +1082,89 @@ fun ActionsStudioSheet(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Text("Open tool after running", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                            Text(stringResource(R.string.st_Actions_OpenAfterRun), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                                             Switch(checked = openAfterRun, onCheckedChange = null)
                                         }
                                     }
                                 }
                             }
 
-                            item {
-                                Button(
-                                    onClick = {
-                                        if (!canSave || savedOnce) return@Button
-                                        savedOnce = true
-                                        vibrationManager?.vibrateClick()
-                                        val original = editingActionId?.let { editId ->
-                                            existingActions.firstOrNull { it.id == editId }
-                                                ?: initialAction?.takeIf { it.id == editId }
-                                        }
-                                        val entity = CustomActionEntity(
-                                            id = editingActionId ?: "act_${UUID.randomUUID()}",
-                                            toolRoute = template.toolRoute,
-                                            actionTypeId = template.id,
-                                            title = trimmedTitle,
-                                            subtitle = template.toolName,
-                                            iconName = selectedIconName.ifBlank { template.iconName },
-                                            colorHex = accentHex,
-                                            paramsJson = sanitized.toJson(),
-                                            openToolAfterRun = openAfterRun,
-                                            pinToPill = pinToPill,
-                                            runCount = original?.runCount ?: 0,
-                                            lastRunAt = original?.lastRunAt,
-                                            createdAt = original?.createdAt ?: System.currentTimeMillis(),
-                                        )
-                                        val validHomeId = targetHomeId.takeIf { id ->
-                                            homes.any { it.id == id }
-                                        } ?: activeHomeId.takeIf { id ->
-                                            homes.any { it.id == id }
-                                        } ?: homes.firstOrNull()?.id
-                                        val homeId = if (
-                                            editingActionId != null || placementMode == "SAVED_ONLY"
-                                        ) {
-                                            null
-                                        } else {
-                                            validHomeId
-                                        }
-                                        onSaveAction(entity, homeId, placementMode == "WIDGET")
-                                        onDismiss()
-                                    },
-                                    enabled = canSave,
-                                    shape = RoundedCornerShape(24.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = accent),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(52.dp),
-                                ) {
-                                    Icon(Icons.Rounded.Check, null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        if (editingActionId != null) "Save changes" else "Save action",
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
                         }
                     }
 
                     // Step 2: Pick action for selected tool
-                    toolName != null -> {
+                    step == 1 && selectedToolName != null -> {
+                        val toolName = selectedToolName ?: ""
                         val toolTemplates = grouped[toolName].orEmpty()
                         LazyColumn(
+                            state = step2ListState,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.heightIn(max = 420.dp),
+                            modifier = Modifier
+                                .heightIn(max = 420.dp)
+                                .then(
+                                    if (performanceMode) Modifier
+                                    else Modifier.fadingEdges(
+                                        step2ListState,
+                                        top = DashSpace.M,
+                                        bottom = DashSpace.Xxl,
+                                    ),
+                                ),
                         ) {
                             items(toolTemplates, key = { it.id }) { tpl ->
-                                val accent = Color(tpl.defaultColorHex)
+                                val accent = resolvedAccent(tpl.defaultColorHex)
+                                val variants = existingActions.filter { it.actionTypeId == tpl.id }
                                 Surface(
                                     shape = DashShape.Card,
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .animateItem(placementSpec = DashMotion.spatial())
                                         .bouncyClick {
                                             vibrationManager?.vibrateTick()
                                             selectTemplate(tpl)
                                         },
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Surface(
-                                            shape = DashShape.Tile,
-                                            color = accent.copy(alpha = 0.16f),
-                                            modifier = Modifier.size(42.dp),
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    DashboardIconCatalog.resolve(tpl.iconName, Icons.Rounded.Bolt),
-                                                    null,
-                                                    tint = accent,
-                                                    modifier = Modifier.size(22.dp),
+                                    Column(modifier = Modifier.padding(14.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            ToolIconWell(
+                                                icon = DashboardIconCatalog.resolve(tpl.iconName, Icons.Rounded.Bolt),
+                                                wellSize = 42.dp,
+                                                tint = accent,
+                                            )
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(tpl.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    tpl.description,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                             }
+                                            Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(tpl.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                            Text(
-                                                tpl.description,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
+                                        if (variants.isNotEmpty()) {
+                                            Spacer(Modifier.height(10.dp))
+                                            Row(
+                                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                variants.forEach { variant ->
+                                                    AssistChip(
+                                                        onClick = {
+                                                            vibrationManager?.vibrateTick()
+                                                            startEditing(variant)
+                                                        },
+                                                        label = {
+                                                            Text(
+                                                                variant.title,
+                                                                maxLines = 1,
+                                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                            )
+                                                        },
+                                                    )
+                                                }
+                                            }
                                         }
-                                        Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -825,10 +1174,14 @@ fun ActionsStudioSheet(
                     // Step 1: Browse tools + Saved actions
                     else -> {
                         val query = searchQuery.trim()
+                        val sortedSaved = existingActions.sortedWith(
+                            compareBy({ it.sortOrder }, { it.createdAt }, { it.id }),
+                        )
+                        val pinnedSavedCount = sortedSaved.count { it.pinToPill }
                         val filteredSaved = if (query.isEmpty()) {
-                            existingActions
+                            sortedSaved
                         } else {
-                            existingActions.filter { saved ->
+                            sortedSaved.filter { saved ->
                                 saved.title.contains(query, ignoreCase = true) ||
                                     saved.subtitle?.contains(query, ignoreCase = true) == true
                             }
@@ -841,9 +1194,28 @@ fun ActionsStudioSheet(
                                         tpl.description.contains(query, ignoreCase = true)
                                 }
                         }
+                        // Index of the "Create by tool" header in this list:
+                        // search field, [saved header + rows + spacer],
+                        // [empty state | no-match], then the header below.
+                        val createHeaderIndex = 1 +
+                            (if (filteredSaved.isNotEmpty()) filteredSaved.size + 2 else 0) +
+                            (if (query.isEmpty() && existingActions.isEmpty()) 1 else 0) +
+                            (if (query.isNotEmpty() && filteredSaved.isEmpty() &&
+                                filteredToolNames.isEmpty()
+                            ) 1 else 0)
                         LazyColumn(
+                            state = step1ListState,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.heightIn(max = 440.dp),
+                            modifier = Modifier
+                                .heightIn(max = 440.dp)
+                                .then(
+                                    if (performanceMode) Modifier
+                                    else Modifier.fadingEdges(
+                                        step1ListState,
+                                        top = DashSpace.M,
+                                        bottom = DashSpace.Xxl,
+                                    ),
+                                ),
                         ) {
                             item {
                                 OutlinedTextField(
@@ -854,7 +1226,7 @@ fun ActionsStudioSheet(
                                     trailingIcon = {
                                         if (searchQuery.isNotEmpty()) {
                                             IconButton(onClick = { searchQuery = "" }) {
-                                                Icon(Icons.Rounded.Close, "Clear search")
+                                                Icon(Icons.Rounded.Close, stringResource(R.string.cd_Whisper_ClearSearch))
                                             }
                                         }
                                     },
@@ -865,85 +1237,211 @@ fun ActionsStudioSheet(
                             }
                             if (filteredSaved.isNotEmpty()) {
                                 item {
-                                    Text(
-                                        text = "Saved actions",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(vertical = 4.dp),
-                                    )
+                                    Column {
+                                        Text(
+                                            text = "${stringResource(R.string.st_Actions_SavedActions)} · ${filteredSaved.size}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier
+                                                .padding(vertical = 4.dp)
+                                                .semantics { heading() },
+                                        )
+                                        if (pinnedSavedCount > 0) {
+                                            Text(
+                                                text = "$pinnedSavedCount of ${com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS} on pill",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
                                 }
                                 items(filteredSaved, key = { it.id }) { saved ->
-                                    val accent = Color(saved.colorHex)
+                                    val accent = resolvedAccent(saved.colorHex)
+                                    val isExecuting = executingIds.contains(saved.id)
+                                    val savedIndex = sortedSaved.indexOfFirst { it.id == saved.id }
+                                    val pillFull = pinnedSavedCount >=
+                                        com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS
+                                    val savedTemplate = ToolActionRegistry.findById(saved.actionTypeId)
+                                    val savedSummary = savedTemplate?.let { tpl ->
+                                        actionParamsSummary(
+                                            tpl,
+                                            normalizedActionPayload(
+                                                tpl,
+                                                ActionParamsPayload.fromJson(saved.paramsJson),
+                                            ),
+                                        )
+                                    }.orEmpty()
                                     Surface(
                                         shape = DashShape.Card,
                                         color = accent.copy(alpha = 0.10f),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .bouncyClick {
-                                                vibrationManager?.vibrateClick()
-                                                // Dismiss first: execution may navigate
-                                                // or post feedback, both hidden under the sheet.
-                                                onDismiss()
-                                                onExecuteAction(saved)
+                                            .animateItem(placementSpec = DashMotion.spatial())
+                                            .bouncyClick(enabled = !isExecuting) {
+                                                vibrationManager?.vibrateTick()
+                                                startEditing(saved)
                                             },
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Surface(
-                                                shape = DashShape.Tile,
-                                                color = accent.copy(alpha = 0.18f),
-                                                modifier = Modifier.size(38.dp),
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        DashboardIconCatalog.resolve(saved.iconName, Icons.Rounded.Bolt),
-                                                        null,
-                                                        tint = accent,
-                                                        modifier = Modifier.size(20.dp),
-                                                    )
-                                                }
-                                            }
+                                            ToolIconWell(
+                                                icon = DashboardIconCatalog.resolve(saved.iconName, Icons.Rounded.Bolt),
+                                                wellSize = 38.dp,
+                                                tint = accent,
+                                            )
                                             Spacer(Modifier.width(12.dp))
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text(saved.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    saved.title,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                )
+                                                val onPillSuffix = stringResource(R.string.st_Actions_OnPillSuffix)
+                                                val tapToRunText = stringResource(R.string.st_Dashboard_TapToRun)
                                                 Text(
                                                     buildString {
-                                                        append(saved.subtitle ?: "Tap to run")
-                                                        if (saved.pinToPill) append(" · On pill")
+                                                        append(saved.subtitle ?: tapToRunText)
+                                                        if (savedSummary.isNotEmpty()) {
+                                                            append(" \u00b7 ")
+                                                            append(savedSummary)
+                                                        }
+                                                        if (saved.pinToPill) append(onPillSuffix)
                                                     },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                                 )
                                             }
-                                            IconButton(onClick = {
-                                                vibrationManager?.vibrateTick()
-                                                onTogglePin(saved, !saved.pinToPill)
-                                            }) {
-                                                Icon(
-                                                    Icons.Rounded.PushPin,
-                                                    if (saved.pinToPill) "Unpin ${saved.title} from pill" else "Pin ${saved.title} to pill",
-                                                    tint = if (saved.pinToPill) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
+                                            IconButton(
+                                                onClick = {
+                                                    vibrationManager?.vibrateTick()
+                                                    // Dismiss first: execution may navigate
+                                                    // or post feedback, both hidden under the sheet.
+                                                    onDismiss()
+                                                    onExecuteAction(saved)
+                                                },
+                                                enabled = !isExecuting,
+                                            ) {
+                                                if (isExecuting) {
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.size(20.dp),
+                                                        color = accent,
+                                                        strokeWidth = 2.dp,
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        Icons.Rounded.PlayArrow,
+                                                        stringResource(R.string.st_Actions_RunActionCd, saved.title),
+                                                        tint = accent,
+                                                    )
+                                                }
                                             }
-                                            IconButton(onClick = {
-                                                vibrationManager?.vibrateTick()
-                                                startEditing(saved)
-                                            }) {
-                                                Icon(Icons.Rounded.Edit, "Edit ${saved.title}", tint = accent)
-                                            }
-                                            IconButton(onClick = {
-                                                onDismiss()
-                                                onExecuteAction(saved)
-                                            }) {
-                                                Icon(Icons.Rounded.PlayArrow, "Run ${saved.title}", tint = accent)
-                                            }
-                                            IconButton(onClick = {
-                                                vibrationManager?.vibrateTick()
-                                                deleteCandidate = saved
-                                            }) {
-                                                Icon(Icons.Rounded.DeleteOutline, "Delete ${saved.title}", tint = MaterialTheme.colorScheme.error)
+                                            Box {
+                                                IconButton(
+                                                    onClick = { menuForId = saved.id },
+                                                    enabled = !isExecuting,
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.MoreVert,
+                                                        "More options for ${saved.title}",
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                DropdownMenu(
+                                                    expanded = menuForId == saved.id,
+                                                    onDismissRequest = { menuForId = null },
+                                                ) {
+                                                    val pinEnabled = saved.pinToPill || !pillFull
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                if (saved.pinToPill) {
+                                                                    stringResource(
+                                                                        R.string.st_Actions_UnpinFromPill,
+                                                                        saved.title,
+                                                                    )
+                                                                } else {
+                                                                    stringResource(R.string.st_Actions_PinToPill)
+                                                                },
+                                                            )
+                                                        },
+                                                        enabled = pinEnabled,
+                                                        onClick = {
+                                                            menuForId = null
+                                                            vibrationManager?.vibrateTick()
+                                                            onTogglePin(saved, !saved.pinToPill)
+                                                        },
+                                                    )
+                                                    if (!saved.pinToPill && pillFull) {
+                                                        DropdownMenuItem(
+                                                            text = { Text("Pill full (${com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS} max)") },
+                                                            enabled = false,
+                                                            onClick = {},
+                                                        )
+                                                    }
+                                                    DropdownMenuItem(
+                                                        text = { Text("Move up") },
+                                                        enabled = savedIndex > 0,
+                                                        onClick = {
+                                                            menuForId = null
+                                                            vibrationManager?.vibrateTick()
+                                                            if (savedIndex > 0) {
+                                                                val reordered = sortedSaved.toMutableList()
+                                                                val moved = reordered.removeAt(savedIndex)
+                                                                reordered.add(savedIndex - 1, moved)
+                                                                onReorderActions(reordered.map { it.id })
+                                                            }
+                                                        },
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = { Text("Move down") },
+                                                        enabled = savedIndex >= 0 && savedIndex < sortedSaved.lastIndex,
+                                                        onClick = {
+                                                            menuForId = null
+                                                            vibrationManager?.vibrateTick()
+                                                            if (savedIndex >= 0 && savedIndex < sortedSaved.lastIndex) {
+                                                                val reordered = sortedSaved.toMutableList()
+                                                                val moved = reordered.removeAt(savedIndex)
+                                                                reordered.add(savedIndex + 1, moved)
+                                                                onReorderActions(reordered.map { it.id })
+                                                            }
+                                                        },
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = { Text("Pin to home screen") },
+                                                        onClick = {
+                                                            menuForId = null
+                                                            vibrationManager?.vibrateTick()
+                                                            onPinActionToHomeClick(saved.id)
+                                                        },
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = { Text(stringResource(R.string.st_Actions_EditActionCd, saved.title)) },
+                                                        onClick = {
+                                                            menuForId = null
+                                                            vibrationManager?.vibrateTick()
+                                                            startEditing(saved)
+                                                        },
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                stringResource(R.string.st_Actions_DeleteActionCd, saved.title),
+                                                                color = MaterialTheme.colorScheme.error,
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            menuForId = null
+                                                            vibrationManager?.vibrateTick()
+                                                            deleteCandidate = saved
+                                                        },
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -953,19 +1451,42 @@ fun ActionsStudioSheet(
 
                             if (query.isEmpty() && existingActions.isEmpty()) {
                                 item {
-                                    Text(
-                                        text = "No saved actions yet. Pick a tool below to create your first 1-tap action.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(vertical = 4.dp),
-                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        ToolIconWell(
+                                            icon = Icons.Rounded.Bolt,
+                                            wellSize = 48.dp,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.st_Actions_NoSavedYet),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        )
+                                        FilledTonalButton(
+                                            onClick = {
+                                                vibrationManager?.vibrateTick()
+                                                scope.launch {
+                                                    step1ListState.animateScrollToItem(createHeaderIndex)
+                                                }
+                                            },
+                                        ) {
+                                            Text("Create your first action")
+                                        }
+                                    }
                                 }
                             }
 
                             if (query.isNotEmpty() && filteredSaved.isEmpty() && filteredToolNames.isEmpty()) {
                                 item {
                                     Text(
-                                        text = "No actions match \"$query\".",
+                                        text = stringResource(R.string.st_Actions_NoMatchQuery, query),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(vertical = 4.dp),
@@ -976,10 +1497,12 @@ fun ActionsStudioSheet(
                             if (filteredToolNames.isNotEmpty()) {
                                 item {
                                     Text(
-                                        text = "Create by tool",
+                                        text = stringResource(R.string.st_Actions_CreateByTool),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(vertical = 4.dp),
+                                        modifier = Modifier
+                                            .padding(vertical = 4.dp)
+                                            .semantics { heading() },
                                     )
                                 }
                             }
@@ -987,40 +1510,52 @@ fun ActionsStudioSheet(
                             items(filteredToolNames, key = { it }) { tool ->
                                 val list = grouped[tool].orEmpty()
                                 val first = list.first()
-                                val accent = Color(first.defaultColorHex)
+                                val accent = resolvedAccent(first.defaultColorHex)
+                                val catalogTool = allTools.firstOrNull { catalog ->
+                                    catalog.route == first.toolRoute ||
+                                        first.toolRoute.startsWith(
+                                            catalog.route.substringBefore('?') + "?",
+                                        )
+                                }
                                 Surface(
                                     shape = DashShape.Card,
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .animateItem(placementSpec = DashMotion.spatial())
                                         .bouncyClick {
                                             vibrationManager?.vibrateTick()
-                                            selectedToolName = tool
+                                            // Flatten on the grouped list Step 2
+                                            // would show, not a route subset.
+                                            if (list.size == 1) {
+                                                selectedToolName = tool
+                                                selectTemplate(list.first())
+                                            } else {
+                                                selectedToolName = tool
+                                            }
                                         },
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(14.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Surface(
-                                            shape = DashShape.Tile,
-                                            color = accent.copy(alpha = 0.16f),
-                                            modifier = Modifier.size(40.dp),
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    DashboardIconCatalog.resolve(first.iconName, Icons.Rounded.Bolt),
-                                                    null,
-                                                    tint = accent,
-                                                    modifier = Modifier.size(20.dp),
-                                                )
-                                            }
-                                        }
+                                        ToolIconWell(
+                                            icon = catalogTool?.icon
+                                                ?: DashboardIconCatalog.resolve(first.iconName, Icons.Rounded.Bolt),
+                                            wellSize = 40.dp,
+                                            tint = if (catalogTool != null &&
+                                                catalogTool.color != Color.Unspecified
+                                            ) {
+                                                catalogTool.color
+                                            } else {
+                                                accent
+                                            },
+                                        )
                                         Spacer(Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(tool, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                             Text(
-                                                "${list.size} ${if (list.size == 1) "action" else "actions"}",
+                                                stringResource(if (list.size == 1) R.string.st_Actions_ActionCountOne else R.string.st_Actions_ActionCountMany, list.size),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -1034,6 +1569,98 @@ fun ActionsStudioSheet(
                 }
             }
 
+            if (configureTemplateForFooter != null) {
+                val tpl = configureTemplateForFooter
+                Spacer(Modifier.height(12.dp))
+                Surface(
+                    shape = DashShape.Card,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(
+                            onClick = {
+                                vibrationManager?.vibrateTick()
+                                handleBack()
+                            },
+                        ) {
+                            Text(stringResource(R.string.st_Common_Cancel))
+                        }
+                        Button(
+                            onClick = {
+                                if (!footerCanSave || savedOnce) return@Button
+                                savedOnce = true
+                                vibrationManager?.vibrateClick()
+                                val original = editingActionId?.let { editId ->
+                                    existingActions.firstOrNull { it.id == editId }
+                                        ?: initialAction?.takeIf { it.id == editId }
+                                }
+                                val entity = CustomActionEntity(
+                                    id = editingActionId ?: "act_${UUID.randomUUID()}",
+                                    toolRoute = tpl.toolRoute,
+                                    actionTypeId = tpl.id,
+                                    title = footerTrimmedTitle,
+                                    subtitle = tpl.toolName,
+                                    iconName = selectedIconName.ifBlank { tpl.iconName },
+                                    colorHex = footerAccentHex,
+                                    paramsJson = footerSanitized.toJson(),
+                                    openToolAfterRun = openAfterRun,
+                                    pinToPill = pinToPill,
+                                    runCount = original?.runCount ?: 0,
+                                    lastRunAt = original?.lastRunAt,
+                                    createdAt = original?.createdAt ?: System.currentTimeMillis(),
+                                    sortOrder = original?.sortOrder
+                                        ?: (existingActions.maxOfOrNull { it.sortOrder } ?: -1) + 1,
+                                )
+                                val validHomeId = targetHomeId.takeIf { id ->
+                                    homes.any { it.id == id }
+                                } ?: activeHomeId.takeIf { id ->
+                                    homes.any { it.id == id }
+                                } ?: homes.firstOrNull()?.id
+                                val homeId = if (
+                                    editingActionId != null || placementMode == "SAVED_ONLY"
+                                ) {
+                                    null
+                                } else {
+                                    validHomeId
+                                }
+                                onSaveAction(entity, homeId, placementMode == "WIDGET")
+                                onDismiss()
+                            },
+                            enabled = footerCanSave,
+                            shape = RoundedCornerShape(24.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = footerAccent,
+                                contentColor = onAccent(footerAccent),
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp),
+                        ) {
+                            Icon(Icons.Rounded.Check, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                stringResource(
+                                    if (editingActionId != null) {
+                                        R.string.st_Actions_SaveChanges
+                                    } else {
+                                        R.string.st_Actions_SaveAction
+                                    },
+                                ),
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            }
+
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier.padding(top = 8.dp),
@@ -1042,11 +1669,13 @@ fun ActionsStudioSheet(
     }
 
     deleteCandidate?.let { actionToDelete ->
+        val deletedMessage = stringResource(R.string.st_Actions_DeletedMessage, actionToDelete.title)
+        val undoLabel = stringResource(R.string.st_TodoScreen_undo)
         AlertDialog(
             onDismissRequest = { deleteCandidate = null },
-            title = { Text("Delete \"${actionToDelete.title}\"?") },
+            title = { Text(stringResource(R.string.st_Actions_DeleteQuestion, actionToDelete.title)) },
             text = {
-                Text("This removes the action and its dashboard tiles. You can undo right after deleting.")
+                Text(stringResource(R.string.st_Actions_DeleteBody))
             },
             confirmButton = {
                 Button(
@@ -1055,8 +1684,8 @@ fun ActionsStudioSheet(
                         onDeleteActionWithUndo(actionToDelete.id) {
                             scope.launch {
                                 val result = snackbarHostState.showSnackbar(
-                                    message = "Deleted \"${actionToDelete.title}\"",
-                                    actionLabel = "Undo",
+                                    message = deletedMessage,
+                                    actionLabel = undoLabel,
                                     duration = SnackbarDuration.Long,
                                 )
                                 if (result == SnackbarResult.ActionPerformed) {
@@ -1068,10 +1697,46 @@ fun ActionsStudioSheet(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                     ),
-                ) { Text("Delete") }
+                ) { Text(stringResource(R.string.lw_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteCandidate = null }) { Text("Cancel") }
+                TextButton(onClick = { deleteCandidate = null }) { Text(stringResource(R.string.st_Common_Cancel)) }
+            },
+        )
+    }
+
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = {
+                showDiscardConfirm = false
+                scope.launch { studioSheetState.show() }
+            },
+            title = { Text("Discard changes?") },
+            text = { Text("Your edits to this action have not been saved.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDiscardConfirm = false
+                        if (pendingDiscardDismiss) {
+                            onDismiss()
+                        } else {
+                            performBack()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) { Text("Discard") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardConfirm = false
+                        scope.launch { studioSheetState.show() }
+                    },
+                ) {
+                    Text(stringResource(R.string.st_Common_Cancel))
+                }
             },
         )
     }
@@ -1086,7 +1751,8 @@ private fun normalizedActionPayload(
     template.params.forEach { spec ->
         when (spec) {
             is ActionParamSpec.DurationMinutes ->
-                ints[spec.key] = (payload.intValues[spec.key] ?: spec.defaultMinutes).coerceIn(1, 180)
+                ints[spec.key] = (payload.intValues[spec.key] ?: spec.defaultMinutes)
+                    .coerceIn(spec.minMinutes, spec.maxMinutes)
             is ActionParamSpec.IntRangeValue ->
                 ints[spec.key] = (payload.intValues[spec.key] ?: spec.defaultValue)
                     .coerceIn(spec.min, spec.max)
@@ -1109,10 +1775,3 @@ private fun actionParamsSummary(template: ToolActionTemplate, payload: ActionPar
         }
     }.joinToString(" · ")
 
-private fun contentOnColorHex(hex: Long): Color {
-    val red = ((hex shr 16) and 0xFF) / 255f
-    val green = ((hex shr 8) and 0xFF) / 255f
-    val blue = (hex and 0xFF) / 255f
-    val luminance = 0.299f * red + 0.587f * green + 0.114f * blue
-    return if (luminance > 0.6f) Color.Black else Color.White
-}

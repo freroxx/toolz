@@ -439,6 +439,7 @@ fun DashboardScreen(
     val developerModeActive by settingsRepository.developerModeEnabled.collectAsState(false)
     val todoState by todoViewModel.uiState.collectAsStateWithLifecycle()
     val customActions by viewModel.customActions.collectAsStateWithLifecycle()
+    val executingActionIds by viewModel.executingActionIds.collectAsStateWithLifecycle()
     val pillCustomActions by viewModel.pillCustomActions.collectAsStateWithLifecycle()
     val pillActionsEnabledRoot by settingsRepository.pillActionsEnabled.collectAsState(true)
     val featuredSuggestions by viewModel.featuredSuggestions.collectAsStateWithLifecycle()
@@ -462,9 +463,19 @@ fun DashboardScreen(
     }
 
     var showHomeManager by remember { mutableStateOf(false) }
-    var showActionsStudio by remember { mutableStateOf(false) }
-    var editingAction by remember {
-        mutableStateOf<com.frerox.toolz.data.dashboard.CustomActionEntity?>(null)
+    var showActionsStudio by rememberSaveable { mutableStateOf(false) }
+    var editingActionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingInitialToolRoute by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingAction = editingActionId?.let { id ->
+        customActions.firstOrNull { it.id == id }
+    }
+    LaunchedEffect(editingActionId, customActions) {
+        val id = editingActionId
+        if (id != null && customActions.isNotEmpty() &&
+            customActions.none { it.id == id }
+        ) {
+            editingActionId = null
+        }
     }
     var showAddToHome by remember { mutableStateOf(false) }
     var addToHomeSectionId by remember { mutableStateOf<String?>(null) }
@@ -591,6 +602,13 @@ fun DashboardScreen(
             }
         }
 
+    val onCreateActionFromToolLambda: (String) -> Unit = { route ->
+        editingActionId = null
+        pendingInitialToolRoute = route
+        showActionsStudio = true
+    }
+    val onPinActionToHomeLambda: (String) -> Unit = viewModel::pinCustomActionToHome
+
     LaunchedEffect(Unit) {
         newsViewModel.refreshUnread()
         newsViewModel.evaluatePopup()
@@ -683,7 +701,10 @@ fun DashboardScreen(
                 onInspectItem       = { inspectedGridItem = it },
                 onOpenAddToHome     = { secId -> addToHomeSectionId = secId; showAddToHome = true },
                 onOpenHomeManager   = { showHomeManager = true },
-                onOpenActionsStudio = { editingAction = null; showActionsStudio = true },
+                onOpenActionsStudio = { editingActionId = null; pendingInitialToolRoute = null; showActionsStudio = true },
+                onCreateActionFromTool = onCreateActionFromToolLambda,
+                onPinActionToHome = onPinActionToHomeLambda,
+                executingActionIds = executingActionIds,
                 offlineState        = offlineState,
                 onToggleOffline     = viewModel::toggleOfflineMode,
                 onTogglePerformance = viewModel::togglePerformanceMode,
@@ -713,8 +734,8 @@ fun DashboardScreen(
                     viewModel.deleteSectionWithUndo(sec.id) { title, count ->
                         coroutineScope.launch {
                             val res = snackbarHostState.showSnackbar(
-                                message = "Deleted \"$title\" ($count items)",
-                                actionLabel = "Undo",
+                                message = dashboardContext.getString(R.string.st_Dashboard_SnackbarDeleted, title, count),
+                                actionLabel = dashboardContext.getString(R.string.st_TodoScreen_undo),
                                 duration = SnackbarDuration.Long,
                             )
                             if (res == SnackbarResult.ActionPerformed) {
@@ -764,6 +785,12 @@ fun DashboardScreen(
                 focusViewModel = focusViewModel,
                 pillCustomActions = pillCustomActions,
                 onExecuteAction = executeAction,
+                executingActionIds = executingActionIds,
+                onEditCustomAction = {
+                    editingActionId = it.id
+                    pendingInitialToolRoute = null
+                    showActionsStudio = true
+                },
                 featuredSuggestions = if (featuredEngineEnabled) featuredSuggestions else emptyList(),
                 batteryLevel = stats.batteryLevel,
                 isBatteryCharging = stats.isBatteryCharging,
@@ -845,7 +872,11 @@ fun DashboardScreen(
             activeHomeId = selectedHomeId,
             existingActions = customActions,
             pillActionsEnabled = pillActionsEnabledRoot,
-            onDismiss = { showActionsStudio = false; editingAction = null },
+            onDismiss = {
+                showActionsStudio = false
+                editingActionId = null
+                pendingInitialToolRoute = null
+            },
             onSaveAction = viewModel::saveCustomAction,
             onExecuteAction = executeAction,
             onDeleteAction = viewModel::deleteCustomAction,
@@ -853,6 +884,11 @@ fun DashboardScreen(
             onDeleteActionWithUndo = viewModel::deleteCustomActionWithUndo,
             onUndoDeleteAction = viewModel::undoDeleteCustomAction,
             initialAction = editingAction,
+            executingIds = executingActionIds,
+            onPinActionToHomeClick = viewModel::pinCustomActionToHome,
+            onReorderActions = viewModel::reorderCustomActions,
+            allTools = allToolsList,
+            initialToolRoute = pendingInitialToolRoute,
         )
     }
 
@@ -877,7 +913,7 @@ fun DashboardScreen(
                 onAddItem = { itemType, refId, sx, sy, label, sectionId ->
                     viewModel.addItemToHome(activeHome.id, itemType, refId, sx, sy, label, sectionId)
                 },
-                onOpenActionsStudio = { editingAction = null; showActionsStudio = true },
+                onOpenActionsStudio = { editingActionId = null; pendingInitialToolRoute = null; showActionsStudio = true },
                 density = dashboardDensity,
             )
         }
@@ -945,8 +981,10 @@ fun DashboardScreen(
             onOpenDeviceInfo = { navigate(Screen.DeviceInfo.route) },
             onExecuteAction = { matchedAction?.let(executeAction) },
             onEditAction = {
-                matchedAction?.let { editingAction = it; showActionsStudio = true }
+                matchedAction?.let { editingActionId = it.id; pendingInitialToolRoute = null; showActionsStudio = true }
             },
+            onCreateActionFromTool = onCreateActionFromToolLambda,
+            onPinActionToHome = onPinActionToHomeLambda,
         )
     }
 }
@@ -1014,6 +1052,7 @@ fun DashboardContent(
     showToolLabels: Boolean = false,
     onSetEditMode: (Boolean) -> Unit = {},
     onExecuteAction: (com.frerox.toolz.data.dashboard.CustomActionEntity) -> Unit = {},
+    executingActionIds: Set<String> = emptySet(),
     onResizeItem: (String, Int, Int) -> Unit = { _, _, _ -> },
     onMoveItemStep: (String, Int) -> Unit = { _, _ -> },
     onSwapItems: (String, String) -> Unit = { _, _ -> },
@@ -1026,6 +1065,8 @@ fun DashboardContent(
     onOpenAddToHome: (String?) -> Unit = {},
     onOpenHomeManager: () -> Unit = {},
     onOpenActionsStudio: () -> Unit = {},
+    onCreateActionFromTool: ((String) -> Unit)? = null,
+    onPinActionToHome: ((String) -> Unit)? = null,
     offlineState: OfflineState,
     onToggleOffline: (Boolean) -> Unit,
     onTogglePerformance: (Boolean) -> Unit,
@@ -1098,6 +1139,9 @@ fun DashboardContent(
                 offlineState   = offlineState,
                 onSettingsClick = { onNavigate(Screen.Settings.route) },
                 onToolLongClick = { toolForDetail = it },
+                customActions = customActions,
+                onActionClick = onExecuteAction,
+                executingActionIds = executingActionIds,
             )
 
             // ── Swipeable homes pager (phone home-screen paradigm) ──────────
@@ -1302,6 +1346,8 @@ fun DashboardContent(
                             onEnterEditMode = stableEnterEditMode,
                             onNavigate = onNavigate,
                             onExecuteAction = onExecuteAction,
+                            onCreateActionFromTool = onCreateActionFromTool,
+                            onPinActionToHome = onPinActionToHome,
                             onResizeItem = onResizeItem,
                             onSwapItems = onSwapItems,
                             onReorderItems = onReorderItems,
@@ -1342,6 +1388,7 @@ fun DashboardContent(
                                             newsUnread = newsUnread,
                                             updateAvailable = updateAvailable,
                                             developerModeActive = developerModeActive,
+                                            savedActionsCount = customActions.size,
                                             onActionClick = { action ->
                                                 when (action) {
                                                     ControlBarAction.OFFLINE -> onToggleOffline(offlineState != OfflineState.OFFLINE)
@@ -1376,7 +1423,7 @@ fun DashboardContent(
                     // pager (clickable) but below HomeDragOverlay, whose
                     // ghost never intercepts touches.
                     HomeEditTopBar(
-                        homeTitle = homes.find { it.id == selectedHomeId }?.title ?: "Home",
+                        homeTitle = homes.find { it.id == selectedHomeId }?.title ?: stringResource(R.string.st_Dashboard_Tab_Home),
                         onAddClick = { onOpenAddToHome(null) },
                         onManageHomesClick = onOpenHomeManager,
                         onActionsClick = onOpenControlEditor,
@@ -1399,7 +1446,7 @@ fun DashboardContent(
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            text = "Loading your dashboard…",
+                            text = stringResource(R.string.st_Dashboard_Loading),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1608,18 +1655,18 @@ fun HomeTabContent(
                 ) {
                     Text(
                         text = if (searchQuery.isNotBlank()) {
-                            "No tools match \u201C${searchQuery.trim()}\u201D"
+                            stringResource(R.string.st_Dashboard_NoToolsMatch, searchQuery.trim())
                         } else {
-                            "No tools available"
+                            stringResource(R.string.st_Dashboard_NoToolsAvailable)
                         },
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         text = if (searchQuery.isNotBlank()) {
-                            "Try a different spelling or a shorter search."
+                            stringResource(R.string.st_Dashboard_NoToolsTryOther)
                         } else {
-                            "Turn off Offline mode or clear the search above to see tools."
+                            stringResource(R.string.st_Dashboard_NoToolsOfflineHint)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1775,6 +1822,9 @@ fun DashboardTopBar(
     offlineState: OfflineState,
     onSettingsClick: () -> Unit,
     onToolLongClick: (ToolItem) -> Unit = {},
+    customActions: List<com.frerox.toolz.data.dashboard.CustomActionEntity> = emptyList(),
+    onActionClick: (com.frerox.toolz.data.dashboard.CustomActionEntity) -> Unit = {},
+    executingActionIds: Set<String> = emptySet(),
 ) {
     Column(
         modifier = Modifier
@@ -1796,9 +1846,12 @@ fun DashboardTopBar(
                 categories = categories,
                 offlineState = offlineState,
                 onToolLongClick = onToolLongClick,
+                customActions = customActions,
+                onActionClick = onActionClick,
+                executingActionIds = executingActionIds,
             )
             Spacer(Modifier.width(DashSpace.S))
-            TopBarButton(Icons.Rounded.Settings, "Settings", onSettingsClick)
+            TopBarButton(Icons.Rounded.Settings, stringResource(R.string.st_SettingsScreen_q7r8), onSettingsClick)
         }
     }
 }
@@ -1842,9 +1895,13 @@ fun SmartSearchBar(
     offlineState: OfflineState,
     onToolLongClick: (ToolItem) -> Unit = {},
     modifier: Modifier = Modifier,
+    customActions: List<com.frerox.toolz.data.dashboard.CustomActionEntity> = emptyList(),
+    onActionClick: (com.frerox.toolz.data.dashboard.CustomActionEntity) -> Unit = {},
+    executingActionIds: Set<String> = emptySet(),
 ) {
     val performanceMode = LocalPerformanceMode.current
     val context = LocalContext.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val allTools = remember(categories) { categories.flatMap { it.items } }
     val localHits = remember(query, allTools) {
         if (query.isBlank()) emptyList()
@@ -1852,6 +1909,18 @@ fun SmartSearchBar(
             context.getString(it.titleRes).contains(query, ignoreCase = true) ||
                     context.getString(it.descriptionRes).contains(query, ignoreCase = true)
         }.take(5)
+    }
+    val actionHits = remember(query, customActions, allTools) {
+        if (query.isBlank()) emptyList()
+        else customActions.filter { action ->
+            val toolTitle = allTools.firstOrNull { tool ->
+                tool.route == action.toolRoute ||
+                    action.toolRoute.startsWith(tool.route.substringBefore('?') + "?")
+            }?.let { context.getString(it.titleRes) } ?: ""
+            action.title.contains(query, ignoreCase = true) ||
+                action.subtitle?.contains(query, ignoreCase = true) == true ||
+                toolTitle.contains(query, ignoreCase = true)
+        }.take(3)
     }
 
     val isUrl = remember(query) {
@@ -1936,7 +2005,7 @@ fun SmartSearchBar(
                 trailingIcon = {
                     PopVisibility(visible = query.isNotEmpty()) {
                         IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Rounded.Close, "Clear search", modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.Close, stringResource(R.string.cd_Whisper_ClearSearch), modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -1945,11 +2014,25 @@ fun SmartSearchBar(
 
         // Local dropdown
         AnimatedVisibility(
-            visible = localHits.isNotEmpty() && aiRoutes.isEmpty() && aiResponse == null,
+            visible = (localHits.isNotEmpty() || actionHits.isNotEmpty()) &&
+                aiRoutes.isEmpty() && aiResponse == null,
             enter = DashMotion.expandIn,
             exit = DashMotion.shrinkOut,
         ) {
-            SearchDropdown(tools = localHits, onNavigate = onNavigate, onLongClick = onToolLongClick)
+            SearchDropdown(
+                tools = localHits,
+                onNavigate = onNavigate,
+                onLongClick = onToolLongClick,
+                actions = actionHits,
+                executingActionIds = executingActionIds,
+                onActionClick = { action ->
+                    if (!executingActionIds.contains(action.id)) {
+                        focusManager.clearFocus()
+                        onActionClick(action)
+                        onQueryChange("")
+                    }
+                },
+            )
         }
 
         // AI dropdown (routes)
@@ -2121,7 +2204,7 @@ fun AiSearchResponseDropdown(
                 PopVisibility(visible = !isThinking) {
                     IconButton(onClick = onTransfer, modifier = Modifier.size(48.dp)) {
                         Icon(
-                            Icons.AutoMirrored.Rounded.OpenInNew, "Continue in AI Assistant",
+                            Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.st_Dashboard_ContinueInAi),
                             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
                             modifier = Modifier.size(20.dp)
                         )
@@ -2176,6 +2259,9 @@ private fun SearchDropdown(
     onNavigate: (String) -> Unit,
     isAi: Boolean = false,
     onLongClick: (ToolItem) -> Unit = {},
+    actions: List<com.frerox.toolz.data.dashboard.CustomActionEntity> = emptyList(),
+    onActionClick: (com.frerox.toolz.data.dashboard.CustomActionEntity) -> Unit = {},
+    executingActionIds: Set<String> = emptySet(),
 ) {
     DropdownSurface(borderAlpha = if (isAi) 0.2f else 0.18f) {
         Column(modifier = Modifier.padding(vertical = DashSpace.S)) {
@@ -2205,11 +2291,77 @@ private fun SearchDropdown(
                     onClick = { onNavigate(tool.route) },
                     onLongClick = { onLongClick(tool) },
                 )
-                if (i < tools.lastIndex) HorizontalDivider(
+                if (i < tools.lastIndex || actions.isNotEmpty()) HorizontalDivider(
                     modifier = Modifier.padding(horizontal = DashSpace.L),
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f),
                 )
             }
+            actions.forEachIndexed { i, action ->
+                ActionSearchRow(
+                    action = action,
+                    onClick = { onActionClick(action) },
+                    isExecuting = executingActionIds.contains(action.id),
+                )
+                if (i < actions.lastIndex) HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = DashSpace.L),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionSearchRow(
+    action: com.frerox.toolz.data.dashboard.CustomActionEntity,
+    onClick: () -> Unit,
+    isExecuting: Boolean = false,
+) {
+    val vibrationManager = LocalVibrationManager.current
+    val accent = resolvedAccent(action.colorHex)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
+            .bouncyClick(enabled = !isExecuting) { vibrationManager?.vibrateTick(); onClick() }
+            .padding(horizontal = DashSpace.L, vertical = DashSpace.M),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ToolIconWell(
+            icon = com.frerox.toolz.data.dashboard.DashboardIconCatalog.resolve(
+                action.iconName, Icons.Rounded.Bolt,
+            ),
+            wellSize = 40.dp,
+            tint = accent,
+        )
+        Spacer(Modifier.width(DashSpace.M))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                action.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Black,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                action.subtitle?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.st_Dashboard_TapToRun),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (isExecuting) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                strokeWidth = 2.dp,
+            )
+        } else {
+            Icon(
+                Icons.Rounded.PlayArrow, null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+            )
         }
     }
 }
@@ -2320,7 +2472,7 @@ private fun PrivilegedSetupWarningRow(
                 )
             }
             Text(
-                text = "Set up",
+                text = stringResource(R.string.st_Privileged_Action_Setup),
                 style = MaterialTheme.typography.labelLarge,
             )
         }
@@ -2366,7 +2518,7 @@ fun DashboardHeader(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = if (userName.isBlank()) "Explorer" else userName,
+                text = if (userName.isBlank()) stringResource(R.string.st_Settings_Profile_NameFallback) else userName,
                 style = MaterialTheme.typography.headlineLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -2386,7 +2538,7 @@ fun DashboardHeader(
             ) {
                 HeaderChip(
                     icon = if (isOffline) Icons.Rounded.CloudOff else Icons.Rounded.Cloud,
-                    description = "Offline Mode",
+                    description = stringResource(R.string.st_Onboarding_OfflineMode_Title),
                     active = isOffline,
                     onClick = {
                         vibrationManager?.vibrateTick()
@@ -2395,7 +2547,7 @@ fun DashboardHeader(
                 )
                 HeaderChip(
                     icon = if (performanceMode) Icons.Rounded.Bolt else Icons.Rounded.AutoAwesome,
-                    description = "Performance Mode",
+                    description = stringResource(R.string.st_SettingsScreen_k7l8),
                     active = performanceMode,
                     onClick = {
                         vibrationManager?.vibrateTick()
@@ -2419,7 +2571,7 @@ fun DashboardHeader(
                 if (onCustomize != null) {
                     HeaderChip(
                         icon = Icons.Rounded.Tune,
-                        description = "Customize dashboard",
+                        description = stringResource(R.string.st_Dashboard_CustomizeDashboard),
                         active = false,
                         onClick = {
                             vibrationManager?.vibrateTick()
@@ -2495,9 +2647,9 @@ fun StatsRow(
         stats.storageAvailableGb > 0 || stats.storageUsedPercentage > 0f
     if (!hasBattery && !hasStorage) return
     val storageValue = if (stats.storageAvailableGb % 1.0 == 0.0) {
-        "${stats.storageAvailableGb.toInt()} GB"
+        stringResource(R.string.st_Dashboard_StorageGbInt, stats.storageAvailableGb.toInt())
     } else {
-        String.format(Locale.US, "%.1f GB", stats.storageAvailableGb)
+        stringResource(R.string.st_Dashboard_StorageGbDecimal, stats.storageAvailableGb)
     }
 
     Row(
@@ -2510,7 +2662,7 @@ fun StatsRow(
             ExpressiveStatCard(
                 modifier = Modifier.weight(1f),
                 label = stringResource(R.string.st_DashboardScreen_u1v2),
-                value = "${stats.batteryLevel}%",
+                value = stringResource(R.string.st_Dashboard_PercentValue, stats.batteryLevel),
                 sub = battSub,
                 icon = if (stats.isBatteryCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
                 accentColor = battAccent,
@@ -2966,7 +3118,7 @@ fun NotesSection(
                 },
             ) {
                 Text(
-                    text = "Open Notepad",
+                    text = stringResource(R.string.st_Dashboard_OpenNotepad),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                 )
@@ -3019,7 +3171,7 @@ private fun QuickNoteCard(
                         verticalAlignment = Alignment.Top,
                     ) {
                         Text(
-                            note.title.ifBlank { "UNTITLED" },
+                            note.title.ifBlank { stringResource(R.string.st_Dashboard_NotepadUntitled) },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Black,
                             maxLines = 1,
@@ -3028,13 +3180,13 @@ private fun QuickNoteCard(
                             letterSpacing = (-0.5).sp,
                         )
                         if (note.isPinned) {
-                            Icon(Icons.Rounded.PushPin, "Pinned", modifier = Modifier.size(14.dp), tint = noteColor)
+                            Icon(Icons.Rounded.PushPin, stringResource(R.string.st_Shortcut_Pinned), modifier = Modifier.size(14.dp), tint = noteColor)
                         }
                     }
                     if (hasImage) {
                         AsyncImage(
                             model = note.attachedImageUri,
-                            contentDescription = "Note image",
+                            contentDescription = stringResource(R.string.st_NotepadScreen_cdnimg65),
                             modifier = Modifier.fillMaxWidth().height(84.dp).clip(DashShape.Tile),
                             contentScale = ContentScale.Crop,
                         )
@@ -3049,7 +3201,7 @@ private fun QuickNoteCard(
                     )
                     when {
                         note.content.isBlank() -> Text(
-                            "No text",
+                            stringResource(R.string.st_Dashboard_NotepadNoText),
                             style = previewStyle,
                             color = previewColor,
                             maxLines = 3,
@@ -3091,7 +3243,7 @@ private fun QuickNoteCard(
                 ) {
                     if (hasAudio) {
                         AudioAttachmentPill(
-                            name = note.attachedAudioName ?: "Audio Note",
+                            name = note.attachedAudioName ?: stringResource(R.string.st_Dashboard_AudioNote),
                             uri = note.attachedAudioUri!!,
                             color = noteColor,
                             musicViewModel = musicViewModel,
@@ -3101,7 +3253,7 @@ private fun QuickNoteCard(
                     if (hasPdf) {
                         PdfAttachmentPill(
                             uri = note.attachedPdfUri!!,
-                            title = note.title.ifBlank { "Document" },
+                            title = note.title.ifBlank { stringResource(R.string.st_MainActivity_2b8a) },
                             color = noteColor,
                             onNavigate = onNavigate,
                             pdfViewModel = pdfViewModel,
@@ -3120,9 +3272,9 @@ private fun QuickNoteCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(DashSpace.Xs + 2.dp)) {
-                        if (hasAudio) Icon(Icons.Rounded.Mic, "Has audio", modifier = Modifier.size(12.dp), tint = noteColor)
-                        if (hasPdf) Icon(Icons.Rounded.PictureAsPdf, "Has PDF", modifier = Modifier.size(12.dp), tint = noteColor)
-                        if (hasImage) Icon(Icons.Rounded.Image, "Has image", modifier = Modifier.size(12.dp), tint = noteColor)
+                        if (hasAudio) Icon(Icons.Rounded.Mic, stringResource(R.string.st_NotepadScreen_cdhaud66), modifier = Modifier.size(12.dp), tint = noteColor)
+                        if (hasPdf) Icon(Icons.Rounded.PictureAsPdf, stringResource(R.string.st_Dashboard_HasPdf), modifier = Modifier.size(12.dp), tint = noteColor)
+                        if (hasImage) Icon(Icons.Rounded.Image, stringResource(R.string.st_Dashboard_HasImage), modifier = Modifier.size(12.dp), tint = noteColor)
                     }
                     Text(
                         dateFormatter.format(Date(note.timestamp)).uppercase(),
@@ -3197,7 +3349,7 @@ private fun AudioAttachmentPill(
                 Crossfade(targetState = isPlaying, animationSpec = tween(150), label = "audioIcon") { playing ->
                     Icon(
                         if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        if (playing) "Pause" else "Play",
+                        stringResource(if (playing) R.string.st_MusicPlayerScreen_pause68 else R.string.st_MusicPlayerScreen_play69),
                         tint = color, modifier = Modifier.size(20.dp)
                     )
                 }
@@ -3298,7 +3450,7 @@ fun AllToolsHeader(
             ) { isList ->
                 Icon(
                     if (isList) Icons.Rounded.GridView else Icons.Rounded.ViewList,
-                    contentDescription = if (isList) "Switch to grid view" else "Switch to list view",
+                    contentDescription = stringResource(if (isList) R.string.st_Dashboard_SwitchToGrid else R.string.st_Dashboard_SwitchToList),
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -3651,6 +3803,8 @@ fun UniversalPill(
     focusViewModel: FocusFlowViewModel,
     pillCustomActions: List<com.frerox.toolz.data.dashboard.CustomActionEntity> = emptyList(),
     onExecuteAction: (com.frerox.toolz.data.dashboard.CustomActionEntity) -> Unit = {},
+    executingActionIds: Set<String> = emptySet(),
+    onEditCustomAction: (com.frerox.toolz.data.dashboard.CustomActionEntity) -> Unit = {},
     featuredSuggestions: List<com.frerox.toolz.data.dashboard.FeaturedSuggestion> = emptyList(),
     batteryLevel: Int = 100,
     isBatteryCharging: Boolean = false,
@@ -3990,7 +4144,7 @@ fun UniversalPill(
                 Triple(colors, true, false)
             }
             is PillPage.CustomAction -> {
-                val base = Color(currentPage.action.colorHex)
+                val base = resolvedAccent(currentPage.action.colorHex)
                 val colors = listOf(base, scheme.primary, lerp(base, scheme.tertiary, 0.45f), scheme.secondary)
                 Triple(colors, true, false)
             }
@@ -4053,7 +4207,12 @@ fun UniversalPill(
             is PillPage.Tip             -> TipPillContent(page.tip, onNavigate)
             is PillPage.Flashlight      -> FlashlightPillContent(flashlightMode, flashlightBrightness, onNavigate)
             is PillPage.Focus           -> FocusPillContent(focusScore, onNavigate)
-            is PillPage.CustomAction    -> CustomActionPillContent(page.action, onExecuteAction)
+            is PillPage.CustomAction -> CustomActionPillContent(
+                action = page.action,
+                onExecute = onExecuteAction,
+                isExecuting = executingActionIds.contains(page.action.id),
+                onEdit = onEditCustomAction,
+            )
             is PillPage.BatteryAlert    -> BatteryPillContent(page.level, page.isCharging, onNavigate)
             is PillPage.FeaturedTip     -> FeaturedTipPillContent(page.suggestion, onNavigate)
         }
@@ -4130,7 +4289,12 @@ fun UniversalPill(
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(DashSpace.Xs),
                     ) {
-                        repeat(pages.size) { i ->
+                        // Window of ≤6 dots that always contains the current
+                        // page (centered-ish, clamped at both ends).
+                        val dotWindowStart = (pagerState.currentPage - 2)
+                            .coerceIn(0, maxOf(0, pages.size - 6))
+                        repeat(minOf(pages.size, 6)) { windowIndex ->
+                            val i = dotWindowStart + windowIndex
                             val active = pagerState.currentPage == i
                             val dotWidth by animateDpAsState(
                                 targetValue = if (active) 16.dp else 5.dp,
@@ -4168,12 +4332,19 @@ private fun PillRow(
     onClick: (() -> Unit)?,
     leading: @Composable () -> Unit,
     trailing: (@Composable () -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .then(if (onClick != null) Modifier.bouncyClick { onClick() } else Modifier)
+            .then(
+                if (onClick != null || onLongClick != null) {
+                    Modifier.bouncyClick(onLongClick = onLongClick) { onClick?.invoke() }
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = DashSpace.M),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -4243,7 +4414,7 @@ private fun PillPlayPause(
         Crossfade(targetState = isRunning, animationSpec = tween(150), label = "playPause") { running ->
             Icon(
                 if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                if (running) "Pause" else "Play", tint = tint, modifier = Modifier.size(22.dp)
+                stringResource(if (running) R.string.st_MusicPlayerScreen_pause68 else R.string.st_MusicPlayerScreen_play69), tint = tint, modifier = Modifier.size(22.dp)
             )
         }
     }
@@ -4277,14 +4448,14 @@ fun FlashlightPillContent(
                         action = "com.frerox.toolz.FLASHLIGHT_CYCLE_MODE"
                     }
                     context.startService(intent)
-                }, contentDescription = "Cycle flashlight mode")
+                }, contentDescription = stringResource(R.string.st_Dashboard_CycleFlashlight))
                 PillAction(Icons.Rounded.PowerSettingsNew, cs.errorContainer, cs.onErrorContainer, {
                     vibrationManager?.vibrateClick()
                     val intent = Intent(context, com.frerox.toolz.service.FlashlightService::class.java).apply {
                         action = com.frerox.toolz.service.FlashlightService.ACTION_STOP
                     }
                     context.startService(intent)
-                }, contentDescription = "Turn off flashlight")
+                }, contentDescription = stringResource(R.string.st_Dashboard_TurnOffFlashlight))
             }
         }
     ) {
@@ -4297,7 +4468,7 @@ fun FlashlightPillContent(
         )
         Text(
             if (mode == com.frerox.toolz.ui.screens.light.FlashlightMode.STEADY) {
-                "$modeLabel · ${(brightness * 100).toInt()}%"
+                stringResource(R.string.st_Dashboard_FlashlightBrightness, modeLabel, (brightness * 100).toInt())
             } else {
                 modeLabel
             },
@@ -4340,39 +4511,66 @@ fun FocusPillContent(score: Int, onNavigate: (String) -> Unit) {
             maxLines = 1,
         )
         Text(
-            "$score%",
+            stringResource(R.string.st_Dashboard_PercentValue, score),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
     }
 }
 
+/**
+ * Glyph ink on an accent@16% well: light accents go dark-ink via [onAccent];
+ * dark accents are blended toward white so they stay legible on the tinted
+ * well instead of sitting near-black on near-black.
+ */
+private fun pillGlyphTint(accent: Color): Color =
+    if (accent.luminance() > 0.20f) onAccent(accent) else lerp(accent, Color.White, 0.45f)
+
 @Composable
 fun CustomActionPillContent(
     action: com.frerox.toolz.data.dashboard.CustomActionEntity,
     onExecute: (com.frerox.toolz.data.dashboard.CustomActionEntity) -> Unit,
+    isExecuting: Boolean = false,
+    onEdit: (com.frerox.toolz.data.dashboard.CustomActionEntity) -> Unit = {},
 ) {
     val vibrationManager = LocalVibrationManager.current
-    val accent = Color(action.colorHex)
+    val accent = resolvedAccent(action.colorHex)
+    val glyphTint = pillGlyphTint(accent)
     // Row tap: PillRow's bouncyClick already fires the click haptic — an
     // explicit vibrateClick here double-buzzed. Trailing button keeps its own.
+    // Long-press opens the studio editor for this action (minimal path while
+    // the GridComponents options sheet remains the D-owned surface).
     PillRow(
-        onClick = { onExecute(action) },
+        onClick = if (isExecuting) null else ({ onExecute(action) }),
+        // bouncyClick already fires the long-press haptic.
+        onLongClick = if (isExecuting) null else ({
+            onEdit(action)
+        }),
         leading = {
             Surface(Modifier.size(44.dp), DashShape.Tile, color = accent.copy(alpha = 0.16f)) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         com.frerox.toolz.data.dashboard.DashboardIconCatalog.resolve(action.iconName, Icons.Rounded.Bolt),
-                        null, tint = accent, modifier = Modifier.size(21.dp),
+                        null, tint = glyphTint, modifier = Modifier.size(21.dp),
                     )
                 }
             }
         },
         trailing = {
-            PillAction(Icons.Rounded.PlayArrow, accent.copy(alpha = 0.16f), accent, {
-                vibrationManager?.vibrateClick()
-                onExecute(action)
-            }, contentDescription = "Run ${action.title}")
+            if (isExecuting) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = glyphTint,
+                        strokeWidth = 2.dp,
+                    )
+                }
+            } else {
+                PillAction(Icons.Rounded.PlayArrow, accent.copy(alpha = 0.16f), glyphTint, {
+                    vibrationManager?.vibrateClick()
+                    onExecute(action)
+                }, contentDescription = stringResource(R.string.st_Dashboard_RunAction, action.title))
+            }
         }
     ) {
         Text(
@@ -4383,7 +4581,7 @@ fun CustomActionPillContent(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            action.subtitle?.takeIf { it.isNotBlank() } ?: "Tap to run",
+            action.subtitle?.takeIf { it.isNotBlank() } ?: stringResource(R.string.st_Dashboard_TapToRun),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -4413,7 +4611,7 @@ fun BatteryPillContent(level: Int, isCharging: Boolean, onNavigate: (String) -> 
         }
     ) {
         Text(
-            if (isCharging) "Charging · $level%" else "Low battery · $level%",
+            stringResource(if (isCharging) R.string.st_Dashboard_BatteryCharging else R.string.st_Dashboard_BatteryLow, level),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -4545,6 +4743,7 @@ fun MusicPillContent(state: MusicUiState, vm: MusicPlayerViewModel, onNavigate: 
 
 @Composable
 fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String) -> Unit) {
+    val timerFinishedCd = stringResource(R.string.st_Dashboard_TimerFinishedCd)
     val c = MaterialTheme.colorScheme
     val isRinging = state.isRinging
     val pillAccent = if (isRinging) c.error else c.primary
@@ -4580,7 +4779,7 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
             .then(
                 if (isRinging) {
                     Modifier.semantics(mergeDescendants = true) {
-                        contentDescription = "Timer finished. Long press to dismiss."
+                        contentDescription = timerFinishedCd
                         onLongClick {
                             vm.stopRingtone()
                             isDismissed = true
@@ -4674,13 +4873,13 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 if (isRinging) {
                     Text(
-                        "Time's up",
+                        stringResource(R.string.st_Dashboard_TimerTimesUp),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = c.error,
                     )
                     Text(
-                        if (isLongPressing) "Dismissing..." else "Hold to dismiss",
+                        stringResource(if (isLongPressing) R.string.st_Dashboard_TimerDismissing else R.string.st_Dashboard_TimerHoldToDismiss),
                         style = MaterialTheme.typography.bodySmall,
                         color = c.error.copy(alpha = 0.85f),
                     )
@@ -4738,7 +4937,7 @@ fun PomodoroPillContent(state: PomodoroState, vm: PomodoroViewModel, onNavigate:
             countsUp = false,
         )
         Text(
-            if (state.mode != PomodoroMode.WORK) "Break" else "Focus",
+            stringResource(if (state.mode != PomodoroMode.WORK) R.string.st_Dashboard_PomodoroBreak else R.string.st_PomodoroScreen_g3h4),
             style = MaterialTheme.typography.bodySmall,
             color = c.onSurfaceVariant,
         )
@@ -4803,10 +5002,10 @@ fun RecorderPillContent(state: RecordingState, vm: VoiceRecorderViewModel, onNav
                 )
             }
         },
-        trailing = { PillAction(Icons.Rounded.Stop, c.errorContainer, c.onErrorContainer, { vm.stopRecording() }, contentDescription = "Stop recording") }
+        trailing = { PillAction(Icons.Rounded.Stop, c.errorContainer, c.onErrorContainer, { vm.stopRecording() }, contentDescription = stringResource(R.string.st_Dashboard_StopRecording)) }
     ) {
         Text(
-            if (state.isRecording) "Recording" else "Paused",
+            stringResource(if (state.isRecording) R.string.st_VoiceRecorderScreen_r1e3 else R.string.st_VoiceRecorderScreen_p9a0),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
         )
@@ -4833,9 +5032,11 @@ fun TodoPillContent(tasks: List<com.frerox.toolz.data.todo.TaskEntry>, onNavigat
                 com.frerox.toolz.util.CalendarUtils.isSameDay(it.dueDate, now)
     }
     val label = when {
-        overdueN > 0 -> if (overdueN == 1) "1 overdue" else "$overdueN overdue"
-        dueTodayN > 0 -> if (dueTodayN == 1) "1 due today" else "$dueTodayN due today"
-        else -> "Up next"
+        overdueN > 0 -> if (overdueN == 1) stringResource(R.string.st_Dashboard_TodoOverdueOne)
+            else stringResource(R.string.st_Dashboard_TodoOverdueMany, overdueN)
+        dueTodayN > 0 -> if (dueTodayN == 1) stringResource(R.string.st_Dashboard_TodoDueTodayOne)
+            else stringResource(R.string.st_Dashboard_TodoDueTodayMany, dueTodayN)
+        else -> stringResource(R.string.st_MusicPlayerScreen_un97)
     }
     val labelColor by animateColorAsState(if (overdueN > 0) c.error else c.onSurfaceVariant, DashMotion.effects(), label = "todoLabel")
     val title = best?.title ?: stringResource(R.string.st_Todo_NothingPlanned)
@@ -4879,7 +5080,7 @@ fun CatalogDownloadPillContent(progress: Float, count: Int, onNavigate: (String)
         }
     ) {
         Text(
-            "Downloading · ${(progress * 100).toInt()}%",
+            stringResource(R.string.st_Dashboard_Downloading, (progress * 100).toInt()),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
         )
@@ -4905,7 +5106,7 @@ fun CaffeinatePillContent(ms: Long, onNavigate: (String) -> Unit) {
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             countsUp = true,
         )
-        Text("Awake", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+        Text(stringResource(R.string.st_Dashboard_CaffeinateAwake), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
     }
 }
 
@@ -5028,13 +5229,13 @@ fun ToolDetailSheet(
                         }
                         Column {
                             Text(
-                                text = "Sandbox data active",
+                                text = stringResource(R.string.st_Dashboard_SandboxActive),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Black,
                                 color = cs.onErrorContainer,
                             )
                             Text(
-                                text = "Local fixture data — tap to turn it off",
+                                text = stringResource(R.string.st_Dashboard_SandboxDesc),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onErrorContainer.copy(alpha = 0.62f),
                             )
@@ -5066,13 +5267,13 @@ fun ToolDetailSheet(
                     }
                     Column {
                         Text(
-                            text = if (isPinned) "Remove from pinned" else "Pin tool",
+                            text = stringResource(if (isPinned) R.string.st_Dashboard_UnpinTool else R.string.st_Dashboard_PinTool),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Black,
                             color = cs.onSurface,
                         )
                         Text(
-                            text = if (isPinned) "Pinned to Quick Access" else "Add to Quick Access",
+                            text = stringResource(if (isPinned) R.string.st_Dashboard_PinnedQuickAccess else R.string.st_Dashboard_AddQuickAccess),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant.copy(alpha = 0.62f),
                         )
@@ -5129,13 +5330,13 @@ fun ToolDetailSheet(
                 modifier = Modifier.fillMaxWidth().height(64.dp),
                 shape = DashShape.Card,
             ) {
-                Text("OPEN UTILITY", fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                Text(stringResource(R.string.st_Dashboard_OpenUtility), fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                 Spacer(Modifier.width(DashSpace.S))
                 Icon(Icons.Rounded.ArrowOutward, null, modifier = Modifier.size(20.dp))
             }
 
             TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = DashSpace.Xs)) {
-                Text("DISMISS", fontWeight = FontWeight.Black, color = cs.onSurfaceVariant.copy(alpha = 0.5f))
+                Text(stringResource(R.string.st_SearchScreen_ws_dl_dismiss), fontWeight = FontWeight.Black, color = cs.onSurfaceVariant.copy(alpha = 0.5f))
             }
         }
     }
@@ -5315,9 +5516,9 @@ private fun PreviewScaffold() {
                 }
                 Spacer(Modifier.width(DashSpace.M))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Talk to AI agents", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black)
+                    Text(stringResource(R.string.st_Dashboard_TalkToAi), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black)
                     Text(
-                        "AI Assistant",
+                        stringResource(R.string.st_Dashboard_AiAssistant),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     )

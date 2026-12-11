@@ -94,3 +94,17 @@ object DashMotion {
 fun onAccent(color: Color): Color =
     if (color.luminance() > 0.20f) Color(0xFF1B1408) else Color.White
 
+/**
+ * Resolves a persisted accent hex to a usable opaque [Color]. `0L` means
+ * "no accent chosen" in stored actions and must never render transparent
+ * (Color(0) is fully transparent) — it falls back to the M3 purple used as
+ * the default action accent elsewhere. A hex whose alpha byte was lost
+ * (e.g. a 24-bit RGB value) is forced opaque instead of disappearing.
+ */
+fun resolvedAccent(colorHex: Long): Color {
+    val masked = colorHex and 0xFFFFFFFFL
+    if (masked == 0L) return Color(0xFF6750A4)
+    val color = Color(masked)
+    return if (color.alpha <= 0f) color.copy(alpha = 1f) else color
+}
+
