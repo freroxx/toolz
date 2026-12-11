@@ -43,8 +43,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -84,6 +82,9 @@ import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.navigation.Screen
+import com.frerox.toolz.ui.components.ExpressiveLoadingIndicator
+import com.frerox.toolz.ui.components.SquircleShape
+import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.theme.ToolzTheme
 import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.worker.LivingFramesRenderWorker
@@ -280,7 +281,8 @@ private fun ConfigScreen(
         // Read the binding only after the repository has loaded. Before that,
         // a reconfiguration after process death looked unbound and showed no
         // selected set even though the widget was still attached.
-        selectedId = selectedId ?: repo.boundFrame(appWidgetId)
+        selectedId = loaded.firstOrNull { it.id == selectedId }?.id
+            ?: repo.boundFrame(appWidgetId)?.takeIf { bound -> loaded.any { it.id == bound } }
         covers = withContext(Dispatchers.IO) {
             loaded.associate { frame ->
                 val cover = repo.coverFile(frame.id)
@@ -317,7 +319,7 @@ private fun ConfigScreen(
             val list = frames
             if (list == null) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                    ExpressiveLoadingIndicator()
                 }
             } else if (list.isEmpty()) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -384,7 +386,7 @@ private fun ConfigScreen(
             ) {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.lw_cancel)) }
                 Spacer(Modifier.size(8.dp))
-                Button(
+                ToolzExpressiveButton(
                     onClick = {
                         frames?.firstOrNull { it.id == selectedId }?.let { frame ->
                             bindFailed = !onUse(frame)
@@ -407,7 +409,7 @@ private fun ConfigRow(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val shape = MaterialTheme.shapes.small
+    val shape = SquircleShape
     val isSelected = selected
     val stateDesc = configSummary(frame) +
         (if (isSelected) ", " + stringResource(R.string.lw_selected) else "")
