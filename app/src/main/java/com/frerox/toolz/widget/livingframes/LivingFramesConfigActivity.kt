@@ -215,7 +215,14 @@ class LivingFramesConfigActivity : ComponentActivity() {
                     appWidgetId = appWidgetId,
                     onCancel = { finish() },
                     onUse = { frame ->
-                        if (!repo.bindWidget(appWidgetId, frame.id)) {
+                        // The snapshot frame/widget may have vanished while
+                        // this activity sat in recents: recheck before binding.
+                        val stillExists = repo.get(frame.id) != null
+                        val stillLive = LivingFramesWidgetHelper.allWidgetIdsOrNull(applicationContext)
+                            ?.contains(appWidgetId) != false
+                        if (!stillExists || !stillLive) {
+                            false
+                        } else if (!repo.bindWidget(appWidgetId, frame.id)) {
                             false
                         } else {
                             LivingFramesSlideshow.cancel(applicationContext, appWidgetId)

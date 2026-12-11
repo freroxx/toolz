@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,6 +59,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -130,6 +132,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -227,7 +230,7 @@ private fun LivingDialog(
     BasicAlertDialog(onDismissRequest = onDismiss) {
         val body: @Composable () -> Unit = {
             Column(
-                Modifier.padding(24.dp),
+                Modifier.padding(24.dp).imePadding().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 title()
@@ -283,6 +286,19 @@ fun LivingWidgetsScreen(
     var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
     var pinHelpId by rememberSaveable { mutableStateOf<String?>(null) }
     var showLeaveDialog by rememberSaveable { mutableStateOf(false) }
+
+    // Preview player lives at screen level, not inside the stage list item:
+    // scrolling the stage off-screen must not dispose/release it mid-play.
+    var previewPlayer by remember(selected?.id) { mutableStateOf<MediaPlayer?>(null) }
+    DisposableEffect(selected?.id) {
+        onDispose {
+            previewPlayer?.let {
+                runCatching { if (it.isPlaying) it.stop() }
+                runCatching { it.release() }
+            }
+            previewPlayer = null
+        }
+    }
 
     // Imports, deletes and external pins can change the selected set without
     // going through the library tile. Reset to paused so preview only plays
@@ -701,41 +717,21 @@ fun LivingWidgetsScreen(
         },
         containerColor = Color.Transparent
     ) { padding ->
-        BoxWithConstraints(
+        Box(
             Modifier.fillMaxSize().toolzBackground(),
             contentAlignment = Alignment.TopCenter
         ) {
-            val maxStageHeight = (maxHeight * 0.45f).coerceAtMost(300.dp)
-            Column(
-                Modifier
+            // One scrolling list for the whole screen: the stage is the
+            // first item (it scrolls away), so every setting below stays
+            // reachable at any screen height/font scale. A fixed stage
+            // above a weighted list starved the list to zero height on
+            // short/landscape screens.
+            LazyColumn(
+                modifier = Modifier
                     .widthIn(max = 680.dp)
                     .fillMaxSize()
-                    .padding(top = padding.calculateTopPadding())
-            ) {
-                if (selected != null) {
-                    StageSection(
-                        frame = selected,
-                        viewModel = viewModel,
-                        aspect = aspect,
-                        playing = playing,
-                        performanceMode = performanceMode,
-                        maxStageHeight = maxStageHeight,
-                        placedCount = placed.size,
-                        onAspect = { aspect = it },
-                        onTogglePlay = { playing = !playing },
-                        onRename = {
-                            renameTargetId = selected.id
-                            renameText = selected.name
-                        },
-                        onDetails = { detailsId = selected.id },
-                        onDelete = { deleteTargetId = selected.id }
-                    )
-                }
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .then(if (performanceMode) Modifier else Modifier.fadingEdges(top = 12.dp, bottom = 24.dp)),
+                    .then(if (performanceMode) Modifier else Modifier.fadingEdges(top = 12.dp, bottom = 24.dp))
+                    .padding(top = padding.calculateTopPadding()),
                     contentPadding = PaddingValues(
                         start = 20.dp,
                         end = 20.dp,
@@ -760,7 +756,7 @@ fun LivingWidgetsScreen(
                             }
                         }
 
-                        selected == null -> item {
+                        selected == null -> item(key = "empty") {
                             if (ui.loadFailed) {
                                 LoadFailedCard(onRetry = viewModel::retryLoad)
                             } else {
@@ -778,6 +774,26 @@ fun LivingWidgetsScreen(
                         }
 
                         else -> {
+                            item(key = "stage") {
+                                StageSection(
+                                    frame = selected,
+                                    viewModel = viewModel,
+                                    aspect = aspect,
+                                    playing = playing,
+                                    performanceMode = performanceMode,
+                                    player = previewPlayer,
+                                    onPlayerChange = { previewPlayer = it },
+                                    placedCount = placed.size,
+                                    onAspect = { aspect = it },
+                                    onTogglePlay = { playing = !playing },
+                                    onRename = {
+                                        renameTargetId = selected.id
+                                        renameText = selected.name
+                                    },
+                                    onDetails = { detailsId = selected.id },
+                                    onDelete = { deleteTargetId = selected.id }
+                                )
+                            }
                             item(key = "library") {
                                 Library(
                                     frames = ui.frames,
@@ -828,7 +844,6 @@ fun LivingWidgetsScreen(
                         }
                     }
                 }
-            }
         }
     }
 }
@@ -974,7 +989,8 @@ private fun StageSection(
     aspect: Aspect,
     playing: Boolean,
     performanceMode: Boolean,
-    maxStageHeight: Dp = 300.dp,
+    player: MediaPlayer?,
+    onPlayerChange: (MediaPlayer?) -> Unit,
     placedCount: Int,
     onAspect: (Aspect) -> Unit,
     onTogglePlay: () -> Unit,
@@ -983,10 +999,10 @@ private fun StageSection(
     onDelete: () -> Unit
 ) {
     var retryKey by rememberSaveable(frame.id) { mutableIntStateOf(0) }
-    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    var menuOpen by rememberSaveable(frame.id) { mutableStateOf(false) }
     var tick by rememberSaveable(frame.id) { mutableIntStateOf(0) }
     var soundOn by rememberSaveable(frame.id) { mutableStateOf(false) }
-    var player by remember(frame.id) { mutableStateOf<MediaPlayer?>(null) }
+    var prepared by remember(frame.id) { mutableStateOf(false) }
 
     val playbackFps = LivingFrameEngine.playbackFps(frame)
     val intervalMs = if (frame.isSlideshow) 2_400 else LivingFrameFps.intervalMs(playbackFps)
@@ -1045,20 +1061,11 @@ private fun StageSection(
             if (acc >= intervalNs) {
                 // Advance from the shared tick state (not a local copy) so
                 // scrubbing/restart while playing is never fought back.
-                val advance = (acc / intervalNs).toInt()
+                // Long math: acc/interval can exceed Int range after hours.
+                val advance = ((acc / intervalNs) % steps.size).toInt()
                 acc %= intervalNs
                 tick = (tick.coerceIn(0, steps.lastIndex) + advance) % steps.size
             }
-        }
-    }
-
-    DisposableEffect(frame.id) {
-        onDispose {
-            player?.let {
-                runCatching { if (it.isPlaying) it.stop() }
-                runCatching { it.release() }
-            }
-            player = null
         }
     }
 
@@ -1070,52 +1077,76 @@ private fun StageSection(
         if (!audioUi) {
             if (p != null) runCatching { if (p.isPlaying) p.pause() }
         } else {
-            // syncAudio runs per preview tick; throttle IPC to ~4 Hz.
+            // syncAudio runs per preview tick; throttle all work (including
+            // create retries after a failure) to ~4 Hz.
             val nowNs = System.nanoTime()
-            if (p != null && nowNs - lastAudioSyncNanos < 250_000_000L) return@sync
+            if (nowNs - lastAudioSyncNanos < 250_000_000L) return@sync
             lastAudioSyncNanos = nowNs
-            val targetMs = (tick * intervalMs * frame.speed).toLong()
+            val targetMs = (tick.toLong() * intervalMs * frame.speed).toLong()
             if (p == null) {
                 val path = viewModel.audioFilePath(frame.id)
+                var mpRef: MediaPlayer? = null
                 val created = if (path == null) {
                     null
                 } else {
-                    runCatching {
-                        MediaPlayer().apply {
+                    try {
+                        val mp = MediaPlayer()
+                        mpRef = mp
+                        mp.apply {
                             setDataSource(path)
                             isLooping = true
-                            setOnPreparedListener { mp ->
-                                // The user may have paused/muted/switched sets
-                                // while preparing: never start audio then.
-                                if (soundOn && playing && player === mp) {
-                                val dur = mp.duration.takeIf { it > 0 }
-                                val target = if (dur != null) {
-                                    targetMs.coerceIn(0L, dur.toLong())
-                                } else {
-                                    targetMs.coerceIn(0L, Int.MAX_VALUE.toLong())
+                            setOnPreparedListener(object : MediaPlayer.OnPreparedListener {
+                                override fun onPrepared(preparedMp: MediaPlayer) {
+                                    prepared = true
+                                    // The user may have paused/muted/switched sets
+                                    // (or loop mode) while preparing: never start
+                                    // audio then; target from live tick, not captured.
+                                    val liveTarget =
+                                        (tick.toLong() * intervalMs * frame.speed).toLong()
+                                    if (soundOn && playing && player === preparedMp &&
+                                        frame.loopMode == LivingFrameLoopMode.LOOP
+                                    ) {
+                                        val dur = preparedMp.duration.takeIf { it > 0 }
+                                        val target = if (dur != null) {
+                                            liveTarget.coerceIn(0L, dur.toLong())
+                                        } else {
+                                            liveTarget.coerceIn(0L, Int.MAX_VALUE.toLong())
+                                        }
+                                        runCatching { preparedMp.seekTo(target.toInt()) }
+                                        runCatching {
+                                            val params = preparedMp.playbackParams
+                                            params.speed = frame.speed
+                                            preparedMp.playbackParams = params
+                                        }
+                                        runCatching { preparedMp.start() }
+                                    }
                                 }
-                                runCatching { mp.seekTo(target.toInt()) }
-                                runCatching {
-                                    val params = mp.playbackParams
-                                    params.speed = frame.speed
-                                    mp.playbackParams = params
+                            })
+                            setOnErrorListener(object : MediaPlayer.OnErrorListener {
+                                override fun onError(errMp: MediaPlayer, what: Int, extra: Int): Boolean {
+                                    prepared = false
+                                    runCatching { errMp.release() }
+                                    if (player === errMp) onPlayerChange(null)
+                                    return true
                                 }
-                                runCatching { mp.start() }
-                                }
-                            }
-                            setOnErrorListener { mp, _, _ ->
-                                runCatching { mp.release() }
-                                if (player === mp) player = null
-                                true
-                            }
+                            })
                         }
-                    }.getOrNull()
+                    } catch (t: Throwable) {
+                        runCatching { mpRef?.release() }
+                        null
+                    }
                 }
                 if (created != null) {
-                    player = created
-                    runCatching { created.prepareAsync() }
+                    prepared = false
+                    onPlayerChange(created)
+                    try {
+                        created.prepareAsync()
+                    } catch (t: Throwable) {
+                        runCatching { created.release() }
+                        onPlayerChange(null)
+                    }
                 }
-            } else {
+            } else if (prepared) {
                 val dur = runCatching { p.duration }.getOrNull()?.takeIf { it > 0 }
                 val target = if (dur != null) targetMs.coerceIn(0L, dur.toLong()) else targetMs
                 val drift = runCatching { kotlin.math.abs(p.currentPosition - target) }.getOrDefault(0L)
@@ -1135,8 +1166,7 @@ private fun StageSection(
     }
     LaunchedEffect(playing, soundOn, tick) { syncAudio() }
 
-    val stageH = (LocalConfiguration.current.screenHeightDp * 0.38f).coerceIn(200f, 300f).dp
-        .coerceAtMost(maxStageHeight)
+    val stageH = (LocalConfiguration.current.screenHeightDp * 0.38f).coerceIn(140f, 300f).dp
     val sizeSpec: AnimationSpec<Dp> = if (performanceMode) {
         tween(0)
     } else {
@@ -1152,7 +1182,6 @@ private fun StageSection(
     val canPlay = frame.isAnimated || frame.isSlideshow
 
     Column(
-        Modifier.padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1237,13 +1266,11 @@ private fun StageSection(
                                     .fillMaxSize()
                                     .then(
                                         if (canPlay) {
-                                            Modifier.clickable(
-                                                onClickLabel = stringResource(
-                                                    if (playing) R.string.lw_pause_preview
-                                                    else R.string.lw_play_preview
-                                                ),
-                                                onClick = onTogglePlay
-                                            )
+                                            // Touch target only: the labelled Play/Pause
+                                            // button below is the single TalkBack stop
+                                            // for this action.
+                                            Modifier.clickable(onClick = onTogglePlay)
+                                                .clearAndSetSemantics { }
                                         } else {
                                             Modifier
                                         }
@@ -1299,7 +1326,7 @@ private fun StageSection(
                 IconButton(onClick = { tick = 0 }) {
                     Icon(
                         Icons.Rounded.Refresh,
-                        contentDescription = stringResource(R.string.lw_refresh_widget)
+                        contentDescription = stringResource(R.string.lw_restart_preview)
                     )
                 }
                 if (frame.hasAudio && frame.loopMode == LivingFrameLoopMode.LOOP) {
@@ -1307,8 +1334,7 @@ private fun StageSection(
                         if (soundOn) R.string.lw_preview_audio_toggle else R.string.lw_clip_sound
                     )
                     IconButton(
-                        onClick = { soundOn = !soundOn },
-                        modifier = Modifier.semantics { stateDescription = soundDesc }
+                        onClick = { soundOn = !soundOn }
                     ) {
                         Icon(
                             if (soundOn) Icons.AutoMirrored.Rounded.VolumeUp
@@ -1697,8 +1723,8 @@ private fun ImportQualityRow(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onToggle)
-                    .semantics { stateDescription = qualityToggleDescription }
+                    .clickable(onClickLabel = qualityToggleDescription, onClick = onToggle)
+                    .semantics(mergeDescendants = true) { stateDescription = qualityToggleDescription }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1926,7 +1952,13 @@ private fun ClipSheet(
     var includeAudio by rememberSaveable(pending.uri.toString()) { mutableStateOf(true) }
 
     val nativeFps = if (pending.fps > 0f) LivingFrameFps.snap(pending.fps) else 30
-    var chosenFps by rememberSaveable(pending.uri.toString()) { mutableIntStateOf(nativeFps) }
+    // Snap the initial choice into the capture-choice set so the chips never
+    // highlight a value different from the one actually used.
+    var chosenFps by rememberSaveable(pending.uri.toString()) {
+        mutableIntStateOf(
+            CAPTURE_FPS_CHOICES.minByOrNull { kotlin.math.abs(it - nativeFps) } ?: nativeFps
+        )
+    }
     var advanced by rememberSaveable(pending.uri.toString()) { mutableStateOf(false) }
     // The preset and the 900-frame ceiling both cap what can be captured;
     // show the real rate instead of pretending 60 fps was stored.
@@ -1963,7 +1995,13 @@ private fun ClipSheet(
 
     ModalBottomSheet(
         onDismissRequest = onCancel,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        // Reject swipe-to-hidden: the sheet body scrolls, and a downward
+        // swipe at scroll-top would otherwise dismiss and lose the trim.
+        // Dismissal is via the explicit Cancel button below.
+        sheetState = rememberModalBottomSheetState(
+            confirmValueChange = { it != androidx.compose.material3.SheetValue.Hidden },
+            skipPartiallyExpanded = true
+        )
     ) {
         Column(
             Modifier
@@ -2069,7 +2107,14 @@ private fun ClipSheet(
 
                 if (pending.hasAudio) {
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = includeAudio,
+                                role = androidx.compose.ui.semantics.Role.Switch,
+                                onValueChange = { includeAudio = it }
+                            )
+                            .semantics(mergeDescendants = true) { },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -2077,10 +2122,13 @@ private fun ClipSheet(
                             style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.weight(1f)
                         )
-                        ExpressiveSwitch(
-                            checked = includeAudio,
-                            onCheckedChange = { includeAudio = it }
-                        )
+                        Spacer(Modifier.width(12.dp))
+                        Box(Modifier.clearAndSetSemantics { }) {
+                            ExpressiveSwitch(
+                                checked = includeAudio,
+                                onCheckedChange = { includeAudio = it }
+                            )
+                        }
                     }
                 } else {
                     Text(
@@ -2158,11 +2206,20 @@ private fun ClipSheet(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            ToolzExpressiveButton(
-                onClick = { onConfirm(startMs, lengthMs, effectiveFps, sheetQuality, includeAudio) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(stringResource(R.string.lw_clip_create), fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 56.dp)) {
+                    Text(stringResource(R.string.lw_cancel))
+                }
+                ToolzExpressiveButton(
+                    onClick = { onConfirm(startMs, lengthMs, effectiveFps, sheetQuality, includeAudio) },
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp)
+                ) {
+                    Text(stringResource(R.string.lw_clip_create), fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }

@@ -970,7 +970,7 @@ class LivingFrameEngineTest {
         fun frame(milli: Int) = LivingFrame(
             id = "m$milli", name = "x", type = LivingFrameType.VIDEO,
             frameCount = 100, width = 100, height = 100,
-            fps = 60, speed = 1f, capturedFpsMilli = milli
+            fps = 60, speed = 1f, capturedFpsMilli = milli.toLong()
         )
         assertEquals(24, LivingFrameEngine.playbackFps(frame(23_976)))
         assertEquals(25, LivingFrameEngine.playbackFps(frame(25_000)))

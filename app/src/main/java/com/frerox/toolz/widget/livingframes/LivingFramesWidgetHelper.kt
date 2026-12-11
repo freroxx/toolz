@@ -607,6 +607,10 @@ object LivingFramesWidgetHelper {
                             )
                         }
                     )
+                    // A slow render must not push a set the user deleted or
+                    // edited while it was decoding: the edit enqueues its
+                    // own re-render, and VM delete pushes the placeholder.
+                    if (!stillBoundTo(repo, appWidgetId, frame)) return false
                     mgr.updateAppWidget(appWidgetId, views)
                     writeInfo(
                         context, appWidgetId,
@@ -650,7 +654,7 @@ object LivingFramesWidgetHelper {
         // Static was impossible or rejected. Streaming still beats a blank
         // widget, and its last-frame miss fallback avoids a jump to frame 0.
         val streamError = tryStreaming(
-            context, appWidgetId, frame, outW, outH,
+            context, repo, appWidgetId, frame, outW, outH,
             displayFps, baseSteps.size, streamStart, audioAvailable
         )
         if (streamError == null) {
@@ -739,6 +743,7 @@ object LivingFramesWidgetHelper {
                         startIndex = index
                     )
                 )
+                if (!stillBoundTo(repo, appWidgetId, frame)) return false
                 AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, views)
                 writeInfo(
                     context, appWidgetId,
@@ -869,6 +874,7 @@ object LivingFramesWidgetHelper {
                     context, views, appWidgetId, frame,
                     pauseIntent(context, appWidgetId, step, index)
                 )
+                if (!stillBoundTo(repo, appWidgetId, frame)) return false
                 AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, views)
                 writeInfo(
                     context, appWidgetId,
@@ -1055,6 +1061,7 @@ object LivingFramesWidgetHelper {
      */
     private suspend fun tryStreaming(
         context: Context,
+        repo: LivingFramesRepository,
         appWidgetId: Int,
         frame: LivingFrame,
         outW: Int,
@@ -1092,6 +1099,7 @@ object LivingFramesWidgetHelper {
                     startIndex = startIndex
                 )
             )
+            if (!stillBoundTo(repo, appWidgetId, frame)) return "rebound"
             AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, views)
             AppWidgetManager.getInstance(context)
                 .notifyAppWidgetViewDataChanged(appWidgetId, R.id.living_frame_flip)
@@ -1124,6 +1132,17 @@ object LivingFramesWidgetHelper {
         }
         return error
     }
+
+    /**
+     * True while [frame] is still exactly what this widget is bound to.
+     * Checked right before every push: a render that started before a
+     * delete/rebind/edit must not overwrite the newer state.
+     */
+    internal fun stillBoundTo(
+        repo: LivingFramesRepository,
+        appWidgetId: Int,
+        frame: LivingFrame
+    ): Boolean = repo.boundFrame(appWidgetId) == frame.id && repo.get(frame.id) == frame
 
     /** Binds (if needed) and pushes one widget. The single entry point for every refresh path. */
     suspend fun refresh(

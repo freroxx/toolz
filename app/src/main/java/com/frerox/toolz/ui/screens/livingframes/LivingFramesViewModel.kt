@@ -581,14 +581,35 @@ class LivingFramesViewModel @Inject constructor(
     // -- in-app preview ------------------------------------------------------------------------------------
 
     private val previewLru = LinkedHashMap<String, ImageBitmap>(32, 0.75f, true)
+    private val previewLruSizes = HashMap<String, Long>()
     private var previewLruBytes = 0L
 
     private fun clearPreviewCacheFor(id: String) {
         synchronized(previewLru) {
             val keys = previewLru.keys.filter { it.startsWith("$id:") }
             keys.forEach { key ->
-                previewLru.remove(key)?.let { previewLruBytes -= it.asAndroidBitmap().byteCount.toLong() }
+                previewLru.remove(key)
+                previewLruBytes -= previewLruSizes.remove(key) ?: 0L
             }
+        }
+    }
+
+    /** Inserts [bmp] (recycling it if a concurrent decode already cached [key]). */
+    private fun cachePreview(key: String, bmp: ImageBitmap, bytes: Long): ImageBitmap {
+        synchronized(previewLru) {
+            previewLru[key]?.let { existing ->
+                runCatching { bmp.asAndroidBitmap().recycle() }
+                return existing
+            }
+            previewLru.put(key, bmp)
+            previewLruSizes[key] = bytes
+            previewLruBytes += bytes
+            while (previewLruBytes > PREVIEW_CACHE_BUDGET_BYTES && previewLru.isNotEmpty()) {
+                val eldest = previewLru.entries.first()
+                previewLru.remove(eldest.key)
+                previewLruBytes -= previewLruSizes.remove(eldest.key) ?: 0L
+            }
+            return bmp
         }
     }
 
@@ -601,33 +622,29 @@ class LivingFramesViewModel @Inject constructor(
         val idx = sourceIndex.coerceIn(0, frame.frameCount - 1)
         val key = "${frame.id}:${frame.createdAt}:$idx:$side"
         synchronized(previewLru) { previewLru[key]?.let { return it } }
-        val bmp = try {
+        var decoded: ImageBitmap? = null
+        var decodedBytes = 0L
+        try {
             withContext(Dispatchers.IO) {
                 val src = repo.decodeAtLeast(frame.id, idx, side) ?: return@withContext null
-                capSide(src, side).asImageBitmap()
+                val capped = capSide(src, side)
+                decodedBytes = capped.byteCount.toLong()
+                decoded = capped.asImageBitmap()
+                decoded
             }
         } catch (e: CancellationException) {
+            // Cancellation lands at the withContext boundary after the
+            // (non-interruptible) decode finished: cache the paid-for bitmap
+            // before propagating so fast scrubbing does not thrash.
+            decoded?.let { bmp -> withContext(kotlinx.coroutines.NonCancellable) { cachePreview(key, bmp, decodedBytes) } }
             throw e
         } catch (t: Throwable) {
             // A decode OOM must degrade to the unavailable placeholder, not
             // crash the preview coroutine (or the prefetch loop feeding it).
             return null
-        } ?: return null
-        // Cache even if the caller was cancelled mid-decode: the bitmap is
-        // already paid for, and discarding it made slow previews thrash.
-        withContext(kotlinx.coroutines.NonCancellable) {
-            synchronized(previewLru) {
-                previewLru[key]?.let { return@withContext }
-                previewLru.put(key, bmp)?.let { previewLruBytes -= it.asAndroidBitmap().byteCount.toLong() }
-                previewLruBytes += bmp.asAndroidBitmap().byteCount.toLong()
-                while (previewLruBytes > PREVIEW_CACHE_BUDGET_BYTES && previewLru.isNotEmpty()) {
-                    val eldest = previewLru.entries.first()
-                    previewLru.remove(eldest.key)
-                    previewLruBytes -= eldest.value.asAndroidBitmap().byteCount.toLong()
-                }
-            }
         }
-        return bmp
+        val bmp = decoded ?: return null
+        return withContext(kotlinx.coroutines.NonCancellable) { cachePreview(key, bmp, decodedBytes) }
     }
 
     private fun capSide(bmp: Bitmap, side: Int): Bitmap {

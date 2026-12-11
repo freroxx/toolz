@@ -186,11 +186,14 @@ internal fun <T> ChoiceChips(
     label: @Composable (T) -> String,
     onSelect: (T) -> Unit
 ) {
-    LazyRow(
+    // FlowRow, not a nested LazyRow: horizontal chip rows inside the vertical
+    // list stole diagonal scrolls and made the screen feel stuck.
+    androidx.compose.foundation.layout.FlowRow(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(options) { option ->
+        options.forEach { option ->
             ExpressiveFilterChip(
                 selected = option == selected,
                 onClick = { onSelect(option) },
@@ -612,7 +615,7 @@ private fun renderSummary(w: PlacedWidget): String {
 
 @Composable
 internal fun StoragePanel(storage: LivingFramesStorage, cleaning: Boolean, onCleanup: () -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable("lw_storage_expanded") { mutableStateOf(false) }
     val used = stringResource(
         R.string.lw_storage_used,
         LivingFramesRepository.formatBytes(storage.usedBytes)

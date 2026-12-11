@@ -72,8 +72,8 @@ class LivingFramesAudioService : Service() {
                 val sourceUri = intent.getStringExtra(EXTRA_SOURCE_URI).orEmpty()
                 val positionMs = intent.getLongExtra(EXTRA_POSITION_MS, 0L)
                 if (frameId.isNullOrBlank()) {
-                    stopPlayback()
-                    stopSelf()
+                    // No-op: never kill another widget's playback for a bad tap.
+                    if (player == null) stopSelf()
                     return START_NOT_STICKY
                 }
                 if (activeFrameId == frameId) {
@@ -85,8 +85,7 @@ class LivingFramesAudioService : Service() {
                 val file = audioFileFor(frameId)?.takeIf { it.isFile }
                 val uri = if (file == null && sourceUri.isNotBlank()) runCatching { Uri.parse(sourceUri) }.getOrNull() else null
                 if (file == null && uri == null) {
-                    stopPlayback()
-                    stopSelf()
+                    if (player == null) stopSelf()
                     return START_NOT_STICKY
                 }
                 startPlayback(frameId, file, uri, speed, title, positionMs)
@@ -113,17 +112,18 @@ class LivingFramesAudioService : Service() {
         title: String,
         positionMs: Long = 0L
     ) {
-        stopPlayback()
-        LivingFramesAudioPlayer.stop()
-        pendingPositionMs = positionMs.coerceAtLeast(0L)
-        focusRequest = requestFocus()
-        if (Build.VERSION.SDK_INT >= 26 && focusRequest == null) {
-            // Another app owns audio focus (call, navigation, ...): stay silent
-            // rather than playing over it.
+        // Request focus BEFORE stopping current playback: a denied request
+        // must not silence the widget that is currently playing.
+        val newFocus = requestFocus()
+        if (Build.VERSION.SDK_INT >= 26 && newFocus == null) {
             Log.w(TAG, "Audio focus denied; not starting widget audio")
             stopSelf()
             return
         }
+        stopPlayback()
+        LivingFramesAudioPlayer.stop()
+        focusRequest = newFocus
+        pendingPositionMs = positionMs.coerceAtLeast(0L)
         ensureChannel()
         val notification = buildNotification(title)
         try {
@@ -157,34 +157,43 @@ class LivingFramesAudioService : Service() {
             }
             mp.isLooping = false
             mp.setOnPreparedListener { prepared ->
-                runCatching {
-                    val duration = prepared.duration
-                    if (duration > 0) {
-                        prepared.seekTo(
-                            pendingPositionMs.coerceIn(0L, (duration - 1).toLong()).toInt()
-                        )
+                // Stale callbacks from a replaced player must not start/stop
+                // the current one; focus may have been lost while preparing.
+                if (player === prepared && !pausedForFocus) {
+                    runCatching {
+                        val duration = prepared.duration
+                        if (duration > 0) {
+                            prepared.seekTo(
+                                pendingPositionMs.coerceIn(0L, (duration - 1).toLong()).toInt()
+                            )
+                        }
+                        applyPlaybackSpeed(prepared, speed)
+                        prepared.start()
                     }
-                    applyPlaybackSpeed(prepared, speed)
-                    prepared.start()
                 }
             }
             mp.setOnCompletionListener { completed ->
-                runCatching {
-                    completed.seekTo(0)
-                    completed.start()
+                if (player === completed && !pausedForFocus) {
+                    runCatching {
+                        completed.seekTo(0)
+                        completed.start()
+                    }
                 }
             }
-            mp.setOnErrorListener { _, _, _ ->
-                stopPlayback()
-                stopSelf()
+            mp.setOnErrorListener { errMp, _, _ ->
+                if (player === errMp) {
+                    stopPlayback()
+                    stopSelf()
+                }
                 true
             }
             player = mp
             activeFrameId = frameId
+            companionActiveFrameId = frameId
             mp.prepareAsync()
         } catch (t: Throwable) {
             Log.w(TAG, "Failed to play widget audio", t)
-            runCatching { mp.release() }
+            stopPlayback()
             stopSelf()
         }
     }
@@ -202,8 +211,13 @@ class LivingFramesAudioService : Service() {
             .setAudioAttributes(attributes)
             .setOnAudioFocusChangeListener { change ->
                 when (change) {
-                    AudioManager.AUDIOFOCUS_LOSS,
-                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                    AudioManager.AUDIOFOCUS_LOSS -> {
+                        // Permanent loss: stop entirely instead of zombie-looping paused.
+                        stopPlayback()
+                        stopSelf()
+                    }
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                         pausedForFocus = true
                         runCatching { if (player?.isPlaying == true) player?.pause() }
                     }
@@ -227,6 +241,8 @@ class LivingFramesAudioService : Service() {
 
     private fun stopPlayback() {
         activeFrameId = null
+        companionActiveFrameId = null
+        pausedForFocus = false
         pendingPositionMs = 0L
         focusRequest?.let { abandonFocus(it) }
         focusRequest = null
@@ -279,6 +295,11 @@ class LivingFramesAudioService : Service() {
     }
 
     companion object {
+        /** Mirrors the playing frame so tap receivers can toggle off without loading the library. */
+        @Volatile
+        var companionActiveFrameId: String? = null
+            private set
+
         private const val TAG = "LivingFramesAudio"
         private const val CHANNEL_ID = "living_frames_audio"
         private const val NOTIFICATION_ID = 42091
@@ -344,8 +365,8 @@ object LivingFramesAudioPlayer {
     fun play(context: Context, frameId: String, file: File, speed: Float, positionMs: Long) {
         playerContext = context.applicationContext
         synchronized(lock) {
-            stop()
-            // Respect other apps' audio (calls, navigation): no focus, no play.
+            // Focus first: a denied request must not kill current playback.
+            var newFocus: AudioFocusRequest? = null
             if (Build.VERSION.SDK_INT >= 26) {
                 val manager = context.getSystemService(AudioManager::class.java) ?: return
                 val attributes = AudioAttributes.Builder()
@@ -356,8 +377,9 @@ object LivingFramesAudioPlayer {
                     .setAudioAttributes(attributes)
                     .setOnAudioFocusChangeListener { change ->
                         when (change) {
-                            AudioManager.AUDIOFOCUS_LOSS,
-                            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                            AudioManager.AUDIOFOCUS_LOSS -> stop()
+                            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+                            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                                 pausedForFocus = true
                                 runCatching { if (player?.isPlaying == true) player?.pause() }
                             }
@@ -373,8 +395,10 @@ object LivingFramesAudioPlayer {
                 if (manager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                     return
                 }
-                focusRequest = request
+                newFocus = request
             }
+            stop()
+            focusRequest = newFocus
             val mp = MediaPlayer()
             try {
                 mp.setAudioAttributes(
@@ -386,25 +410,29 @@ object LivingFramesAudioPlayer {
                 mp.setDataSource(file.absolutePath)
                 mp.isLooping = false
                 mp.setOnPreparedListener { prepared ->
-                    runCatching {
-                        val duration = prepared.duration
-                        if (duration > 0) {
-                            prepared.seekTo(
-                                positionMs.coerceIn(0L, (duration - 1).toLong()).toInt()
-                            )
+                    if (player === prepared && !pausedForFocus) {
+                        runCatching {
+                            val duration = prepared.duration
+                            if (duration > 0) {
+                                prepared.seekTo(
+                                    positionMs.coerceIn(0L, (duration - 1).toLong()).toInt()
+                                )
+                            }
+                            applyPlaybackSpeed(prepared, speed)
+                            prepared.start()
                         }
-                        applyPlaybackSpeed(prepared, speed)
-                        prepared.start()
                     }
                 }
                 mp.setOnCompletionListener { completed ->
-                    runCatching {
-                        completed.seekTo(0)
-                        completed.start()
+                    if (player === completed && !pausedForFocus) {
+                        runCatching {
+                            completed.seekTo(0)
+                            completed.start()
+                        }
                     }
                 }
-                mp.setOnErrorListener { _, _, _ ->
-                    stop()
+                mp.setOnErrorListener { errMp, _, _ ->
+                    if (player === errMp) stop()
                     true
                 }
                 player = mp
@@ -441,11 +469,13 @@ object LivingFramesAudioPlayer {
     }
 
     fun toggle(context: Context, frameId: String, file: File, speed: Float, positionMs: Long) {
-        if (activeFrameId == frameId) {
-            stop()
-        } else {
-            stop()
-            play(context, frameId, file, speed, positionMs)
+        // Atomic check-and-act: two rapid taps must toggle, not restart.
+        synchronized(lock) {
+            if (activeFrameId == frameId) {
+                stop()
+            } else {
+                play(context, frameId, file, speed, positionMs)
+            }
         }
     }
 }

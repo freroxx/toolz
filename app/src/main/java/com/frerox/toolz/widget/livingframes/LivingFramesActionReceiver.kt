@@ -68,6 +68,22 @@ class LivingFramesActionReceiver : BroadcastReceiver() {
         if (id <= 0) return
         val frameId = intent.getStringExtra(LivingFramesWidgetHelper.EXTRA_FRAME_ID).orEmpty()
         if (frameId.isBlank()) return
+        // Toggle-off must work even if the set was deleted/retargeted since
+        // the push: stop any active player for this frame BEFORE validation.
+        if (LivingFramesAudioService.companionActiveFrameId == frameId) {
+            runCatching {
+                context.startService(
+                    android.content.Intent(context, LivingFramesAudioService::class.java).apply {
+                        action = LivingFramesAudioService.ACTION_STOP
+                    }
+                )
+            }
+            return
+        }
+        if (LivingFramesAudioPlayer.activeFrameId == frameId) {
+            LivingFramesAudioPlayer.stop()
+            return
+        }
         val speed = intent.getFloatExtra(
             LivingFramesWidgetHelper.EXTRA_SPEED, LivingFrameSpeed.DEFAULT
         )
@@ -91,7 +107,7 @@ class LivingFramesActionReceiver : BroadcastReceiver() {
                 LivingFramesWidgetHelper.EXTRA_AUDIO_STEP_COUNT, 0
             )
             if (stepCount <= 0) return
-            val index = ((info.startIndex + elapsed / interval) % stepCount).toInt()
+            val index = ((Math.floorMod(info.startIndex, stepCount) + elapsed / interval) % stepCount).toInt()
             positionMs = index * interval
         }
         val audioPosMs = (positionMs * speed).toLong().coerceAtLeast(0L)
@@ -293,9 +309,22 @@ class LivingFramesActionReceiver : BroadcastReceiver() {
                     if (unbound.size == 1) unbound.single()
                     else AppWidgetManager.INVALID_APPWIDGET_ID
                 }
-                if (target != AppWidgetManager.INVALID_APPWIDGET_ID && r.bindWidget(target, frameId)) {
-                    LivingFramesWidgetHelper.clearPendingPin(context)
-                    LivingFramesRenderWorker.enqueue(context, target)
+                if (target != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    val existing = r.boundFrame(target)
+                    if (existing != null && existing != frameId) {
+                        // Delayed callback for a widget the user already
+                        // configured with another set: never overwrite it.
+                        LivingFramesWidgetHelper.clearPendingPin(context)
+                    } else if (r.bindWidget(target, frameId)) {
+                        if (existing == frameId) {
+                            // Rebind of the same set: drop stale per-widget state.
+                            LivingFramesSlideshow.cancel(context, target)
+                            LivingFramesPause.clear(context, target)
+                            LivingFramesWidgetHelper.clearInfo(context, target)
+                        }
+                        LivingFramesWidgetHelper.clearPendingPin(context)
+                        LivingFramesRenderWorker.enqueue(context, target)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e

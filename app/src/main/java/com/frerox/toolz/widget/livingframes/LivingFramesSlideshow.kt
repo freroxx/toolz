@@ -75,6 +75,7 @@ object LivingFramesSlideshow {
         )
     }
 
+    @Synchronized
     fun schedule(context: Context, appWidgetId: Int, intervalMin: Int) {
         val mins = intervalMin.coerceIn(1, 1440)
         val next = System.currentTimeMillis() + mins * 60_000L
@@ -153,13 +154,16 @@ object LivingFramesSlideshow {
     fun migrate(context: Context, oldId: Int, newId: Int) {
         if (oldId == newId) return
         val p = prefs(context)
-        val mins = p.getInt("mins_$oldId", 0)
-        val next = p.getLong("next_$oldId", 0L)
-        val pos = p.getInt("pos_$oldId", 0)
-        p.edit()
-            .putInt("mins_$newId", mins)
-            .putLong("next_$newId", next)
-            .putInt("pos_$newId", pos)
+        // Copy only keys the old id actually has: writing zero defaults over
+        // the new id would clobber state it may already own.
+        val mins = if (p.contains("mins_$oldId")) p.getInt("mins_$oldId", 0) else null
+        val next = if (p.contains("next_$oldId")) p.getLong("next_$oldId", 0L) else null
+        val pos = if (p.contains("pos_$oldId")) p.getInt("pos_$oldId", 0) else null
+        val editor = p.edit()
+        mins?.let { editor.putInt("mins_$newId", it) }
+        next?.let { editor.putLong("next_$newId", it) }
+        pos?.let { editor.putInt("pos_$newId", it) }
+        editor
             .remove("mins_$oldId")
             .remove("next_$oldId")
             .remove("pos_$oldId")
@@ -168,7 +172,7 @@ object LivingFramesSlideshow {
             context.getSystemService(AlarmManager::class.java)?.cancel(pending(context, oldId))
         } catch (_: Exception) {
         }
-        if (next > 0L) {
+        if (next != null && next > 0L) {
             armAt(context, newId, next)
         }
     }
