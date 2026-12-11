@@ -347,7 +347,7 @@ private class LivingFramesFactory(
         s.cursor.set(pos)
         // Start the workers before we spend time on an inline decode.
         schedule(s)
-        val fresh = obtain(s, s.steps[pos], MISS_WAIT_MS)
+        val fresh = obtain(s, s.steps[pos], MISS_WAIT_MS, allowInline = last == null)
         if (fresh == null) s.stats.stale.incrementAndGet()
         val bitmap = fresh ?: last
         if (bitmap != null) last = bitmap
@@ -362,14 +362,15 @@ private class LivingFramesFactory(
     private fun obtain(
         s: Session,
         step: LivingFrameEngine.DisplayStep,
-        waitMs: Long
+        waitMs: Long,
+        allowInline: Boolean = true
     ): Bitmap? {
         s.lock.withLock {
             s.cache[step]?.let {
                 s.stats.hit.incrementAndGet()
                 return it
             }
-            if (!s.pending.add(step)) {
+            if (step in s.pending) {
                 s.stats.waited.incrementAndGet()
                 var nanos = TimeUnit.MILLISECONDS.toNanos(waitMs)
                 try {
@@ -381,6 +382,8 @@ private class LivingFramesFactory(
                 }
                 return s.cache[step]
             }
+            if (!allowInline) return null
+            s.pending.add(step)
         }
         s.stats.inlineMisses.incrementAndGet()
         return complete(s, step)
@@ -481,7 +484,8 @@ private class LivingFramesFactory(
                 densityY = s.densityY,
                 mix = step.mix,
                 rgb565 = s.rgb565,
-                soft = s.frame.loopTransition == LivingFrameLoopTransition.BLUR
+                soft = s.frame.loopTransition == LivingFrameLoopTransition.BLUR,
+                transition = s.frame.loopTransition
             )
         } finally {
             runCatching { if (!from.isRecycled) from.recycle() }
@@ -587,7 +591,7 @@ private class LivingFramesFactory(
         val n = s.steps.size
         val c = s.cursor.get()
         s.lock.withLock {
-            for (offset in 1..s.ahead) {
+            for (offset in 0..s.ahead) {
                 val step = s.steps[(c + offset) % n]
                 if (!s.cache.containsKey(step) && s.pending.add(step)) {
                     return step
@@ -646,7 +650,7 @@ private class LivingFramesFactory(
 
     private companion object {
         const val TAG = "LivingFramesRVS"
-        const val WORKERS = 2
+        const val WORKERS = 3
         const val MB = 1024L * 1024L
 
         /** Total bitmap cache across all Living Widgets, split per widget. */
@@ -660,12 +664,12 @@ private class LivingFramesFactory(
         const val HOST_FRAME_BYTES = 2L * MB / 6L
 
         const val MIN_WINDOW = 8
-        const val MAX_WINDOW = 64
-        const val MIN_AHEAD = 4
-        const val MAX_AHEAD = 24
-        const val PREFETCH_SECONDS = 0.6
+        const val MAX_WINDOW = 72
+        const val MIN_AHEAD = 6
+        const val MAX_AHEAD = 96
+        const val PREFETCH_SECONDS = 1.4
 
-        /** How long a miss waits on an in-flight decode before decoding itself. */
+        /** Keep getViewAt fast so AdapterViewFlipper never stalls its flip clock. */
         const val MISS_WAIT_MS = 100L
         const val FIRST_FRAME_WAIT_MS = 2_000L
 

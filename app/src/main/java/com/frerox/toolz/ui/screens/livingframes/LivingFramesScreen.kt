@@ -23,15 +23,12 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -79,6 +76,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Photo
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Tune
@@ -113,6 +111,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -151,18 +150,26 @@ import com.frerox.toolz.data.livingframes.LivingFrameEngine
 import com.frerox.toolz.data.livingframes.LivingFrameEstimate
 import com.frerox.toolz.data.livingframes.LivingFrameFit
 import com.frerox.toolz.data.livingframes.LivingFrameFps
+import com.frerox.toolz.data.livingframes.LivingFrameLoopMode
+import android.appwidget.AppWidgetManager
+import android.media.MediaPlayer
+import android.net.Uri
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import com.frerox.toolz.data.livingframes.LivingFrameLoopTransition
 import com.frerox.toolz.data.livingframes.LivingFrameQuality
-import com.frerox.toolz.data.livingframes.LivingFrameSpeed
 import com.frerox.toolz.data.livingframes.LivingFrameType
 import com.frerox.toolz.data.livingframes.LivingFramesRepository
 import com.frerox.toolz.ui.components.ExpressiveCard
+import com.frerox.toolz.ui.components.ExpressiveSwitch
 import com.frerox.toolz.ui.components.ExtraLargeExpressiveShape
 import com.frerox.toolz.ui.components.ExpressiveLoadingIndicator
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
 import com.frerox.toolz.ui.components.LargeExpressiveShape
 import com.frerox.toolz.ui.components.SmallExpressiveShape
 import com.frerox.toolz.ui.components.SquircleShape
-import com.frerox.toolz.ui.components.StaggeredEntrance
 import com.frerox.toolz.ui.components.ToolzConnectedButtonGroup
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.fadingEdges
@@ -171,7 +178,6 @@ import com.frerox.toolz.ui.liquidglass.LiquidGlassDialogContainer
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
-import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -205,13 +211,7 @@ private enum class Aspect(
     TALL(R.string.lw_aspect_tall, 0.5f, 156f)
 }
 
-private val CAPTURE_FPS_CHOICES = listOf(15, 24, 30, 60)
-
-private data class PreviewState(
-    val loading: Boolean,
-    val frames: List<ImageBitmap>,
-    val skipped: Int = 0
-)
+private val CAPTURE_FPS_CHOICES = listOf(15, 24, 25, 30, 50, 60)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -264,7 +264,6 @@ fun LivingWidgetsScreen(
     onBack: () -> Unit,
     viewModel: LivingFramesViewModel = hiltViewModel()
 ) {
-    val vib = LocalVibrationManager.current
     val performanceMode = LocalPerformanceMode.current
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val placed by viewModel.placed.collectAsStateWithLifecycle()
@@ -279,16 +278,16 @@ fun LivingWidgetsScreen(
     var deleteTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var renameTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var renameText by rememberSaveable { mutableStateOf("") }
-    var playing by rememberSaveable { mutableStateOf(true) }
+    var playing by rememberSaveable { mutableStateOf(false) }
     var aspect by rememberSaveable { mutableStateOf(Aspect.SQUARE) }
     var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
     var pinHelpId by rememberSaveable { mutableStateOf<String?>(null) }
     var showLeaveDialog by rememberSaveable { mutableStateOf(false) }
 
     // Imports, deletes and external pins can change the selected set without
-    // going through the library tile. Start every new set playing; a paused
-    // state belongs to the set it was paused on.
-    LaunchedEffect(selected?.id) { playing = true }
+    // going through the library tile. Reset to paused so preview only plays
+    // when the user chooses to play it.
+    LaunchedEffect(selected?.id) { playing = false }
 
     LaunchedEffect(Unit) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
 
@@ -326,7 +325,6 @@ fun LivingWidgetsScreen(
     }
 
     fun pick(source: Source) {
-        vib?.vibrateClick()
         showSources = false
         when (source) {
             Source.GIF -> gifPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -337,7 +335,11 @@ fun LivingWidgetsScreen(
     }
 
     fun pin(frame: LivingFrame) {
-        vib?.vibrateLongClick()
+        val mgr = context.getSystemService(AppWidgetManager::class.java)
+        if (mgr == null || !mgr.isRequestPinAppWidgetSupported) {
+            pinHelpId = frame.id
+            return
+        }
         if (viewModel.pinToHome(frame)) {
             scope.launch { snackbar.showSnackbar(context.getString(R.string.lw_pin_added)) }
         } else {
@@ -361,8 +363,6 @@ fun LivingWidgetsScreen(
                 content = {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            ExpressiveLoadingIndicator()
-                            Spacer(Modifier.width(12.dp))
                             Text(
                                 "${((imp.progress ?: 0f) * 100).roundToInt()}%",
                                 style = MaterialTheme.typography.titleMedium
@@ -381,7 +381,7 @@ fun LivingWidgetsScreen(
                 },
                 confirm = {
                     TextButton(onClick = viewModel::hideImport) {
-                        Text(stringResource(R.string.lw_hide))
+                        Text(stringResource(R.string.lw_run_background))
                     }
                 },
                 dismiss = {
@@ -395,7 +395,7 @@ fun LivingWidgetsScreen(
 
     if (ui.probingVideo) {
         LivingDialog(
-            onDismiss = {},
+            onDismiss = { viewModel.cancelVideoProbe() },
             title = {
                 Text(
                     stringResource(R.string.lw_video_loading),
@@ -406,8 +406,6 @@ fun LivingWidgetsScreen(
             content = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ExpressiveLoadingIndicator()
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(R.string.lw_video_loading))
                 }
             },
             confirm = {},
@@ -472,7 +470,6 @@ fun LivingWidgetsScreen(
                 TextButton(
                     onClick = {
                         deleteTargetId = null
-                        vib?.vibrateLongClick()
                         viewModel.delete(deleteFrame.id)
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
@@ -613,10 +610,9 @@ fun LivingWidgetsScreen(
             pending = pv,
             viewModel = viewModel,
             quality = ui.importQuality,
-            onQuality = viewModel::setImportQuality,
             onCancel = viewModel::cancelVideo,
-            onConfirm = { start, length, fps, chosenQuality ->
-                viewModel.confirmVideo(start, length, fps, chosenQuality)
+            onConfirm = { start, length, fps, chosenQuality, includeAudio ->
+                viewModel.confirmVideo(start, length, fps, chosenQuality, includeAudio = includeAudio)
             }
         )
     }
@@ -630,7 +626,7 @@ fun LivingWidgetsScreen(
                 subtitle = stringResource(R.string.lw_subtitle),
                 navigationIcon = {
                     IconButton(
-                        onClick = { vib?.vibrateClick(); onBack() },
+                        onClick = { onBack() },
                         modifier = Modifier
                             .padding(8.dp)
                             .clip(SmallExpressiveShape)
@@ -644,7 +640,7 @@ fun LivingWidgetsScreen(
                 },
                 actions = {
                     if (selected != null) {
-                        IconButton(onClick = { vib?.vibrateClick(); openSources() }) {
+                        IconButton(onClick = { openSources() }) {
                             Icon(
                                 Icons.Rounded.Add,
                                 contentDescription = stringResource(R.string.lw_new)
@@ -658,11 +654,9 @@ fun LivingWidgetsScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (selected != null) {
-                Surface(
-                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shadowElevation = 12.dp
-                ) {
+                val liquidGlass = LocalLiquidGlassEnabled.current
+                val barShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                val barContent: @Composable () -> Unit = {
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -688,146 +682,157 @@ fun LivingWidgetsScreen(
                         }
                     }
                 }
+                if (liquidGlass) {
+                    ExpressiveCard(
+                        onClick = {},
+                        enabled = false,
+                        shape = barShape,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        compactGlass = true
+                    ) { barContent() }
+                } else {
+                    Surface(
+                        shape = barShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shadowElevation = 12.dp
+                    ) { barContent() }
+                }
             }
         },
         containerColor = Color.Transparent
     ) { padding ->
-        Box(
+        BoxWithConstraints(
             Modifier.fillMaxSize().toolzBackground(),
             contentAlignment = Alignment.TopCenter
         ) {
-            LazyColumn(
-                modifier = Modifier
+            val maxStageHeight = (maxHeight * 0.45f).coerceAtMost(300.dp)
+            Column(
+                Modifier
                     .widthIn(max = 680.dp)
                     .fillMaxSize()
-                    .then(if (performanceMode) Modifier else Modifier.fadingEdges(top = 12.dp, bottom = 24.dp))
-                    .padding(top = padding.calculateTopPadding()),
-            contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
-                top = 4.dp,
-                bottom = padding.calculateBottomPadding() + 24.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            if (ui.import != null && ui.importHidden) {
-                item(key = "importProgress") {
-                    ImportProgressCard(
-                        state = ui.import!!,
-                        onShow = viewModel::showImport,
-                        onCancel = viewModel::cancelImport
+                    .padding(top = padding.calculateTopPadding())
+            ) {
+                if (selected != null) {
+                    StageSection(
+                        frame = selected,
+                        viewModel = viewModel,
+                        aspect = aspect,
+                        playing = playing,
+                        performanceMode = performanceMode,
+                        maxStageHeight = maxStageHeight,
+                        placedCount = placed.size,
+                        onAspect = { aspect = it },
+                        onTogglePlay = { playing = !playing },
+                        onRename = {
+                            renameTargetId = selected.id
+                            renameText = selected.name
+                        },
+                        onDetails = { detailsId = selected.id },
+                        onDelete = { deleteTargetId = selected.id }
                     )
                 }
-            }
-            when {
-                !ui.loaded -> item {
-                    Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
-                        ExpressiveLoadingIndicator()
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .then(if (performanceMode) Modifier else Modifier.fadingEdges(top = 12.dp, bottom = 24.dp)),
+                    contentPadding = PaddingValues(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 4.dp,
+                        bottom = padding.calculateBottomPadding() + 24.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    if (ui.import != null && ui.importHidden) {
+                        item(key = "importProgress") {
+                            ImportProgressCard(
+                                state = ui.import!!,
+                                onShow = viewModel::showImport,
+                                onCancel = viewModel::cancelImport
+                            )
+                        }
                     }
-                }
+                    when {
+                        !ui.loaded -> item {
+                            Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+                                ExpressiveLoadingIndicator()
+                            }
+                        }
 
-                selected == null -> item {
-                    StaggeredEntrance(index = 0) {
-                        if (ui.loadFailed) {
-                            LoadFailedCard(onRetry = viewModel::retryLoad)
-                        } else {
-                            EmptyState(
-                                quality = ui.importQuality,
-                                showQuality = showQuality,
-                                onToggleQuality = { showQuality = !showQuality },
-                                onQuality = viewModel::setImportQuality,
-                                onPick = ::pick,
-                                storage = ui.storage,
-                                cleaning = ui.cleaningStorage,
-                                onCleanup = viewModel::cleanupStorage
-                            )
-                        }
-                    }
-                }
-
-                else -> {
-                    item(key = "stage") {
-                        StaggeredEntrance(index = 0) {
-                            StageSection(
-                                frame = selected,
-                                viewModel = viewModel,
-                                aspect = aspect,
-                                playing = playing,
-                                performanceMode = performanceMode,
-                                placedCount = placed.size,
-                                onAspect = { vib?.vibrateTick(); aspect = it },
-                                onTogglePlay = { vib?.vibrateClick(); playing = !playing },
-                                onRename = {
-                                    renameTargetId = selected.id
-                                    renameText = selected.name
-                                },
-                                onDetails = { detailsId = selected.id },
-                                onDelete = { deleteTargetId = selected.id }
-                            )
-                        }
-                    }
-                    item(key = "library") {
-                        StaggeredEntrance(index = 1) {
-                            Library(
-                                frames = ui.frames,
-                                selectedId = selected.id,
-                                coverOf = viewModel::coverFile,
-                                onSelect = {
-                                    vib?.vibrateTick()
-                                    viewModel.select(it)
-                                    playing = true
-                                },
-                                onNew = { vib?.vibrateClick(); openSources() }
-                            )
-                        }
-                    }
-                    item(key = "customize") {
-                        StaggeredEntrance(index = 2) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(
-                                    stringResource(R.string.lw_make_it_yours),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                CustomizePanel(
-                                    frame = selected,
-                                    nextIn = placed.firstNotNullOfOrNull { it.nextSlideIn },
-                                    vm = viewModel,
-                                    skipBusy = ui.busySkip
+                        selected == null -> item {
+                            if (ui.loadFailed) {
+                                LoadFailedCard(onRetry = viewModel::retryLoad)
+                            } else {
+                                EmptyState(
+                                    quality = ui.importQuality,
+                                    showQuality = showQuality,
+                                    onToggleQuality = { showQuality = !showQuality },
+                                    onQuality = viewModel::setImportQuality,
+                                    onPick = ::pick,
+                                    storage = ui.storage,
+                                    cleaning = ui.cleaningStorage,
+                                    onCleanup = viewModel::cleanupStorage
                                 )
                             }
                         }
-                    }
-                    if (placed.isNotEmpty()) {
-                        item(key = "placed") {
-                            StaggeredEntrance(index = 3) {
-                                PlacedWidgetsPanel(
-                                    placed = placed,
-                                    busyIds = ui.busyWidgets,
-                                    onRefresh = viewModel::refreshWidget
+
+                        else -> {
+                            item(key = "library") {
+                                Library(
+                                    frames = ui.frames,
+                                    selectedId = selected.id,
+                                    coverOf = viewModel::coverFile,
+                                    onSelect = {
+                                        viewModel.select(it)
+                                        playing = false
+                                    },
+                                    onNew = { openSources() }
                                 )
                             }
-                        }
-                    }
-                    ui.storage?.let { storage ->
-                        if (storage.usedBytes > 0L || storage.orphanBytes > 0L) {
-                            item(key = "storage") {
-                                StaggeredEntrance(index = 4) {
-                                    StoragePanel(
-                                        storage = storage,
-                                        cleaning = ui.cleaningStorage,
-                                        onCleanup = viewModel::cleanupStorage
+                            item(key = "customize") {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        stringResource(R.string.lw_make_it_yours),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold
                                     )
+                                    CustomizePanel(
+                                        frame = selected,
+                                        nextIn = placed.firstNotNullOfOrNull { it.nextSlideIn },
+                                        vm = viewModel,
+                                        skipBusy = ui.busySkip
+                                    )
+                                }
+                            }
+                            if (placed.isNotEmpty()) {
+                                item(key = "placed") {
+                                    PlacedWidgetsPanel(
+                                        placed = placed,
+                                        busyIds = ui.busyWidgets,
+                                        onRefresh = viewModel::refreshWidget
+                                    )
+                                }
+                            }
+                            ui.storage?.let { storage ->
+                                if (storage.usedBytes > 0L || storage.orphanBytes > 0L) {
+                                    item(key = "storage") {
+                                        StoragePanel(
+                                            storage = storage,
+                                            cleaning = ui.cleaningStorage,
+                                            onCleanup = viewModel::cleanupStorage
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-            }
         }
     }
 }
+
 
 // ── Empty & recovery states ──────────────────────────────────────────────
 
@@ -881,8 +886,8 @@ private fun LoadFailedCard(onRetry: () -> Unit) {
         onClick = {},
         enabled = false,
         shape = SquircleShape,
-        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
+        containerColor = MaterialTheme.colorScheme.errorContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -941,7 +946,7 @@ private fun ImportProgressCard(
                     Text(
                         stringResource(R.string.lw_running_in_background),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
                 Text(
@@ -969,6 +974,7 @@ private fun StageSection(
     aspect: Aspect,
     playing: Boolean,
     performanceMode: Boolean,
+    maxStageHeight: Dp = 300.dp,
     placedCount: Int,
     onAspect: (Aspect) -> Unit,
     onTogglePlay: () -> Unit,
@@ -977,18 +983,164 @@ private fun StageSection(
     onDelete: () -> Unit
 ) {
     var retryKey by rememberSaveable(frame.id) { mutableIntStateOf(0) }
-    val preview by produceState(PreviewState(true, emptyList()), frame.id, frame.createdAt, retryKey) {
-        value = PreviewState(true, emptyList())
-        val result = viewModel.previewFrames(frame)
-        value = PreviewState(false, result.frames, result.skipped)
-    }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
-    val effectivePlaying = playing && !performanceMode
+    var tick by rememberSaveable(frame.id) { mutableIntStateOf(0) }
+    var soundOn by rememberSaveable(frame.id) { mutableStateOf(false) }
+    var player by remember(frame.id) { mutableStateOf<MediaPlayer?>(null) }
+
+    val playbackFps = LivingFrameEngine.playbackFps(frame)
+    val intervalMs = if (frame.isSlideshow) 2_400 else LivingFrameFps.intervalMs(playbackFps)
+    val steps = remember(frame) {
+        if (frame.isSlideshow) {
+            (0 until frame.frameCount).map { LivingFrameEngine.DisplayStep(it, it, 0f) }
+        } else {
+            LivingFrameEngine.displaySteps(frame)
+        }
+    }
+    LaunchedEffect(steps) {
+        if (steps.isNotEmpty()) tick = tick.coerceIn(0, steps.lastIndex)
+    }
+    val stepIndex = tick.coerceIn(0, steps.lastIndex.coerceAtLeast(0))
+    val step = steps.getOrNull(stepIndex)
+    val previewSide = if (performanceMode) 360 else 560
+
+    val previewPair by produceState<Pair<ImageBitmap?, ImageBitmap?>?>(
+        null, frame.id, frame.createdAt, step?.from, step?.to, previewSide, retryKey
+    ) {
+        val s = step
+        value = if (s == null) {
+            null
+        } else {
+            val from = viewModel.previewFrameAt(frame, s.from, previewSide)
+            val to = if (s.blended) viewModel.previewFrameAt(frame, s.to, previewSide) else null
+            from to to
+        }
+    }
+
+    LaunchedEffect(playing, steps, intervalMs, frame.id) {
+        if (!playing || steps.size < 2) return@LaunchedEffect
+        launch {
+            val ahead = if (performanceMode) 2 else 4
+            var lastPrefetchedTick = -1
+            while (true) {
+                val cur = tick.coerceIn(0, steps.lastIndex)
+                if (cur != lastPrefetchedTick) {
+                    lastPrefetchedTick = cur
+                    for (offset in 0..ahead) {
+                        val s = steps[(cur + offset) % steps.size]
+                        viewModel.previewFrameAt(frame, s.from, previewSide)
+                        if (s.blended) viewModel.previewFrameAt(frame, s.to, previewSide)
+                    }
+                }
+                delay(16L)
+            }
+        }
+        val intervalNs = intervalMs.coerceAtLeast(1) * 1_000_000L
+        var acc = 0L
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            acc += now - last
+            last = now
+            if (acc >= intervalNs) {
+                // Advance from the shared tick state (not a local copy) so
+                // scrubbing/restart while playing is never fought back.
+                val advance = (acc / intervalNs).toInt()
+                acc %= intervalNs
+                tick = (tick.coerceIn(0, steps.lastIndex) + advance) % steps.size
+            }
+        }
+    }
+
+    DisposableEffect(frame.id) {
+        onDispose {
+            player?.let {
+                runCatching { if (it.isPlaying) it.stop() }
+                runCatching { it.release() }
+            }
+            player = null
+        }
+    }
+
+    var lastAudioSyncNanos by remember(frame.id) { mutableLongStateOf(0L) }
+    val syncAudio: () -> Unit = sync@{
+        val p = player
+        val audioUi = soundOn && playing && frame.hasAudio &&
+            frame.loopMode == LivingFrameLoopMode.LOOP
+        if (!audioUi) {
+            if (p != null) runCatching { if (p.isPlaying) p.pause() }
+        } else {
+            // syncAudio runs per preview tick; throttle IPC to ~4 Hz.
+            val nowNs = System.nanoTime()
+            if (p != null && nowNs - lastAudioSyncNanos < 250_000_000L) return@sync
+            lastAudioSyncNanos = nowNs
+            val targetMs = (tick * intervalMs * frame.speed).toLong()
+            if (p == null) {
+                val path = viewModel.audioFilePath(frame.id)
+                val created = if (path == null) {
+                    null
+                } else {
+                    runCatching {
+                        MediaPlayer().apply {
+                            setDataSource(path)
+                            isLooping = true
+                            setOnPreparedListener { mp ->
+                                // The user may have paused/muted/switched sets
+                                // while preparing: never start audio then.
+                                if (soundOn && playing && player === mp) {
+                                val dur = mp.duration.takeIf { it > 0 }
+                                val target = if (dur != null) {
+                                    targetMs.coerceIn(0L, dur.toLong())
+                                } else {
+                                    targetMs.coerceIn(0L, Int.MAX_VALUE.toLong())
+                                }
+                                runCatching { mp.seekTo(target.toInt()) }
+                                runCatching {
+                                    val params = mp.playbackParams
+                                    params.speed = frame.speed
+                                    mp.playbackParams = params
+                                }
+                                runCatching { mp.start() }
+                                }
+                            }
+                            setOnErrorListener { mp, _, _ ->
+                                runCatching { mp.release() }
+                                if (player === mp) player = null
+                                true
+                            }
+                        }
+                    }.getOrNull()
+                }
+                if (created != null) {
+                    player = created
+                    runCatching { created.prepareAsync() }
+                }
+            } else {
+                val dur = runCatching { p.duration }.getOrNull()?.takeIf { it > 0 }
+                val target = if (dur != null) targetMs.coerceIn(0L, dur.toLong()) else targetMs
+                val drift = runCatching { kotlin.math.abs(p.currentPosition - target) }.getOrDefault(0L)
+                if (drift > 300L) {
+                    runCatching { p.seekTo(target.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()) }
+                }
+                runCatching {
+                    val params = p.playbackParams
+                    if (params.speed != frame.speed) {
+                        params.speed = frame.speed
+                        p.playbackParams = params
+                    }
+                }
+                runCatching { if (!p.isPlaying) p.start() }
+            }
+        }
+    }
+    LaunchedEffect(playing, soundOn, tick) { syncAudio() }
+
     val stageH = (LocalConfiguration.current.screenHeightDp * 0.38f).coerceIn(200f, 300f).dp
+        .coerceAtMost(maxStageHeight)
     val sizeSpec: AnimationSpec<Dp> = if (performanceMode) {
         tween(0)
     } else {
-        spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)
+        tween(180)
     }
     val summary = frameSummary(frame)
     val placedSuffix = when (placedCount) {
@@ -997,8 +1149,12 @@ private fun StageSection(
         else -> " · " + stringResource(R.string.lw_home_screen_suffix_count, placedCount)
     }
     val aspectLabels = Aspect.entries.map { stringResource(it.labelRes) }
+    val canPlay = frame.isAnimated || frame.isSlideshow
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        Modifier.padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -1051,84 +1207,140 @@ private fun StageSection(
             }
         }
 
-        ExpressiveCard(
-            shape = SquircleShape,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Column {
-                BoxWithConstraints(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(stageH)
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val w = minOf(maxWidth, maxHeight * aspect.ratio)
-                    val h = w / aspect.ratio
-                    val animW by animateDpAsState(w, sizeSpec, label = "pw")
-                    val animH by animateDpAsState(h, sizeSpec, label = "ph")
-                    val corner = (frame.cornerRadiusDp * (animW.value / aspect.nominalWidthDp)).dp
-                    Box(Modifier.size(animW, animH), contentAlignment = Alignment.Center) {
-                        when {
-                            preview.loading -> PreviewLoading()
-                            preview.frames.isEmpty() -> PreviewUnavailable(
-                                onRetry = { retryKey++ }
-                            )
-                            else -> {
-                                val canPlay = frame.isAnimated || frame.isSlideshow
-                                Box(
-                                    Modifier
-                                        .fillMaxSize()
-                                        .then(
-                                            if (canPlay) {
-                                                Modifier.clickable(
-                                                    onClickLabel =
-                                                        stringResource(
-                                                            if (effectivePlaying) R.string.lw_pause_preview
-                                                            else R.string.lw_play_preview
-                                                        ),
-                                                    onClick = onTogglePlay
-                                                )
-                                            } else {
-                                                Modifier
-                                            }
+        Column {
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxWidth()
+                    .height(stageH)
+                    .clip(SquircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val w = minOf(maxWidth, maxHeight * aspect.ratio)
+                val h = w / aspect.ratio
+                val animW by animateDpAsState(w, sizeSpec, label = "pw")
+                val animH by animateDpAsState(h, sizeSpec, label = "ph")
+                val corner = (frame.cornerRadiusDp * (animW.value / aspect.nominalWidthDp)).dp
+                val previewShape = RoundedCornerShape(corner)
+                Box(Modifier.size(animW, animH), contentAlignment = Alignment.Center) {
+                    val pair = previewPair
+                    when {
+                        pair == null -> PreviewLoading()
+                        pair.first == null -> PreviewUnavailable(onRetry = { retryKey++ })
+                        else -> {
+                            val fromBitmap = pair.first!!
+                            val toBitmap = pair.second
+                            val s = step
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .then(
+                                        if (canPlay) {
+                                            Modifier.clickable(
+                                                onClickLabel = stringResource(
+                                                    if (playing) R.string.lw_pause_preview
+                                                    else R.string.lw_play_preview
+                                                ),
+                                                onClick = onTogglePlay
+                                            )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                            ) {
+                                if (s != null && s.blended && toBitmap != null) {
+                                    val eased = s.mix * s.mix * (3f - 2f * s.mix)
+                                    val isZoom = frame.loopTransition == LivingFrameLoopTransition.ZOOM_FADE
+                                    Box(Modifier.fillMaxSize()) {
+                                        PreviewImage(
+                                            fromBitmap, frame, previewShape,
+                                            scale = if (isZoom) 1f + 0.08f * eased else 1f
                                         )
-                                ) {
-                                    LivePreview(frame, preview.frames, effectivePlaying, corner, Modifier.fillMaxSize())
+                                        PreviewImage(
+                                            toBitmap, frame, previewShape,
+                                            alphaScale = eased,
+                                            scale = if (isZoom) 1.06f - 0.06f * eased else 1f
+                                        )
+                                    }
+                                } else {
+                                    PreviewImage(fromBitmap, frame, previewShape)
                                 }
                             }
                         }
-                        if (!preview.loading && preview.frames.isNotEmpty() &&
-                            (frame.isAnimated || frame.isSlideshow)
-                        ) {
-                            PlayToggle(
-                                playing = effectivePlaying,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(8.dp)
-                            )
-                        }
                     }
                 }
-                previewNote(frame, preview.frames.size)?.let { note ->
+            }
+        }
+
+        if (canPlay) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ToolzExpressiveButton(
+                    onClick = onTogglePlay,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                ) {
+                    Icon(
+                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        null,
+                        Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        note,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp)
+                        stringResource(
+                            if (playing) R.string.lw_pause_preview else R.string.lw_play_preview
+                        ),
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
-                if (!preview.loading && preview.skipped > 0) {
+                IconButton(onClick = { tick = 0 }) {
+                    Icon(
+                        Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.lw_refresh_widget)
+                    )
+                }
+                if (frame.hasAudio && frame.loopMode == LivingFrameLoopMode.LOOP) {
+                    val soundDesc = stringResource(
+                        if (soundOn) R.string.lw_preview_audio_toggle else R.string.lw_clip_sound
+                    )
+                    IconButton(
+                        onClick = { soundOn = !soundOn },
+                        modifier = Modifier.semantics { stateDescription = soundDesc }
+                    ) {
+                        Icon(
+                            if (soundOn) Icons.AutoMirrored.Rounded.VolumeUp
+                            else Icons.AutoMirrored.Rounded.VolumeOff,
+                            contentDescription = soundDesc,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+            if (steps.size > 1) {
+                val stepMs = stepIndex * intervalMs.toLong()
+                val totalMs = steps.size * intervalMs.toLong()
+                val timeText = seconds(stepMs) + " / " + seconds(totalMs)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    ExpressiveSlider(
+                        value = stepIndex.toFloat(),
+                        onValueChange = { tick = it.roundToInt() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { stateDescription = timeText },
+                        valueRange = 0f..steps.lastIndex.toFloat(),
+                        colors = SliderDefaults.colors(
+                            thumbColor = MaterialTheme.colorScheme.primary,
+                            activeTrackColor = MaterialTheme.colorScheme.primary
+                        )
+                    )
                     Text(
-                        pluralStringResource(
-                            R.plurals.lw_preview_skipped,
-                            preview.skipped,
-                            preview.skipped
-                        ),
+                        timeText,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp)
+                        modifier = Modifier.align(Alignment.End)
                     )
                 }
             }
@@ -1149,6 +1361,7 @@ private fun StageSection(
         }
     }
 }
+
 
 @Composable
 private fun PreviewLoading() {
@@ -1253,134 +1466,23 @@ private fun seconds(ms: Long): String = when {
     else -> stringResource(R.string.lw_interval_min, ((ms + 30_000) / 60_000).toInt())
 }
 
-/** Circle when paused, squircle when playing — the shape change is the state change. */
-@Composable
-private fun PlayToggle(playing: Boolean, modifier: Modifier = Modifier) {
-    val performanceMode = LocalPerformanceMode.current
-    val corner by animateDpAsState(
-        if (playing) 14.dp else 22.dp,
-        if (performanceMode) tween(0) else spring(Spring.DampingRatioMediumBouncy),
-        label = "playShape"
-    )
-    Surface(
-        shape = RoundedCornerShape(corner),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        modifier = modifier.size(48.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = null,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-    }
-}
-
-/**
- * Same playback rules as the widget: the loop order comes from
- * LivingFrameEngine and the rate from the frame's fps. Corners, fit and
- * opacity are applied at draw time so sliders respond instantly.
- */
-@Composable
-private fun LivePreview(
-    frame: LivingFrame,
-    frames: List<ImageBitmap>,
-    playing: Boolean,
-    corner: Dp,
-    modifier: Modifier = Modifier
-) {
-    val displayFps = LivingFrameEngine.playbackFps(frame)
-    val sourceFps = frame.sourceFps.coerceAtLeast(1)
-    // Slideshows use their own cadence; animations share the widget's planner
-    // so the preview shows exactly the steps (including seam blends) that will
-    // be pushed to the launcher.
-    val steps = remember(
-        frames, frame.fps, frame.speed, frame.loopMode, frame.loopTransition,
-        frame.isSlideshow
-    ) {
-        if (frame.isSlideshow) {
-            frames.indices.map { LivingFrameEngine.DisplayStep(it, it, 0f) }
-        } else {
-            LivingFrameEngine.displaySteps(
-                frames.size, sourceFps, displayFps, frame.speed, frame.loopMode,
-                frame.loopTransition
-            )
-        }
-    }
-    var tick by remember(frame.id) { mutableIntStateOf(0) }
-    LaunchedEffect(steps) {
-        if (steps.isNotEmpty()) tick = tick.coerceIn(0, steps.lastIndex)
-    }
-    LaunchedEffect(steps, displayFps, frame.isSlideshow, playing) {
-        if (!playing || steps.size < 2) return@LaunchedEffect
-        val intervalNs = if (frame.isSlideshow) {
-            2_400_000_000L
-        } else {
-            1_000_000_000L / displayFps.coerceAtLeast(1)
-        }
-        var pos = tick.coerceIn(0, steps.lastIndex)
-        var acc = 0L
-        var last = withFrameNanos { it }
-        while (true) {
-            val now = withFrameNanos { it }
-            acc += now - last
-            last = now
-            if (acc >= intervalNs) {
-                pos = (pos + (acc / intervalNs).toInt()) % steps.size
-                acc %= intervalNs
-                tick = pos
-            }
-        }
-    }
-    val shape = RoundedCornerShape(corner)
-    val step = steps[tick.coerceIn(0, steps.lastIndex)]
-    when {
-        frame.isSlideshow -> {
-            Crossfade(
-                targetState = step.from.coerceIn(0, frames.lastIndex),
-                animationSpec = tween(500),
-                modifier = modifier,
-                label = "slide"
-            ) { i ->
-                PreviewImage(frames[i.coerceIn(0, frames.lastIndex)], frame, shape)
-            }
-        }
-        step.blended -> {
-            // The widget bakes this step as a blend; draw both sides at their
-            // weights so the seam reads the same in the preview.
-            Box(modifier) {
-                PreviewImage(frames[step.from.coerceIn(0, frames.lastIndex)], frame, shape)
-                PreviewImage(
-                    frames[step.to.coerceIn(0, frames.lastIndex)], frame, shape,
-                    alphaScale = step.mix
-                )
-            }
-        }
-        else -> {
-            Box(modifier) {
-                PreviewImage(frames[step.from.coerceIn(0, frames.lastIndex)], frame, shape)
-            }
-        }
-    }
-}
-
 @Composable
 private fun PreviewImage(
     bitmap: ImageBitmap,
     frame: LivingFrame,
     shape: Shape,
-    alphaScale: Float = 1f
+    alphaScale: Float = 1f,
+    scale: Float = 1f
 ) {
     val alpha = (frame.opacity * alphaScale.coerceIn(0f, 1f)).coerceIn(0f, 1f)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val scaleMod = if (scale != 1f) Modifier.graphicsLayer { scaleX = scale; scaleY = scale } else Modifier
         if (frame.fit == LivingFrameFit.FILL) {
             Image(
                 bitmap = bitmap,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().clip(shape).alpha(alpha)
+                modifier = Modifier.fillMaxSize().clip(shape).then(scaleMod).alpha(alpha)
             )
         } else {
             Image(
@@ -1390,6 +1492,7 @@ private fun PreviewImage(
                 modifier = Modifier
                     .aspectRatio(bitmap.width / bitmap.height.toFloat())
                     .clip(shape)
+                    .then(scaleMod)
                     .alpha(alpha)
             )
         }
@@ -1456,7 +1559,7 @@ private fun Library(
 private fun LibraryTile(frame: LivingFrame, selected: Boolean, cover: java.io.File, onClick: () -> Unit) {
     val corner by animateDpAsState(
         if (selected) 30.dp else 22.dp,
-        spring(Spring.DampingRatioMediumBouncy),
+        tween(120),
         label = "tileShape"
     )
     val shape = RoundedCornerShape(corner)
@@ -1487,7 +1590,7 @@ private fun LibraryTile(frame: LivingFrame, selected: Boolean, cover: java.io.Fi
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .then(
                     if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape)
-                    else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), shape)
+                    else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
                 )
         ) {
             AsyncImage(
@@ -1544,7 +1647,7 @@ private fun SourceGrid(onPick: (Source) -> Unit) {
                         onClick = { onPick(source) },
                         shape = RoundedCornerShape(26.dp),
                         containerColor = containers[i],
-                        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.25f)),
+                        border = BorderStroke(1.dp, colors.outlineVariant),
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(
@@ -1562,7 +1665,7 @@ private fun SourceGrid(onPick: (Source) -> Unit) {
                                 Text(
                                     stringResource(source.hintRes),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = onContainers[i].copy(alpha = 0.75f)
+                                    color = onContainers[i]
                                 )
                             }
                         }
@@ -1588,7 +1691,7 @@ private fun ImportQualityRow(
     Surface(
         shape = SquircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column {
             Row(
@@ -1792,60 +1895,71 @@ private fun ClipSheet(
     pending: PendingVideo,
     viewModel: LivingFramesViewModel,
     quality: LivingFrameQuality,
-    onQuality: (LivingFrameQuality) -> Unit,
     onCancel: () -> Unit,
     onConfirm: (
         startMs: Long,
         lengthMs: Long,
         fps: Int,
-        quality: LivingFrameQuality
+        quality: LivingFrameQuality,
+        includeAudio: Boolean
     ) -> Unit
 ) {
     val maxLenMs = minOf(pending.durationMs, LivingFramesRepository.MAX_CLIP_MS).coerceAtLeast(500L)
-    var length by rememberSaveable(pending.uri.toString()) {
-        mutableFloatStateOf(minOf(8_000L, maxLenMs).toFloat())
+    var lengthMs by rememberSaveable(pending.uri.toString()) {
+        mutableLongStateOf(minOf(8_000L, maxLenMs))
     }
-    var start by rememberSaveable(pending.uri.toString()) { mutableFloatStateOf(0f) }
-    val lengthMs = length.roundToLong().coerceIn(500L, maxLenMs)
-    val maxStart = (pending.durationMs - lengthMs).coerceAtLeast(0L).toFloat()
-    val startMs = start.coerceIn(0f, maxStart).toLong()
+    var dragStart by rememberSaveable(pending.uri.toString()) { mutableFloatStateOf(0f) }
+    var committedStartMs by rememberSaveable(pending.uri.toString()) { mutableLongStateOf(0L) }
+    val maxStart = (pending.durationMs - lengthMs).coerceAtLeast(0L)
+    val startMs = committedStartMs.coerceIn(0L, maxStart)
+    val endMs = minOf(startMs + lengthMs, (pending.durationMs - 100L).coerceAtLeast(startMs))
+    // Thumbs follow the drag position (bucketed to the decode key) so scrubbing
+    // previews where the cut will land, not only after release.
+    val dragThumbMs = (dragStart.roundToLong().coerceIn(0L, maxStart) / 250L * 250L)
+        .coerceAtMost((pending.durationMs - 1L).coerceAtLeast(0L))
+    val endThumbMs = minOf(
+        dragThumbMs + lengthMs,
+        (pending.durationMs - 100L).coerceAtLeast(dragThumbMs)
+    )
 
-    var chosenFps by rememberSaveable(pending.uri.toString()) { mutableIntStateOf(30) }
+    var sheetQuality by rememberSaveable(pending.uri.toString()) { mutableStateOf(quality) }
+    var includeAudio by rememberSaveable(pending.uri.toString()) { mutableStateOf(true) }
+
+    val nativeFps = if (pending.fps > 0f) LivingFrameFps.snap(pending.fps) else 30
+    var chosenFps by rememberSaveable(pending.uri.toString()) { mutableIntStateOf(nativeFps) }
     var advanced by rememberSaveable(pending.uri.toString()) { mutableStateOf(false) }
     // The preset and the 900-frame ceiling both cap what can be captured;
     // show the real rate instead of pretending 60 fps was stored.
     val effectiveFps = LivingFrameFps.atMost(
         minOf(
             chosenFps.toFloat(),
-            quality.maxCaptureFps.toFloat(),
+            sheetQuality.maxCaptureFps.toFloat(),
             LivingFramesRepository.MAX_FRAMES * 1000f / lengthMs
         )
     )
     val frameCount = (lengthMs / 1000f * effectiveFps).roundToInt()
         .coerceIn(2, LivingFramesRepository.MAX_FRAMES)
-    val stored = LivingFrameEstimate.storedSize(pending.width, pending.height, quality)
+    val stored = LivingFrameEstimate.storedSize(pending.width, pending.height, sheetQuality)
     val estimate = LivingFrameEstimate.bytes(
         pending.width,
         pending.height,
-        quality,
+        sheetQuality,
         frameCount
     )
-    val presets = listOf(3_000L, 6_000L, 8_000L, 12_000L, 20_000L, 30_000L)
+    val presetLengths = listOf(3_000L, 6_000L, 8_000L, 15_000L, 30_000L, 60_000L)
         .filter { it <= maxLenMs }
+    val lengthOptions = if (pending.durationMs <= 300_000L && pending.durationMs !in presetLengths) {
+        presetLengths + pending.durationMs
+    } else {
+        presetLengths
+    }
     val qualityOptions = LivingFrameQuality.entries.map { qualityLabel(it) }
-    val selectedQualityLabel = qualityLabel(quality)
+    val selectedQualityLabel = qualityLabel(sheetQuality)
 
     val startSliderLabel = clock(startMs)
-    val lengthSliderLabel = seconds(lengthMs)
     val clipMoreOptionsDesc = stringResource(
         if (advanced) R.string.lw_fewer_options else R.string.lw_more_options
     )
-
-    val thumb by produceState<ImageBitmap?>(null, pending.uri, startMs / 250L) {
-        value = null
-        delay(120L)
-        viewModel.videoThumb(pending.uri, startMs)?.let { value = it }
-    }
 
     ModalBottomSheet(
         onDismissRequest = onCancel,
@@ -1864,8 +1978,13 @@ private fun ClipSheet(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold
             )
+            val subtitleParts = buildList {
+                add(stringResource(R.string.lw_clip_subtitle))
+                if (pending.fps > 0f) add(stringResource(R.string.lw_clip_original_fps, nativeFps))
+                if (pending.hasAudio) add(stringResource(R.string.lw_clip_with_audio))
+            }
             Text(
-                stringResource(R.string.lw_clip_subtitle),
+                subtitleParts.joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp)
@@ -1877,44 +1996,40 @@ private fun ClipSheet(
                     .padding(top = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(SquircleShape)
-                        .background(Color.Black.copy(alpha = 0.82f)),
-                    contentAlignment = Alignment.Center
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    val t = thumb
-                    if (t == null) ExpressiveLoadingIndicator()
-                    else Image(t, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color.Black.copy(alpha = 0.65f),
-                        contentColor = Color.White,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(10.dp)
-                    ) {
-                        Text(
-                            clock(startMs),
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
+                    ClipThumb(
+                        uri = pending.uri,
+                        viewModel = viewModel,
+                        atMs = dragThumbMs,
+                        badge = clock(dragThumbMs),
+                        modifier = Modifier.weight(1f)
+                    )
+                    ClipThumb(
+                        uri = pending.uri,
+                        viewModel = viewModel,
+                        atMs = endThumbMs,
+                        badge = clock(endThumbMs),
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
-                if (maxStart > 0f) {
+                if (maxStart > 0L) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         SettingHeader(
                             stringResource(R.string.lw_clip_start),
-                            clock(startMs)
+                            clock(dragThumbMs)
                         )
                         ExpressiveSlider(
-                            value = start.coerceIn(0f, maxStart),
-                            onValueChange = { start = it },
+                            value = dragStart.coerceIn(0f, maxStart.toFloat()),
+                            onValueChange = { dragStart = it },
+                            onValueChangeFinished = {
+                                committedStartMs = dragStart.roundToLong().coerceIn(0L, maxStart)
+                            },
                             modifier = Modifier.semantics { stateDescription = startSliderLabel },
-                            valueRange = 0f..maxStart,
+                            valueRange = 0f..maxStart.toFloat(),
                             colors = SliderDefaults.colors(
                                 thumbColor = MaterialTheme.colorScheme.primary,
                                 activeTrackColor = MaterialTheme.colorScheme.primary
@@ -1928,22 +2043,18 @@ private fun ClipSheet(
                         stringResource(R.string.lw_clip_length),
                         seconds(lengthMs)
                     )
-                    ExpressiveSlider(
-                        value = lengthMs.toFloat(),
-                        onValueChange = { length = it },
-                        modifier = Modifier.semantics { stateDescription = lengthSliderLabel },
-                        valueRange = 500f..maxLenMs.toFloat().coerceAtLeast(501f),
-                        colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.primary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary
-                        )
-                    )
-                    if (presets.isNotEmpty()) {
+                    if (lengthOptions.isNotEmpty()) {
                         ChoiceChips(
-                            options = presets,
-                            selected = presets.firstOrNull { it == lengthMs },
-                            label = { stringResource(R.string.lw_clip_seconds, it / 1000) },
-                            onSelect = { length = it.toFloat() }
+                            options = lengthOptions,
+                            selected = lengthOptions.firstOrNull { it == lengthMs },
+                            label = {
+                                if (it == pending.durationMs && pending.durationMs !in presetLengths) {
+                                    stringResource(R.string.lw_clip_whole)
+                                } else {
+                                    stringResource(R.string.lw_clip_seconds, it / 1000)
+                                }
+                            },
+                            onSelect = { lengthMs = it }
                         )
                     }
                     Text(
@@ -1951,6 +2062,29 @@ private fun ClipSheet(
                             R.string.lw_clip_estimate,
                             LivingFramesRepository.formatBytes(estimate)
                         ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (pending.hasAudio) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            stringResource(R.string.lw_clip_sound),
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ExpressiveSwitch(
+                            checked = includeAudio,
+                            onCheckedChange = { includeAudio = it }
+                        )
+                    }
+                } else {
+                    Text(
+                        stringResource(R.string.lw_no_audio),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2005,9 +2139,9 @@ private fun ClipSheet(
                             selectedQualityLabel
                         ) {
                             ToolzConnectedButtonGroup(
-                                selectedIndex = LivingFrameQuality.entries.indexOf(quality),
+                                selectedIndex = LivingFrameQuality.entries.indexOf(sheetQuality),
                                 options = qualityOptions,
-                                onOptionSelected = { onQuality(LivingFrameQuality.entries[it]) },
+                                onOptionSelected = { sheetQuality = LivingFrameQuality.entries[it] },
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Text(
@@ -2025,7 +2159,7 @@ private fun ClipSheet(
             }
             Spacer(Modifier.height(12.dp))
             ToolzExpressiveButton(
-                onClick = { onConfirm(startMs, lengthMs, effectiveFps, quality) },
+                onClick = { onConfirm(startMs, lengthMs, effectiveFps, sheetQuality, includeAudio) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
             ) {
                 Text(stringResource(R.string.lw_clip_create), fontWeight = FontWeight.SemiBold)
@@ -2033,6 +2167,47 @@ private fun ClipSheet(
         }
     }
 }
+
+@Composable
+private fun ClipThumb(
+    uri: Uri,
+    viewModel: LivingFramesViewModel,
+    atMs: Long,
+    badge: String,
+    modifier: Modifier = Modifier
+) {
+    val thumb by produceState<ImageBitmap?>(null, uri, atMs / 250L) {
+        value = null
+        delay(120L)
+        viewModel.videoThumb(uri, atMs / 250L * 250L)?.let { value = it }
+    }
+    Box(
+        modifier
+            .aspectRatio(16f / 9f)
+            .clip(SquircleShape)
+            .background(Color.Black.copy(alpha = 0.82f)),
+        contentAlignment = Alignment.Center
+    ) {
+        val t = thumb
+        if (t == null) ExpressiveLoadingIndicator()
+        else Image(t, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = Color.Black.copy(alpha = 0.65f),
+            contentColor = Color.White,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(10.dp)
+        ) {
+            Text(
+                badge,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+        }
+    }
+}
+
 
 private fun clock(ms: Long): String =
     if (ms >= 3_600_000L) {

@@ -21,6 +21,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -71,6 +72,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.util.LinkedHashMap
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
@@ -80,10 +82,10 @@ data class PendingVideo(
     val uri: Uri,
     val durationMs: Long,
     val width: Int,
-    val height: Int
+    val height: Int,
+    val fps: Float = 0f,
+    val hasAudio: Boolean = false
 )
-
-data class PreviewFrames(val frames: List<ImageBitmap>, val skipped: Int)
 
 /** One home-screen instance of the selected set, plus how it was last rendered. */
 data class PlacedWidget(
@@ -210,6 +212,12 @@ class LivingFramesViewModel @Inject constructor(
 
     fun coverFile(id: String): File =
         repo.coverFile(id).takeIf { it.isFile } ?: repo.frameFile(id, 0)
+
+    fun audioFile(id: String): File? =
+        repo.audioFile(id).takeIf { it.isFile }
+
+    fun audioFilePath(id: String): String? =
+        runCatching { repo.audioFile(id).takeIf { it.isFile }?.absolutePath }.getOrNull()
 
     fun refreshStorage() {
         viewModelScope.launch {
@@ -406,7 +414,9 @@ class LivingFramesViewModel @Inject constructor(
                                 uri = uri,
                                 durationMs = probe.durationMs,
                                 width = probe.width,
-                                height = probe.height
+                                height = probe.height,
+                                fps = probe.fps,
+                                hasAudio = probe.hasAudio
                             )
                         )
                     }
@@ -428,14 +438,15 @@ class LivingFramesViewModel @Inject constructor(
         startMs: Long,
         lengthMs: Long,
         fps: Int,
-        quality: LivingFrameQuality = _ui.value.importQuality
+        quality: LivingFrameQuality = _ui.value.importQuality,
+        includeAudio: Boolean = true
     ) {
         val pv = _ui.value.pendingVideo ?: return
         runImport(
             context.getString(R.string.lw_import_decoding_video),
             onAccepted = { _ui.update { it.copy(pendingVideo = null) } }
         ) { p ->
-            importer.importVideo(pv.uri, startMs, lengthMs, quality, fps, p)
+            importer.importVideo(pv.uri, startMs, lengthMs, quality, fps, includeAudio = includeAudio, onProgress = p)
         }
     }
 
@@ -561,7 +572,7 @@ class LivingFramesViewModel @Inject constructor(
                 LivingFramesSlideshow.cancel(context, wid)
                 LivingFramesWidgetHelper.clearInfo(context, wid)
             }
-            synchronized(previewCache) { previewCache.keys.removeAll { it.startsWith("$id:") } }
+            clearPreviewCacheFor(id)
             refreshStorage()
             _messages.emit(context.getString(R.string.lw_set_deleted))
         }
@@ -569,60 +580,54 @@ class LivingFramesViewModel @Inject constructor(
 
     // -- in-app preview ------------------------------------------------------------------------------------
 
-    // Only one preview set is visible at a time. Keeping a second animation
-    // list can retain tens of megabytes of decoded bitmaps on a large device.
-    private val previewCache = object : LinkedHashMap<String, PreviewFrames>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PreviewFrames>?) = size > 1
+    private val previewLru = LinkedHashMap<String, ImageBitmap>(32, 0.75f, true)
+    private var previewLruBytes = 0L
+
+    private fun clearPreviewCacheFor(id: String) {
+        synchronized(previewLru) {
+            val keys = previewLru.keys.filter { it.startsWith("$id:") }
+            keys.forEach { key ->
+                previewLru.remove(key)?.let { previewLruBytes -= it.asAndroidBitmap().byteCount.toLong() }
+            }
+        }
     }
 
     /**
-     * Frames for the preview. Corners, fit and opacity are applied by Compose at
-     * draw time, so sliders respond instantly and no decode happens per tick.
+     * Decodes a single preview frame on demand, keeping only a byte-bounded
+     * LRU of the most recently shown frames so long clips stream without OOM.
      */
-    suspend fun previewFrames(frame: LivingFrame): PreviewFrames {
-        val key = "${frame.id}:${frame.createdAt}"
-        val cached = synchronized(previewCache) {
-            val hit = previewCache[key]
-            // The previous set is no longer on screen. Drop it before decoding
-            // the next one so switching sets never holds two full previews in
-            // memory at the same time.
-            if (hit == null) previewCache.clear()
-            hit
-        }
-        if (cached != null) return cached
-        val result = withContext(Dispatchers.IO) {
-            val count = when {
-                frame.isSlideshow -> minOf(frame.frameCount, 8)
-                // A video preview shows the first half of the clip. Keeping
-                // the whole clip would either take too long to prepare or
-                // crowd out the widget's own bitmap budget.
-                frame.type == LivingFrameType.VIDEO ->
-                    (frame.frameCount / 2).coerceAtLeast(1)
-                else -> frame.frameCount
+    suspend fun previewFrameAt(frame: LivingFrame, sourceIndex: Int, side: Int = 560): ImageBitmap? {
+        if (frame.frameCount <= 0) return null
+        val idx = sourceIndex.coerceIn(0, frame.frameCount - 1)
+        val key = "${frame.id}:${frame.createdAt}:$idx:$side"
+        synchronized(previewLru) { previewLru[key]?.let { return it } }
+        val bmp = try {
+            withContext(Dispatchers.IO) {
+                val src = repo.decodeAtLeast(frame.id, idx, side) ?: return@withContext null
+                capSide(src, side).asImageBitmap()
             }
-            // Decoding all 900 frames at preview size would exhaust memory.
-            // Preview the opening seconds at the real rate; LivePreview notes
-            // when it is showing an excerpt, and the widget still plays all
-            // stored frames. The byte budget adapts to wide/tall widgets.
-            val previewCount = if (frame.isSlideshow) count else minOf(count, MAX_PREVIEW_FRAMES)
-            val out = ArrayList<ImageBitmap>(previewCount.coerceAtMost(MAX_PREVIEW_FRAMES))
-            var usedBytes = 0L
-            var skipped = 0
-            for (i in 0 until previewCount) {
-                if (out.isNotEmpty() && usedBytes >= PREVIEW_BUDGET_BYTES) break
-                val src = repo.decodeAtLeast(frame.id, i, PREVIEW_SIDE)
-                if (src == null) {
-                    skipped++
-                    continue
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            // A decode OOM must degrade to the unavailable placeholder, not
+            // crash the preview coroutine (or the prefetch loop feeding it).
+            return null
+        } ?: return null
+        // Cache even if the caller was cancelled mid-decode: the bitmap is
+        // already paid for, and discarding it made slow previews thrash.
+        withContext(kotlinx.coroutines.NonCancellable) {
+            synchronized(previewLru) {
+                previewLru[key]?.let { return@withContext }
+                previewLru.put(key, bmp)?.let { previewLruBytes -= it.asAndroidBitmap().byteCount.toLong() }
+                previewLruBytes += bmp.asAndroidBitmap().byteCount.toLong()
+                while (previewLruBytes > PREVIEW_CACHE_BUDGET_BYTES && previewLru.isNotEmpty()) {
+                    val eldest = previewLru.entries.first()
+                    previewLru.remove(eldest.key)
+                    previewLruBytes -= eldest.value.asAndroidBitmap().byteCount.toLong()
                 }
-                val bmp = capSide(src, PREVIEW_SIDE + 40)
-                usedBytes += bmp.byteCount
-                out.add(bmp.asImageBitmap())
             }
-            PreviewFrames(out, skipped)
         }
-        if (result.frames.isNotEmpty()) synchronized(previewCache) { previewCache[key] = result }
-        return result
+        return bmp
     }
 
     private fun capSide(bmp: Bitmap, side: Int): Bitmap {
@@ -637,14 +642,6 @@ class LivingFramesViewModel @Inject constructor(
     }
 
     private companion object {
-        const val PREVIEW_SIDE = 420
-        const val MAX_PREVIEW_FRAMES = 90
-
-        /**
-         * Keep the whole preview under ~24 MB. The editor only shows one set
-         * at a time, and this leaves room for the import pipeline and the
-         * launcher bitmaps on mid-range devices.
-         */
-        const val PREVIEW_BUDGET_BYTES = 24L * 1024 * 1024
+        const val PREVIEW_CACHE_BUDGET_BYTES = 24L * 1024 * 1024
     }
 }

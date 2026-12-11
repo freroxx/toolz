@@ -25,7 +25,9 @@ import android.os.SystemClock
 import android.util.Log
 import com.frerox.toolz.data.livingframes.LivingFrame
 import com.frerox.toolz.data.livingframes.LivingFrameEngine
+import com.frerox.toolz.data.livingframes.LivingFrameLoopMode
 import com.frerox.toolz.data.livingframes.LivingFrameFps
+import com.frerox.toolz.data.livingframes.LivingFrameSpeed
 import com.frerox.toolz.data.livingframes.LivingFrameTapAction
 import com.frerox.toolz.data.livingframes.LivingFramesRepository
 import com.frerox.toolz.worker.LivingFramesRenderWorker
@@ -57,7 +59,101 @@ class LivingFramesActionReceiver : BroadcastReceiver() {
             LivingFramesWidgetHelper.ACTION_NEXT,
             LivingFramesWidgetHelper.ACTION_SLIDE_ADVANCE -> handleAdvance(context, intent)
             LivingFramesWidgetHelper.ACTION_PAUSE_PLAY -> handlePausePlay(context, intent)
+            LivingFramesWidgetHelper.ACTION_PLAY_AUDIO -> handleAudio(context, intent)
         }
+    }
+
+    private fun handleAudio(context: Context, intent: Intent) {
+        val id = intent.getIntExtra(LivingFramesWidgetHelper.EXTRA_WIDGET_ID, -1)
+        if (id <= 0) return
+        val frameId = intent.getStringExtra(LivingFramesWidgetHelper.EXTRA_FRAME_ID).orEmpty()
+        if (frameId.isBlank()) return
+        val speed = intent.getFloatExtra(
+            LivingFramesWidgetHelper.EXTRA_SPEED, LivingFrameSpeed.DEFAULT
+        )
+        val title = intent.getStringExtra(LivingFramesWidgetHelper.EXTRA_TITLE).orEmpty()
+        var positionMs = intent.getIntExtra(
+            LivingFramesWidgetHelper.EXTRA_AUDIO_POSITION_MS, -1
+        )
+        if (positionMs < 0) {
+            val info = LivingFramesWidgetHelper.readInfo(context, id) ?: return
+            val intervalExtra = intent.getIntExtra(
+                LivingFramesWidgetHelper.EXTRA_AUDIO_INTERVAL_MS, 0
+            )
+            val interval = (if (intervalExtra > 0) intervalExtra
+            else LivingFrameFps.intervalMs(info.fps)).coerceAtLeast(1)
+            val elapsed = if (info.uptimeMs > 0L) {
+                (SystemClock.uptimeMillis() - info.uptimeMs).coerceAtLeast(0L)
+            } else {
+                (System.currentTimeMillis() - info.atMs).coerceAtLeast(0L)
+            }
+            val stepCount = intent.getIntExtra(
+                LivingFramesWidgetHelper.EXTRA_AUDIO_STEP_COUNT, 0
+            )
+            if (stepCount <= 0) return
+            val index = ((info.startIndex + elapsed / interval) % stepCount).toInt()
+            positionMs = index * interval
+        }
+        val audioPosMs = (positionMs * speed).toLong().coerceAtLeast(0L)
+        val appContext = context.applicationContext
+        // PendingIntent extras were baked at push time and can be stale after
+        // a rebind/delete/retarget: validate against the live binding first.
+        val result = goAsync()
+        scope.launch {
+            try {
+                val r = repo(appContext) ?: return@launch
+                r.ensureLoaded()
+                val frame = r.boundFrame(id)?.let { r.get(it) } ?: return@launch
+                if (frame.id != frameId ||
+                    frame.tapAction != LivingFrameTapAction.PLAY_AUDIO ||
+                    frame.loopMode == LivingFrameLoopMode.BOOMERANG ||
+                    !runCatching { r.audioFile(frame.id).isFile }.getOrDefault(false)
+                ) {
+                    return@launch
+                }
+                // Fallback player has no service to toggle off; stop it directly.
+                if (LivingFramesAudioPlayer.activeFrameId == frameId) {
+                    LivingFramesAudioPlayer.stop()
+                    return@launch
+                }
+                try {
+                    LivingFramesAudioService.toggle(
+                        context = appContext,
+                        frameId = frame.id,
+                        speed = speed,
+                        title = title,
+                        positionMs = audioPosMs
+                    )
+                } catch (e: Exception) {
+                    // ForegroundServiceStartNotAllowedException (API 31) is an
+                    // Exception subclass; catching Exception covers it without an
+                    // API-31 class reference on minSdk 26 runtimes.
+                    fallbackAudio(appContext, frame.id, speed, audioPosMs, e)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Audio tap failed", e)
+            } finally {
+                runCatching { result.finish() }
+            }
+        }
+    }
+
+    private fun fallbackAudio(
+        context: Context,
+        frameId: String,
+        speed: Float,
+        positionMs: Long,
+        cause: Exception
+    ) {
+        Log.w(TAG, "Audio FGS denied, fallback player frame=$frameId", cause)
+        if (LivingFramesAudioPlayer.activeFrameId == frameId) {
+            LivingFramesAudioPlayer.stop()
+            return
+        }
+        val file = runCatching { repo(context)?.audioFile(frameId) }.getOrNull() ?: return
+        LivingFramesAudioPlayer.play(context, frameId, file, speed, positionMs)
     }
 
     /**

@@ -1945,6 +1945,11 @@
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
 
+        <service
+            android:name=".widget.livingframes.LivingFramesAudioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <!-- Tap / slideshow / pin callbacks are PendingIntent-only. Keeping this
              receiver unexported prevents other apps from broadcasting actions. -->
         <receiver

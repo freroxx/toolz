@@ -27,6 +27,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import com.frerox.toolz.MainActivity
@@ -34,11 +35,13 @@ import com.frerox.toolz.R
 import com.frerox.toolz.data.livingframes.LivingFrame
 import com.frerox.toolz.data.livingframes.LivingFrameEngine
 import com.frerox.toolz.data.livingframes.LivingFrameFps
+import com.frerox.toolz.data.livingframes.LivingFrameLoopMode
 import com.frerox.toolz.data.livingframes.LivingFrameLoopTransition
 import com.frerox.toolz.data.livingframes.LivingFrameQuality
 import com.frerox.toolz.data.livingframes.LivingFrameRenderer
 import com.frerox.toolz.data.livingframes.LivingFrameResolution
 import com.frerox.toolz.data.livingframes.LivingFrameTapAction
+import com.frerox.toolz.data.livingframes.LivingFrameType
 import com.frerox.toolz.data.livingframes.LivingFramesRepository
 import com.frerox.toolz.ui.navigation.Screen
 import com.frerox.toolz.ui.screens.livingframes.LivingFrameTools
@@ -66,17 +69,26 @@ object LivingFramesWidgetHelper {
     const val ACTION_NEXT = "com.frerox.toolz.LIVING_FRAME_NEXT"
     const val ACTION_SLIDE_ADVANCE = "com.frerox.toolz.LIVING_FRAME_SLIDE"
     const val ACTION_PAUSE_PLAY = "com.frerox.toolz.LIVING_FRAME_PAUSE_PLAY"
+    const val ACTION_PLAY_AUDIO = "com.frerox.toolz.LIVING_FRAME_PLAY_AUDIO"
     const val EXTRA_WIDGET_ID = "living_frame_widget_id"
     const val EXTRA_STEP_FROM = "living_frame_step_from"
     const val EXTRA_STEP_TO = "living_frame_step_to"
     const val EXTRA_STEP_MIX = "living_frame_step_mix"
     const val EXTRA_START_INDEX = "living_frame_start_index"
+    const val EXTRA_FRAME_ID = "living_frame_id"
+    const val EXTRA_SPEED = "living_frame_speed"
+    const val EXTRA_TITLE = "living_frame_title"
+    const val EXTRA_AUDIO_POSITION_MS = "living_frame_audio_pos_ms"
+    const val EXTRA_AUDIO_STEP_COUNT = "living_frame_audio_step_count"
+    const val EXTRA_AUDIO_INTERVAL_MS = "living_frame_audio_interval_ms"
+    const val EXTRA_AUDIO_START_INDEX = "living_frame_audio_start_index"
+    private const val TAG = "LivingFramesWidget"
 
     /**
      * Bump when rendering changes in a way that invalidates already-pushed
      * RemoteViews. The hourly watchdog re-renders older widgets once.
      */
-    const val RENDER_VERSION = 6
+    const val RENDER_VERSION = 7
 
     /**
      * Last-resort static floor for launchers that reject collection widgets.
@@ -186,9 +198,11 @@ object LivingFramesWidgetHelper {
         15 -> R.layout.living_frames_widget_f15
         20 -> R.layout.living_frames_widget_f20
         24 -> R.layout.living_frames_widget_f24
+        25 -> R.layout.living_frames_widget_f25
         30 -> R.layout.living_frames_widget_f30
         40 -> R.layout.living_frames_widget_f40
         48 -> R.layout.living_frames_widget_f48
+        50 -> R.layout.living_frames_widget_f50
         60 -> R.layout.living_frames_widget_f60
         else -> R.layout.living_frames_widget_f12
     }
@@ -210,9 +224,11 @@ object LivingFramesWidgetHelper {
         15 -> R.layout.living_frames_widget_stream_f15
         20 -> R.layout.living_frames_widget_stream_f20
         24 -> R.layout.living_frames_widget_stream_f24
+        25 -> R.layout.living_frames_widget_stream_f25
         30 -> R.layout.living_frames_widget_stream_f30
         40 -> R.layout.living_frames_widget_stream_f40
         48 -> R.layout.living_frames_widget_stream_f48
+        50 -> R.layout.living_frames_widget_stream_f50
         60 -> R.layout.living_frames_widget_stream_f60
         else -> R.layout.living_frames_widget_stream_f12
     }
@@ -226,12 +242,21 @@ object LivingFramesWidgetHelper {
      * Collection children cannot carry their own click PendingIntents, so the
      * root intent is the only reliable tap target there.
      */
-    private fun effectiveTap(frame: LivingFrame, allowPause: Boolean): LivingFrameTapAction {
+    private fun effectiveTap(
+        frame: LivingFrame,
+        allowPause: Boolean,
+        audioAvailable: Boolean = false
+    ): LivingFrameTapAction {
         val action = frame.tapAction
         return when {
             action == LivingFrameTapAction.NEXT_FRAME && !frame.isSlideshow ->
                 LivingFrameTapAction.OPEN_PREVIEW
             action == LivingFrameTapAction.PAUSE_PLAY && !allowPause ->
+                LivingFrameTapAction.OPEN_PREVIEW
+            action == LivingFrameTapAction.PLAY_AUDIO &&
+                (frame.type != LivingFrameType.VIDEO ||
+                    frame.loopMode == LivingFrameLoopMode.BOOMERANG ||
+                    !audioAvailable) ->
                 LivingFrameTapAction.OPEN_PREVIEW
             else -> action
         }
@@ -241,13 +266,19 @@ object LivingFramesWidgetHelper {
         context: Context,
         appWidgetId: Int,
         frame: LivingFrame,
-        allowPause: Boolean
+        allowPause: Boolean,
+        audioAvailable: Boolean = false,
+        stepCount: Int = 0,
+        intervalMs: Int = 0,
+        startIndex: Int = 0
     ): PendingIntent? {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        return when (val action = effectiveTap(frame, allowPause)) {
+        return when (val action = effectiveTap(frame, allowPause, audioAvailable)) {
             LivingFrameTapAction.NOTHING -> null
             LivingFrameTapAction.PAUSE_PLAY ->
                 rootPauseIntent(context, appWidgetId)
+            LivingFrameTapAction.PLAY_AUDIO ->
+                rootAudioIntent(context, appWidgetId, frame, stepCount, intervalMs, startIndex)
             LivingFrameTapAction.NEXT_FRAME -> PendingIntent.getBroadcast(
                 context, appWidgetId,
                 Intent(context, LivingFramesActionReceiver::class.java).apply {
@@ -272,6 +303,66 @@ object LivingFramesWidgetHelper {
                 }, flags
             )
         }
+    }
+
+    private fun rootAudioIntent(
+        context: Context,
+        appWidgetId: Int,
+        frame: LivingFrame,
+        stepCount: Int,
+        intervalMs: Int,
+        startIndex: Int
+    ): PendingIntent {
+        val intent = Intent(context, LivingFramesActionReceiver::class.java).apply {
+            action = ACTION_PLAY_AUDIO
+            data = Uri.parse("toolz://living-frames/audio/$appWidgetId/root")
+            putExtra(EXTRA_WIDGET_ID, appWidgetId)
+            putExtra(EXTRA_FRAME_ID, frame.id)
+            putExtra(EXTRA_SPEED, frame.speed)
+            putExtra(EXTRA_TITLE, frame.name)
+            putExtra(EXTRA_AUDIO_STEP_COUNT, stepCount)
+            putExtra(EXTRA_AUDIO_INTERVAL_MS, intervalMs)
+            putExtra(EXTRA_AUDIO_START_INDEX, startIndex)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            appWidgetId * 4096 + 4094,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun audioIntent(
+        context: Context,
+        appWidgetId: Int,
+        frame: LivingFrame,
+        childIndex: Int,
+        absIndex: Int,
+        stepCount: Int,
+        intervalMs: Int,
+        startIndex: Int
+    ): PendingIntent {
+        val intent = Intent(context, LivingFramesActionReceiver::class.java).apply {
+            action = ACTION_PLAY_AUDIO
+            data = Uri.parse("toolz://living-frames/audio/$appWidgetId/$childIndex")
+            putExtra(EXTRA_WIDGET_ID, appWidgetId)
+            putExtra(EXTRA_FRAME_ID, frame.id)
+            putExtra(EXTRA_SPEED, frame.speed)
+            putExtra(EXTRA_TITLE, frame.name)
+            putExtra(
+                EXTRA_AUDIO_POSITION_MS,
+                absIndex.coerceAtLeast(0) * intervalMs.coerceAtLeast(0)
+            )
+            putExtra(EXTRA_AUDIO_STEP_COUNT, stepCount)
+            putExtra(EXTRA_AUDIO_INTERVAL_MS, intervalMs)
+            putExtra(EXTRA_AUDIO_START_INDEX, startIndex)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            appWidgetId * 4096 + 2048 + (childIndex.coerceAtLeast(0) % 2048),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     /**
@@ -388,6 +479,7 @@ object LivingFramesWidgetHelper {
         val outW = (w * resolution / 100f).roundToInt().coerceAtLeast(48)
         val outH = (h * resolution / 100f).roundToInt().coerceAtLeast(48)
         val opaque = LivingFrameRenderer.isOpaqueForWidget(frame)
+        val audioAvailable = runCatching { repo.audioFile(frame.id).isFile }.getOrDefault(false)
 
         // Pause only exists while it is the configured action on an animation.
         // Changing the action (or deleting the set) must not leave a widget
@@ -421,7 +513,7 @@ object LivingFramesWidgetHelper {
             }
             val ok = pushStill(
                 context, repo, appWidgetId, frame, index,
-                w, h, outW, outH, density, opaque
+                w, h, outW, outH, density, opaque, audioAvailable
             )
             if (ok) LivingFramesPause.clearResume(context, appWidgetId)
             return@withContext ok
@@ -458,7 +550,8 @@ object LivingFramesWidgetHelper {
                     budgetBytes = attemptBudget,
                     loopMode = frame.loopMode,
                     transition = frame.loopTransition,
-                    minScale = minScale
+                    minScale = minScale,
+                    sourceMilli = LivingFrameEngine.sourceRateMilli(frame)
                 ) ?: return false
                 // The planner may trade fps for sharpness. The children and
                 // the flipper layout must use the rate it actually chose, or
@@ -483,6 +576,7 @@ object LivingFramesWidgetHelper {
                     if (t is CancellationException) throw t
                     val message = t.message
                     if (!message.isNullOrBlank()) error = message.take(90)
+                    Log.w(TAG, "static render fail attempt=$attempt budget=$attemptBudget err=$error", t)
                     null
                 }
                 if (bitmaps == null) {
@@ -490,6 +584,7 @@ object LivingFramesWidgetHelper {
                     // retry with half the bitmap budget. A corrupt frame ends
                     // in the clear placeholder after the retries.
                     error = "Some frames are missing. Re-import this widget."
+                    Log.w(TAG, "static render null attempt=$attempt budget=$attemptBudget")
                     attemptBudget /= 2
                     continue
                 }
@@ -497,14 +592,19 @@ object LivingFramesWidgetHelper {
                     val pauseEnabled = frame.tapAction == LivingFrameTapAction.PAUSE_PLAY
                     val views = buildFlipper(
                         context, appWidgetId, frame, steps, bitmaps, plan.effectiveFps,
-                        pauseEnabled
+                        pauseEnabled, audioAvailable = audioAvailable, startOffset = planStart
                     )
                     applyChrome(
                         context, views, appWidgetId, frame,
                         rootTap = if (pauseEnabled) {
                             rootPauseIntent(context, appWidgetId)
                         } else {
-                            tapIntent(context, appWidgetId, frame, allowPause = false)
+                            tapIntent(
+                                context, appWidgetId, frame, allowPause = false,
+                                audioAvailable = audioAvailable, stepCount = steps.size,
+                                intervalMs = LivingFrameFps.intervalMs(plan.effectiveFps),
+                                startIndex = planStart
+                            )
                         }
                     )
                     mgr.updateAppWidget(appWidgetId, views)
@@ -534,6 +634,7 @@ object LivingFramesWidgetHelper {
                     if (t is CancellationException) throw t
                     val message = t.message
                     if (!message.isNullOrBlank()) error = message.take(90)
+                    Log.w(TAG, "static push fail attempt=$attempt budget=$attemptBudget err=$error", t)
                     attemptBudget /= 2
                 } finally {
                     bitmaps.values.forEach { runCatching { if (!it.isRecycled) it.recycle() } }
@@ -550,7 +651,7 @@ object LivingFramesWidgetHelper {
         // widget, and its last-frame miss fallback avoids a jump to frame 0.
         val streamError = tryStreaming(
             context, appWidgetId, frame, outW, outH,
-            displayFps, baseSteps.size, streamStart
+            displayFps, baseSteps.size, streamStart, audioAvailable
         )
         if (streamError == null) {
             LivingFramesPause.clearResume(context, appWidgetId)
@@ -600,7 +701,8 @@ object LivingFramesWidgetHelper {
         outW: Int,
         outH: Int,
         density: Float,
-        opaque: Boolean
+        opaque: Boolean,
+        audioAvailable: Boolean = false
     ): Boolean {
         var budget = bitmapBudget(context)
         for (attempt in 0 until 4) {
@@ -630,7 +732,12 @@ object LivingFramesWidgetHelper {
                 )
                 applyChrome(
                     context, views, appWidgetId, frame,
-                    tapIntent(context, appWidgetId, frame, allowPause = false)
+                    tapIntent(
+                        context, appWidgetId, frame, allowPause = false,
+                        audioAvailable = audioAvailable, stepCount = 1,
+                        intervalMs = LivingFrameFps.intervalMs(LivingFrameFps.snap(frame.fps)),
+                        startIndex = index
+                    )
                 )
                 AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, views)
                 writeInfo(
@@ -736,7 +843,8 @@ object LivingFramesWidgetHelper {
                 opaque = opaque,
                 budgetBytes = budget,
                 loopMode = frame.loopMode,
-                transition = frame.loopTransition
+                transition = frame.loopTransition,
+                sourceMilli = LivingFrameEngine.sourceRateMilli(frame)
             ) ?: LivingFrameEngine.planStill(outW, outH, opaque, budget)
             val densityX = LivingFrameEngine.densityScale(density, plan.outW, w)
             val densityY = LivingFrameEngine.densityScale(density, plan.outH, h)
@@ -872,7 +980,8 @@ object LivingFramesWidgetHelper {
                 densityY = densityY,
                 mix = step.mix,
                 rgb565 = plan.rgb565,
-                soft = frame.loopTransition == LivingFrameLoopTransition.BLUR
+                soft = frame.loopTransition == LivingFrameLoopTransition.BLUR,
+                transition = frame.loopTransition
             )
         } finally {
             runCatching { if (!from.isRecycled) from.recycle() }
@@ -899,10 +1008,15 @@ object LivingFramesWidgetHelper {
         steps: List<LivingFrameEngine.DisplayStep>,
         bitmaps: Map<LivingFrameEngine.DisplayStep, Bitmap>,
         fps: Int,
-        pauseEnabled: Boolean
+        pauseEnabled: Boolean,
+        audioAvailable: Boolean = false,
+        startOffset: Int = 0
     ): RemoteViews {
         val views = RemoteViews(context.packageName, flipperLayout(fps))
         views.removeAllViews(R.id.living_frame_flip)
+        val useAudio = effectiveTap(frame, allowPause = false, audioAvailable = audioAvailable) ==
+            LivingFrameTapAction.PLAY_AUDIO
+        val intervalMs = LivingFrameFps.intervalMs(fps)
         steps.forEachIndexed { index, step ->
             val child = RemoteViews(context.packageName, R.layout.living_frames_frame)
             val bitmap = bitmaps[step] ?: return@forEachIndexed
@@ -916,6 +1030,18 @@ object LivingFramesWidgetHelper {
                 child.setOnClickPendingIntent(
                     R.id.living_frame_item,
                     pauseIntent(context, appWidgetId, step, index)
+                )
+            } else if (useAudio) {
+                child.setOnClickPendingIntent(
+                    R.id.living_frame_item,
+                    audioIntent(
+                        context, appWidgetId, frame,
+                        childIndex = index,
+                        absIndex = if (steps.isEmpty()) 0 else (startOffset + index) % steps.size,
+                        stepCount = steps.size,
+                        intervalMs = intervalMs,
+                        startIndex = startOffset
+                    )
                 )
             }
             views.addView(R.id.living_frame_flip, child)
@@ -935,7 +1061,8 @@ object LivingFramesWidgetHelper {
         outH: Int,
         displayFps: Int,
         frames: Int,
-        startIndex: Int
+        startIndex: Int,
+        audioAvailable: Boolean = false
     ): String? {
         var error = ""
         try {
@@ -958,7 +1085,12 @@ object LivingFramesWidgetHelper {
             // later miss and makes the loop look like it restarts.
             applyChrome(
                 context, views, appWidgetId, frame,
-                tapIntent(context, appWidgetId, frame, allowPause = true)
+                tapIntent(
+                    context, appWidgetId, frame, allowPause = true,
+                    audioAvailable = audioAvailable, stepCount = frames,
+                    intervalMs = LivingFrameFps.intervalMs(displayFps),
+                    startIndex = startIndex
+                )
             )
             AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, views)
             AppWidgetManager.getInstance(context)
@@ -988,6 +1120,7 @@ object LivingFramesWidgetHelper {
             // Some launchers reject collection widgets. Fall through to the
             // single-RemoteViews path instead of showing nothing.
             error = t.message?.take(90).orEmpty()
+            Log.w(TAG, "stream push fail fps=$displayFps start=$startIndex err=$error", t)
         }
         return error
     }
@@ -1159,7 +1292,7 @@ object LivingFramesWidgetHelper {
                     if (i.paused) 1 else 0, i.renderVersion, i.startIndex,
                     i.uptimeMs, i.settingsHash.replace('|', '/'), i.slideshowPos
                 ).joinToString("|")
-            ).apply()
+            ).commit()
         } catch (_: Exception) {
         }
     }

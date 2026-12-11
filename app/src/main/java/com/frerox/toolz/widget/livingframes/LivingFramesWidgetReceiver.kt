@@ -20,6 +20,7 @@ package com.frerox.toolz.widget.livingframes
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import com.frerox.toolz.data.livingframes.LivingFramesRepository
 import com.frerox.toolz.worker.LivingFramesRenderWorker
@@ -89,12 +90,28 @@ class LivingFramesWidgetReceiver : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, ids: IntArray) {
         val r = repo(context)
+        val deletedFrameIds = ids.toList().mapNotNull { r?.boundFrame(it) }.toSet()
         ids.forEach {
             r?.unbindWidget(it)
             LivingFramesSlideshow.cancel(context, it)
             LivingFramesPause.clear(context, it)
             LivingFramesWidgetHelper.clearInfo(context, it)
             LivingFramesRenderWorker.cancel(context, it)
+        }
+        // Stop audio only when no surviving widget still plays a deleted set:
+        // deleting one copy must not silence another copy's playback.
+        val stillBound = LivingFramesWidgetHelper.allWidgetIdsOrNull(context)
+            ?.any { liveId -> liveId !in ids.toSet() && r?.boundFrame(liveId) in deletedFrameIds }
+            ?: false
+        if (!stillBound) {
+            runCatching {
+                context.startService(
+                    Intent(context, LivingFramesAudioService::class.java).apply {
+                        action = LivingFramesAudioService.ACTION_STOP
+                    }
+                )
+            }
+            runCatching { LivingFramesAudioPlayer.stop() }
         }
     }
 }

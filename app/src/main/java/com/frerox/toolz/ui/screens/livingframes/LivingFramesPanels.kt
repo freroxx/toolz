@@ -22,7 +22,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +47,7 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SliderDefaults
@@ -82,13 +82,13 @@ import com.frerox.toolz.data.livingframes.LivingFrameLoopTransition
 import com.frerox.toolz.data.livingframes.LivingFrameResolution
 import com.frerox.toolz.data.livingframes.LivingFrameSpeed
 import com.frerox.toolz.data.livingframes.LivingFrameTapAction
+import com.frerox.toolz.data.livingframes.LivingFrameType
 import com.frerox.toolz.data.livingframes.LivingFramesRepository
 import com.frerox.toolz.data.livingframes.LivingFramesStorage
-import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ExpressiveFilterChip
 import com.frerox.toolz.ui.components.SquircleShape
+import com.frerox.toolz.ui.components.ToolzConnectedButtonGroup
 import com.frerox.toolz.ui.components.horizontalFadingEdges
-import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.widget.livingframes.LivingFramesSlideshow
 import kotlin.math.roundToInt
 
@@ -100,16 +100,11 @@ internal fun livingFrameDisplayName(frame: LivingFrame): String =
 
 @Composable
 internal fun PanelCard(content: @Composable () -> Unit) {
-    ExpressiveCard(
-        onClick = {},
-        shape = SquircleShape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-        enabled = false
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            content()
-        }
+        content()
     }
 }
 
@@ -192,9 +187,7 @@ internal fun <T> ChoiceChips(
     onSelect: (T) -> Unit
 ) {
     LazyRow(
-        Modifier
-            .fillMaxWidth()
-            .horizontalFadingEdges(left = 12.dp, right = 12.dp),
+        Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(options) { option ->
@@ -220,9 +213,8 @@ private fun slideshowIntervalLabel(mins: Int): String = when {
 }
 
 /**
- * The controls most people need are visible; anything that changes how the
- * stored file is processed, or that only matters to power users, is folded
- * into "More options" so the first screen stays readable.
+ * Stacked studio controls: motion while it plays, then look, then the
+ * collapsible advanced group (smoothness, detail, tap action).
  */
 @Composable
 internal fun CustomizePanel(
@@ -231,22 +223,66 @@ internal fun CustomizePanel(
     vm: LivingFramesViewModel,
     skipBusy: Boolean
 ) {
-    val vib = LocalVibrationManager.current
-    var advanced by rememberSaveable(frame.id) { mutableStateOf(false) }
-    val moreOptionsDesc = stringResource(
-        if (advanced) R.string.lw_fewer_options else R.string.lw_more_options
-    )
-
     PanelCard {
-        if (frame.isSlideshow) {
+        if (frame.isAnimated) {
+            SettingBlock(stringResource(R.string.lw_speed), LivingFrameSpeed.label(frame.speed)) {
+                ChoiceChips(
+                    options = LivingFrameSpeed.STEPS,
+                    selected = LivingFrameSpeed.snap(frame.speed),
+                    label = { LivingFrameSpeed.label(it) },
+                    onSelect = { vm.setSpeed(frame.id, it) }
+                )
+            }
+            HorizontalDivider()
+            SettingBlock(stringResource(R.string.lw_direction)) {
+                ChoiceChips(
+                    options = LivingFrameLoopMode.entries,
+                    selected = frame.loopMode,
+                    label = {
+                        stringResource(
+                            if (it == LivingFrameLoopMode.BOOMERANG) R.string.lw_back_and_forth
+                            else R.string.lw_loop
+                        )
+                    },
+                    onSelect = { vm.setLoopMode(frame.id, it) }
+                )
+            }
+            if (frame.loopMode != LivingFrameLoopMode.BOOMERANG) {
+                HorizontalDivider()
+                SettingBlock(stringResource(R.string.lw_loop_transition)) {
+                    ChoiceChips(
+                        options = LivingFrameLoopTransition.entries,
+                        selected = frame.loopTransition,
+                        label = {
+                            stringResource(
+                                when (it) {
+                                    LivingFrameLoopTransition.NONE -> R.string.lw_none
+                                    LivingFrameLoopTransition.FADE -> R.string.lw_fade
+                                    LivingFrameLoopTransition.BLUR -> R.string.lw_soft_blur
+                                    LivingFrameLoopTransition.ZOOM_FADE -> R.string.lw_zoom_fade
+                                }
+                            )
+                        },
+                        onSelect = { vm.setLoopTransition(frame.id, it) }
+                    )
+                }
+            }
+        } else if (frame.isSlideshow) {
             SettingBlock(stringResource(R.string.lw_change_photo_every)) {
                 ChoiceChips(
                     options = LivingFramesSlideshow.INTERVALS_MIN,
                     selected = frame.slideshowIntervalMin,
                     label = { slideshowIntervalLabel(it) },
-                    onSelect = { vib?.vibrateTick(); vm.setSlideshowInterval(frame.id, it) }
+                    onSelect = { vm.setSlideshowInterval(frame.id, it) }
                 )
             }
+            HorizontalDivider()
+            SwitchRow(
+                title = stringResource(R.string.lw_shuffle),
+                subtitle = stringResource(R.string.lw_shuffle_desc),
+                checked = frame.shuffle,
+                onChange = { vm.setShuffle(frame.id, it) }
+            )
             if (nextIn != null) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -256,7 +292,7 @@ internal fun CustomizePanel(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(
-                        onClick = { vib?.vibrateClick(); vm.skipSlide(frame.id) },
+                        onClick = { vm.skipSlide(frame.id) },
                         enabled = !skipBusy
                     ) {
                         Icon(Icons.Rounded.SkipNext, null, Modifier.size(18.dp))
@@ -265,29 +301,25 @@ internal fun CustomizePanel(
                     }
                 }
             }
-            SwitchRow(
-                title = stringResource(R.string.lw_shuffle),
-                subtitle = stringResource(R.string.lw_shuffle_desc),
-                checked = frame.shuffle,
-                onChange = { vib?.vibrateTick(); vm.setShuffle(frame.id, it) }
-            )
-        } else if (frame.isAnimated) {
-            SettingBlock(stringResource(R.string.lw_speed), LivingFrameSpeed.label(frame.speed)) {
-                StyledSlider(
-                    value = LivingFrameSpeed.index(frame.speed).toFloat(),
-                    range = 0f..LivingFrameSpeed.STEPS.lastIndex.toFloat(),
-                    valueLabel = LivingFrameSpeed.label(frame.speed),
-                    onChange = {
-                        val idx = it.roundToInt().coerceIn(0, LivingFrameSpeed.STEPS.lastIndex)
-                        if (idx != LivingFrameSpeed.index(frame.speed)) {
-                            vib?.vibrateTick()
-                            vm.setSpeed(frame.id, LivingFrameSpeed.STEPS[idx])
-                        }
-                    }
-                )
-            }
         }
 
+        if (frame.isAnimated || frame.isSlideshow) {
+            HorizontalDivider()
+        }
+        SettingBlock(stringResource(R.string.lw_framing)) {
+            ToolzConnectedButtonGroup(
+                selectedIndex = if (frame.fit == LivingFrameFit.FILL) 0 else 1,
+                options = listOf(
+                    stringResource(R.string.lw_fill),
+                    stringResource(R.string.lw_fit)
+                ),
+                onOptionSelected = {
+                    vm.setFit(frame.id, if (it == 0) LivingFrameFit.FILL else LivingFrameFit.FIT)
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        HorizontalDivider()
         SettingBlock(
             stringResource(R.string.lw_corners),
             stringResource(R.string.lw_corner_value, frame.cornerRadiusDp)
@@ -299,186 +331,146 @@ internal fun CustomizePanel(
                 onChange = { vm.setCorner(frame.id, it.roundToInt()) }
             )
         }
-
-        SettingBlock(stringResource(R.string.lw_framing)) {
-            ChoiceChips(
-                options = listOf(LivingFrameFit.FILL, LivingFrameFit.FIT),
-                selected = frame.fit,
-                label = {
-                    stringResource(
-                        if (it == LivingFrameFit.FILL) R.string.lw_fill else R.string.lw_fit
-                    )
-                },
-                onSelect = { vib?.vibrateTick(); vm.setFit(frame.id, it) }
-            )
-            Text(
-                stringResource(
-                    if (frame.fit == LivingFrameFit.FILL) R.string.lw_fill_desc
-                    else R.string.lw_fit_desc
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+        HorizontalDivider()
+        SettingBlock(
+            stringResource(R.string.lw_opacity),
+            stringResource(R.string.lw_opacity_value, (frame.opacity * 100).roundToInt())
+        ) {
+            StyledSlider(
+                value = frame.opacity,
+                range = 0.4f..1f,
+                valueLabel = stringResource(R.string.lw_opacity_value, (frame.opacity * 100).roundToInt()),
+                onChange = { vm.setOpacity(frame.id, it) }
             )
         }
-
+        HorizontalDivider()
         SwitchRow(
             title = stringResource(R.string.lw_show_name),
             subtitle = stringResource(R.string.lw_show_name_desc),
             checked = frame.showCaption,
-            onChange = { vib?.vibrateTick(); vm.setShowCaption(frame.id, it) }
+            onChange = { vm.setShowCaption(frame.id, it) }
         )
-
-        TextButton(
-            onClick = { vib?.vibrateClick(); advanced = !advanced },
-            modifier = Modifier.fillMaxWidth().semantics { stateDescription = moreOptionsDesc }
-        ) {
-            Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                stringResource(
-                    if (advanced) R.string.lw_fewer_options else R.string.lw_more_options
-                ),
-                modifier = Modifier.weight(1f)
-            )
-            Icon(
-                if (advanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                null,
-                Modifier.size(20.dp)
-            )
-        }
-
-        AnimatedVisibility(
-            visible = advanced,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
-        ) {
-            AdvancedControls(frame, vm)
-        }
+        HorizontalDivider()
+        AdvancedControls(frame, vm)
     }
 }
 
 @Composable
 private fun AdvancedControls(frame: LivingFrame, vm: LivingFramesViewModel) {
-    val vib = LocalVibrationManager.current
     val displayFps = LivingFrameFps.snap(frame.fps)
     val sourceFps = frame.sourceFps.coerceAtLeast(1)
     val playFps = LivingFrameEngine.playbackFps(frame)
     val stored = LivingFrameEstimate.storedSize(frame.width, frame.height, frame.quality)
     val renderW = (stored.first * frame.resolutionPercent / 100f).roundToInt()
     val renderH = (stored.second * frame.resolutionPercent / 100f).roundToInt()
+    var showQualityDetails by rememberSaveable(frame.id) { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        if (frame.isAnimated) {
-            SettingBlock(
-                stringResource(R.string.lw_smoothness),
-                stringResource(R.string.lw_fps_value, displayFps)
-            ) {
-                StyledSlider(
-                    value = LivingFrameFps.stepIndex(frame.fps).toFloat(),
-                    range = 0f..LivingFrameFps.STEPS.lastIndex.toFloat(),
-                    valueLabel = stringResource(R.string.lw_fps_value, displayFps),
-                    onChange = {
-                        val idx = it.roundToInt().coerceIn(0, LivingFrameFps.STEPS.lastIndex)
-                        if (idx != LivingFrameFps.stepIndex(frame.fps)) {
-                            vib?.vibrateTick()
-                            vm.setFps(frame.id, LivingFrameFps.STEPS[idx])
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TextButton(
+            onClick = { showQualityDetails = !showQualityDetails },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                stringResource(
+                    if (showQualityDetails) R.string.lw_fewer_options else R.string.lw_more_options
+                ),
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                if (showQualityDetails) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                null,
+                Modifier.size(20.dp)
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showQualityDetails,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                if (frame.isAnimated) {
+                    SettingBlock(
+                        stringResource(R.string.lw_smoothness),
+                        stringResource(R.string.lw_fps_value, displayFps)
+                    ) {
+                        StyledSlider(
+                            value = LivingFrameFps.stepIndex(frame.fps).toFloat(),
+                            range = 0f..LivingFrameFps.STEPS.lastIndex.toFloat(),
+                            valueLabel = stringResource(R.string.lw_fps_value, displayFps),
+                            onChange = {
+                                val idx = it.roundToInt().coerceIn(0, LivingFrameFps.STEPS.lastIndex)
+                                if (idx != LivingFrameFps.stepIndex(frame.fps)) {
+                                    vm.setFps(frame.id, LivingFrameFps.STEPS[idx])
+                                }
+                            }
+                        )
+                        if (displayFps > playFps) {
+                            Text(
+                                stringResource(R.string.lw_capture_note, sourceFps, playFps),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
-                )
-                if (displayFps > playFps) {
+                }
+
+                SettingBlock(
+                    stringResource(R.string.lw_detail_detail),
+                    stringResource(R.string.lw_detail_summary, frame.resolutionPercent, renderW, renderH)
+                ) {
+                    StyledSlider(
+                        value = LivingFrameResolution.STEPS
+                            .indexOf(LivingFrameResolution.snap(frame.resolutionPercent))
+                            .coerceAtLeast(0)
+                            .toFloat(),
+                        range = 0f..LivingFrameResolution.STEPS.lastIndex.toFloat(),
+                        valueLabel = "${frame.resolutionPercent}%",
+                        onChange = {
+                            val idx = it.roundToInt().coerceIn(0, LivingFrameResolution.STEPS.lastIndex)
+                            val percent = LivingFrameResolution.STEPS[idx]
+                            if (percent != LivingFrameResolution.snap(frame.resolutionPercent)) {
+                                vm.setResolution(frame.id, percent)
+                            }
+                        }
+                    )
                     Text(
-                        stringResource(R.string.lw_capture_note, sourceFps, playFps),
+                        stringResource(R.string.lw_detail_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+
+                TapActionSetting(frame, vm)
             }
         }
-
-        SettingBlock(
-            stringResource(R.string.lw_detail_detail),
-            stringResource(R.string.lw_detail_summary, frame.resolutionPercent, renderW, renderH)
-        ) {
-            StyledSlider(
-                value = LivingFrameResolution.STEPS
-                    .indexOf(LivingFrameResolution.snap(frame.resolutionPercent))
-                    .coerceAtLeast(0)
-                    .toFloat(),
-                range = 0f..LivingFrameResolution.STEPS.lastIndex.toFloat(),
-                valueLabel = "${frame.resolutionPercent}%",
-                onChange = {
-                    val idx = it.roundToInt().coerceIn(0, LivingFrameResolution.STEPS.lastIndex)
-                    val percent = LivingFrameResolution.STEPS[idx]
-                    if (percent != LivingFrameResolution.snap(frame.resolutionPercent)) {
-                        vib?.vibrateTick()
-                        vm.setResolution(frame.id, percent)
-                    }
-                }
-            )
-            Text(
-                stringResource(R.string.lw_detail_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        if (frame.isAnimated) {
-            SettingBlock(stringResource(R.string.lw_direction)) {
-                ChoiceChips(
-                    options = LivingFrameLoopMode.entries,
-                    selected = frame.loopMode,
-                    label = {
-                        stringResource(
-                            if (it == LivingFrameLoopMode.BOOMERANG) R.string.lw_back_and_forth
-                            else R.string.lw_loop
-                        )
-                    },
-                    onSelect = { vib?.vibrateTick(); vm.setLoopMode(frame.id, it) }
-                )
-            }
-            if (frame.loopMode != LivingFrameLoopMode.BOOMERANG) {
-                SettingBlock(stringResource(R.string.lw_loop_transition)) {
-                    ChoiceChips(
-                        options = LivingFrameLoopTransition.entries,
-                        selected = frame.loopTransition,
-                        label = {
-                            stringResource(
-                                when (it) {
-                                    LivingFrameLoopTransition.NONE -> R.string.lw_none
-                                    LivingFrameLoopTransition.FADE -> R.string.lw_fade
-                                    LivingFrameLoopTransition.BLUR -> R.string.lw_soft_blur
-                                }
-                            )
-                        },
-                        onSelect = { vib?.vibrateTick(); vm.setLoopTransition(frame.id, it) }
-                    )
-                }
-            }
-        }
-
-        TapActionSetting(frame, vm)
     }
 }
 
 @Composable
 private fun TapActionSetting(frame: LivingFrame, vm: LivingFramesViewModel) {
-    val vib = LocalVibrationManager.current
     val openWidgets = stringResource(R.string.lw_tap_open_widgets)
     val openTool = stringResource(R.string.lw_tap_open_tool)
     val nextPhoto = stringResource(R.string.lw_tap_next_photo)
     val pausePlay = stringResource(R.string.lw_tap_pause_play)
+    val playAudio = stringResource(R.string.lw_tap_play_audio)
     val nothing = stringResource(R.string.lw_tap_nothing)
     val tapActions = buildList {
+        if (frame.isAnimated) add(pausePlay to LivingFrameTapAction.PAUSE_PLAY)
+        if (frame.type == LivingFrameType.VIDEO && frame.hasAudio && frame.loopMode == LivingFrameLoopMode.LOOP) add(playAudio to LivingFrameTapAction.PLAY_AUDIO)
+        if (frame.isSlideshow) add(nextPhoto to LivingFrameTapAction.NEXT_FRAME)
         add(openWidgets to LivingFrameTapAction.OPEN_PREVIEW)
         add(openTool to LivingFrameTapAction.OPEN_TOOL)
-        if (frame.isSlideshow) add(nextPhoto to LivingFrameTapAction.NEXT_FRAME)
-        if (frame.isAnimated) add(pausePlay to LivingFrameTapAction.PAUSE_PLAY)
         add(nothing to LivingFrameTapAction.NOTHING)
     }
     val effectiveTap = when {
         frame.tapAction == LivingFrameTapAction.NEXT_FRAME && !frame.isSlideshow ->
             LivingFrameTapAction.OPEN_PREVIEW
         frame.tapAction == LivingFrameTapAction.PAUSE_PLAY && !frame.isAnimated ->
+            LivingFrameTapAction.OPEN_PREVIEW
+        frame.tapAction == LivingFrameTapAction.PLAY_AUDIO && !(frame.type == LivingFrameType.VIDEO && frame.hasAudio && frame.loopMode == LivingFrameLoopMode.LOOP) ->
             LivingFrameTapAction.OPEN_PREVIEW
         else -> frame.tapAction
     }
@@ -487,12 +479,19 @@ private fun TapActionSetting(frame: LivingFrame, vm: LivingFramesViewModel) {
             options = tapActions,
             selected = tapActions.firstOrNull { it.second == effectiveTap },
             label = { it.first },
-            onSelect = { vib?.vibrateTick(); vm.setTapAction(frame.id, it.second) }
+            onSelect = { vm.setTapAction(frame.id, it.second) }
         )
+        if (effectiveTap == LivingFrameTapAction.PLAY_AUDIO) {
+            Text(
+                stringResource(R.string.lw_tap_play_audio_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         if (frame.tapAction == LivingFrameTapAction.OPEN_TOOL) {
             ToolChips(
                 selectedRoute = frame.tapTargetRoute,
-                onSelect = { vib?.vibrateTick(); vm.setTapTarget(frame.id, it) }
+                onSelect = { vm.setTapTarget(frame.id, it) }
             )
         }
     }

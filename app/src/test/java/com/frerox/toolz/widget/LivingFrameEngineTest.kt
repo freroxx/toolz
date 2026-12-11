@@ -53,8 +53,10 @@ class LivingFrameEngineTest {
         assertEquals(25, LivingFrameFps.intervalMs(40))
         assertEquals(21, LivingFrameFps.intervalMs(48))
         assertEquals(17, LivingFrameFps.intervalMs(60))
-        assertEquals(11, LivingFrameFps.stepIndex(30))
-        assertEquals(14, LivingFrameFps.stepIndex(60))
+        assertEquals(12, LivingFrameFps.stepIndex(30))
+        assertEquals(16, LivingFrameFps.stepIndex(60))
+        assertEquals(40, LivingFrameFps.intervalMs(25))
+        assertEquals(20, LivingFrameFps.intervalMs(50))
     }
 
     @Test
@@ -255,7 +257,7 @@ class LivingFrameEngineTest {
     @Test
     fun estimate_effectiveFpsHonoursPresetCap() {
         assertEquals(30, LivingFrameEstimate.effectiveFps(60, LivingFrameQuality.HIGH))
-        assertEquals(15, LivingFrameEstimate.effectiveFps(60, LivingFrameQuality.COMPACT))
+        assertEquals(24, LivingFrameEstimate.effectiveFps(60, LivingFrameQuality.COMPACT))
         assertEquals(12, LivingFrameEstimate.effectiveFps(12, LivingFrameQuality.COMPACT))
         assertEquals(1, LivingFrameEstimate.effectiveFps(0, LivingFrameQuality.ULTRA))
     }
@@ -362,9 +364,11 @@ class LivingFrameEngineTest {
             transition = LivingFrameLoopTransition.FADE
         )!!
         assertEquals(4, plain.frames)
-        assertEquals(4 + LivingFrameEngine.seamStepCount(12), faded.frames)
+        // Seam blends are reserved from the normal ticks, not appended, so
+        // the loop length and duration do not grow when a transition is on.
+        assertEquals(plain.frames, faded.frames)
         assertEquals(true, faded.transition)
-        assertTrue(faded.bytes > plain.bytes)
+        assertTrue(faded.bytes >= plain.bytes)
     }
 
     @Test
@@ -454,13 +458,21 @@ class LivingFrameEngineTest {
     @Test
     fun displaySteps_fadeAddsOrderedSeamBlends() {
         val steps = LivingFrameEngine.displaySteps(
+            24, 12, 12, 1f, LivingFrameLoopMode.LOOP, LivingFrameLoopTransition.FADE
+        )
+        // Reserved, not appended: total ticks match the NONE loop exactly.
+        assertEquals(24, steps.size)
+        val seam = steps.filter { it.blended }
+        assertTrue(seam.isNotEmpty())
+        assertTrue(seam.all { it.to == 0 && it.mix in 0f..1f })
+        assertTrue(seam.zipWithNext().all { (a, b) -> b.mix > a.mix })
+        assertEquals(23, seam.last().from)
+        // Tiny loops keep every frame pure instead of dissolving most of it.
+        val tiny = LivingFrameEngine.displaySteps(
             4, 12, 12, 1f, LivingFrameLoopMode.LOOP, LivingFrameLoopTransition.FADE
         )
-        val seam = steps.takeLast(LivingFrameEngine.seamStepCount(12))
-        assertEquals(4 + seam.size, steps.size)
-        assertTrue(seam.all { it.from == 3 && it.to == 0 })
-        assertTrue(seam.all { it.blended && it.mix in 0f..1f })
-        assertTrue(seam.zipWithNext().all { (a, b) -> b.mix > a.mix })
+        assertEquals(4, tiny.size)
+        assertTrue(tiny.none { it.blended })
     }
 
     @Test
@@ -485,16 +497,14 @@ class LivingFrameEngineTest {
     }
 
     @Test
-    fun displayDuration_includesSeamSteps() {
-        assertEquals(
-            4 * 83L,
-            LivingFrameEngine.displayDurationMs(
-                4, 12, 12, 1f, LivingFrameLoopMode.LOOP,
-                LivingFrameLoopTransition.NONE
-            )
+    fun displayDuration_seamDoesNotExtendLoop() {
+        val none = LivingFrameEngine.displayDurationMs(
+            4, 12, 12, 1f, LivingFrameLoopMode.LOOP,
+            LivingFrameLoopTransition.NONE
         )
+        assertEquals(4 * 83L, none)
         assertEquals(
-            5 * 83L,
+            none,
             LivingFrameEngine.displayDurationMs(
                 4, 12, 12, 1f, LivingFrameLoopMode.LOOP,
                 LivingFrameLoopTransition.FADE
@@ -521,7 +531,7 @@ class LivingFrameEngineTest {
             4, 12, 12, 1f, LivingFrameLoopMode.LOOP, LivingFrameLoopTransition.FADE
         )
         val seam = steps.last()
-        assertEquals(steps.lastIndex, LivingFrameEngine.nearestStepIndex(steps, 3, 0, 0.5f))
+        assertEquals(steps.lastIndex, LivingFrameEngine.nearestStepIndex(steps, 3, 0, seam.mix))
         assertEquals(2, LivingFrameEngine.nearestStepIndex(steps, 2, 2, 0f))
         // The loop changed and `to` no longer exists: keep the `from` frame.
         assertEquals(2, LivingFrameEngine.nearestStepIndex(steps, 2, 9, 0f))
@@ -584,7 +594,7 @@ class LivingFrameEngineTest {
         val fixed = LivingFrameValidation.normalize(frame)!!
         // Blank stays blank; the UI renders the localized untitled string.
         assertEquals("", fixed.name)
-        assertEquals(30, fixed.frameCount)
+        assertEquals(LivingFramesRepository.MAX_SLIDES, fixed.frameCount)
         assertEquals(8_192, fixed.width)
         assertEquals(1, fixed.height)
         assertEquals(60, fixed.fps)
@@ -642,11 +652,11 @@ class LivingFrameEngineTest {
     fun validation_clampsFrameCountByType() {
         val base = LivingFrame(
             id = "typed", name = "x", type = LivingFrameType.GIF,
-            frameCount = 999, width = 100, height = 100
+            frameCount = 9999, width = 100, height = 100
         )
-        assertEquals(900, LivingFrameValidation.normalize(base)!!.frameCount)
+        assertEquals(LivingFramesRepository.MAX_FRAMES, LivingFrameValidation.normalize(base)!!.frameCount)
         assertEquals(
-            30,
+            LivingFramesRepository.MAX_SLIDES,
             LivingFrameValidation.normalize(base.copy(type = LivingFrameType.SLIDESHOW))!!.frameCount
         )
         assertEquals(
@@ -785,14 +795,23 @@ class LivingFrameEngineTest {
     }
 
     @Test
-    fun planStatic_capsChildrenAt240() {
+    fun planStatic_capsChildrenAt360() {
+        assertEquals(360, LivingFrameEngine.MAX_STATIC_CHILDREN)
+        // Decimation floor is top/3 (10 fps here): 900@30 fits the child cap
+        // at 10 fps (300 children) but nothing lower — deeper cuts stream.
         val plan = LivingFrameEngine.planStatic(
             frameCount = 900, sourceFps = 30, speed = 1f, requestedFps = 30,
             widthPx = 400, heightPx = 400, opaque = false,
             budgetBytes = 500_000_000L, loopMode = LivingFrameLoopMode.LOOP
         )!!
-        assertTrue(plan.frames <= 240)
-        assertEquals(8, plan.effectiveFps)
+        assertTrue(plan.frames <= LivingFrameEngine.MAX_STATIC_CHILDREN)
+        assertEquals(10, plan.effectiveFps)
+        val plan600 = LivingFrameEngine.planStatic(
+            frameCount = 600, sourceFps = 30, speed = 1f, requestedFps = 30,
+            widthPx = 400, heightPx = 400, opaque = false,
+            budgetBytes = 500_000_000L, loopMode = LivingFrameLoopMode.LOOP
+        )!!
+        assertEquals(15, plan600.effectiveFps)
     }
 
     @Test
@@ -944,5 +963,68 @@ class LivingFrameEngineTest {
     fun animatedDuration_unknownInputReturnsNull() {
         assertNull(AnimatedImageDuration.readDurationMs(ByteArrayInputStream(byteArrayOf(1, 2, 3))))
         assertNull(AnimatedImageDuration.readDurationMs(null))
+    }
+
+    @Test
+    fun playbackFps_exactMilliRatesKeepNativeLayout() {
+        fun frame(milli: Int) = LivingFrame(
+            id = "m$milli", name = "x", type = LivingFrameType.VIDEO,
+            frameCount = 100, width = 100, height = 100,
+            fps = 60, speed = 1f, capturedFpsMilli = milli
+        )
+        assertEquals(24, LivingFrameEngine.playbackFps(frame(23_976)))
+        assertEquals(25, LivingFrameEngine.playbackFps(frame(25_000)))
+        assertEquals(30, LivingFrameEngine.playbackFps(frame(29_970)))
+        assertEquals(50, LivingFrameEngine.playbackFps(frame(50_000)))
+        assertEquals(60, LivingFrameEngine.playbackFps(frame(59_940)))
+    }
+
+    @Test
+    fun exactRate_25fpsLoopDurationIsExact() {
+        val frame = LivingFrame(
+            id = "pal25", name = "x", type = LivingFrameType.VIDEO,
+            frameCount = 250, width = 100, height = 100,
+            fps = 60, speed = 1f, capturedFpsMilli = 25_000,
+            loopTransition = LivingFrameLoopTransition.NONE
+        )
+        val steps = LivingFrameEngine.displaySteps(frame)
+        assertEquals(250, steps.size)
+        assertEquals(
+            10_000L,
+            LivingFrameEngine.displayDurationMs(frame, LivingFrameEngine.playbackFps(frame))
+        )
+    }
+
+    @Test
+    fun seam_reservedSoLongLoopKeepsRequestedRate() {
+        val plan = LivingFrameEngine.planStatic(
+            frameCount = 360, sourceFps = 60, speed = 1f, requestedFps = 60,
+            widthPx = 400, heightPx = 400, opaque = false,
+            budgetBytes = 500_000_000L, loopMode = LivingFrameLoopMode.LOOP,
+            transition = LivingFrameLoopTransition.FADE
+        )!!
+        assertEquals(60, plan.effectiveFps)
+        assertTrue(plan.frames <= LivingFrameEngine.MAX_STATIC_CHILDREN)
+    }
+
+    @Test
+    fun layoutParity_everyStepHasStaticAndStreamFlipper() {
+        val roots = listOf(
+            java.io.File("src/main/res/layout"),
+            java.io.File("app/src/main/res/layout")
+        )
+        val layoutDir = roots.firstOrNull { it.isDirectory }
+        assertTrue("layout dir not found from ${java.io.File(".").absolutePath}", layoutDir != null)
+        for (fps in LivingFrameFps.STEPS) {
+            val interval = LivingFrameFps.intervalMs(fps)
+            for (prefix in listOf("living_frames_widget_f", "living_frames_widget_stream_f")) {
+                val file = java.io.File(layoutDir, "$prefix$fps.xml")
+                assertTrue("missing ${file.path}", file.isFile)
+                assertTrue(
+                    "${file.name} flipInterval != $interval",
+                    file.readText().contains("android:flipInterval=\"$interval\"")
+                )
+            }
+        }
     }
 }
