@@ -877,7 +877,11 @@ fun DashboardScreen(
                 editingActionId = null
                 pendingInitialToolRoute = null
             },
-            onSaveAction = viewModel::saveCustomAction,
+            onSaveAction = { action, homeId, asWidget, sectionId ->
+                viewModel.saveCustomAction(action, homeId, asWidget, sectionId)
+            },
+            sections = sections,
+            density = dashboardDensity,
             onExecuteAction = executeAction,
             onDeleteAction = viewModel::deleteCustomAction,
             onTogglePin = { action, pinned -> viewModel.setCustomActionPinned(action.id, pinned) },

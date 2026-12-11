@@ -28,6 +28,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
@@ -93,6 +94,31 @@ object DashMotion {
  */
 fun onAccent(color: Color): Color =
     if (color.luminance() > 0.20f) Color(0xFF1B1408) else Color.White
+
+/**
+ * Glyph ink for an accent drawn on its own tinted well (accent at 16% over
+ * [wellSurface]). Theme-aware: the decision uses the *blended* well color
+ * the glyph actually sits on, not the raw accent. Bright accents take the
+ * dark [onAccent] ink only on a light well — on a dark-theme well that ink
+ * would nearly vanish, so they are lightened toward white instead. Dark
+ * accents on a light well are darkened toward black (lightening would wash
+ * them out), and dark accents on a dark well are lightened toward white.
+ */
+fun tintedWellGlyph(accent: Color, wellSurface: Color): Color {
+    val blendedWell = Color(
+        red = accent.red * 0.16f + wellSurface.red * 0.84f,
+        green = accent.green * 0.16f + wellSurface.green * 0.84f,
+        blue = accent.blue * 0.16f + wellSurface.blue * 0.84f,
+        alpha = 1f,
+    )
+    return when {
+        accent.luminance() > 0.20f ->
+            if (blendedWell.luminance() > 0.35f) onAccent(accent)
+            else lerp(accent, Color.White, 0.35f)
+        blendedWell.luminance() > 0.50f -> lerp(accent, Color.Black, 0.45f)
+        else -> lerp(accent, Color.White, 0.45f)
+    }
+}
 
 /**
  * Resolves a persisted accent hex to a usable opaque [Color]. `0L` means

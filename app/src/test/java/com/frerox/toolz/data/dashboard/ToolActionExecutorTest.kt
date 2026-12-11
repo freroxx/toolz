@@ -185,4 +185,47 @@ class ToolActionExecutorTest {
             ),
         )
     }
+
+    // ── Phase 2 timer gate ──────────────────────────────────────────────
+
+    @Test
+    fun `timer gate requires something staged or live`() {
+        assertTrue(timerNothingToToggle(false, false, 0L, 0, 0, 0))
+        assertFalse(timerNothingToToggle(true, false, 0L, 0, 0, 0))
+        assertFalse(timerNothingToToggle(false, true, 0L, 0, 0, 0))
+        assertFalse(timerNothingToToggle(false, false, 1L, 0, 0, 0))
+        assertFalse(timerNothingToToggle(false, false, 0L, 1, 0, 0))
+        assertFalse(timerNothingToToggle(false, false, 0L, 0, 5, 0))
+        assertFalse(timerNothingToToggle(false, false, 0L, 0, 0, 30))
+    }
+
+    @Test
+    fun `pomodoro cancel gate needs a live or partly elapsed session`() {
+        assertTrue(pomodoroCancellable(isRunning = true, remainingTime = 100L, totalTime = 100L))
+        assertTrue(pomodoroCancellable(isRunning = false, remainingTime = 99L, totalTime = 100L))
+        assertFalse(pomodoroCancellable(isRunning = false, remainingTime = 100L, totalTime = 100L))
+        assertFalse(pomodoroCancellable(isRunning = false, remainingTime = 0L, totalTime = 0L))
+    }
+
+    @Test
+    fun `music next gate mirrors transport tail logic`() {
+        assertFalse(musicNextReady(queueEmpty = true, hasNext = false, isShuffleOn = true, isRepeatAll = true))
+        assertFalse(musicNextReady(queueEmpty = false, hasNext = false, isShuffleOn = false, isRepeatAll = false))
+        assertTrue(musicNextReady(queueEmpty = false, hasNext = true, isShuffleOn = false, isRepeatAll = false))
+        assertTrue(musicNextReady(queueEmpty = false, hasNext = false, isShuffleOn = true, isRepeatAll = false))
+        assertTrue(musicNextReady(queueEmpty = false, hasNext = false, isShuffleOn = false, isRepeatAll = true))
+    }
+
+    @Test
+    fun `sandbox gate covers new silent side-effect templates but not route-only ones`() {
+        assertTrue(sandboxBlocked(template("todo_add"), "todo", setOf(DevToolId.TASKS)))
+        assertTrue(sandboxBlocked(template("calendar_add_event"), "calendar", setOf(DevToolId.TASKS)))
+        assertTrue(sandboxBlocked(template("qr_generate_save"), "qr_generator", setOf(DevToolId.QR)))
+        assertTrue(sandboxBlocked(template("clipboard_copy_text"), "clipboard", setOf(DevToolId.CLIPBOARD)))
+        assertTrue(sandboxBlocked(template("crypto_sha256"), "smart_encrypter", setOf(DevToolId.FILES)))
+        assertTrue(sandboxBlocked(template("recorder_stop"), "voice_recorder", setOf(DevToolId.RECORDER)))
+        // Route-only templates only navigate: never sandbox-blocked.
+        assertFalse(sandboxBlocked(template("search_query"), "search", DevToolId.entries.toSet()))
+        assertFalse(sandboxBlocked(template("downloader_url"), "media_downloader", DevToolId.entries.toSet()))
+    }
 }

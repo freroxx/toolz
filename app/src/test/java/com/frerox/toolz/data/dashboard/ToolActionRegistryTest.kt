@@ -35,6 +35,13 @@ class ToolActionRegistryTest {
         "stopwatch_toggle", "stopwatch_lap", "caffeinate_toggle",
         "music_most_played", "music_toggle", "music_shuffle",
         "recorder_start", "flashlight_toggle", "notepad_new", "passgen_copy",
+        // Phase 2 slice E3 useful actions.
+        "timer_add_time", "timer_cancel", "pomodoro_cancel", "stopwatch_reset",
+        "caffeinate_timed", "todo_add", "calendar_add_event", "worldclock_add_zone",
+        "music_next", "recorder_stop", "recorder_pause",
+        "clipboard_copy_text", "clipboard_copy_latest", "crypto_sha256",
+        "calculator_eval_copy", "unit_convert_copy", "qr_generate_save",
+        "search_query", "downloader_url",
     )
 
     @Test
@@ -145,7 +152,7 @@ class ToolActionRegistryTest {
         )
         assertEquals(null, ToolActionRegistry.templateById("no_such_action"))
         assertEquals(
-            setOf("timer_start_preset", "timer_toggle"),
+            setOf("timer_start_preset", "timer_toggle", "timer_add_time", "timer_cancel"),
             ToolActionRegistry.templatesForRoute("timer").map { it.id }.toSet(),
         )
         assertEquals(
@@ -157,6 +164,52 @@ class ToolActionRegistryTest {
         assertEquals(listOf("open_whisper"), whisper.map { it.id })
         assertFalse(whisper.single().supportsSilentExecution)
         assertTrue(ToolActionRegistry.templatesForRoute("no_such_route").isEmpty())
+    }
+
+    @Test
+    fun `phase2 useful-action templates carry expected params routes and silent flags`() {
+        // id -> (param keys, supportsSilentExecution, expected base route or null)
+        val expected = mapOf(
+            "todo_add" to Triple(listOf("task_title"), true, "todo"),
+            "clipboard_copy_text" to Triple(listOf("text"), true, "clipboard"),
+            "search_query" to Triple(listOf("query"), false, "search"),
+            "downloader_url" to Triple(listOf("url"), false, "media_downloader"),
+            "timer_add_time" to Triple(listOf("minutes"), true, "timer"),
+            "timer_cancel" to Triple(emptyList<String>(), true, "timer"),
+            "calendar_add_event" to Triple(listOf("event_title", "minutes"), true, "calendar"),
+            "music_next" to Triple(emptyList<String>(), true, "music_player?tab=0"),
+            "recorder_stop" to Triple(emptyList<String>(), true, "voice_recorder"),
+            "pomodoro_cancel" to Triple(emptyList<String>(), true, "pomodoro"),
+            "crypto_sha256" to Triple(listOf("text"), true, "smart_encrypter"),
+            "unit_convert_copy" to Triple(
+                listOf("value", "from_unit", "to_unit", "type"), true, "unit_converter",
+            ),
+            "clipboard_copy_latest" to Triple(emptyList<String>(), true, "clipboard"),
+            "qr_generate_save" to Triple(listOf("payload"), true, "qr_generator"),
+            "recorder_pause" to Triple(emptyList<String>(), true, "voice_recorder"),
+            "stopwatch_reset" to Triple(emptyList<String>(), true, "stopwatch"),
+            "calculator_eval_copy" to Triple(listOf("expression"), true, "calculator"),
+            "caffeinate_timed" to Triple(listOf("minutes"), true, "caffeinate"),
+            "worldclock_add_zone" to Triple(listOf("zone_id"), true, "world_clock"),
+            // Existing template upgraded with a body param.
+            "notepad_new" to Triple(listOf("note_title", "note_body"), false, "notepad"),
+        )
+        expected.forEach { (id, spec) ->
+            val tpl = checkNotNull(ToolActionRegistry.findById(id)) { "missing template $id" }
+            assertEquals("$id param keys", spec.first, tpl.params.map { it.key })
+            assertEquals("$id silent flag", spec.second, tpl.supportsSilentExecution)
+            assertEquals("$id base route", spec.third, tpl.toolRoute)
+            assertTrue("$id route valid", ToolActionRegistry.isValidRoute(tpl.toolRoute))
+            assertTrue("$id title/icon non-blank", tpl.titleRes != 0 && tpl.iconName.isNotBlank())
+        }
+        // Duration defaults: event starts in 60m, caffeinate runs 30m.
+        val calendarSpec = ToolActionRegistry.findById("calendar_add_event")!!.params
+            .filterIsInstance<ActionParamSpec.DurationMinutes>().single()
+        assertEquals(60, calendarSpec.defaultMinutes)
+        val caffeinateSpec = ToolActionRegistry.findById("caffeinate_timed")!!.params
+            .filterIsInstance<ActionParamSpec.DurationMinutes>().single()
+        assertEquals(30, caffeinateSpec.defaultMinutes)
+        assertTrue(caffeinateSpec.presets.all { it in caffeinateSpec.minMinutes..caffeinateSpec.maxMinutes })
     }
 
     @Test

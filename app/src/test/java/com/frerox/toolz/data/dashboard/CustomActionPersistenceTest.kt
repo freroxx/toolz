@@ -102,8 +102,9 @@ class CustomActionPersistenceTest {
             "notepad_new",
             ActionParamsPayload(stringValues = mapOf("note_title" to "  hi  ")).toJson(),
         )
+        // note_body is now a spec key (E3): its empty default fills in.
         assertEquals(
-            ActionParamsPayload(stringValues = mapOf("note_title" to "hi")).toJson(),
+            ActionParamsPayload(stringValues = mapOf("note_title" to "hi", "note_body" to "")).toJson(),
             notepad,
         )
         val passgen = canonicalCustomActionParams(

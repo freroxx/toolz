@@ -79,12 +79,45 @@ object DashboardIconCatalog {
         "calculate" to Icons.Rounded.Calculate,
         "download" to Icons.Rounded.CloudDownload,
         "speed" to Icons.Rounded.Speed,
+        "schedule" to Icons.Rounded.Schedule,
     )
 
     private val allMap: Map<String, ImageVector> = (homeIcons + actionIcons).toMap()
 
+    /**
+     * Legacy persisted icon keys (older catalogs stored Material icon names
+     * or pre-rename keys) mapped to their current canonical catalog key.
+     * Additive only: canonical keys always win, unknown keys stay unknown
+     * so callers can surface an orphan instead of silently swapping icons.
+     */
+    private val aliases: Map<String, String> = mapOf(
+        "flashlight_on" to "flashlight",
+        "edit_note" to "note",
+        "task_alt" to "task",
+        "av_timer" to "pomodoro",
+        "qr_code" to "qr",
+        "qr_code_scanner" to "qr",
+        "cloud_download" to "download",
+        "auto_awesome" to "ai",
+        "library_music" to "music",
+        "settings_input_component" to "system",
+        "photo_camera" to "camera",
+        "fitness_center" to "fitness",
+    )
+
+    /**
+     * Canonical catalog key for [name] (following [aliases]), or null when
+     * the name is blank/unknown. Lets pickers detect orphaned persisted
+     * icons and normalize them to a known fallback up front.
+     */
+    fun canonical(name: String?): String? {
+        val key = name?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        val aliased = aliases[key] ?: key
+        return aliased.takeIf { allMap.containsKey(it) }
+    }
+
     fun resolve(name: String?, fallback: ImageVector = Icons.Rounded.Home): ImageVector {
-        return allMap[name] ?: fallback
+        return allMap[canonical(name)] ?: fallback
     }
 }
 
@@ -101,6 +134,10 @@ data class SaveCustomActionOutcome(
     val result: SaveCustomActionResult,
     val savedId: String?,
     val pinCapped: Boolean,
+    /** A placement was requested and a new grid tile was inserted. */
+    val placed: Boolean = false,
+    /** A placement was requested but a tile for this action already existed on the target home. */
+    val alreadyPlaced: Boolean = false,
 )
 
 /** Snapshot captured under the layout lock for delete-with-undo. */
@@ -1082,11 +1119,13 @@ class DashboardLayoutRepository @Inject constructor(
                 result = SaveCustomActionResult.Created
             }
         }
-        applyCustomActionPlacementLocked(savedId, placement)
+        val (placed, alreadyPlaced) = applyCustomActionPlacementLocked(savedId, placement)
         SaveCustomActionOutcome(
             result = result,
             savedId = savedId,
             pinCapped = pinCapped,
+            placed = placed,
+            alreadyPlaced = alreadyPlaced,
         )
     }
 
@@ -1097,16 +1136,19 @@ class DashboardLayoutRepository @Inject constructor(
      * home is not duplicated, but a tile on another home does not block
      * placing here too.
      */
-    private suspend fun applyCustomActionPlacementLocked(actionId: String, placement: ActionPlacement?) {
-        if (placement == null) return
-        dao.getHomeById(placement.homeId) ?: return
+    private suspend fun applyCustomActionPlacementLocked(
+        actionId: String,
+        placement: ActionPlacement?,
+    ): Pair<Boolean, Boolean> {
+        if (placement == null) return false to false
+        dao.getHomeById(placement.homeId) ?: return false to false
         val alreadyPlaced = dao.getAllGridItemsOnce().any { item ->
             item.homeId == placement.homeId &&
                 item.refId == actionId &&
                 (item.itemType == GridItemType.ACTION_BUTTON ||
                     item.itemType == GridItemType.ACTION_WIDGET)
         }
-        if (alreadyPlaced) return
+        if (alreadyPlaced) return false to true
         val sectionId = placement.sectionId
             ?.takeIf { sectionId ->
                 dao.getSectionsForHomeOnce(placement.homeId).any { it.id == sectionId }
@@ -1124,6 +1166,7 @@ class DashboardLayoutRepository @Inject constructor(
                 sectionId = sectionId,
             )
         )
+        return true to false
     }
 
     /**

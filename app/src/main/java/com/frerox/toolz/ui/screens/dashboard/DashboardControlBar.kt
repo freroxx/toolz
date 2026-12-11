@@ -102,6 +102,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.frerox.toolz.R
 import com.frerox.toolz.data.settings.SettingsRepository
@@ -219,7 +220,7 @@ fun DashboardControlBar(
                     hasBadge = hasBadge && !isEditMode,
                     badgeDescription = when (action) {
                         ControlBarAction.ACTIONS -> if (savedActionsCount > 0) {
-                            "$savedActionsCount saved actions"
+                            pluralStringResource(R.plurals.st_CtrlBar_SavedActionsCount, savedActionsCount, savedActionsCount)
                         } else null
                         ControlBarAction.NEWS -> if (newsUnread > 0) {
                             stringResource(

@@ -48,6 +48,7 @@ import com.frerox.toolz.R
 import com.frerox.toolz.data.dashboard.CustomActionEntity
 import com.frerox.toolz.ui.screens.dashboard.DashboardViewModel
 import com.frerox.toolz.ui.screens.dashboard.ToolItem
+import com.frerox.toolz.ui.screens.dashboard.tintedWellGlyph
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,7 +112,7 @@ fun QuickToolzBottomSheet(
                 .padding(bottom = 48.dp)
         ) {
             Text(
-                text = "Quick Access",
+                text = stringResource(R.string.st_QuickAccess_Title),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Black,
                 letterSpacing = (-1).sp
@@ -121,7 +122,7 @@ fun QuickToolzBottomSheet(
 
             if (pinnedTools.isNotEmpty()) {
                 ExpressiveStatePill(
-                    text = "Pinned",
+                    text = stringResource(R.string.st_QuickAccess_Pinned),
                     icon = Icons.Rounded.PushPin,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -144,7 +145,7 @@ fun QuickToolzBottomSheet(
 
             if (recentTools.isNotEmpty()) {
                 ExpressiveStatePill(
-                    text = "Recent",
+                    text = stringResource(R.string.st_QuickAccess_Recent),
                     icon = Icons.Rounded.History,
                     color = MaterialTheme.colorScheme.secondary
                 )
@@ -167,7 +168,7 @@ fun QuickToolzBottomSheet(
 
             if (customActions.isNotEmpty()) {
                 ExpressiveStatePill(
-                    text = "Actions",
+                    text = stringResource(R.string.st_QuickAccess_Actions),
                     icon = Icons.Rounded.Bolt,
                     color = MaterialTheme.colorScheme.tertiary
                 )
@@ -204,7 +205,7 @@ fun QuickToolzBottomSheet(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Long press tools in the dashboard to pin them here for rapid access.",
+                        text = stringResource(R.string.st_QuickAccess_Hint),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 18.sp
@@ -252,7 +253,7 @@ fun QuickActionItem(
                             action.iconName, Icons.Rounded.Bolt,
                         ),
                         contentDescription = null,
-                        tint = accent,
+                        tint = tintedWellGlyph(accent, MaterialTheme.colorScheme.surfaceContainerLow),
                         modifier = Modifier.size(26.dp)
                     )
                 }

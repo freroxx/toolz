@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.data.dashboard
 
+import android.content.Context
 import androidx.annotation.StringRes
 import com.frerox.toolz.R
 import com.frerox.toolz.shortcuts.ToolShortcutDefinitions
@@ -46,6 +47,7 @@ sealed class ActionParamSpec {
         @StringRes override val labelRes: Int,
         @StringRes val placeholderRes: Int = 0,
         val defaultValue: String = "",
+        val multiline: Boolean = false,
     ) : ActionParamSpec()
 
     data class IntRangeValue(
@@ -67,7 +69,16 @@ data class ToolActionTemplate(
     val defaultColorHex: Long,
     val params: List<ActionParamSpec> = emptyList(),
     val supportsSilentExecution: Boolean = true,
+    val titleUsesToolName: Boolean = false,
 )
+
+/** Formats [ToolActionTemplate.titleRes], passing the tool name when the title is templated with it. */
+fun ToolActionTemplate.resolveTitle(context: Context): String =
+    if (titleUsesToolName) {
+        context.getString(titleRes, context.getString(toolNameRes))
+    } else {
+        context.getString(titleRes)
+    }
 
 @Serializable
 data class ActionParamsPayload(
@@ -136,11 +147,42 @@ object ToolActionRegistry {
             supportsSilentExecution = true,
         ),
         ToolActionTemplate(
+            id = "timer_add_time",
+            toolRoute = Screen.Timer.route,
+            toolNameRes = R.string.st_Tool_Timer,
+            titleRes = R.string.st_ActionTpl_TimerAddTime_Title,
+            descriptionRes = R.string.st_ActionTpl_TimerAddTime_Desc,
+            iconName = "timer",
+            defaultColorHex = 0xFF43A047,
+            params = listOf(ActionParamSpec.DurationMinutes(defaultMinutes = 5)),
+            supportsSilentExecution = true,
+        ),
+        ToolActionTemplate(
+            id = "timer_cancel",
+            toolRoute = Screen.Timer.route,
+            toolNameRes = R.string.st_Tool_Timer,
+            titleRes = R.string.st_ActionTpl_TimerCancel_Title,
+            descriptionRes = R.string.st_ActionTpl_TimerCancel_Desc,
+            iconName = "timer",
+            defaultColorHex = 0xFF43A047,
+            supportsSilentExecution = true,
+        ),
+        ToolActionTemplate(
             id = "pomodoro_start",
             toolRoute = Screen.Pomodoro.route,
             toolNameRes = R.string.st_Tool_Pomodoro,
             titleRes = R.string.st_ActionTpl_PomodoroStart_Title,
             descriptionRes = R.string.st_ActionTpl_PomodoroStart_Desc,
+            iconName = "pomodoro",
+            defaultColorHex = 0xFFFF5252,
+            supportsSilentExecution = true,
+        ),
+        ToolActionTemplate(
+            id = "pomodoro_cancel",
+            toolRoute = Screen.Pomodoro.route,
+            toolNameRes = R.string.st_Tool_Pomodoro,
+            titleRes = R.string.st_ActionTpl_PomodoroCancel_Title,
+            descriptionRes = R.string.st_ActionTpl_PomodoroCancel_Desc,
             iconName = "pomodoro",
             defaultColorHex = 0xFFFF5252,
             supportsSilentExecution = true,
@@ -166,6 +208,16 @@ object ToolActionRegistry {
             supportsSilentExecution = true,
         ),
         ToolActionTemplate(
+            id = "stopwatch_reset",
+            toolRoute = Screen.Stopwatch.route,
+            toolNameRes = R.string.st_Tool_Stopwatch,
+            titleRes = R.string.st_ActionTpl_StopwatchReset_Title,
+            descriptionRes = R.string.st_ActionTpl_StopwatchReset_Desc,
+            iconName = "bolt",
+            defaultColorHex = 0xFFFB8C00,
+            supportsSilentExecution = true,
+        ),
+        ToolActionTemplate(
             id = "caffeinate_toggle",
             toolRoute = Screen.Caffeinate.route,
             toolNameRes = R.string.st_Tool_Caffeinate,
@@ -173,6 +225,22 @@ object ToolActionRegistry {
             descriptionRes = R.string.st_ActionTpl_CaffeinateToggle_Desc,
             iconName = "coffee",
             defaultColorHex = 0xFF6F4E37,
+            supportsSilentExecution = true,
+        ),
+        ToolActionTemplate(
+            id = "caffeinate_timed",
+            toolRoute = Screen.Caffeinate.route,
+            toolNameRes = R.string.st_Tool_Caffeinate,
+            titleRes = R.string.st_ActionTpl_CaffeinateTimed_Title,
+            descriptionRes = R.string.st_ActionTpl_CaffeinateTimed_Desc,
+            iconName = "coffee",
+            defaultColorHex = 0xFF6F4E37,
+            params = listOf(
+                ActionParamSpec.DurationMinutes(
+                    defaultMinutes = 30,
+                    presets = listOf(15, 30, 60, 120),
+                )
+            ),
             supportsSilentExecution = true,
         ),
         ToolActionTemplate(
@@ -184,6 +252,59 @@ object ToolActionRegistry {
             iconName = "task",
             defaultColorHex = 0xFF43A047,
             supportsSilentExecution = false,
+        ),
+        ToolActionTemplate(
+            id = "todo_add",
+            toolRoute = Screen.Todo.route,
+            toolNameRes = R.string.st_Tool_TodoList,
+            titleRes = R.string.st_ActionTpl_TodoAdd_Title,
+            descriptionRes = R.string.st_ActionTpl_TodoAdd_Desc,
+            iconName = "task",
+            defaultColorHex = 0xFF43A047,
+            params = listOf(
+                ActionParamSpec.TextValue(
+                    key = "task_title",
+                    labelRes = R.string.st_Actions_TaskTitleLabel,
+                )
+            ),
+            supportsSilentExecution = true,
+        ),
+        ToolActionTemplate(
+            id = "calendar_add_event",
+            toolRoute = Screen.Calendar.route,
+            toolNameRes = R.string.st_Tool_Calendar,
+            titleRes = R.string.st_ActionTpl_CalendarAddEvent_Title,
+            descriptionRes = R.string.st_ActionTpl_CalendarAddEvent_Desc,
+            iconName = "schedule",
+            defaultColorHex = 0xFF6200EE,
+            params = listOf(
+                ActionParamSpec.TextValue(
+                    key = "event_title",
+                    labelRes = R.string.st_Actions_EventTitleLabel,
+                ),
+                ActionParamSpec.DurationMinutes(
+                    labelRes = R.string.st_Actions_EventStartLabel,
+                    defaultMinutes = 60,
+                    presets = listOf(15, 30, 60, 120),
+                ),
+            ),
+            supportsSilentExecution = true,
+        ),
+        ToolActionTemplate(
+            id = "worldclock_add_zone",
+            toolRoute = Screen.WorldClock.route,
+            toolNameRes = R.string.st_Tool_WorldClock,
+            titleRes = R.string.st_ActionTpl_WorldClockAddZone_Title,
+            descriptionRes = R.string.st_ActionTpl_WorldClockAddZone_Desc,
+            iconName = "schedule",
+            defaultColorHex = 0xFF00897B,
+            params = listOf(
+                ActionParamSpec.TextValue(
+                    key = "zone_id",
+                    labelRes = R.string.st_Actions_ZoneIdLabel,
+                )
+            ),
+            supportsSilentExecution = true,
         ),
         ToolActionTemplate(
             id = "notepad_new",
@@ -198,7 +319,12 @@ object ToolActionRegistry {
                     key = "note_title",
                     labelRes = R.string.st_Actions_NoteTitleLabel,
                     placeholderRes = R.string.st_Actions_NoteTitleHint,
-                )
+                ),
+                ActionParamSpec.TextValue(
+                    key = "note_body",
+                    labelRes = R.string.st_Actions_NoteBodyLabel,
+                    multiline = true,
+                ),
             ),
             supportsSilentExecution = false,
         ),
@@ -235,6 +361,16 @@ object ToolActionRegistry {
             supportsSilentExecution = true,
         ),
         ToolActionTemplate(
+            id = "music_next",
+            toolRoute = Screen.MusicPlayer.createRoute(0),
+            toolNameRes = R.string.st_Tool_MusicPlayer,
+            titleRes = R.string.st_ActionTpl_MusicNext_Title,
+            descriptionRes = R.string.st_ActionTpl_MusicNext_Desc,
+            iconName = "music",
+            defaultColorHex = 0xFFD81B60,
+            supportsSilentExecution = true,
+        ),
+        ToolActionTemplate(
             id = "recorder_start",
             toolRoute = Screen.VoiceRecorder.route,
             toolNameRes = R.string.st_Tool_VoiceRecorder,
@@ -245,6 +381,26 @@ object ToolActionRegistry {
             supportsSilentExecution = false,
         ),
         ToolActionTemplate(
+            id = "recorder_stop",
+            toolRoute = Screen.VoiceRecorder.route,
+            toolNameRes = R.string.st_Tool_VoiceRecorder,
+            titleRes = R.string.st_ActionTpl_RecorderStop_Title,
+            descriptionRes = R.string.st_ActionTpl_RecorderStop_Desc,
+            iconName = "mic",
+            defaultColorHex = 0xFFE53935,
+            supportsSilentExecution = true,
+        ),
+        ToolActionTemplate(
+            id = "recorder_pause",
+            toolRoute = Screen.VoiceRecorder.route,
+            toolNameRes = R.string.st_Tool_VoiceRecorder,
+            titleRes = R.string.st_ActionTpl_RecorderPause_Title,
+            descriptionRes = R.string.st_ActionTpl_RecorderPause_Desc,
+            iconName = "mic",
+            defaultColorHex = 0xFFE53935,
+            supportsSilentExecution = true,
+        ),
+        ToolActionTemplate(
             id = "downloader_open",
             toolRoute = Screen.MediaDownloader.homeRoute,
             toolNameRes = R.string.st_Tool_MediaDownloader,
@@ -252,6 +408,22 @@ object ToolActionRegistry {
             descriptionRes = R.string.st_ActionTpl_DownloaderOpen_Desc,
             iconName = "download",
             defaultColorHex = 0xFF00ACC1,
+            supportsSilentExecution = false,
+        ),
+        ToolActionTemplate(
+            id = "downloader_url",
+            toolRoute = Screen.MediaDownloader.homeRoute,
+            toolNameRes = R.string.st_Tool_MediaDownloader,
+            titleRes = R.string.st_ActionTpl_DownloaderUrl_Title,
+            descriptionRes = R.string.st_ActionTpl_DownloaderUrl_Desc,
+            iconName = "download",
+            defaultColorHex = 0xFF00ACC1,
+            params = listOf(
+                ActionParamSpec.TextValue(
+                    key = "url",
+                    labelRes = R.string.st_Actions_DownloadUrlLabel,
+                )
+            ),
             supportsSilentExecution = false,
         ),
 
@@ -275,6 +447,22 @@ object ToolActionRegistry {
             iconName = "qr",
             defaultColorHex = 0xFF546E7A,
             supportsSilentExecution = false,
+        ),
+        ToolActionTemplate(
+            id = "qr_generate_save",
+            toolRoute = Screen.QrGenerator.route,
+            toolNameRes = R.string.st_Tool_QrGenerator,
+            titleRes = R.string.st_ActionTpl_QrGenerateSave_Title,
+            descriptionRes = R.string.st_ActionTpl_QrGenerateSave_Desc,
+            iconName = "qr",
+            defaultColorHex = 0xFF546E7A,
+            params = listOf(
+                ActionParamSpec.TextValue(
+                    key = "payload",
+                    labelRes = R.string.st_Actions_QrPayloadLabel,
+                )
+            ),
+            supportsSilentExecution = true,
         ),
         ToolActionTemplate(
             id = "compass_open",
@@ -318,6 +506,48 @@ object ToolActionRegistry {
             supportsSilentExecution = true,
         ),
         ToolActionTemplate(
+            id = "clipboard_copy_text",
+            toolRoute = Screen.Clipboard.route,
+            toolNameRes = R.string.st_Tool_Clipboard,
+            titleRes = R.string.st_ActionTpl_ClipboardCopyText_Title,
+            descriptionRes = R.string.st_ActionTpl_ClipboardCopyText_Desc,
+            iconName = "bolt",
+            defaultColorHex = 0xFF455A64,
+            params = listOf(
+                ActionParamSpec.TextValue(
+                    key = "text",
+                    labelRes = R.string.st_Actions_CopyTextLabel,
+                )
+            ),
+            supportsSilentExecution = true,
+        ),
+        ToolActionTemplate(
+            id = "clipboard_copy_latest",
+            toolRoute = Screen.Clipboard.route,
+            toolNameRes = R.string.st_Tool_Clipboard,
+            titleRes = R.string.st_ActionTpl_ClipboardCopyLatest_Title,
+            descriptionRes = R.string.st_ActionTpl_ClipboardCopyLatest_Desc,
+            iconName = "note",
+            defaultColorHex = 0xFF455A64,
+            supportsSilentExecution = true,
+        ),
+        ToolActionTemplate(
+            id = "crypto_sha256",
+            toolRoute = Screen.SmartEncrypter.createRoute(),
+            toolNameRes = R.string.st_Tool_Encrypter,
+            titleRes = R.string.st_ActionTpl_CryptoSha256_Title,
+            descriptionRes = R.string.st_ActionTpl_CryptoSha256_Desc,
+            iconName = "key",
+            defaultColorHex = 0xFF455A64,
+            params = listOf(
+                ActionParamSpec.TextValue(
+                    key = "text",
+                    labelRes = R.string.st_Actions_HashTextLabel,
+                )
+            ),
+            supportsSilentExecution = true,
+        ),
+        ToolActionTemplate(
             id = "calc_open",
             toolRoute = Screen.Calculator.route,
             toolNameRes = R.string.st_Tool_Calculator,
@@ -326,6 +556,50 @@ object ToolActionRegistry {
             iconName = "calculate",
             defaultColorHex = 0xFF00ACC1,
             supportsSilentExecution = false,
+        ),
+        ToolActionTemplate(
+            id = "calculator_eval_copy",
+            toolRoute = Screen.Calculator.route,
+            toolNameRes = R.string.st_Tool_Calculator,
+            titleRes = R.string.st_ActionTpl_CalculatorEvalCopy_Title,
+            descriptionRes = R.string.st_ActionTpl_CalculatorEvalCopy_Desc,
+            iconName = "calculate",
+            defaultColorHex = 0xFF00ACC1,
+            params = listOf(
+                ActionParamSpec.TextValue(
+                    key = "expression",
+                    labelRes = R.string.st_Actions_ExpressionLabel,
+                )
+            ),
+            supportsSilentExecution = true,
+        ),
+        ToolActionTemplate(
+            id = "unit_convert_copy",
+            toolRoute = Screen.UnitConverter.route,
+            toolNameRes = R.string.st_Tool_UnitConverter,
+            titleRes = R.string.st_ActionTpl_UnitConvertCopy_Title,
+            descriptionRes = R.string.st_ActionTpl_UnitConvertCopy_Desc,
+            iconName = "calculate",
+            defaultColorHex = 0xFF00ACC1,
+            params = listOf(
+                ActionParamSpec.TextValue(
+                    key = "value",
+                    labelRes = R.string.st_Actions_UnitValueLabel,
+                ),
+                ActionParamSpec.TextValue(
+                    key = "from_unit",
+                    labelRes = R.string.st_Actions_UnitFromLabel,
+                ),
+                ActionParamSpec.TextValue(
+                    key = "to_unit",
+                    labelRes = R.string.st_Actions_UnitToLabel,
+                ),
+                ActionParamSpec.TextValue(
+                    key = "type",
+                    labelRes = R.string.st_Actions_UnitTypeLabel,
+                ),
+            ),
+            supportsSilentExecution = true,
         ),
         ToolActionTemplate(
             id = "cleaner_open",
@@ -348,6 +622,22 @@ object ToolActionRegistry {
             // No "prompt" param: the AI destination has no starter-prompt
             // argument, so a collected prompt was silently discarded.
             // Stored prompts on existing actions are ignored (open-only).
+            supportsSilentExecution = false,
+        ),
+        ToolActionTemplate(
+            id = "search_query",
+            toolRoute = Screen.Search.homeRoute,
+            toolNameRes = R.string.st_Tool_Search,
+            titleRes = R.string.st_ActionTpl_SearchQuery_Title,
+            descriptionRes = R.string.st_ActionTpl_SearchQuery_Desc,
+            iconName = "compass",
+            defaultColorHex = 0xFF455A64,
+            params = listOf(
+                ActionParamSpec.TextValue(
+                    key = "query",
+                    labelRes = R.string.st_Actions_SearchQueryLabel,
+                )
+            ),
             supportsSilentExecution = false,
         ),
     )
@@ -389,6 +679,7 @@ object ToolActionRegistry {
                 defaultColorHex = 0xFF455A64,
                 params = emptyList(),
                 supportsSilentExecution = false,
+                titleUsesToolName = true,
             )
         }
     }

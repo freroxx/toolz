@@ -408,7 +408,7 @@ object ToolShortcutManager {
         return try {
             val manager = context.getSystemService(android.content.pm.ShortcutManager::class.java)
                 ?: return false
-            manager.disableShortcuts(listOf(shortcutId), "Action no longer exists")
+            manager.disableShortcuts(listOf(shortcutId), context.getString(R.string.st_Actions_NoLongerExists))
             true
         } catch (_: Exception) {
             false

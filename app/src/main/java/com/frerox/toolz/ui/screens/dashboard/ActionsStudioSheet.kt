@@ -17,13 +17,24 @@
 
 package com.frerox.toolz.ui.screens.dashboard
 
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.frerox.toolz.R
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -36,6 +47,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -43,17 +56,27 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.dashboard.ActionParamSpec
 import com.frerox.toolz.data.dashboard.ActionParamsPayload
 import com.frerox.toolz.data.dashboard.CustomActionEntity
+import com.frerox.toolz.data.dashboard.DashboardDensity
 import com.frerox.toolz.data.dashboard.DashboardHomeEntity
 import com.frerox.toolz.data.dashboard.DashboardIconCatalog
+import com.frerox.toolz.data.dashboard.DashboardSectionEntity
 import com.frerox.toolz.data.dashboard.ToolActionRegistry
 import com.frerox.toolz.data.dashboard.ToolActionTemplate
+import com.frerox.toolz.data.dashboard.resolveTitle
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.saveable.Saver
@@ -66,6 +89,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.components.fadingEdges
+import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.LocalVibrationManager
@@ -76,57 +100,69 @@ import kotlin.math.roundToInt
 private const val ACTION_TITLE_MAX_LENGTH = 48
 private const val ACTION_TEXT_PARAM_MAX_LENGTH = 500
 
+// Hue-ordered palette (red → orange → yellow → green → teal → blue → slate
+// → purple → pink), including the template defaults FDD835 / E53935 / 455A64
+// that were missing before, so template colors appear as first-class swatches.
 private val ACTION_COLOR_SWATCHES: List<Long> = listOf(
-    0xFF43A047,
+    0xFFE53935,
     0xFFFF5252,
-    0xFFFB8C00,
-    0xFFFFD600,
-    0xFFD81B60,
-    0xFF8E24AA,
-    0xFF1976D2,
-    0xFF00ACC1,
-    0xFF00897B,
-    0xFF546E7A,
     0xFF6F4E37,
+    0xFFFB8C00,
+    0xFFFDD835,
+    0xFFFFD600,
+    0xFF43A047,
+    0xFF00897B,
+    0xFF00ACC1,
+    0xFF1976D2,
+    0xFF455A64,
+    0xFF546E7A,
+    0xFF8E24AA,
+    0xFFD81B60,
 )
 
-private val ACTION_SWATCH_NAMES: Map<Long, String> = mapOf(
-    0xFF43A047L to "Green",
-    0xFFFF5252L to "Red",
-    0xFFFB8C00L to "Orange",
-    0xFFFFD600L to "Yellow",
-    0xFFD81B60L to "Pink",
-    0xFF8E24AAL to "Purple",
-    0xFF1976D2L to "Blue",
-    0xFF00ACC1L to "Cyan",
-    0xFF00897BL to "Teal",
-    0xFF546E7AL to "Gray",
-    0xFF6F4E37L to "Brown",
+private val ACTION_SWATCH_NAMES: Map<Long, Int> = mapOf(
+    0xFFE53935L to R.string.st_Actions_ColorRed,
+    0xFFFF5252L to R.string.st_Actions_ColorLightRed,
+    0xFF6F4E37L to R.string.st_Actions_ColorBrown,
+    0xFFFB8C00L to R.string.st_Actions_ColorOrange,
+    0xFFFDD835L to R.string.st_Actions_ColorYellow,
+    0xFFFFD600L to R.string.st_Actions_ColorAmber,
+    0xFF43A047L to R.string.st_Actions_ColorGreen,
+    0xFF00897BL to R.string.st_Actions_ColorTeal,
+    0xFF00ACC1L to R.string.st_Actions_ColorCyan,
+    0xFF1976D2L to R.string.st_Actions_ColorBlue,
+    0xFF455A64L to R.string.st_Actions_ColorDarkGray,
+    0xFF546E7AL to R.string.st_Actions_ColorSlateGray,
+    0xFF8E24AAL to R.string.st_Actions_ColorPurple,
+    0xFFD81B60L to R.string.st_Actions_ColorPink,
 )
 
-private val ACTION_ICON_NAMES: Map<String, String> = mapOf(
-    "bolt" to "Bolt",
-    "timer" to "Timer",
-    "play" to "Play",
-    "mic" to "Microphone",
-    "flashlight" to "Flashlight",
-    "note" to "Note",
-    "task" to "Task",
-    "coffee" to "Coffee",
-    "pomodoro" to "Pomodoro",
-    "qr" to "QR code",
-    "music" to "Music",
-    "key" to "Key",
-    "cleaning" to "Cleaning",
-    "ai" to "AI",
-    "compass" to "Compass",
-    "calculate" to "Calculator",
-    "download" to "Download",
-    "speed" to "Speed",
+private val ACTION_ICON_NAMES: Map<String, Int> = mapOf(
+    "bolt" to R.string.st_Actions_IconBolt,
+    "timer" to R.string.st_Tool_Timer,
+    "play" to R.string.st_Actions_IconPlay,
+    "mic" to R.string.st_Actions_IconMicrophone,
+    "flashlight" to R.string.st_Tool_Flashlight,
+    "note" to R.string.st_Actions_IconNote,
+    "task" to R.string.st_Actions_IconTask,
+    "coffee" to R.string.st_Actions_IconCoffee,
+    "pomodoro" to R.string.st_Tool_Pomodoro,
+    "qr" to R.string.st_Actions_IconQrCode,
+    "music" to R.string.st_Actions_IconMusic,
+    "key" to R.string.st_Actions_IconKey,
+    "cleaning" to R.string.st_Actions_IconCleaning,
+    "ai" to R.string.st_Actions_IconAi,
+    "compass" to R.string.st_Tool_Compass,
+    "calculate" to R.string.st_Tool_Calculator,
+    "download" to R.string.st_Actions_IconDownload,
+    "speed" to R.string.st_Actions_IconSpeed,
+    "schedule" to R.string.st_Actions_IconSchedule,
 )
 
+@Composable
 private fun actionIconHumanName(iconName: String): String =
-    ACTION_ICON_NAMES[iconName] ?: iconName.replaceFirstChar { it.uppercase() }
+    ACTION_ICON_NAMES[iconName]?.let { stringResource(it) }
+        ?: stringResource(R.string.st_Actions_IconCd)
 
 private data class DraftSnapshot(
     val templateId: String?,
@@ -193,14 +229,47 @@ private data class LastTemplateDefaults(
     val defaultIconName: String,
 )
 
+/** Rotation/process-death saver for [LastTemplateDefaults]: primitives only. */
+private val LastTemplateDefaultsSaver: Saver<LastTemplateDefaults?, List<Any?>> = Saver(
+    save = { defaults ->
+        defaults?.let { d ->
+            listOf(d.templateId, d.defaultTitleRes, d.defaultColorHex, d.defaultIconName)
+        }
+    },
+    restore = { saved ->
+        if (saved.size < 4) {
+            null
+        } else {
+            val templateId = saved[0] as? String
+            if (templateId.isNullOrBlank()) {
+                null
+            } else {
+                LastTemplateDefaults(
+                    templateId = templateId,
+                    defaultTitleRes = saved[1] as? Int ?: 0,
+                    defaultColorHex = saved[2] as? Long ?: 0L,
+                    defaultIconName = saved[3] as? String ?: "",
+                )
+            }
+        }
+    },
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActionsStudioSheet(
     homes: List<DashboardHomeEntity>,
     activeHomeId: String,
     existingActions: List<CustomActionEntity>,
+    sections: List<DashboardSectionEntity> = emptyList(),
+    density: String = DashboardDensity.MIXED,
     onDismiss: () -> Unit,
-    onSaveAction: (action: CustomActionEntity, placeOnHomeId: String?, asWidget: Boolean) -> Unit,
+    onSaveAction: (
+        action: CustomActionEntity,
+        placeOnHomeId: String?,
+        asWidget: Boolean,
+        placeSectionId: String?,
+    ) -> Unit,
     onExecuteAction: (CustomActionEntity) -> Unit,
     onDeleteAction: (String) -> Unit,
     initialAction: CustomActionEntity? = null,
@@ -218,6 +287,7 @@ fun ActionsStudioSheet(
     val glassEnabled = LocalLiquidGlassEnabled.current
     val performanceMode = LocalPerformanceMode.current
     val context = androidx.compose.ui.platform.LocalContext.current
+    val focusManager = LocalFocusManager.current
     val grouped = remember { ToolActionRegistry.groupedByTool() }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -266,12 +336,29 @@ fun ActionsStudioSheet(
     var placementMode by rememberSaveable(initialAction?.id) {
         mutableStateOf(if (initialAction != null) "SAVED_ONLY" else "BUTTON")
     } // "BUTTON", "WIDGET", "SAVED_ONLY"
-    var targetHomeId by rememberSaveable { mutableStateOf(activeHomeId) }
+    var targetHomeId by rememberSaveable(initialAction?.id) { mutableStateOf(activeHomeId) }
+    var targetSectionId by rememberSaveable(initialAction?.id) { mutableStateOf<String?>(null) }
+    var showCustomColor by rememberSaveable(initialAction?.id) { mutableStateOf(false) }
+    var customHexInput by rememberSaveable(initialAction?.id) { mutableStateOf("") }
+    var customHexError by remember { mutableStateOf(false) }
+    // Hoisted horizontal scroll states: inline rememberScrollState() inside
+    // LazyColumn items reset on recycling; hoisting keeps positions stable.
+    val presetScrollState = rememberScrollState()
+    val homeChipsScrollState = rememberScrollState()
+    val sectionChipsScrollState = rememberScrollState()
     var selectedColorHex by rememberSaveable(initialAction?.id) {
         mutableStateOf(initialAction?.colorHex ?: 0L)
     }
     var selectedIconName by rememberSaveable(initialAction?.id) {
-        mutableStateOf(initialAction?.iconName ?: "")
+        mutableStateOf(
+            initialAction?.let { action ->
+                // Same canonical normalization as startEditing: aliased keys
+                // resolve, orphans fall back to the template icon then Bolt.
+                DashboardIconCatalog.canonical(action.iconName)
+                    ?: DashboardIconCatalog.canonical(initialTemplate?.iconName)
+                    ?: "bolt"
+            } ?: "",
+        )
     }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var savedOnce by rememberSaveable(initialAction?.id) { mutableStateOf(false) }
@@ -302,7 +389,7 @@ fun ActionsStudioSheet(
     // Defaults of the last template shown in configure; survives performBack
     // clearing selectedTemplateId so re-pick adoption can still compare
     // against them. Seeded from the parent-opened template when present.
-    var lastTemplateDefaults by remember {
+    var lastTemplateDefaults by rememberSaveable(stateSaver = LastTemplateDefaultsSaver) {
         mutableStateOf(
             initialTemplate?.let { tpl ->
                 LastTemplateDefaults(tpl.id, tpl.titleRes, tpl.defaultColorHex, tpl.iconName)
@@ -352,9 +439,26 @@ fun ActionsStudioSheet(
         }
     }
 
-    fun applyAutoTitleForMinutes(minutes: Int) {
+    // Sections of the placement target home, in display order. The default
+    // mirrors the repository's General/first resolution so the picker and
+    // the saved placement agree when the user never touches section chips.
+    val targetSections = remember(sections, targetHomeId) {
+        sections.filter { it.homeId == targetHomeId }.sortedBy { it.sortOrder }
+    }
+    val defaultSectionId = (
+        targetSections.firstOrNull { it.title.equals("General", ignoreCase = true) }
+            ?: targetSections.firstOrNull()
+        )?.id
+    LaunchedEffect(targetSections, defaultSectionId) {
+        if (targetSectionId != null && targetSections.none { it.id == targetSectionId }) {
+            targetSectionId = defaultSectionId
+        }
+    }
+
+    fun refreshAutoTitle() {
+        val tpl = selectedTemplate ?: return
         if (titleAuto) {
-            customTitle = context.getString(R.string.st_Actions_StartTimerTitle, minutes)
+            customTitle = draftSuggestedTitle(tpl, intParams, context)
         }
     }
 
@@ -373,22 +477,49 @@ fun ActionsStudioSheet(
             selectedColorHex == oldDefaults.defaultColorHex
         val iconWasDefault = oldDefaults == null || selectedIconName.isBlank() ||
             selectedIconName == oldDefaults.defaultIconName
+        // Preserve int/string params whose keys exist in both the old and
+        // the new template (values the user dialed in survive a trigger
+        // switch); everything else falls back to the new template defaults.
+        val oldSpecsTemplate = oldTemplate
+            ?: oldDefaults?.templateId?.let { ToolActionRegistry.findById(it) }
+        val mergedPayload = if (oldSpecsTemplate != null) {
+            val oldIntKeys = oldSpecsTemplate.params.mapNotNull { spec ->
+                when (spec) {
+                    is ActionParamSpec.DurationMinutes -> spec.key
+                    is ActionParamSpec.IntRangeValue -> spec.key
+                    is ActionParamSpec.TextValue -> null
+                }
+            }.toSet()
+            val oldTextKeys = oldSpecsTemplate.params.filterIsInstance<ActionParamSpec.TextValue>()
+                .map { it.key }.toSet()
+            normalizedActionPayload(
+                tpl,
+                ActionParamsPayload(
+                    intValues = intParams.filterKeys { it in oldIntKeys },
+                    stringValues = stringParams.filterKeys { it in oldTextKeys },
+                ),
+            )
+        } else {
+            normalizedActionPayload(tpl, ActionParamsPayload())
+        }
         selectedTemplateId = tpl.id
         selectedToolNameRes = tpl.toolNameRes
         if (titleAuto) {
-            customTitle = context.getString(tpl.titleRes)
-        } else if (editingActionId == null && oldTemplate == null) {
-            // Keep the user's label when re-picking a trigger while editing.
-            customTitle = context.getString(tpl.titleRes)
-            titleAuto = true
+            customTitle = draftSuggestedTitle(tpl, mergedPayload.intValues, context)
         }
+        // !titleAuto: preserve the user's custom label across template picks.
         openAfterRun = !tpl.supportsSilentExecution
         if (colorWasDefault) selectedColorHex = tpl.defaultColorHex
+        // Keep the custom-color hex field in sync with the adopted color
+        // (the panel may still be open from the previous draft).
+        customHexInput = formatHexRgb(
+            selectedColorHex.takeIf { it != 0L } ?: tpl.defaultColorHex,
+        )
+        customHexError = false
         if (iconWasDefault) selectedIconName = tpl.iconName
         savedOnce = false
-        val defaults = normalizedActionPayload(tpl, ActionParamsPayload())
-        intParams = defaults.intValues
-        stringParams = defaults.stringValues
+        intParams = mergedPayload.intValues
+        stringParams = mergedPayload.stringValues
         lastTemplateDefaults = LastTemplateDefaults(
             tpl.id,
             tpl.titleRes,
@@ -403,13 +534,29 @@ fun ActionsStudioSheet(
         editingActionId = action.id
         selectedTemplateId = tpl.id
         selectedToolNameRes = tpl.toolNameRes
-        customTitle = action.title
-        titleAuto = false
+        // Persisted placeholder titles ("Open %1$s" from the templated-title
+        // era) render as the resolved template title; the row itself is not
+        // rewritten until the user actually saves.
+        if (action.title == PERSISTED_PLACEHOLDER_TITLE) {
+            customTitle = tpl.resolveTitle(context)
+            titleAuto = true
+        } else {
+            customTitle = action.title
+            titleAuto = false
+        }
         openAfterRun = action.openToolAfterRun
         pinToPill = action.pinToPill
         placementMode = "SAVED_ONLY"
         selectedColorHex = action.colorHex
-        selectedIconName = action.iconName.ifBlank { tpl.iconName }
+        customHexInput = formatHexRgb(
+            action.colorHex.takeIf { it != 0L } ?: tpl.defaultColorHex,
+        )
+        customHexError = false
+        // Normalize aliased/orphaned persisted icons up front so the picker
+        // always has a real selected cell (Bolt is the last-resort fallback).
+        selectedIconName = DashboardIconCatalog.canonical(action.iconName)
+            ?: DashboardIconCatalog.canonical(tpl.iconName)
+            ?: "bolt"
         savedOnce = false
         val normalized = normalizedActionPayload(tpl, ActionParamsPayload.fromJson(action.paramsJson))
         intParams = normalized.intValues
@@ -423,6 +570,28 @@ fun ActionsStudioSheet(
         captureSnapshot()
     }
 
+    /**
+     * Clears the configure draft back to create-from-scratch defaults after
+     * an editing session. The dirty snapshot still holds the edited action,
+     * but dirty checks require a selected template, and the next
+     * [selectTemplate] entry re-captures the snapshot — so the reset cannot
+     * spuriously prompt. `0L` color is the sentinel the save path resolves
+     * to the template default.
+     */
+    fun resetDraftForCreate() {
+        selectedColorHex = 0L
+        selectedIconName = ""
+        pinToPill = false
+        placementMode = "BUTTON"
+        titleAuto = true
+        customTitle = ""
+        lastTemplateDefaults = null
+        targetSectionId = null
+        showCustomColor = false
+        customHexInput = ""
+        customHexError = false
+    }
+
     fun performBack() {
         when {
             selectedTemplate != null && editingActionId != null -> {
@@ -430,6 +599,7 @@ fun ActionsStudioSheet(
                 selectedTemplateId = null
                 selectedToolNameRes = 0
                 editingActionId = null
+                resetDraftForCreate()
             }
             selectedTemplate != null -> {
                 selectedTemplateId = null
@@ -575,7 +745,8 @@ fun ActionsStudioSheet(
                     footerTrimmedTitle.isNotEmpty() && existingActions.any { other ->
                         other.id != editingActionId &&
                             other.actionTypeId == configureTemplateForFooter.id &&
-                            other.title.trim().equals(footerTrimmedTitle, ignoreCase = true) &&
+                            displayActionTitle(other, context).trim()
+                                .equals(footerTrimmedTitle, ignoreCase = true) &&
                             normalizedActionPayload(
                                 configureTemplateForFooter,
                                 ActionParamsPayload.fromJson(other.paramsJson),
@@ -614,7 +785,8 @@ fun ActionsStudioSheet(
                         val exactDuplicate = footerExactDuplicate
                         val sameLabelExists = trimmedTitle.isNotEmpty() && existingActions.any { other ->
                             other.id != editingActionId &&
-                                other.title.trim().equals(trimmedTitle, ignoreCase = true)
+                                displayActionTitle(other, context).trim()
+                                    .equals(trimmedTitle, ignoreCase = true)
                         }
                         val canSave = footerCanSave
                         val previewSummary = actionParamsSummary(template, sanitized)
@@ -641,60 +813,263 @@ fun ActionsStudioSheet(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.semantics { heading() },
                                     )
-                                    Surface(
-                                        shape = DashShape.Card,
-                                        color = accent.copy(alpha = 0.10f),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            ToolIconWell(
-                                                icon = DashboardIconCatalog.resolve(
-                                                    selectedIconName.ifBlank { template.iconName },
-                                                    Icons.Rounded.Bolt,
-                                                ),
-                                                wellSize = 38.dp,
-                                                tint = accent,
-                                            )
-                                            Spacer(Modifier.width(12.dp))
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = trimmedTitle.ifEmpty { stringResource(template.titleRes) },
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                                )
-                                                Text(
-                                                    text = if (previewSummary.isEmpty()) {
-                                                        stringResource(template.toolNameRes)
-                                                    } else {
-                                                        stringResource(R.string.st_Actions_PreviewSummary, stringResource(template.toolNameRes), previewSummary)
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                            if (pinToPill) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Box(
-                                                        Modifier
-                                                            .size(8.dp)
-                                                            .clip(CircleShape)
-                                                            .background(accent),
+                                    // Placement-aware preview: the mock swaps
+                                    // with placementMode (BUTTON 1×1 tile,
+                                    // WIDGET 2×2 tile, SAVED_ONLY pill row)
+                                    // and animates accent/glyph color changes.
+                                    // Performance mode snaps (tween(0)).
+                                    val previewIcon = DashboardIconCatalog.resolve(
+                                        selectedIconName.ifBlank { template.iconName },
+                                        Icons.Rounded.Bolt,
+                                    )
+                                    val previewTitle = trimmedTitle.ifEmpty {
+                                        template.resolveTitle(context)
+                                    }
+                                    val previewSubtitle = if (previewSummary.isEmpty()) {
+                                        stringResource(template.toolNameRes)
+                                    } else {
+                                        stringResource(
+                                            R.string.st_Actions_PreviewSummary,
+                                            stringResource(template.toolNameRes),
+                                            previewSummary,
+                                        )
+                                    }
+                                    val previewColorSpec: androidx.compose.animation.core.FiniteAnimationSpec<Color> =
+                                        if (performanceMode) tween(0) else tween(220)
+                                    val animatedPreviewAccent by animateColorAsState(
+                                        targetValue = accent,
+                                        animationSpec = previewColorSpec,
+                                        label = "previewAccent",
+                                    )
+                                    val animatedPreviewGlyph by animateColorAsState(
+                                        targetValue = if (placementMode == "SAVED_ONLY") {
+                                            tintedWellGlyph(accent, MaterialTheme.colorScheme.surfaceContainerLow)
+                                        } else {
+                                            onAccent(accent)
+                                        },
+                                        animationSpec = previewColorSpec,
+                                        label = "previewGlyph",
+                                    )
+                                    val animatedPreviewFill by animateColorAsState(
+                                        targetValue = if (placementMode == "SAVED_ONLY") {
+                                            accent.copy(alpha = 0.16f)
+                                        } else {
+                                            accent
+                                        },
+                                        animationSpec = previewColorSpec,
+                                        label = "previewFill",
+                                    )
+                                    Box(modifier = Modifier.fillMaxWidth()) {
+                                        when (placementMode) {
+                                            "WIDGET" -> Surface(
+                                                shape = DashShape.Card,
+                                                color = animatedPreviewFill,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(128.dp),
+                                            ) {
+                                                Column(modifier = Modifier.padding(14.dp)) {
+                                                    Icon(
+                                                        previewIcon,
+                                                        null,
+                                                        tint = animatedPreviewGlyph,
+                                                        modifier = Modifier.size(34.dp),
                                                     )
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Text(
-                                                        text = stringResource(R.string.st_Actions_PillBadge),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        fontWeight = FontWeight.Bold,
-                                                    )
+                                                    Spacer(Modifier.weight(1f))
+                                                    Row(verticalAlignment = Alignment.Bottom) {
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = previewTitle,
+                                                                style = MaterialTheme.typography.titleSmall,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = animatedPreviewGlyph,
+                                                                maxLines = 1,
+                                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                            )
+                                                            Text(
+                                                                text = previewSubtitle,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = animatedPreviewGlyph.copy(alpha = 0.8f),
+                                                                maxLines = 1,
+                                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                            )
+                                                        }
+                                                        Surface(
+                                                            shape = CircleShape,
+                                                            color = animatedPreviewGlyph.copy(alpha = 0.18f),
+                                                            modifier = Modifier.size(36.dp),
+                                                        ) {
+                                                            Box(contentAlignment = Alignment.Center) {
+                                                                Icon(
+                                                                    Icons.Rounded.PlayArrow,
+                                                                    null,
+                                                                    tint = animatedPreviewGlyph,
+                                                                    modifier = Modifier.size(20.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                    }
                                                 }
+                                            }
+                                            "SAVED_ONLY" -> Surface(
+                                                shape = DashShape.Card,
+                                                color = animatedPreviewFill,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Surface(
+                                                        shape = DashShape.Tile,
+                                                        color = animatedPreviewAccent.copy(alpha = 0.16f),
+                                                        modifier = Modifier.size(44.dp),
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Icon(
+                                                                previewIcon,
+                                                                null,
+                                                                tint = animatedPreviewGlyph,
+                                                                modifier = Modifier.size(24.dp),
+                                                            )
+                                                        }
+                                                    }
+                                                    Spacer(Modifier.width(12.dp))
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = previewTitle,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            maxLines = 1,
+                                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                        )
+                                                        Text(
+                                                            text = previewSubtitle,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = animatedPreviewAccent.copy(alpha = 0.16f),
+                                                        modifier = Modifier.size(36.dp),
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Icon(
+                                                                Icons.Rounded.PlayArrow,
+                                                                null,
+                                                                tint = animatedPreviewGlyph,
+                                                                modifier = Modifier.size(20.dp),
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            else -> if (density == DashboardDensity.DENSE) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(128.dp),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Surface(
+                                                        shape = DashShape.Tile,
+                                                        color = animatedPreviewFill,
+                                                        modifier = Modifier.size(96.dp),
+                                                    ) {
+                                                        Column(
+                                                            modifier = Modifier.padding(10.dp),
+                                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                                            verticalArrangement = Arrangement.Center,
+                                                        ) {
+                                                            Icon(
+                                                                previewIcon,
+                                                                null,
+                                                                tint = animatedPreviewGlyph,
+                                                                modifier = Modifier.size(34.dp),
+                                                            )
+                                                            Spacer(Modifier.height(6.dp))
+                                                            Text(
+                                                                text = previewTitle,
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = animatedPreviewGlyph,
+                                                                maxLines = 1,
+                                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                // Wide (2×1-style) mock for non-dense
+                                                // densities: glyph left, title+subtitle.
+                                                Surface(
+                                                    shape = DashShape.Tile,
+                                                    color = animatedPreviewFill,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(84.dp),
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        Icon(
+                                                            previewIcon,
+                                                            null,
+                                                            tint = animatedPreviewGlyph,
+                                                            modifier = Modifier.size(30.dp),
+                                                        )
+                                                        Spacer(Modifier.width(12.dp))
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = previewTitle,
+                                                                style = MaterialTheme.typography.titleSmall,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = animatedPreviewGlyph,
+                                                                maxLines = 1,
+                                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                            )
+                                                            Text(
+                                                                text = previewSubtitle,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = animatedPreviewGlyph.copy(alpha = 0.8f),
+                                                                maxLines = 1,
+                                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (pinToPill) {
+                                            val badgeColor = if (pillActionsEnabled) {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(8.dp)
+                                                    .alpha(if (pillActionsEnabled) 1f else 0.6f),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Box(
+                                                    Modifier
+                                                        .size(8.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (pillActionsEnabled) accent else badgeColor),
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(
+                                                    text = stringResource(R.string.st_Actions_PillBadge),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = badgeColor,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
                                             }
                                         }
                                     }
@@ -703,32 +1078,86 @@ fun ActionsStudioSheet(
 
                             item {
                                 val titleError = trimmedTitle.isEmpty() || exactDuplicate
-                                OutlinedTextField(
-                                    value = customTitle,
-                                    onValueChange = {
-                                        customTitle = it.take(ACTION_TITLE_MAX_LENGTH)
-                                        titleAuto = false
-                                    },
-                                    label = { Text(stringResource(R.string.st_Actions_LabelField)) },
-                                    singleLine = true,
-                                    isError = titleError,
-                                    supportingText = {
-                                        Text(
-                                            when {
-                                                trimmedTitle.isEmpty() ->
-                                                    stringResource(R.string.st_Actions_LabelEmpty)
-                                                exactDuplicate ->
-                                                    stringResource(R.string.st_Actions_LabelDuplicateExact)
-                                                sameLabelExists ->
-                                                    stringResource(R.string.st_Actions_LabelDuplicateSame)
-                                                else ->
-                                                    stringResource(R.string.st_Actions_LabelCount, trimmedTitle.length, ACTION_TITLE_MAX_LENGTH)
+                                val suggestedTitle = draftSuggestedTitle(template, sanitized.intValues, context)
+                                val showUseSuggested = !titleAuto &&
+                                    trimmedTitle != suggestedTitle && suggestedTitle.isNotBlank()
+                                val titleWarning = when {
+                                    trimmedTitle.isEmpty() ->
+                                        stringResource(R.string.st_Actions_LabelEmpty)
+                                    exactDuplicate ->
+                                        stringResource(R.string.st_Actions_LabelDuplicateExact)
+                                    sameLabelExists ->
+                                        stringResource(R.string.st_Actions_LabelDuplicateSame)
+                                    else -> null
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = customTitle,
+                                        onValueChange = {
+                                            customTitle = it.take(ACTION_TITLE_MAX_LENGTH)
+                                            titleAuto = false
+                                        },
+                                        label = { Text(stringResource(R.string.st_Actions_LabelField)) },
+                                        singleLine = true,
+                                        isError = titleError,
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                        keyboardActions = KeyboardActions(
+                                            onDone = { focusManager.clearFocus() },
+                                        ),
+                                        trailingIcon = {
+                                            if (customTitle.isNotEmpty()) {
+                                                IconButton(
+                                                    onClick = {
+                                                        customTitle = ""
+                                                        titleAuto = false
+                                                    },
+                                                ) {
+                                                    Icon(Icons.Rounded.Close, stringResource(R.string.st_Actions_ClearLabelCd))
+                                                }
+                                            }
+                                        },
+                                        supportingText = {
+                                            val counter = stringResource(
+                                                R.string.st_Actions_LabelCount,
+                                                trimmedTitle.length,
+                                                ACTION_TITLE_MAX_LENGTH,
+                                            )
+                                            Text(
+                                                text = if (titleWarning != null) {
+                                                    stringResource(R.string.st_Actions_PreviewSummary, titleWarning, counter)
+                                                } else {
+                                                    counter
+                                                },
+                                                color = if (titleError) {
+                                                    MaterialTheme.colorScheme.error
+                                                } else {
+                                                    Color.Unspecified
+                                                },
+                                            )
+                                        },
+                                        shape = DashShape.Tile,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    if (showUseSuggested) {
+                                        AssistChip(
+                                            onClick = {
+                                                vibrationManager?.vibrateTick()
+                                                customTitle = suggestedTitle
+                                                titleAuto = true
+                                            },
+                                            label = {
+                                                Text(stringResource(R.string.st_Actions_UseSuggested))
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Rounded.AutoAwesome,
+                                                    null,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
                                             },
                                         )
-                                    },
-                                    shape = DashShape.Tile,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+                                    }
+                                }
                             }
 
                             items(template.params, key = { it.key }) { spec ->
@@ -736,11 +1165,7 @@ fun ActionsStudioSheet(
                                     is ActionParamSpec.DurationMinutes -> {
                                         val mins = (intParams[spec.key] ?: spec.defaultMinutes)
                                             .coerceIn(spec.minMinutes, spec.maxMinutes)
-                                        val presetValues = if (mins in spec.presets) {
-                                            spec.presets
-                                        } else {
-                                            spec.presets + mins
-                                        }
+                                        val presetValues = (spec.presets + mins).distinct().sorted()
                                         Column {
                                             Text(
                                                 text = stringResource(R.string.st_Actions_DurationValue, stringResource(spec.labelRes), mins),
@@ -749,7 +1174,16 @@ fun ActionsStudioSheet(
                                             )
                                             Spacer(Modifier.height(8.dp))
                                             Row(
-                                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                                modifier = Modifier
+                                                    .horizontalScroll(presetScrollState)
+                                                    .then(
+                                                        if (performanceMode) Modifier
+                                                        else Modifier.horizontalFadingEdges(
+                                                            presetScrollState,
+                                                            left = 14.dp,
+                                                            right = 14.dp,
+                                                        ),
+                                                    ),
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
                                                 presetValues.forEach { preset ->
@@ -758,25 +1192,21 @@ fun ActionsStudioSheet(
                                                         onClick = {
                                                             vibrationManager?.vibrateTick()
                                                             intParams = intParams + (spec.key to preset)
-                                                            applyAutoTitleForMinutes(preset)
+                                                            refreshAutoTitle()
                                                         },
                                                         label = { Text(stringResource(R.string.st_Actions_MinutesPreset, preset)) },
                                                     )
                                                 }
                                             }
                                             Spacer(Modifier.height(8.dp))
-                                            Text(
-                                                text = "$mins min",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
+                                            val minsStateDescription = pluralStringResource(R.plurals.st_Actions_MinutesValue, mins, mins)
                                             Slider(
                                                 value = mins.toFloat(),
                                                 onValueChange = { raw ->
                                                     val rounded = raw.roundToInt()
                                                         .coerceIn(spec.minMinutes, spec.maxMinutes)
                                                     intParams = intParams + (spec.key to rounded)
-                                                    applyAutoTitleForMinutes(rounded)
+                                                    refreshAutoTitle()
                                                 },
                                                 valueRange = spec.minMinutes.toFloat()..spec.maxMinutes.toFloat(),
                                                 steps = if (spec.maxMinutes - spec.minMinutes > 60) {
@@ -785,7 +1215,7 @@ fun ActionsStudioSheet(
                                                     (spec.maxMinutes - spec.minMinutes - 1).coerceAtLeast(0)
                                                 },
                                                 modifier = Modifier.semantics {
-                                                    stateDescription = "$mins min"
+                                                    stateDescription = minsStateDescription
                                                 },
                                             )
                                         }
@@ -847,7 +1277,8 @@ fun ActionsStudioSheet(
                                             supportingText = {
                                                 Text("${textValue.length}/$ACTION_TEXT_PARAM_MAX_LENGTH")
                                             },
-                                            singleLine = true,
+                                            singleLine = !spec.multiline,
+                                            maxLines = if (spec.multiline) 4 else 1,
                                             shape = DashShape.Tile,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
@@ -856,114 +1287,363 @@ fun ActionsStudioSheet(
                             }
 
                             item {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(
-                                        text = stringResource(R.string.st_Actions_Color),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.semantics { heading() },
-                                    )
-                                    val colorOptions = if (accentHex in ACTION_COLOR_SWATCHES) {
-                                        ACTION_COLOR_SWATCHES
-                                    } else {
-                                        ACTION_COLOR_SWATCHES + accentHex
-                                    }
-                                    Row(
-                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                Surface(
+                                    shape = DashShape.Card,
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        colorOptions.forEach { hex ->
-                                            val isSelected = hex == accentHex
-                                            val swatchName = ACTION_SWATCH_NAMES[hex]
-                                                ?: stringResource(R.string.st_Actions_ColorCd)
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(48.dp)
-                                                    .clickable(role = Role.RadioButton) {
-                                                        vibrationManager?.vibrateTick()
-                                                        selectedColorHex = hex
-                                                    }
-                                                    .semantics {
-                                                        selected = isSelected
-                                                        contentDescription = swatchName
+                                        Text(
+                                            text = stringResource(R.string.st_Actions_Color),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.semantics { heading() },
+                                        )
+                                        // Current custom color leads the grid
+                                        // (ringed); the hue-ordered palette follows.
+                                        val colorOptions = if (accentHex in ACTION_COLOR_SWATCHES) {
+                                            ACTION_COLOR_SWATCHES
+                                        } else {
+                                            listOf(accentHex) + ACTION_COLOR_SWATCHES
+                                        }
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            colorOptions.forEach { hex ->
+                                                val isSelected = hex == accentHex
+                                                val swatchName = ACTION_SWATCH_NAMES[hex]?.let { stringResource(it) }
+                                                    ?: stringResource(R.string.st_Actions_ColorCd)
+                                                val swatchScale by animateFloatAsState(
+                                                    targetValue = if (isSelected) 1.12f else 1f,
+                                                    animationSpec = if (performanceMode) {
+                                                        tween(0)
+                                                    } else {
+                                                        spring(
+                                                            Spring.DampingRatioMediumBouncy,
+                                                            Spring.StiffnessMedium,
+                                                        )
                                                     },
-                                                contentAlignment = Alignment.Center,
-                                            ) {
+                                                    label = "swatchScale",
+                                                )
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(40.dp)
-                                                        .clip(CircleShape)
-                                                        .background(resolvedAccent(hex))
-                                                        .border(
-                                                            width = if (isSelected) 3.dp else 0.dp,
-                                                            color = MaterialTheme.colorScheme.onSurface,
-                                                            shape = CircleShape,
-                                                        ),
+                                                        .size(48.dp)
+                                                        .graphicsLayer {
+                                                            scaleX = swatchScale
+                                                            scaleY = swatchScale
+                                                        }
+                                                        .clickable(role = Role.RadioButton) {
+                                                            vibrationManager?.vibrateTick()
+                                                            selectedColorHex = hex
+                                                            customHexInput = formatHexRgb(hex)
+                                                            customHexError = false
+                                                        }
+                                                        .semantics {
+                                                            selected = isSelected
+                                                            contentDescription = swatchName
+                                                        },
                                                     contentAlignment = Alignment.Center,
                                                 ) {
-                                                    if (isSelected) {
-                                                        Icon(
-                                                            Icons.Rounded.Check,
-                                                            null,
-                                                            tint = onAccent(resolvedAccent(hex)),
-                                                            modifier = Modifier.size(20.dp),
-                                                        )
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(40.dp)
+                                                            .clip(CircleShape)
+                                                            .background(resolvedAccent(hex))
+                                                            .border(
+                                                                width = if (isSelected) 3.dp else 0.dp,
+                                                                color = MaterialTheme.colorScheme.onSurface,
+                                                                shape = CircleShape,
+                                                            ),
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        androidx.compose.animation.AnimatedVisibility(
+                                                            visible = isSelected,
+                                                            enter = scaleIn(
+                                                                spring(Spring.DampingRatioMediumBouncy),
+                                                            ) + fadeIn(),
+                                                            exit = scaleOut() + fadeOut(),
+                                                        ) {
+                                                            Icon(
+                                                                Icons.Rounded.Check,
+                                                                null,
+                                                                tint = onAccent(resolvedAccent(hex)),
+                                                                modifier = Modifier.size(20.dp),
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
                                         }
-                                    }
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = stringResource(R.string.st_Actions_Icon),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Row(
-                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        DashboardIconCatalog.actionIcons.forEach { (iconName, icon) ->
-                                            val isSelected = selectedIconName == iconName ||
-                                                (selectedIconName.isBlank() && template.iconName == iconName)
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(48.dp)
-                                                    .clickable(role = Role.RadioButton) {
-                                                        vibrationManager?.vibrateTick()
-                                                        selectedIconName = iconName
+                                        // WCAG contrast readouts for the two
+                                        // places the accent renders: filled
+                                        // tiles (onAccent ink) and tinted wells.
+                                        val blendedWell = lerp(
+                                            MaterialTheme.colorScheme.surfaceContainerLow,
+                                            accent,
+                                            0.16f,
+                                        )
+                                        val tileTextRatio = wcagContrastRatio(onAccent(accent), accent)
+                                        val wellRatio = wcagContrastRatio(
+                                            tintedWellGlyph(accent, MaterialTheme.colorScheme.surfaceContainerLow),
+                                            blendedWell,
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            listOf(
+                                                stringResource(
+                                                    R.string.st_Actions_ContrastText,
+                                                    tileTextRatio,
+                                                    stringResource(contrastStateLabelRes(tileTextRatio)),
+                                                ),
+                                                stringResource(
+                                                    R.string.st_Actions_ContrastWell,
+                                                    wellRatio,
+                                                    stringResource(contrastStateLabelRes(wellRatio)),
+                                                ),
+                                            ).forEach { badgeText ->
+                                                Surface(
+                                                    shape = DashShape.Pill,
+                                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                    modifier = Modifier.border(
+                                                        1.dp,
+                                                        MaterialTheme.colorScheme.outlineVariant,
+                                                        DashShape.Pill,
+                                                    ),
+                                                ) {
+                                                    Text(
+                                                        text = badgeText,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable(role = Role.Switch) {
+                                                    vibrationManager?.vibrateTick()
+                                                    showCustomColor = !showCustomColor
+                                                    if (showCustomColor) {
+                                                        customHexInput = formatHexRgb(accentHex)
+                                                        customHexError = false
                                                     }
-                                                    .semantics {
-                                                        selected = isSelected
-                                                        contentDescription = actionIconHumanName(iconName)
+                                                }
+                                                .semantics {
+                                                    selected = showCustomColor
+                                                }
+                                                .padding(vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                stringResource(R.string.st_Actions_CustomColor),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Icon(
+                                                if (showCustomColor) {
+                                                    Icons.Rounded.ExpandLess
+                                                } else {
+                                                    Icons.Rounded.ExpandMore
+                                                },
+                                                null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        AnimatedVisibility(visible = showCustomColor) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                val hsv = FloatArray(3).also { hsvArray ->
+                                                    android.graphics.Color.colorToHSV(accent.toArgb(), hsvArray)
+                                                }
+
+                                                fun applyHsv(newHue: Float, newSat: Float, newValue: Float) {
+                                                    val argb = android.graphics.Color.HSVToColor(
+                                                        floatArrayOf(newHue, newSat, newValue),
+                                                    )
+                                                    selectedColorHex = argb.toLong() and 0xFFFFFFFFL
+                                                    customHexInput = formatHexRgb(selectedColorHex)
+                                                    customHexError = false
+                                                }
+
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                ) {
+                                                    Box(
+                                                        Modifier
+                                                            .size(48.dp)
+                                                            .clip(DashShape.Tile)
+                                                            .background(accent)
+                                                            .border(
+                                                                1.dp,
+                                                                MaterialTheme.colorScheme.outlineVariant,
+                                                                DashShape.Tile,
+                                                            ),
+                                                    )
+                                                    OutlinedTextField(
+                                                        value = customHexInput,
+                                                        onValueChange = { raw ->
+                                                            val clean = raw
+                                                                .removePrefix("#")
+                                                                .filter { it.isLetterOrDigit() }
+                                                                .uppercase()
+                                                                .take(6)
+                                                            customHexInput = clean
+                                                            val parsed = clean.toIntOrNull(16)
+                                                            if (parsed != null && clean.length == 6) {
+                                                                customHexError = false
+                                                                selectedColorHex =
+                                                                    0xFF000000L or parsed.toLong()
+                                                            } else {
+                                                                customHexError = clean.isNotEmpty()
+                                                            }
+                                                        },
+                                                        prefix = { Text("#") },
+                                                        label = { Text("RRGGBB") },
+                                                        isError = customHexError,
+                                                        singleLine = true,
+                                                        keyboardOptions = KeyboardOptions(
+                                                            capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Characters,
+                                                            imeAction = ImeAction.Done,
+                                                        ),
+                                                        keyboardActions = KeyboardActions(
+                                                            onDone = { focusManager.clearFocus() },
+                                                        ),
+                                                        shape = DashShape.Tile,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                }
+                                                Text(
+                                                    stringResource(R.string.st_Actions_Hue),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                Slider(
+                                                    value = hsv[0],
+                                                    onValueChange = { applyHsv(it, hsv[1], hsv[2]) },
+                                                    valueRange = 0f..360f,
+                                                    modifier = Modifier.semantics {
+                                                        stateDescription = "${hsv[0].roundToInt()}"
                                                     },
-                                                contentAlignment = Alignment.Center,
+                                                )
+                                                Text(
+                                                    stringResource(R.string.st_Actions_Saturation),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                Slider(
+                                                    value = hsv[1],
+                                                    onValueChange = { applyHsv(hsv[0], it, hsv[2]) },
+                                                    valueRange = 0f..1f,
+                                                    modifier = Modifier.semantics {
+                                                        stateDescription = "${(hsv[1] * 100).roundToInt()}%"
+                                                    },
+                                                )
+                                                Text(
+                                                    stringResource(R.string.st_Actions_Brightness),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                Slider(
+                                                    value = hsv[2],
+                                                    onValueChange = { applyHsv(hsv[0], hsv[1], it) },
+                                                    valueRange = 0f..1f,
+                                                    modifier = Modifier.semantics {
+                                                        stateDescription = "${(hsv[2] * 100).roundToInt()}%"
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            item {
+                                val effectiveIconName = selectedIconName.ifBlank { template.iconName }
+                                val orphanIcon = effectiveIconName.isNotBlank() &&
+                                    DashboardIconCatalog.canonical(effectiveIconName) == null
+                                Surface(
+                                    shape = DashShape.Card,
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.st_Actions_Icon),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.semantics { heading() },
+                                        )
+                                        if (orphanIcon) {
+                                            Surface(
+                                                shape = DashShape.Tile,
+                                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                                                modifier = Modifier.fillMaxWidth(),
                                             ) {
+                                                Text(
+                                                    stringResource(R.string.st_Actions_IconUnavailable),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                                    modifier = Modifier.padding(10.dp),
+                                                )
+                                            }
+                                        }
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            DashboardIconCatalog.actionIcons.forEach { (iconName, icon) ->
+                                                val isSelected =
+                                                    DashboardIconCatalog.canonical(selectedIconName) == iconName ||
+                                                        (selectedIconName.isBlank() &&
+                                                            DashboardIconCatalog.canonical(template.iconName) == iconName)
+                                                val iconLabel = actionIconHumanName(iconName)
                                                 Box(
                                                     modifier = Modifier
                                                         .size(44.dp)
                                                         .clip(DashShape.Tile)
                                                         .background(
                                                             if (isSelected) {
-                                                                accent.copy(alpha = 0.18f)
+                                                                accent.copy(alpha = 0.16f)
                                                             } else {
-                                                                MaterialTheme.colorScheme.surfaceContainer
+                                                                MaterialTheme.colorScheme.surfaceContainerLow
                                                             },
                                                         )
                                                         .border(
                                                             width = if (isSelected) 2.dp else 0.dp,
-                                                            color = accent,
+                                                            color = if (isSelected) {
+                                                                tintedWellGlyph(accent, MaterialTheme.colorScheme.surfaceContainerLow)
+                                                            } else {
+                                                                Color.Transparent
+                                                            },
                                                             shape = DashShape.Tile,
-                                                        ),
+                                                        )
+                                                        .clickable(role = Role.RadioButton) {
+                                                            vibrationManager?.vibrateTick()
+                                                            selectedIconName = iconName
+                                                        }
+                                                        .semantics {
+                                                            selected = isSelected
+                                                            contentDescription = iconLabel
+                                                        },
                                                     contentAlignment = Alignment.Center,
                                                 ) {
                                                     Icon(
                                                         icon,
                                                         null,
-                                                        tint = if (isSelected) {
-                                                            accent
-                                                        } else {
-                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        tint = when {
+                                                            isSelected -> tintedWellGlyph(accent, MaterialTheme.colorScheme.surfaceContainerLow)
+                                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
                                                         },
                                                         modifier = Modifier.size(22.dp),
                                                     )
@@ -994,20 +1674,43 @@ fun ActionsStudioSheet(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
                                         } else {
+                                        // Visual mode cards: mini size glyph, label,
+                                        // and the consequence of picking it.
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             listOf(
-                                                "BUTTON" to R.string.st_Actions_PlacementButton,
-                                                "WIDGET" to R.string.st_Actions_PlacementWidget,
-                                                "SAVED_ONLY" to R.string.st_Actions_PlacementSaveOnly,
-                                            ).forEach { (key, labelRes) ->
-                                                FilterChip(
-                                                    selected = placementMode == key,
-                                                    onClick = {
-                                                        vibrationManager?.vibrateTick()
-                                                        placementMode = key
-                                                    },
-                                                    label = { Text(stringResource(labelRes)) },
-                                                )
+                                                Triple("BUTTON", R.string.st_Actions_PlacementButton, R.string.st_Actions_PlacementButtonHint),
+                                                Triple("WIDGET", R.string.st_Actions_PlacementWidget, R.string.st_Actions_PlacementWidgetHint),
+                                                Triple("SAVED_ONLY", R.string.st_Actions_PlacementSaveOnly, R.string.st_Actions_PlacementSaveOnlyHint),
+                                            ).forEach { (key, labelRes, sublabelRes) ->
+                                                val selectedMode = placementMode == key
+                                                Surface(
+                                                    shape = DashShape.Tile,
+                                                    color = if (selectedMode) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                                                    modifier = Modifier.weight(1f).clip(DashShape.Tile)
+                                                        .border(width = if (selectedMode) 2.dp else 1.dp, color = if (selectedMode) accent else MaterialTheme.colorScheme.outlineVariant, shape = DashShape.Tile)
+                                                        .clickable(role = Role.RadioButton) { vibrationManager?.vibrateTick(); placementMode = key }
+                                                        .semantics { selected = selectedMode },
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                                    ) {
+                                                        when (key) {
+                                                            "BUTTON" -> Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(accent))
+                                                            "WIDGET" -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                                repeat(2) {
+                                                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                                        repeat(2) { Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(accent)) }
+                                                                    }
+                                                                }
+                                                            }
+                                                            else -> Icon(Icons.Rounded.LibraryBooks, null, tint = tintedWellGlyph(accent, MaterialTheme.colorScheme.surfaceContainerLow), modifier = Modifier.size(20.dp))
+                                                        }
+                                                        Text(text = stringResource(labelRes), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                                                        Text(text = stringResource(sublabelRes), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                                    }
+                                                }
                                             }
                                         }
 
@@ -1020,7 +1723,7 @@ fun ActionsStudioSheet(
                                             )
                                             Spacer(Modifier.height(6.dp))
                                             Row(
-                                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                                modifier = Modifier.horizontalScroll(homeChipsScrollState).then(if (performanceMode) Modifier else Modifier.horizontalFadingEdges(homeChipsScrollState, left = 14.dp, right = 14.dp)),
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
                                                 homes.forEach { home ->
@@ -1032,6 +1735,23 @@ fun ActionsStudioSheet(
                                                 }
                                             }
                                         }
+                                        if (placementMode != "SAVED_ONLY" && targetSections.size > 1) {
+                                            Spacer(Modifier.height(10.dp))
+                                            Text(text = stringResource(R.string.st_Actions_Section), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Spacer(Modifier.height(6.dp))
+                                            Row(
+                                                modifier = Modifier.horizontalScroll(sectionChipsScrollState).then(if (performanceMode) Modifier else Modifier.horizontalFadingEdges(sectionChipsScrollState, left = 14.dp, right = 14.dp)),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                targetSections.forEach { section ->
+                                                    FilterChip(
+                                                        selected = (targetSectionId ?: defaultSectionId) == section.id,
+                                                        onClick = { targetSectionId = section.id },
+                                                        label = { Text(section.title) },
+                                                    )
+                                                }
+                                            }
+                                        }
                                         }
                                     }
                                 }
@@ -1039,55 +1759,81 @@ fun ActionsStudioSheet(
 
                             item {
                                 val otherPinned = existingActions.count { it.pinToPill && it.id != editingActionId }
-                                val pinFull = otherPinned >= com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS
-                                Column {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .toggleable(
-                                                value = pinToPill,
-                                                role = Role.Switch,
-                                                enabled = !pinFull || pinToPill,
-                                            ) {
-                                                vibrationManager?.vibrateTick()
-                                                pinToPill = it
-                                            }
-                                            .padding(vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(stringResource(R.string.st_Actions_PinToPill), style = MaterialTheme.typography.bodyMedium)
-                                            Text(
-                                                text = when {
-                                                    !pillActionsEnabled -> stringResource(R.string.st_Actions_PillOffHint)
-                                                    pinFull && !pinToPill -> stringResource(R.string.st_Actions_PillFullHint, com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS)
-                                                    else -> stringResource(R.string.st_Actions_RunFromPillHint)
-                                                },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        Switch(
-                                            checked = pinToPill,
-                                            onCheckedChange = null,
-                                            enabled = !pinFull || pinToPill,
-                                        )
-                                    }
-                                    if (template.supportsSilentExecution) {
+                                val maxPinned = com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS
+                                val pinFull = otherPinned >= maxPinned
+                                val pinEnabled = pillActionsEnabled && (!pinFull || pinToPill)
+                                val pinnedMeterCount = otherPinned + if (pinToPill) 1 else 0
+                                Surface(
+                                    shape = DashShape.Card,
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp)) {
                                         Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .toggleable(value = openAfterRun, role = Role.Switch) {
+                                            modifier = Modifier.fillMaxWidth()
+                                                .toggleable(value = pinToPill, role = Role.Switch, enabled = pinEnabled) {
                                                     vibrationManager?.vibrateTick()
-                                                    openAfterRun = it
+                                                    pinToPill = it
                                                 }
                                                 .padding(vertical = 6.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Text(stringResource(R.string.st_Actions_OpenAfterRun), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                                            Switch(checked = openAfterRun, onCheckedChange = null)
+                                            Icon(
+                                                Icons.Rounded.PushPin,
+                                                null,
+                                                tint = if (pinEnabled) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                            Column(
+                                                Modifier.weight(1f).alpha(if (pillActionsEnabled) 1f else 0.55f),
+                                            ) {
+                                                Text(stringResource(R.string.st_Actions_PinToPill), style = MaterialTheme.typography.bodyMedium)
+                                                Text(
+                                                    text = when {
+                                                        !pillActionsEnabled -> stringResource(R.string.st_Actions_PillOffHint)
+                                                        pinFull && !pinToPill -> stringResource(R.string.st_Actions_PillFullHint, maxPinned)
+                                                        else -> stringResource(R.string.st_Actions_RunFromPillHint)
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                if (otherPinned > 0 || pinToPill) {
+                                                    Text(
+                                                        text = stringResource(R.string.st_Actions_OnPillCount, pinnedMeterCount, maxPinned),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                            Switch(checked = pinToPill, onCheckedChange = null, enabled = pinEnabled)
+                                        }
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                        if (template.supportsSilentExecution) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth()
+                                                    .toggleable(value = openAfterRun, role = Role.Switch) {
+                                                        vibrationManager?.vibrateTick()
+                                                        openAfterRun = it
+                                                    }
+                                                    .padding(vertical = 6.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(Icons.Rounded.OpenInNew, null, tint = accent, modifier = Modifier.size(22.dp))
+                                                Text(stringResource(R.string.st_Actions_OpenAfterRun), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                                Switch(checked = openAfterRun, onCheckedChange = null)
+                                            }
+                                        } else {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).alpha(0.65f),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(Icons.Rounded.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                                                Text(stringResource(R.string.st_Actions_AlwaysOpens), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                                Switch(checked = true, onCheckedChange = null, enabled = false)
+                                            }
                                         }
                                     }
                                 }
@@ -1136,7 +1882,7 @@ fun ActionsStudioSheet(
                                             )
                                             Spacer(Modifier.width(12.dp))
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text(stringResource(tpl.titleRes), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                Text(tpl.resolveTitle(context), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                                 Text(
                                                     stringResource(tpl.descriptionRes),
                                                     style = MaterialTheme.typography.bodySmall,
@@ -1159,7 +1905,7 @@ fun ActionsStudioSheet(
                                                         },
                                                         label = {
                                                             Text(
-                                                                variant.title,
+                                                                displayActionTitle(variant, context),
                                                                 maxLines = 1,
                                                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                                             )
@@ -1186,6 +1932,7 @@ fun ActionsStudioSheet(
                         } else {
                             sortedSaved.filter { saved ->
                                 saved.title.contains(query, ignoreCase = true) ||
+                                    displayActionTitle(saved, context).contains(query, ignoreCase = true) ||
                                     saved.subtitle?.contains(query, ignoreCase = true) == true
                             }
                         }
@@ -1193,7 +1940,7 @@ fun ActionsStudioSheet(
                             query.isEmpty() ||
                                 stringResource(tool).contains(query, ignoreCase = true) ||
                                 grouped[tool].orEmpty().any { tpl ->
-                                    stringResource(tpl.titleRes).contains(query, ignoreCase = true) ||
+                                    tpl.resolveTitle(context).contains(query, ignoreCase = true) ||
                                         stringResource(tpl.descriptionRes).contains(query, ignoreCase = true)
                                 }
                         }
@@ -1224,7 +1971,7 @@ fun ActionsStudioSheet(
                                 OutlinedTextField(
                                     value = searchQuery,
                                     onValueChange = { searchQuery = it },
-                                    label = { Text("Search actions") },
+                                    label = { Text(stringResource(R.string.st_Grid_SearchActions)) },
                                     leadingIcon = { Icon(Icons.Rounded.Search, null) },
                                     trailingIcon = {
                                         if (searchQuery.isNotEmpty()) {
@@ -1242,7 +1989,7 @@ fun ActionsStudioSheet(
                                 item {
                                     Column {
                                         Text(
-                                            text = "${stringResource(R.string.st_Actions_SavedActions)} · ${filteredSaved.size}",
+                                            text = stringResource(R.string.st_Actions_SavedActionsCount, filteredSaved.size),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier
@@ -1251,7 +1998,11 @@ fun ActionsStudioSheet(
                                         )
                                         if (pinnedSavedCount > 0) {
                                             Text(
-                                                text = "$pinnedSavedCount of ${com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS} on pill",
+                                                text = stringResource(
+                                                    R.string.st_Actions_OnPillCount,
+                                                    pinnedSavedCount,
+                                                    com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS,
+                                                ),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -1292,12 +2043,12 @@ fun ActionsStudioSheet(
                                             ToolIconWell(
                                                 icon = DashboardIconCatalog.resolve(saved.iconName, Icons.Rounded.Bolt),
                                                 wellSize = 38.dp,
-                                                tint = accent,
+                                                tint = tintedWellGlyph(accent, MaterialTheme.colorScheme.surfaceContainerLow),
                                             )
                                             Spacer(Modifier.width(12.dp))
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    saved.title,
+                                                    displayActionTitle(saved, context),
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     maxLines = 1,
@@ -1305,13 +2056,29 @@ fun ActionsStudioSheet(
                                                 )
                                                 val onPillSuffix = stringResource(R.string.st_Actions_OnPillSuffix)
                                                 val tapToRunText = stringResource(R.string.st_Dashboard_TapToRun)
+                                                // Stored subtitle is "<tool> · <summary>"
+                                                // for rows saved by the current studio;
+                                                // only append the summary when it is not
+                                                // already there (legacy tool-only rows).
+                                                val storedSubtitle = saved.subtitle?.takeIf { it.isNotBlank() }
+                                                val subtitleHasSummary = storedSubtitle != null &&
+                                                    savedSummary.isNotEmpty() &&
+                                                    (storedSubtitle.endsWith(savedSummary) ||
+                                                        storedSubtitle.contains(" \u00b7 $savedSummary"))
+                                                val savedSubtitleLine = when {
+                                                    savedSummary.isEmpty() -> storedSubtitle ?: tapToRunText
+                                                    subtitleHasSummary -> storedSubtitle!!
+                                                    else -> stringResource(
+                                                        R.string.st_Actions_PreviewSummary,
+                                                        storedSubtitle
+                                                            ?: savedTemplate?.let { stringResource(it.toolNameRes) }
+                                                            ?: tapToRunText,
+                                                        savedSummary,
+                                                    )
+                                                }
                                                 Text(
                                                     buildString {
-                                                        append(saved.subtitle ?: tapToRunText)
-                                                        if (savedSummary.isNotEmpty()) {
-                                                            append(" \u00b7 ")
-                                                            append(savedSummary)
-                                                        }
+                                                        append(savedSubtitleLine)
                                                         if (saved.pinToPill) append(onPillSuffix)
                                                     },
                                                     style = MaterialTheme.typography.labelSmall,
@@ -1351,7 +2118,7 @@ fun ActionsStudioSheet(
                                                 ) {
                                                     Icon(
                                                         Icons.Rounded.MoreVert,
-                                                        "More options for ${saved.title}",
+                                                        stringResource(R.string.st_Actions_MoreOptionsFor, saved.title),
                                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
                                                 }
@@ -1382,13 +2149,13 @@ fun ActionsStudioSheet(
                                                     )
                                                     if (!saved.pinToPill && pillFull) {
                                                         DropdownMenuItem(
-                                                            text = { Text("Pill full (${com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS} max)") },
+                                                            text = { Text(stringResource(R.string.st_Actions_PillFullMax, com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS)) },
                                                             enabled = false,
                                                             onClick = {},
                                                         )
                                                     }
                                                     DropdownMenuItem(
-                                                        text = { Text("Move up") },
+                                                        text = { Text(stringResource(R.string.st_PillStudio_MoveUp)) },
                                                         enabled = savedIndex > 0,
                                                         onClick = {
                                                             menuForId = null
@@ -1402,7 +2169,7 @@ fun ActionsStudioSheet(
                                                         },
                                                     )
                                                     DropdownMenuItem(
-                                                        text = { Text("Move down") },
+                                                        text = { Text(stringResource(R.string.st_PillStudio_MoveDown)) },
                                                         enabled = savedIndex >= 0 && savedIndex < sortedSaved.lastIndex,
                                                         onClick = {
                                                             menuForId = null
@@ -1416,7 +2183,7 @@ fun ActionsStudioSheet(
                                                         },
                                                     )
                                                     DropdownMenuItem(
-                                                        text = { Text("Pin to home screen") },
+                                                        text = { Text(stringResource(R.string.lw_add_to_home)) },
                                                         onClick = {
                                                             menuForId = null
                                                             vibrationManager?.vibrateTick()
@@ -1480,7 +2247,7 @@ fun ActionsStudioSheet(
                                                 }
                                             },
                                         ) {
-                                            Text("Create your first action")
+                                            Text(stringResource(R.string.st_Actions_CreateFirstAction))
                                         }
                                     }
                                 }
@@ -1574,6 +2341,7 @@ fun ActionsStudioSheet(
 
             if (configureTemplateForFooter != null) {
                 val tpl = configureTemplateForFooter
+                val paramsSummary = actionParamsSummary(tpl, footerSanitized)
                 Spacer(Modifier.height(12.dp))
                 Surface(
                     shape = DashShape.Card,
@@ -1605,12 +2373,21 @@ fun ActionsStudioSheet(
                                     existingActions.firstOrNull { it.id == editId }
                                         ?: initialAction?.takeIf { it.id == editId }
                                 }
+                                val toolNameText = context.getString(tpl.toolNameRes)
                                 val entity = CustomActionEntity(
                                     id = editingActionId ?: "act_${UUID.randomUUID()}",
                                     toolRoute = tpl.toolRoute,
                                     actionTypeId = tpl.id,
                                     title = footerTrimmedTitle,
-                                    subtitle = context.getString(tpl.toolNameRes),
+                                    subtitle = if (paramsSummary.isBlank()) {
+                                        toolNameText
+                                    } else {
+                                        context.getString(
+                                            R.string.st_Actions_PreviewSummary,
+                                            toolNameText,
+                                            paramsSummary,
+                                        )
+                                    },
                                     iconName = selectedIconName.ifBlank { tpl.iconName },
                                     colorHex = footerAccentHex,
                                     paramsJson = footerSanitized.toJson(),
@@ -1634,7 +2411,14 @@ fun ActionsStudioSheet(
                                 } else {
                                     validHomeId
                                 }
-                                onSaveAction(entity, homeId, placementMode == "WIDGET")
+                                val sectionId = if (homeId == null) {
+                                    null
+                                } else {
+                                    (targetSectionId ?: defaultSectionId)?.takeIf { chosen ->
+                                        targetSections.any { it.id == chosen }
+                                    }
+                                }
+                                onSaveAction(entity, homeId, placementMode == "WIDGET", sectionId)
                                 onDismiss()
                             },
                             enabled = footerCanSave,
@@ -1714,8 +2498,8 @@ fun ActionsStudioSheet(
                 showDiscardConfirm = false
                 scope.launch { studioSheetState.show() }
             },
-            title = { Text("Discard changes?") },
-            text = { Text("Your edits to this action have not been saved.") },
+            title = { Text(stringResource(R.string.st_Actions_DiscardChangesQuestion)) },
+            text = { Text(stringResource(R.string.st_Actions_DiscardChangesBody)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -1729,7 +2513,7 @@ fun ActionsStudioSheet(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                     ),
-                ) { Text("Discard") }
+                ) { Text(stringResource(R.string.st_Whisper_Discard)) }
             },
             dismissButton = {
                 TextButton(
@@ -1766,15 +2550,85 @@ private fun normalizedActionPayload(
     return ActionParamsPayload(intValues = ints, stringValues = strs)
 }
 
-private fun actionParamsSummary(template: ToolActionTemplate, payload: ActionParamsPayload): String =
-    template.params.mapNotNull { spec ->
-        when (spec) {
+@Composable
+private fun actionParamsSummary(template: ToolActionTemplate, payload: ActionParamsPayload): String {
+    val parts = mutableListOf<String>()
+    for (spec in template.params) {
+        val part = when (spec) {
             is ActionParamSpec.DurationMinutes ->
-                payload.intValues[spec.key]?.let { "${it}m" }
+                payload.intValues[spec.key]?.let { stringResource(R.string.st_Actions_MinutesPreset, it) }
             is ActionParamSpec.IntRangeValue ->
                 payload.intValues[spec.key]?.let { "$it" }
             is ActionParamSpec.TextValue ->
                 payload.stringValues[spec.key]?.trim()?.takeIf { it.isNotEmpty() }
         }
-    }.joinToString(" · ")
+        if (part != null) parts += part
+    }
+    var summary = ""
+    for (part in parts) {
+        summary = if (summary.isEmpty()) {
+            part
+        } else {
+            stringResource(R.string.st_Actions_PreviewSummary, summary, part)
+        }
+    }
+    return summary
+}
+
+/** Title persisted by the old templated-title era for open-tool actions. */
+private const val PERSISTED_PLACEHOLDER_TITLE = "Open %1\$s"
+
+/**
+ * Title a draft would get from the template alone. Only the timer preset
+ * embeds its current minutes ("Start 5m timer"); every other template —
+ * including other duration templates (caffeinate, calendar) — resolves
+ * via [resolveTitle]. Pure given the current int params.
+ */
+private fun draftSuggestedTitle(
+    template: ToolActionTemplate,
+    intParams: Map<String, Int>,
+    context: Context,
+): String {
+    val durationSpec = template.params.filterIsInstance<ActionParamSpec.DurationMinutes>().firstOrNull()
+    return if (durationSpec != null && template.id == "timer_start_preset") {
+        val minutes = (intParams[durationSpec.key] ?: durationSpec.defaultMinutes)
+            .coerceIn(durationSpec.minMinutes, durationSpec.maxMinutes)
+        context.getString(R.string.st_Actions_StartTimerTitle, minutes)
+    } else {
+        template.resolveTitle(context)
+    }
+}
+
+/**
+ * Display-side migration for persisted placeholder titles: rows stored as
+ * "Open %1$s" render their template's resolved title. No DB write.
+ */
+private fun displayActionTitle(action: CustomActionEntity, context: Context): String {
+    if (action.title == PERSISTED_PLACEHOLDER_TITLE) {
+        ToolActionRegistry.findById(action.actionTypeId)?.let { template ->
+            return template.resolveTitle(context)
+        }
+    }
+    return action.title
+}
+
+/** WCAG 2.x contrast ratio between two colors (1..21). */
+private fun wcagContrastRatio(first: Color, second: Color): Float {
+    val l1 = first.luminance()
+    val l2 = second.luminance()
+    val lighter = maxOf(l1, l2)
+    val darker = minOf(l1, l2)
+    return (lighter + 0.05f) / (darker + 0.05f)
+}
+
+@StringRes
+private fun contrastStateLabelRes(ratio: Float): Int = when {
+    ratio >= 4.5f -> R.string.st_Actions_ContrastGood
+    ratio >= 3f -> R.string.st_Actions_ContrastWeak
+    else -> R.string.st_Actions_ContrastLow
+}
+
+/** Six-digit uppercase RGB hex (no alpha/channel prefix) for the hex field. */
+private fun formatHexRgb(argbHex: Long): String =
+    (argbHex and 0xFFFFFFL).toString(16).uppercase().padStart(6, '0')
 

@@ -714,7 +714,7 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun moveItemToSection(itemId: String, targetSectionId: String) {
-        launchLayoutWrite("Couldn't move that item") {
+        launchLayoutWrite(com.frerox.toolz.R.string.st_Dashboard_MoveItemFailed) {
             layoutRepository.moveItemToSection(itemId, targetSectionId)
         }
     }
@@ -732,7 +732,7 @@ class DashboardViewModel @Inject constructor(
         originHomeId: String,
         originOrderedItemIds: List<String>?,
     ) {
-        launchLayoutWrite("Couldn't move that item") {
+        launchLayoutWrite(com.frerox.toolz.R.string.st_Dashboard_MoveItemFailed) {
             layoutRepository.commitDragDrop(
                 itemId = itemId,
                 targetHomeId = targetHomeId,
@@ -749,13 +749,13 @@ class DashboardViewModel @Inject constructor(
      * `false` result) into [_actionFeedback] instead of crashing the scope
      * or silently no-oping. Cancellation is rethrown, never reported.
      */
-    private fun launchLayoutWrite(failureMessage: String, block: suspend () -> Boolean) {
+    private fun launchLayoutWrite(@StringRes failureRes: Int, block: suspend () -> Boolean) {
         viewModelScope.launch {
             val result = runCatching { block() }
             val failure = result.exceptionOrNull()
             if (failure is kotlinx.coroutines.CancellationException) throw failure
             if (result.isFailure || result.getOrNull() == false) {
-                _actionFeedback.tryEmit(failureMessage)
+                _actionFeedback.tryEmit(context.getString(failureRes))
             }
         }
     }
@@ -775,13 +775,13 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun resizeGridItem(itemId: String, newSpanX: Int, newSpanY: Int, maxCols: Int = 4) {
-        launchLayoutWrite("Couldn't resize that item") {
+        launchLayoutWrite(com.frerox.toolz.R.string.st_Dashboard_ResizeItemFailed) {
             layoutRepository.resizeGridItem(itemId, newSpanX, newSpanY, maxCols)
         }
     }
 
     fun moveItemToHome(itemId: String, targetHomeId: String) {
-        launchLayoutWrite("Couldn't move that item") {
+        launchLayoutWrite(com.frerox.toolz.R.string.st_Dashboard_MoveItemFailed) {
             layoutRepository.moveItemToHome(itemId, targetHomeId)
         }
     }
@@ -789,19 +789,19 @@ class DashboardViewModel @Inject constructor(
     fun moveItemStep(homeId: String, itemId: String, delta: Int) {
         // The repository re-reads fresh rows under its lock; the old code
         // stepped against a possibly stale StateFlow snapshot here.
-        launchLayoutWrite("Couldn't move that item") {
+        launchLayoutWrite(com.frerox.toolz.R.string.st_Dashboard_MoveItemFailed) {
             layoutRepository.stepItemInHome(homeId, itemId, delta)
         }
     }
 
     fun swapGridItems(homeId: String, firstId: String, secondId: String) {
-        launchLayoutWrite("Couldn't move that item") {
+        launchLayoutWrite(com.frerox.toolz.R.string.st_Dashboard_MoveItemFailed) {
             layoutRepository.swapItemsInHome(homeId, firstId, secondId)
         }
     }
 
     fun reorderGridItems(homeId: String, orderedIds: List<String>) {
-        launchLayoutWrite("Couldn't reorder items") {
+        launchLayoutWrite(com.frerox.toolz.R.string.st_Dashboard_ReorderItemsFailed) {
             layoutRepository.reorderItemsInHome(homeId, orderedIds)
         }
     }
@@ -824,9 +824,36 @@ class DashboardViewModel @Inject constructor(
         action: CustomActionEntity,
         placeOnHomeId: String? = null,
         asWidget: Boolean = false,
+        placeSectionId: String? = null,
     ) {
-        val placement = placeOnHomeId?.let { ActionPlacement(homeId = it, asWidget = asWidget) }
-        launchLayoutWrite("Couldn't save that action") {
+        launchLayoutWrite(com.frerox.toolz.R.string.st_Actions_SaveFailed) {
+            // Spans resolve from the user's live density (repo defaults stay
+            // the fallback for callers that pass no placement at all).
+            val placement = placeOnHomeId?.let { homeId ->
+                // Density read failure (e.g. DataStore error) must not fail
+                // the save: fall back to repo-default spans (null here).
+                val density = runCatching {
+                    settingsRepository.dashboardDensity.first()
+                }.getOrNull()
+                val spans = density?.let { densityValue ->
+                    com.frerox.toolz.data.dashboard.DashboardDensity.spanFor(
+                        if (asWidget) {
+                            com.frerox.toolz.data.dashboard.GridItemType.ACTION_WIDGET
+                        } else {
+                            com.frerox.toolz.data.dashboard.GridItemType.ACTION_BUTTON
+                        },
+                        action.id,
+                        densityValue,
+                    )
+                }
+                ActionPlacement(
+                    homeId = homeId,
+                    sectionId = placeSectionId,
+                    asWidget = asWidget,
+                    spanX = spans?.first,
+                    spanY = spans?.second,
+                )
+            }
             // The repository owns validation, canonical dedup/merge, pill
             // cap, stats preservation, sortOrder, and placement (applied
             // on create, update, AND merge — the old VM silently dropped
@@ -848,19 +875,40 @@ class DashboardViewModel @Inject constructor(
                     disableShortcut(action.id)
                 }
                 val displayTitle = saved?.title ?: action.title.trim()
-                val verb = if (
-                    outcome.result == SaveCustomActionResult.Updated ||
+                val isUpdate = outcome.result == SaveCustomActionResult.Updated ||
                     outcome.result == SaveCustomActionResult.MergedExisting
-                ) {
-                    "Updated"
+                val alreadyHomeTitle = if (outcome.alreadyPlaced) {
+                    homes.value.firstOrNull { home -> home.id == placeOnHomeId }?.title
                 } else {
-                    "Saved"
+                    null
+                }
+                val plainFeedback = {
+                    context.getString(
+                        if (isUpdate) {
+                            com.frerox.toolz.R.string.st_Actions_UpdatedTitle
+                        } else {
+                            com.frerox.toolz.R.string.st_Actions_SavedTitle
+                        },
+                        displayTitle,
+                    )
                 }
                 _actionFeedback.tryEmit(
-                    if (outcome.pinCapped) {
-                        "$verb \"$displayTitle\" (pill full — max ${com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS} pinned)"
-                    } else {
-                        "$verb \"$displayTitle\""
+                    when {
+                        outcome.alreadyPlaced && alreadyHomeTitle != null ->
+                            context.getString(
+                                com.frerox.toolz.R.string.st_Actions_AlreadyPlaced,
+                                alreadyHomeTitle,
+                            )
+                        outcome.pinCapped -> context.getString(
+                            if (isUpdate) {
+                                com.frerox.toolz.R.string.st_Actions_UpdatedPillFullTitle
+                            } else {
+                                com.frerox.toolz.R.string.st_Actions_SavedPillFullTitle
+                            },
+                            displayTitle,
+                            com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS,
+                        )
+                        else -> plainFeedback()
                     }
                 )
                 true
@@ -898,13 +946,13 @@ class DashboardViewModel @Inject constructor(
      */
     /** Persists the studio's manual action order (repo anchors unlisted rows). */
     fun reorderCustomActions(orderedIds: List<String>) {
-        launchLayoutWrite("Couldn't save that action") {
+        launchLayoutWrite(com.frerox.toolz.R.string.st_Actions_SaveFailed) {
             layoutRepository.reorderCustomActions(orderedIds)
         }
     }
 
     fun pinCustomActionToHome(actionId: String) {
-        launchLayoutWrite("Couldn't pin that shortcut") {
+        launchLayoutWrite(com.frerox.toolz.R.string.st_Actions_PinShortcutFailed) {
             val action = dashboardDao.getCustomActionById(actionId) ?: return@launchLayoutWrite false
             syncShortcut(action, requestIfMissing = true)
             _actionFeedback.tryEmit(
@@ -921,12 +969,15 @@ class DashboardViewModel @Inject constructor(
         if (lastDeletedCustomAction?.action?.id == actionId) {
             lastDeletedCustomAction = null
         }
-        launchLayoutWrite("Couldn't delete that action") {
+        launchLayoutWrite(com.frerox.toolz.R.string.st_Actions_DeleteFailed) {
             val title = dashboardDao.getCustomActionById(actionId)?.title
             val deleted = layoutRepository.deleteCustomAction(actionId)
             if (deleted) {
                 disableShortcut(actionId)
-                _actionFeedback.tryEmit(title?.let { "Deleted \"$it\"" } ?: "Action deleted")
+                _actionFeedback.tryEmit(
+                    title?.let { context.getString(com.frerox.toolz.R.string.st_Actions_DeletedMessage, it) }
+                        ?: context.getString(com.frerox.toolz.R.string.st_Actions_DeletedGeneric)
+                )
             }
             deleted
         }
@@ -935,7 +986,7 @@ class DashboardViewModel @Inject constructor(
     private var lastDeletedCustomAction: CustomActionUndoSnapshot? = null
 
     fun deleteCustomActionWithUndo(actionId: String, onDeleted: () -> Unit = {}) {
-        launchLayoutWrite("Couldn't delete that action") {
+        launchLayoutWrite(com.frerox.toolz.R.string.st_Actions_DeleteFailed) {
             // Snapshot + delete happen in one repository lock hold (no
             // pre-read here racing concurrent layout writes).
             val snapshot = layoutRepository.deleteCustomActionWithUndoSnapshot(actionId)
@@ -950,7 +1001,7 @@ class DashboardViewModel @Inject constructor(
     fun undoDeleteCustomAction() {
         val snapshot = lastDeletedCustomAction ?: return
         lastDeletedCustomAction = null
-        launchLayoutWrite("Couldn't restore that action") {
+        launchLayoutWrite(com.frerox.toolz.R.string.st_Actions_RestoreFailed) {
             val restored = layoutRepository.restoreCustomActionSnapshot(snapshot.action, snapshot.tiles)
             if (restored) {
                 syncShortcut(snapshot.action)
@@ -961,7 +1012,7 @@ class DashboardViewModel @Inject constructor(
 
     /** Pin/unpin an existing action for the pill; enforces the pill pin cap. */
     fun setCustomActionPinned(actionId: String, pinned: Boolean) {
-        launchLayoutWrite("Couldn't update that action") {
+        launchLayoutWrite(com.frerox.toolz.R.string.st_Actions_UpdateFailed) {
             // Title is read for feedback only; the cap decision itself is
             // re-checked against fresh rows inside the repository lock.
             val current = dashboardDao.getCustomActionById(actionId)
@@ -969,14 +1020,24 @@ class DashboardViewModel @Inject constructor(
                 PinCustomActionResult.Done -> {
                     if (current != null) {
                         _actionFeedback.tryEmit(
-                            if (pinned) "Pinned \"${current.title}\" to pill" else "Unpinned \"${current.title}\""
+                            context.getString(
+                                if (pinned) {
+                                    com.frerox.toolz.R.string.st_Actions_PinnedToPill
+                                } else {
+                                    com.frerox.toolz.R.string.st_Actions_UnpinnedFromPill
+                                },
+                                current.title,
+                            )
                         )
                     }
                     true
                 }
                 PinCustomActionResult.CapReached -> {
                     _actionFeedback.tryEmit(
-                        "Pill is full — unpin an action first (max ${com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS})"
+                        context.getString(
+                            com.frerox.toolz.R.string.st_Actions_PillFullUnpinFirst,
+                            com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS,
+                        )
                     )
                     true
                 }
@@ -1007,7 +1068,7 @@ class DashboardViewModel @Inject constructor(
                 // on a surface that hasn't recomposed yet). Never run a ghost.
                 val fresh = dashboardDao.getCustomActionById(action.id)
                 if (fresh == null) {
-                    _actionFeedback.tryEmit("That action no longer exists")
+                    _actionFeedback.tryEmit(context.getString(com.frerox.toolz.R.string.st_Actions_NoLongerExists))
                     return@launch
                 }
                 // The executor can throw (DB read/write, clipboard, service
@@ -1026,7 +1087,9 @@ class DashboardViewModel @Inject constructor(
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    _actionFeedback.tryEmit("Couldn't run \"${fresh.title}\"")
+                    _actionFeedback.tryEmit(
+                        context.getString(com.frerox.toolz.R.string.st_Actions_RunFailed, fresh.title)
+                    )
                     return@launch
                 }
                 // Only count usage that actually happened: success-only

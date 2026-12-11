@@ -100,7 +100,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -3833,7 +3832,7 @@ private fun BoxScope.GridCell(
                     }
                     if (onCreateActionFromTool != null) {
                         DropdownMenuItem(
-                            text = { Text("Create action") },
+                            text = { Text(stringResource(R.string.st_Grid_CreateAction)) },
                             leadingIcon = { Icon(Icons.Rounded.Bolt, null) },
                             onClick = {
                                 showContextMenu = false
@@ -4805,7 +4804,7 @@ fun GridItemOptionsSheet(
                     color = cs.surfaceContainer,
                 ) {
                     ListItem(
-                        headlineContent = { Text("Create action", fontWeight = FontWeight.SemiBold) },
+                        headlineContent = { Text(stringResource(R.string.st_Grid_CreateAction), fontWeight = FontWeight.SemiBold) },
                         leadingContent = { Icon(Icons.Rounded.Bolt, null, tint = accentColor) },
                         trailingContent = { Icon(Icons.Rounded.ChevronRight, null, tint = cs.onSurfaceVariant) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -5504,13 +5503,7 @@ fun AddToHomeSheet(
                             PickerTile(
                                 icon = DashboardIconCatalog.resolve(action.iconName, Icons.Rounded.Bolt),
                                 color = resolvedAccent,
-                                // Light accents wash out on the tonal ground:
-                                // use the tile's dark on-accent ink for the glyph.
-                                iconTint = if (resolvedAccent.luminance() > 0.20f) {
-                                    onAccent(resolvedAccent)
-                                } else {
-                                    resolvedAccent
-                                },
+                                iconTint = tintedWellGlyph(resolvedAccent, cs.surfaceContainerLow),
                                 label = action.title,
                                 tonal = true,
                                 count = count,

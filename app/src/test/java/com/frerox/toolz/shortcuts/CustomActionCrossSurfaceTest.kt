@@ -85,7 +85,7 @@ class CustomActionCrossSurfaceTest {
         templates.forEach { tpl ->
             assertTrue("blank route for ${tpl.id}", tpl.toolRoute.isNotBlank())
             assertTrue("whitespace in route for ${tpl.id}", tpl.toolRoute.none { it.isWhitespace() })
-            assertTrue("blank title for ${tpl.id}", tpl.title.isNotBlank())
+            assertTrue("blank title for ${tpl.id}", tpl.titleRes != 0)
             assertTrue("blank icon for ${tpl.id}", tpl.iconName.isNotBlank())
         }
     }

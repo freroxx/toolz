@@ -363,7 +363,7 @@ fun PillStudioSheet(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Text(
-                                        text = "Create and pin actions from the dashboard Actions studio.",
+                                        text = stringResource(R.string.st_PillStudio_CreatePinHint),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -375,7 +375,7 @@ fun PillStudioSheet(
                                     ToggleRow(
                                         title = action.title,
                                         subtitle = if (!action.pinToPill && atCap) {
-                                            "Pill full (${PillPageId.MAX_PINNED_ACTIONS} max)"
+                                            stringResource(R.string.st_PillStudio_PillFullMax, PillPageId.MAX_PINNED_ACTIONS)
                                         } else {
                                             action.subtitle?.takeIf { it.isNotBlank() }
                                                 ?: stringResource(R.string.st_PillStudio_SavedAction)
