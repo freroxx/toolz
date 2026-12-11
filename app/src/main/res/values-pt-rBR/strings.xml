@@ -4817,6 +4817,7 @@
     <string name="lw_next_min">%1$d min</string>
     <string name="lw_next_hours_min">%1$d h %2$d min</string>
     <string name="lw_next_hours">%1$dh</string>
+    <string name="lw_restart_preview">Reiniciar prévia</string>
     <string name="lw_clip_whole">Vídeo completo</string>
     <string name="lw_clip_sound">Incluir som</string>
     <string name="lw_run_background">Executar em segundo plano</string>
