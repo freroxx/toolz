@@ -269,6 +269,9 @@ data class WhisperMessage(
     @kotlinx.serialization.Transient val replyToSenderName: String? = null,
     @kotlinx.serialization.Transient val reactions: List<WhisperReactionSummary> = emptyList(),
     @kotlinx.serialization.Transient val isPending: Boolean = false,
+    // Round-3: pre-encryption send failed — bubble stays with inline Retry
+    // (text lives only in VM memory, never persisted, by design).
+    @kotlinx.serialization.Transient val sendFailed: Boolean = false,
     // V6: wire protocol version (0 legacy pair, 2 envelope, 3 Double Ratchet frame).
     val protocolVersion: Int = 0,
 ) {
@@ -543,6 +546,18 @@ data class KeyTrustInfo(
     val rotateMessage: UiText? = null,
     /** True if this change looks like expected scheduled rotation (not MITM). */
     val isExpectedRotation: Boolean = false,
+    /**
+     * Reviewed-identity snapshot (audit F-fix): the exact identity set whose
+     * fingerprint is on screen. Verify/Accept taps pin THIS snapshot with
+     * zero network I/O — never a refetch that can drift from what was shown.
+     * [bundleState]: "verified" | "absent" | "sigfail" | "transport".
+     */
+    val reviewedEcdhB64: String? = null,
+    val reviewedIkB64: String? = null,
+    val reviewedSignerB64: String? = null,
+    val reviewedSignerHistory: List<String> = emptyList(),
+    val bundleState: String? = null,
+    val capturedAtMs: Long = 0L,
 )
 
 data class WhisperChatUiState(
@@ -565,6 +580,9 @@ data class WhisperChatUiState(
     val activeSearchMatchIndex: Int = -1,
     val unreadMessagesScrolledUp: Int = 0,
     val keyTrust: KeyTrustInfo? = null,
+    /** Round-3: first trust verdict landed — banner slot shows a checking strip until then. */
+    val isKeyTrustLoaded: Boolean = false,
+    val isVerifyingKey: Boolean = false,
     val isUploadingAttachment: Boolean = false,
     val decryptedImageBytes: Map<String, ByteArray> = emptyMap(),
     val isRealtimeDisconnected: Boolean = false,

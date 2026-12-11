@@ -172,11 +172,16 @@ object WireProtocol {
         incomingIk: String,
         incomingSigner: String,
         isSameInstall: Boolean,
+        pinnedSignerHistory: Set<String> = emptySet(),
     ): PinDecision {
         if (isSameInstall) return PinDecision.SAME_INSTALL
         if (incomingIk.isBlank() || incomingSigner.isBlank()) return PinDecision.REJECT
         val ikDiffers = pinnedIk != null && pinnedIk != incomingIk
-        val signerDiffers = pinnedSigner != null && pinnedSigner != incomingSigner
+        // Audit R6: a signer already in the pinned history is a known prior
+        // signer of this peer (rotation/reinstall churn) — not a substitution.
+        // The IK pin still anchors identity; an IK change always REJECTs.
+        val signerDiffers = pinnedSigner != null && pinnedSigner != incomingSigner &&
+            incomingSigner !in pinnedSignerHistory
         if (ikDiffers || signerDiffers) return PinDecision.REJECT
         if (pinnedIk == null && pinnedSigner == null) return PinDecision.TOFU_PIN
         return PinDecision.MATCH
@@ -240,6 +245,7 @@ object WireProtocol {
         signerPub: String,
         nowMs: Long = System.currentTimeMillis(),
         maxAgeMs: Long = ROTATION_CERT_MAX_AGE_MS,
+        allowStalePast: Boolean = false,
     ): KeyTrustStatus {
         if (knownKey == null || knownKey == currentKey || currentKey.isNullOrBlank()) {
             return KeyTrustStatus.MATCH
@@ -247,7 +253,7 @@ object WireProtocol {
         if (isVerified) return KeyTrustStatus.CHANGED
         if (signerPub.isBlank()) return KeyTrustStatus.CHANGED
         if (!rotationCert.isNullOrBlank() &&
-            verifyRotationCert(knownKey, currentKey, rotationCert, counter, tsMs, lastCounter, signerPub, nowMs, maxAgeMs)
+            verifyRotationCert(knownKey, currentKey, rotationCert, counter, tsMs, lastCounter, signerPub, nowMs, maxAgeMs, allowStalePast)
         ) {
             return KeyTrustStatus.ROTATED_AUTO
         }
@@ -323,10 +329,17 @@ object WireProtocol {
         signerPubB64: String,
         nowMs: Long = System.currentTimeMillis(),
         maxAgeMs: Long = ROTATION_CERT_MAX_AGE_MS,
+        allowStalePast: Boolean = false,
     ): Boolean {
         if (certB64.isNullOrBlank() || prevKeyB64.isBlank() || newKeyB64.isBlank() || signerPubB64.isBlank()) return false
         if (counter <= lastCounter) return false
-        if (kotlin.math.abs(nowMs - tsMs) > maxAgeMs) return false
+        // Audit R6/§6: persisted certs rely on counter monotonicity + pinned
+        // signer as the replay defense, so age is one-sided — future-dated
+        // beyond small clock slack always rejects, past age rejects only
+        // when freshness is required (signer-intent certs). Dormant contacts
+        // must not permanently CHANGED-block on a >90d-old rotation.
+        if (tsMs - nowMs > ROTATION_CERT_MAX_AGE_MS) return false
+        if (!allowStalePast && nowMs - tsMs > maxAgeMs) return false
         return try {
             val keyBytes = java.util.Base64.getDecoder().decode(signerPubB64.trim())
             val pub = java.security.KeyFactory.getInstance("EC")
@@ -358,9 +371,12 @@ object WireProtocol {
         pinnedSignerB64: String? = null,
         lastCounter: Long = 0L,
         nowMs: Long = System.currentTimeMillis(),
+        signerCandidates: List<String> = emptyList(),
     ): Map<String, String> {
         if (pinnedKeyB64.isNullOrBlank()) return candidates
-        if (pinnedSignerB64.isNullOrBlank()) {
+        val signers = (signerCandidates + listOfNotNull(pinnedSignerB64.takeIf { !it.isNullOrBlank() }))
+            .distinct()
+        if (signers.isEmpty()) {
             return candidates.filterValues { it == pinnedKeyB64 }
         }
         return candidates.filterValues { pub ->
@@ -368,11 +384,14 @@ object WireProtocol {
                 true
             } else {
                 val record = records[pub]
-                record != null && verifyRotationCert(
-                    pinnedKeyB64, pub, record.certB64,
-                    record.counter, record.tsMs, lastCounter,
-                    pinnedSignerB64, nowMs, ECDH_ROTATION_MAX_AGE_MS,
-                )
+                record != null && signers.any { signer ->
+                    verifyRotationCert(
+                        pinnedKeyB64, pub, record.certB64,
+                        record.counter, record.tsMs, lastCounter,
+                        signer, nowMs, ECDH_ROTATION_MAX_AGE_MS,
+                        allowStalePast = true,
+                    )
+                }
             }
         }
     }

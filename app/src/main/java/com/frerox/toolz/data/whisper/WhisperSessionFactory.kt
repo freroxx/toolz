@@ -9,6 +9,7 @@ import android.util.Base64
 import android.util.Log
 import com.frerox.toolz.crypto.SessionCrypto
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -40,6 +41,7 @@ class WhisperSessionFactory @Inject constructor(
     private val edgeFunctions: EdgeFunctionClient,
     // C1: per-peer IK/signer pinning (fail-closed identity gate).
     private val keyTrustStore: WhisperKeyTrustStore,
+    private val accountStore: WhisperAccountStore,
 ) {
     /** Thrown when a fetched bundle's IK/signer contradicts the C1 pin. */
     class PeerIdentityChangedException(message: String) : Exception(message)
@@ -119,7 +121,12 @@ class WhisperSessionFactory @Inject constructor(
     private suspend fun enforcePeerPin(peerId: String, bundle: VerifiedBundle) {
         val ownIk = prekeyManager.ownIdentityPublicKeyB64()
         val ownSigner = crypto.protocolSigningPublicKeyBase64()
-        val sameInstall = ownIk != null && ownSigner != null &&
+        // Audit R10: same-install exemption only for KNOWN LOCAL account ids —
+        // an operator serving our own bundle under a victim's id must not
+        // pass as "self" and overwrite that victim's pin.
+        val isLocalAccount = peerId == supabase.auth.currentUserOrNull()?.id ||
+            peerId in accountStore.localAccountIds()
+        val sameInstall = isLocalAccount && ownIk != null && ownSigner != null &&
             bundle.identityIkB64 == ownIk && bundle.signerX509B64 == ownSigner
         val decision = WireProtocol.decidePeerPin(
             pinnedIk = keyTrustStore.pinnedIk(peerId),
@@ -127,6 +134,7 @@ class WhisperSessionFactory @Inject constructor(
             incomingIk = bundle.identityIkB64,
             incomingSigner = bundle.signerX509B64,
             isSameInstall = sameInstall,
+            pinnedSignerHistory = keyTrustStore.pinnedSignerHistory(peerId),
         )
         when (decision) {
             WireProtocol.PinDecision.REJECT -> {
@@ -144,12 +152,9 @@ class WhisperSessionFactory @Inject constructor(
                 ProtocolDiagnostics.increment("x3dh.pinTofu")
             WireProtocol.PinDecision.MATCH -> Unit
         }
-        keyTrustStore.pinPeerIdentity(
-            userId = peerId,
-            ik = bundle.identityIkB64,
-            signer = bundle.signerX509B64,
-            signerHistory = bundle.signerCertsB64,
-        )
+        // Audit R4: NO pin write here. Pins are written by the repository
+        // only after DH + session save succeed (establishOutboundLocked),
+        // so a transient bad bundle/low-order failure cannot poison pins.
     }
 
     /** Initiator side. Header MUST ride on the next envelope to this peer. */
@@ -303,10 +308,93 @@ class WhisperSessionFactory @Inject constructor(
      * surface it as key-change UI, never silently proceed (that is the exact MITM
      * window this protocol exists to close).
      */
-    suspend fun fetchAndVerifyBundle(peerId: String, consumeOpk: Boolean = true): Result<VerifiedBundle> = runCatching {
-        fetchBundle(peerId, consumeOpk = consumeOpk).verified()
-    }.onFailure {
-        ProtocolDiagnostics.increment("x3dh.bundleVerifyFail")
+    // Audit F2: short-TTL cache for READ-ONLY bundle fetches so chat/profile
+    // opens do not burn the 200/hr bundle-fetch quota the Verify tap needs.
+    private data class CachedBundle(val atMs: Long, val bundle: VerifiedBundle)
+    private val readOnlyBundleCache = java.util.concurrent.ConcurrentHashMap<String, CachedBundle>()
+
+    suspend fun fetchAndVerifyBundle(peerId: String, consumeOpk: Boolean = true): Result<VerifiedBundle> {
+        if (!consumeOpk) {
+            val cached = readOnlyBundleCache[peerId]
+            if (cached != null && System.currentTimeMillis() - cached.atMs < READ_ONLY_BUNDLE_TTL_MS) {
+                return Result.success(cached.bundle)
+            }
+        }
+        return runCatching {
+            val verified = fetchBundle(peerId, consumeOpk = consumeOpk).verified()
+            if (!consumeOpk) {
+                readOnlyBundleCache[peerId] = CachedBundle(System.currentTimeMillis(), verified)
+            }
+            verified
+        }.onFailure { cause ->
+            ProtocolDiagnostics.increment("x3dh.bundleVerifyFail")
+            val msg = cause.message.orEmpty()
+            val reason = when {
+                msg.contains("signature", ignoreCase = true) -> "sig"
+                msg.contains("identity binding", ignoreCase = true) ||
+                    msg.contains("prekey bundle", ignoreCase = true) -> "absent"
+                msg.contains("429") || msg.contains("rate", ignoreCase = true) -> "quota"
+                msg.contains("428") || msg.contains("Unofficial", ignoreCase = true) -> "attest"
+                else -> "transport"
+            }
+            ProtocolDiagnostics.increment("x3dh.bundleFail.$reason")
+        }
+    }
+
+    /**
+     * Reason-classified read-only bundle fetch (audit F1): distinguishes
+     * deterministically-absent bundles (ECDH-only re-pin is acceptable on
+     * manual review) from SPK-signature failures (hard fail) and transport
+     * failures (retryable — never pin on these).
+     */
+    sealed interface BundleFetchOutcome {
+        data class Verified(val bundle: VerifiedBundle) : BundleFetchOutcome
+        data object Absent : BundleFetchOutcome
+        data object SigFail : BundleFetchOutcome
+        data object Transport : BundleFetchOutcome
+    }
+
+    suspend fun fetchBundleOutcome(peerId: String): BundleFetchOutcome {
+        readOnlyBundleCache[peerId]?.takeIf {
+            System.currentTimeMillis() - it.atMs < READ_ONLY_BUNDLE_TTL_MS
+        }?.let { return BundleFetchOutcome.Verified(it.bundle) }
+        val raw = try {
+            fetchBundle(peerId, consumeOpk = false)
+        } catch (e: Throwable) {
+            // Audit F1: edge 404 ("No prekey bundle published") is a
+            // DETERMINISTICALLY ABSENT bundle, not a transport failure —
+            // misclassifying it made Verify retry-then-fail forever for
+            // bundle-less peers (43/112 accounts).
+            val msg = e.message.orEmpty()
+            if (msg.contains("404") || msg.contains("prekey bundle", ignoreCase = true)) {
+                ProtocolDiagnostics.increment("x3dh.bundleFail.absent")
+                return BundleFetchOutcome.Absent
+            }
+            ProtocolDiagnostics.increment("x3dh.bundleFail.transport")
+            return BundleFetchOutcome.Transport
+        }
+        return try {
+            val verified = raw.verified()
+            readOnlyBundleCache[peerId] = CachedBundle(System.currentTimeMillis(), verified)
+            BundleFetchOutcome.Verified(verified)
+        } catch (e: Throwable) {
+            val msg = e.message.orEmpty()
+            when {
+                msg.contains("signature", ignoreCase = true) -> {
+                    ProtocolDiagnostics.increment("x3dh.bundleFail.sig")
+                    BundleFetchOutcome.SigFail
+                }
+                msg.contains("identity binding", ignoreCase = true) ||
+                    msg.contains("prekey bundle", ignoreCase = true) -> {
+                    ProtocolDiagnostics.increment("x3dh.bundleFail.absent")
+                    BundleFetchOutcome.Absent
+                }
+                else -> {
+                    ProtocolDiagnostics.increment("x3dh.bundleFail.transport")
+                    BundleFetchOutcome.Transport
+                }
+            }
+        }
     }
 
     /** Verified, X3DH-ready parts of a peer bundle. All fields are public material. */
@@ -515,5 +603,6 @@ class WhisperSessionFactory @Inject constructor(
     private companion object {
         const val TAG = "WhisperX3DH"
         const val SIGNER_CACHE_TTL_MS = 10 * 60_000L
+        const val READ_ONLY_BUNDLE_TTL_MS = 60_000L
     }
 }

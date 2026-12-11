@@ -10,11 +10,14 @@ import android.util.Log
 import com.frerox.toolz.crypto.SessionCrypto
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -41,6 +44,11 @@ class WhisperPrekeyManager @Inject constructor(
     private val supabase: SupabaseClient,
     private val crypto: WhisperCrypto,
 ) {
+    @Serializable
+    private data class OwnBindingRow(
+        @SerialName("identity_binding") val identityBinding: JsonObject? = null,
+    )
+
     @Serializable
     private data class PrekeyRow(
         @SerialName("account") val account: String,
@@ -173,8 +181,47 @@ class WhisperPrekeyManager @Inject constructor(
         // -- 1. Identity binding + rotation certificate -------------------
         val ikPriv = getOrCreateIdentitySeed()
         val ikPub = SessionCrypto.publicFromPrivate(ikPriv)
+        val ownIkB64 = android.util.Base64.encodeToString(ikPub, android.util.Base64.NO_WRAP)
         val signerX509 = crypto.protocolSigningPublicKeyBase64()
             ?: error("Protocol signing key unavailable")
+
+        // Audit F1 (Frankenstein self-detect): read own server binding +
+        // newest SPK BEFORE overwriting anything. A binding signed by a
+        // previous install (signer/ik mismatch) or an SPK whose signature
+        // does not verify under the CURRENT signer (aborted mid-migration
+        // on a previous sign-in) forces SPK rotation in this same run —
+        // previously due-ness was only the global 7d clock / zero-SPK count,
+        // leaving the account sig-invalid until then.
+        fun authStillCurrent() =
+            supabase.auth.currentUserOrNull()?.id == currentUserId
+        if (!authStillCurrent()) error("account switched during publish")
+        val ownBinding = runCatching {
+            supabase.postgrest.from("profiles").select {
+                filter { eq("id", currentUserId) }
+            }.decodeSingleOrNull<OwnBindingRow>()
+        }.getOrNull()?.identityBinding
+        val ownSigner = ownBinding?.get("signer")
+            ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }
+        val ownIk = ownBinding?.get("ik")
+            ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }
+        val newestOwnSpk = runCatching {
+            supabase.postgrest.from("whisper_prekeys").select {
+                filter { eq("account", currentUserId); eq("kind", "SPK") }
+                order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+                limit(1)
+            }.decodeList<PrekeyRow>().firstOrNull()
+        }.getOrNull()
+        val migrationNeeded = ownBinding == null || ownSigner != signerX509 ||
+            ownIk != ownIkB64 || newestOwnSpk == null ||
+            newestOwnSpk.signature.isNullOrBlank() ||
+            !verifyBundleSignature(
+                newestOwnSpk.publicKey, newestOwnSpk.kid,
+                newestOwnSpk.signature ?: "", signerX509,
+            )
+        if (migrationNeeded) {
+            ProtocolDiagnostics.increment("prekeys.migrationDetected")
+            ProtocolDiagnostics.log("prekeys: own bundle inconsistent — forcing SPK rotation")
+        }
 
         // Signer-cert minting DELETED (audit H2, Dec 2026): the old block
         // claimed "old-signer-signs-new" but signed with the single live
@@ -184,8 +231,9 @@ class WhisperPrekeyManager @Inject constructor(
         // mean exactly one thing: the ECDH ROTv2 cert minted by
         // WhisperRepository.rotateEcdhKey. An accidental signer change
         // (keystore loss) surfaces as a C1 pin REJECT → manual accept.
+        if (!authStillCurrent()) error("account switched during publish")
         val binding = buildJsonObject {
-            put("ik", android.util.Base64.encodeToString(ikPub, android.util.Base64.NO_WRAP))
+            put("ik", ownIkB64)
             put("signer", signerX509)
             put("v", 1)
         }
@@ -194,15 +242,16 @@ class WhisperPrekeyManager @Inject constructor(
                 put("identity_binding", binding)
             },
         ) { filter { eq("id", currentUserId) } }
-        // Published-signer record: the groups publish-gate depends on it.
-        prefs.edit()
-            .putString(KEY_PUBLISHED_SIGNER, signerX509)
-            .apply()
+        // Published-signer record deferred until after the SPK step below
+        // (audit F1): writing it here made a half-migrated publish look
+        // complete to the groups publish-gate.
 
         // -- 2. Signed prekey (weekly rotation) ----------------------------------
         pruneOrphanedServerPrekeys(currentUserId, "SPK")
-        val spkDue = System.currentTimeMillis() - lastPublishedAtMs > SPK_ROTATE_MS ||
+        val spkDue = migrationNeeded ||
+            System.currentTimeMillis() - lastPublishedAtMs > SPK_ROTATE_MS ||
             countKind(currentUserId, "SPK") == 0
+        if (!authStillCurrent()) error("account switched during publish")
         if (spkDue) {
             val spkPriv = SessionCrypto.generatePrivateKey()
             val spkPub = SessionCrypto.publicFromPrivate(spkPriv)
@@ -230,6 +279,12 @@ class WhisperPrekeyManager @Inject constructor(
                 .apply()
             ProtocolDiagnostics.log("prekeys: SPK published ($kid)")
         }
+
+        // Published-signer record (groups publish-gate depends on it): only
+        // now that binding+SPK are coherent on the server.
+        prefs.edit()
+            .putString(KEY_PUBLISHED_SIGNER, signerX509)
+            .apply()
 
         // -- 3. One-time prekey pool ---------------------------------------------
         // Remove any server OPKs whose private half is no longer held on this

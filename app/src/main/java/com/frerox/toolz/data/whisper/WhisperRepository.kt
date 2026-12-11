@@ -49,6 +49,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.channels.awaitClose
@@ -116,6 +118,7 @@ class WhisperRepository @Inject constructor(
     // crypto/encryptedImageHost above) so WhisperRepositoryStories owns its DAO legs.
     internal val storyLocalDao: WhisperStoryLocalDao,
     private val keyTrustStore: WhisperKeyTrustStore,
+    private val accountStore: WhisperAccountStore,
     private val hiddenChatsStore: WhisperHiddenChatsStore,
     // internal so WhisperRepositoryGroups can drop a departed group's mute /
     // read watermark / notification override together with its cached rows.
@@ -180,6 +183,9 @@ class WhisperRepository @Inject constructor(
         const val RESUBSCRIBE_MIN_INTERVAL_MS = 2_500L
         // V6-R5 (#4): a typing-signal row younger than this means "typing".
         const val TYPING_SIGNAL_FRESH_MS = 8_000L
+        // Reviewed-snapshot freshness for tap-time pinning (audit F-fix):
+        // older snapshots fall back to the refetch path.
+        const val SNAPSHOT_MAX_AGE_MS = 5 * 60_000L
     }
     internal val db get() = supabase.postgrest
     internal val store get() = supabase.storage
@@ -344,9 +350,15 @@ class WhisperRepository @Inject constructor(
      * be envelope-only) rides the V5 envelope ladder. The envelope fallback is and
      * remains unconditional, so no message can ever be blocked by session problems.
      */
-    private fun shouldUseV3(peerId: String): Boolean = WireProtocol.shouldUseV3(
+    /** True when [id] is one of this install's own account ids (audit R10 scoping). */
+    internal fun isLocalAccountId(id: String): Boolean =
+        id.isNotBlank() && (id == myId || id in accountStore.localAccountIds())
+
+    private suspend fun shouldUseV3(peerId: String): Boolean = WireProtocol.shouldUseV3(
         ratchetEnabled = WhisperProtocolConfig.ratchetEnabled,
-        hasLiveSession = sessionStore.peek(peerId) != null,
+        // Audit R9: disk-hydrating load, not RAM-only peek (cold-process sends
+        // must see persisted sessions as live/proven).
+        hasLiveSession = sessionStore.load(peerId) != null,
         // Audit A-5: persisted proven-version replaces the RAM-only floor
         // (which only ever recorded v3 anyway — the floor<3 branch was dead).
         provenVersion = keyTrustStore.provenVersion(peerId),
@@ -384,6 +396,12 @@ class WhisperRepository @Inject constructor(
         // Phase-1A: new sends never carry insurance (param ignored, compat only).
         insuranceEnvelope: String? = null,
     ): Pair<String, String>? = try {
+        // Audit R7: the C1 pin-block marker gates every transport here
+        // (1:1 + group fan-out), not just the sendMessage preflight.
+        if (keyTrustStore.pinBlocked(receiverId) != null) {
+            ProtocolDiagnostics.increment("v3.sealBlockedPin")
+            return null
+        }
         sessionStore.mutexFor(receiverId).withLock {
             val live = if (sessionStore.sessionDesyncDetected(receiverId)) {
                 // openV3Frame proved the peer is actively using a different session
@@ -463,6 +481,10 @@ class WhisperRepository @Inject constructor(
     fun isPeerSessionProven(peerId: String): Boolean =
         sessionStore.peek(peerId)?.sessionProven == true
 
+    /** Disk-hydrating variant for suspend send paths (audit R9 cold-process). */
+    private suspend fun isPeerSessionProvenLoaded(peerId: String): Boolean =
+        sessionStore.load(peerId)?.sessionProven == true
+
     /** Phase-1A per-message FS badge helper (v + sessionProven exposed for UI). */
     fun messageFsProtected(msg: WhisperMessage): Boolean =
         msg.fsProtected && (msg.contentIv == IV_V3 || isPeerSessionProven(if (msg.senderId == myId) msg.receiverId else msg.senderId))
@@ -527,6 +549,17 @@ class WhisperRepository @Inject constructor(
             ratchet = ratchet,
         )
         sessionStore.save(peerId, live)
+        // Audit R4: pins land only now — DH succeeded and the session is
+        // persisted. A transient bad bundle / low-order failure above can
+        // no longer poison identity pins.
+        runCatchingCE {
+            keyTrustStore.pinPeerIdentity(
+                userId = peerId,
+                ik = initiated.remoteIdentityIkB64,
+                signer = initiated.remoteSignerX509B64,
+                signerHistory = initiated.remoteSignerHistoryB64,
+            )
+        }
         sessionStore.recordEstablishSuccess(peerId)
         runCatchingCE { keyTrustStore.recordEstablishSuccess(peerId) }
         ProtocolDiagnostics.log("v3: established outbound session ${live.sessionId}")
@@ -603,6 +636,11 @@ class WhisperRepository @Inject constructor(
         }
         val body = buildJsonObject {
             put("public_key", localPub)
+            // Audit F4: heal publishes carry no ROTv2 cert by design — clear
+            // stale rotation fields so they cannot attach to this key.
+            put("rotation_cert", kotlinx.serialization.json.JsonNull)
+            put("rotation_counter", kotlinx.serialization.json.JsonNull)
+            put("rotation_ts", kotlinx.serialization.json.JsonNull)
             put("updated_at", java.time.Instant.now().toString())
         }
         val updateOk = runCatching { updateProfileRowWithFreshness(currentId, body) }.fold(
@@ -725,9 +763,45 @@ class WhisperRepository @Inject constructor(
         records: Map<String, WireProtocol.RotationCertRecord?> = emptyMap(),
         pinnedSignerB64: String? = null,
         lastCounter: Long = 0L,
+        signerCandidates: List<String> = emptyList(),
     ): Map<String, String> = WireProtocol.filterKeysChainedToPinned(
         pinnedKeyB64, candidates, records, pinnedSignerB64, lastCounter,
+        signerCandidates = signerCandidates,
     )
+
+    /**
+     * Signer candidates for ROTv2 verification (audit R2/R6): the pinned
+     * current signer, then every pinned historical signer. A cert signed by
+     * ANY of them chains — signer rotation alone does not break ECDH
+     * continuity while the IK pin still anchors identity.
+     */
+    private fun rotationSignerCandidates(userId: String): List<String> =
+        (listOfNotNull(keyTrustStore.pinnedSigner(userId)) +
+            keyTrustStore.pinnedSignerHistory(userId)).distinct()
+
+    /** True when [record] chains [newKey] to [prevKey] under a pinned signer. */
+    private fun chainedRotation(
+        userId: String,
+        prevKeyB64: String,
+        newKeyB64: String,
+        record: WireProtocol.RotationCertRecord?,
+    ): Boolean =
+        record != null && verifyingSigner(userId, prevKeyB64, newKeyB64, record) != null
+
+    /** The pinned signer (current or historical) verifying this cert, or null. */
+    private fun verifyingSigner(
+        userId: String,
+        prevKeyB64: String,
+        newKeyB64: String,
+        record: WireProtocol.RotationCertRecord,
+    ): String? = rotationSignerCandidates(userId).firstOrNull { signer ->
+        WireProtocol.verifyRotationCert(
+            prevKeyB64, newKeyB64, record.certB64,
+            record.counter, record.tsMs, lastRotationCounterFor(userId),
+            signer, maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
+            allowStalePast = true,
+        )
+    }
 
     /**
      * ROTv2 transport record for a candidate public key, from the peer's
@@ -777,6 +851,7 @@ class WhisperRepository @Inject constructor(
             pinned, raw, records,
             pinnedSignerB64 = keyTrustStore.pinnedSigner(receiverId),
             lastCounter = lastRotationCounterFor(receiverId),
+            signerCandidates = rotationSignerCandidates(receiverId),
         ).toMutableMap()
         if (currentServerKeyOnly && receiverPubKey != null && receiverPubKey != pinned) {
             // The pinned leg is dead weight: the peer destroyed that private
@@ -828,20 +903,27 @@ class WhisperRepository @Inject constructor(
      * before any upload, instead of publishing an unreadable leg.
      */
     internal suspend fun storyRecipientKeyFor(userId: String): String? {
+        // Audit R7: stories honor the C1 pin-block marker like 1:1 sends.
+        if (keyTrustStore.pinBlocked(userId) != null) return null
         val fresh = getProfile(userId, forceRefresh = true).getOrNull()?.publicKey
         val pinned = keyTrustStore.knownKey(userId)
-        val chained = if (!fresh.isNullOrBlank() && fresh != pinned) {
-            val record = rotationCertRecordFor(fresh)
-            val signer = keyTrustStore.pinnedSigner(userId)
-            record != null && !signer.isNullOrBlank() && WireProtocol.verifyRotationCert(
-                pinned ?: "", fresh, record.certB64,
-                record.counter, record.tsMs, lastRotationCounterFor(userId),
-                signer, maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
-            )
+        val record = if (!fresh.isNullOrBlank() && fresh != pinned) {
+            rotationCertRecordFor(fresh)
         } else {
-            false
+            null
         }
-        return WireProtocol.storyRecipientKey(pinned, fresh, chained)
+        val chained = record != null && pinned != null &&
+            chainedRotation(userId, pinned, fresh!!, record)
+        val recipient = WireProtocol.storyRecipientKey(pinned, fresh, chained)
+        // Audit R1: chained rotation adopts atomically (key+counter), never
+        // counter-only — otherwise the next classification replays-fails.
+        if (chained && record != null && fresh != null && fresh != pinned) {
+            runCatchingCE {
+                keyTrustStore.rememberRotatedKey(userId, fresh, record.counter)
+            }
+            cachePeerKey(userId, fresh)
+        }
+        return recipient
     }
 
     internal suspend fun canSealStaticTo(userId: String): Boolean =
@@ -935,13 +1017,8 @@ class WhisperRepository @Inject constructor(
         // within the persisted-cert window. Accepted counter+key persist
         // atomically so a crash cannot accept the key but replay the cert.
         val record = rotationRecord ?: rotationCertRecordFor(freshPublicKey)
-        val signer = keyTrustStore.pinnedSigner(userId)
-        val chained = record != null && !signer.isNullOrBlank() &&
-            WireProtocol.verifyRotationCert(
-                trusted, freshPublicKey, record.certB64,
-                record.counter, record.tsMs, lastRotationCounterFor(userId),
-                signer, maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
-            )
+        val chained = record != null &&
+            chainedRotation(userId, trusted, freshPublicKey, record)
         if (chained && record != null) {
             runCatchingCE {
                 keyTrustStore.rememberRotatedKey(userId, freshPublicKey, record.counter)
@@ -1151,7 +1228,11 @@ class WhisperRepository @Inject constructor(
                 // [acceptSameInstall]). This replaces the old unconditional accept,
                 // which let each side adopt the other's session — A on S_B, B on
                 // S_A — so each could read only its own outgoing messages.
-                val sameInstall = prekeyManager.isOwnIdentityPublicKey(wire.ikPubB64)
+                // Audit R10: same-install only for KNOWN LOCAL account ids —
+                // an operator serving our own bundle under a victim id must
+                // not pass as "self" and overwrite that victim's pin.
+                val sameInstall = isLocalAccountId(partnerId) &&
+                    prekeyManager.isOwnIdentityPublicKey(wire.ikPubB64)
                 val replay = existing != null &&
                     existing.sessionId == frame.sessionId && existing.ratchet != null
                 // C1 responder pin gate (audit C1): the X3DH IK is pinned per
@@ -1164,6 +1245,32 @@ class WhisperRepository @Inject constructor(
                 // fetch (headers carry no signer); IK-only gate here.
                 if (!replay && !sameInstall) {
                     val pinnedIk = keyTrustStore.pinnedIk(partnerId)
+                    // Audit R7 partial-pin: signer pinned but IK never learned —
+                    // cross-check the header IK against a verified bundle
+                    // (consumeOpk=false) before accepting/pinning anything.
+                    // Bundle unavailable (offline) defers: accept without
+                    // pinning, retry on the next frame.
+                    if (pinnedIk == null && keyTrustStore.pinnedSigner(partnerId) != null) {
+                        val bundle = sessionFactory
+                            .fetchAndVerifyBundle(partnerId, consumeOpk = false)
+                            .getOrNull()
+                        if (bundle != null && bundle.identityIkB64 != wire.ikPubB64) {
+                            ProtocolDiagnostics.increment("x3dh.pinMismatchPartial")
+                            runCatchingCE {
+                                val kid = com.frerox.toolz.crypto.SessionCrypto
+                                    .sha256(java.util.Base64.getDecoder().decode(wire.ikPubB64))
+                                    .joinToString("") { "%02x".format(it) }.take(12)
+                                keyTrustStore.markPinBlocked(partnerId, kid)
+                            }
+                            if (receiveKeyNotified.add("$partnerId|x3dh-pin")) {
+                                _receiveKeyChanged.tryEmit(partnerId)
+                            }
+                            tryInsurance()?.let {
+                                return@withLock maybeHealFromPlaintext(it, msgSenderId, partnerId, System.currentTimeMillis())
+                            }
+                            return@withLock null
+                        }
+                    }
                     if (pinnedIk != null && pinnedIk != wire.ikPubB64) {
                         ProtocolDiagnostics.increment("x3dh.pinMismatch")
                         runCatchingCE {
@@ -1276,12 +1383,9 @@ class WhisperRepository @Inject constructor(
                     // secondary automatically, so old frames stay readable.
                     sessionStore.save(partnerId, accepted)
                     sessionStore.clearSessionDesync(partnerId)
-                    // C1: first responder handshake TOFU-pins the IK (signer
-                    // fills in on the next bundle fetch); same-install accepts
-                    // refresh the pin to our own IK (no-op while intact).
-                    runCatchingCE {
-                        keyTrustStore.pinPeerIdentity(partnerId, ik = wire.ikPubB64)
-                    }
+                    // Audit R4: IK pinning deferred to after successful frame
+                    // AEAD (step 3 below) — a garbage first frame must not
+                    // poison the pin and lock out the genuine peer.
                     ProtocolDiagnostics.log("v3: accepted peer session ${frame.sessionId}")
                 }
             }
@@ -1329,6 +1433,54 @@ class WhisperRepository @Inject constructor(
                 return@withLock null
             }
             recordPeerProtocolFloor(partnerId, WhisperProtocolConfig.RATCHET_PROTOCOL_VERSION)
+            // Audit R4/R2: frame AEAD verified — now pin the header IK, and
+            // fill the signer pin from a verified bundle when it was never
+            // established (responder-only contacts had no signer anchor).
+            if (wire != null) {
+                runCatchingCE {
+                    // Audit R5/R7: cross-check against a verified bundle FIRST
+                    // when the signer pin is missing; never pin a header IK
+                    // that a verified bundle contradicts (old-device session
+                    // frames must not poison the pin after an Absent re-pin).
+                    val bundle = if (keyTrustStore.pinnedSigner(partnerId) == null) {
+                        (sessionFactory.fetchBundleOutcome(partnerId)
+                            as? WhisperSessionFactory.BundleFetchOutcome.Verified)?.bundle
+                    } else {
+                        null
+                    }
+                    if (bundle != null) {
+                        // Verified bundle CONTRADICTS header IK: pin nothing
+                        // (audit R7) — bundle fill on next trust read wins.
+                        if (bundle.identityIkB64 == wire.ikPubB64) {
+                            val ownIkPin = prekeyManager.ownIdentityPublicKeyB64()
+                            val ownSignerPin = crypto.protocolSigningPublicKeyBase64()
+                            val bundleSameInstall = isLocalAccountId(partnerId) &&
+                                ownIkPin != null && ownSignerPin != null &&
+                                bundle.identityIkB64 == ownIkPin &&
+                                bundle.signerX509B64 == ownSignerPin
+                            val decision = WireProtocol.decidePeerPin(
+                                keyTrustStore.pinnedIk(partnerId),
+                                keyTrustStore.pinnedSigner(partnerId),
+                                bundle.identityIkB64, bundle.signerX509B64,
+                                isSameInstall = bundleSameInstall,
+                                pinnedSignerHistory = keyTrustStore.pinnedSignerHistory(partnerId),
+                            )
+                            if (decision != WireProtocol.PinDecision.REJECT) {
+                                keyTrustStore.pinPeerIdentity(
+                                    userId = partnerId,
+                                    ik = bundle.identityIkB64,
+                                    signer = bundle.signerX509B64,
+                                    signerHistory = bundle.signerCertsB64,
+                                )
+                            }
+                        }
+                    } else {
+                        // No verified bundle (absent/transport): AEAD success
+                        // itself proves the header IK for this sender.
+                        keyTrustStore.pinPeerIdentity(partnerId, ik = wire.ikPubB64)
+                    }
+                }
+            }
             bySid.sessionProven = true
             bySid.pendingHeader = null
             bySid.dirty = true
@@ -1878,16 +2030,21 @@ class WhisperRepository @Inject constructor(
         val chronologicalRaw = liveRaw.asReversed()
         val ownIds = chronologicalRaw.filter { it.senderId == currentId }.map { it.id }
         val selfRead = selfReadCopies(currentId, ownIds)
-        val decryptedMessages = withContext(Dispatchers.Default) {
-            chronologicalRaw.map { msg ->
-                msg.decryptContent(peerKeyFor(otherUserId), partnerProfile?.publicKey, selfRead = selfRead)
+        // Reactions are independent of decrypt — fetch concurrently instead of
+        // serializing behind it (one RTT off cold-chat first paint).
+        val (decryptedMessages, reactionsMap) = coroutineScope {
+            val reactionsDeferred = async {
+                val ids = chronologicalRaw.map { it.id }.filter { it.isNotBlank() }
+                runCatchingCE { getReactionsForMessages(ids).getOrDefault(emptyMap()) }.getOrDefault(emptyMap())
             }
+            val decrypted = withContext(Dispatchers.Default) {
+                chronologicalRaw.map { msg ->
+                    msg.decryptContent(peerKeyFor(otherUserId), partnerProfile?.publicKey, selfRead = selfRead)
+                }
+            }
+            decrypted to reactionsDeferred.await()
         }
 
-        // Fetch reactions for all messages
-        val messageIds = decryptedMessages.map { it.id }.filter { it.isNotBlank() }
-        // V2-FIX (reviewwhisper.md) L-13: CE-safe runCatching around suspend call.
-        val reactionsMap = runCatchingCE { getReactionsForMessages(messageIds).getOrDefault(emptyMap()) }.getOrDefault(emptyMap())
 
         val idToMsgMap = decryptedMessages.associateBy { it.id }
 
@@ -1928,6 +2085,142 @@ class WhisperRepository @Inject constructor(
         finalMessages
     }
 
+    /**
+     * Heal-then-recheck send adjudication (audit round 3): runs the same
+     * trust logic as [getKeyTrustInfo] BEFORE a send decides to block.
+     * Returns true when the send may proceed — clean MATCH, same-install
+     * adopt, cert-chained ROTATED_AUTO adopt (one cert re-fetch on CHANGED:
+     * a transient lookup failure must not toast-and-drop a message a retry
+     * would send), or a stale pin-block marker contradicted by a verified
+     * bundle deciding non-REJECT against current pins.
+     * Returns false ONLY for genuine CHANGED / pin REJECT / a marker with no
+     * verified bundle to adjudicate against — callers block fail-closed and
+     * the banner's explicit Review/Update tap is the resolution, by design.
+     * No trust is widened: every heal path requires a signature-verified
+     * bundle matching existing pins, a ROTv2 cert chaining to the pinned
+     * signer with monotonic counter, or keys equal to this install's own.
+     */
+    internal suspend fun resolveSendTrust(
+        receiverId: String,
+        receiverProfile: WhisperProfile?,
+    ): Boolean {
+        // Identity triage first (was after the gates): a broken own alias
+        // made same-install detection false on the first send.
+        if (crypto.repairActiveIdentityIfBroken()) {
+            ProtocolDiagnostics.log("send: identity repaired — republishing public key")
+            appScope.launch { runCatching { republishLocalKeyIfStale() } }
+        }
+        val receiverPubKey = receiverProfile?.publicKey
+        var knownKey = keyTrustStore.knownKey(receiverId)
+        if (knownKey != null && receiverPubKey != null && knownKey != receiverPubKey) {
+            // Same-install alt (local account, server key is our own live
+            // ECDH): cryptographic self-proof — adopt atomically.
+            val sameInstallEcdh = isLocalAccountId(receiverId) &&
+                receiverPubKey == crypto.getPublicKeyBase64()
+            if (sameInstallEcdh) {
+                runCatchingCE { keyTrustStore.rememberKey(receiverId, receiverPubKey) }
+                cachePeerKey(receiverId, receiverPubKey)
+                ProtocolDiagnostics.increment("key.sameInstallEcdhAdopt")
+                knownKey = receiverPubKey
+            } else {
+                // ECDH strict classify (cert-chained ROTATED_AUTO adopts;
+                // anything else is genuine CHANGED). One retry: the cert
+                // lookup swallows transport errors to null, which classifies
+                // CHANGED — a blip must not block a chained rotation.
+                var adopted = false
+                for (attempt in 0..1) {
+                    val record = rotationCertRecordFor(receiverPubKey)
+                    val strict = WireProtocol.classifyKeyChangeStrict(
+                        knownKey = knownKey,
+                        currentKey = receiverPubKey,
+                        isVerified = keyTrustStore.isVerified(receiverId),
+                        rotationCert = record?.certB64,
+                        counter = record?.counter ?: 0L,
+                        tsMs = record?.tsMs ?: 0L,
+                        lastCounter = lastRotationCounterFor(receiverId),
+                        signerPub = (if (record != null) {
+                            verifyingSigner(receiverId, knownKey ?: return false, receiverPubKey, record)
+                        } else {
+                            null
+                        }) ?: keyTrustStore.pinnedSigner(receiverId) ?: "",
+                        maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
+                        allowStalePast = true,
+                    )
+                    if (strict == KeyTrustStatus.ROTATED_AUTO) {
+                        if (receiveKeyNotified.add("$receiverId|$receiverPubKey")) {
+                            _receiveKeyChanged.tryEmit(receiverId)
+                        }
+                        if (record != null) {
+                            runCatchingCE {
+                                keyTrustStore.rememberRotatedKey(receiverId, receiverPubKey, record.counter)
+                            }
+                            cachePeerKey(receiverId, receiverPubKey)
+                        }
+                        ProtocolDiagnostics.log("keyDrift: cert-chained rotation for ${receiverId.take(6)}…")
+                        adopted = true
+                        knownKey = receiverPubKey
+                        break
+                    }
+                    if (strict == KeyTrustStatus.MATCH) {
+                        adopted = true
+                        break
+                    }
+                    // CHANGED: loop retries the cert lookup once, then blocks.
+                    if (attempt == 1) {
+                        if (receiveKeyNotified.add("$receiverId|$receiverPubKey")) {
+                            _receiveKeyChanged.tryEmit(receiverId)
+                        }
+                        ProtocolDiagnostics.increment("send.fail.key_changed")
+                        ProtocolDiagnostics.log("send.fail[key_changed]: pinned≠server for ${receiverId.take(6)}… — blocked until review")
+                        return false
+                    }
+                }
+                if (!adopted) return false
+            }
+        }
+        // Pin-block marker adjudication: a verified bundle deciding
+        // non-REJECT against current pins proves the marker stale (the exact
+        // heal getKeyTrustInfo performed AFTER the send had already thrown)
+        // — clear it and proceed in THIS call. No verified bundle means the
+        // marker cannot be adjudicated here: blocked, resolved by the
+        // banner's reviewed-snapshot tap (never by server say-so alone).
+        if (keyTrustStore.pinBlocked(receiverId) != null) {
+            val bundle = (sessionFactory.fetchBundleOutcome(receiverId)
+                as? WhisperSessionFactory.BundleFetchOutcome.Verified)?.bundle
+                ?: return false
+            val ownIk = prekeyManager.ownIdentityPublicKeyB64()
+            val ownSigner = crypto.protocolSigningPublicKeyBase64()
+            val bundleSameInstall = isLocalAccountId(receiverId) && ownIk != null && ownSigner != null &&
+                bundle.identityIkB64 == ownIk && bundle.signerX509B64 == ownSigner
+            val decision = WireProtocol.decidePeerPin(
+                keyTrustStore.pinnedIk(receiverId),
+                keyTrustStore.pinnedSigner(receiverId),
+                bundle.identityIkB64, bundle.signerX509B64,
+                isSameInstall = bundleSameInstall,
+                pinnedSignerHistory = keyTrustStore.pinnedSignerHistory(receiverId),
+            )
+            if (decision == WireProtocol.PinDecision.REJECT) {
+                ProtocolDiagnostics.increment("send.fail.x3dh_key_changed")
+                if (receiveKeyNotified.add("$receiverId|x3dh-pin")) {
+                    _receiveKeyChanged.tryEmit(receiverId)
+                }
+                return false
+            }
+            runCatchingCE {
+                keyTrustStore.pinPeerIdentity(
+                    userId = receiverId,
+                    ik = bundle.identityIkB64,
+                    signer = bundle.signerX509B64,
+                    signerHistory = bundle.signerCertsB64,
+                    clearBlocked = true,
+                )
+            }
+            ProtocolDiagnostics.increment("trust.markerHealedOnSend")
+        }
+        return true
+    }
+
+
     suspend fun sendMessage(
         receiverId: String,
         content: String,
@@ -1957,70 +2250,23 @@ class WhisperRepository @Inject constructor(
         }
         require(content.isNotBlank() && content.length <= MAX_MESSAGE_CHARS) { "Message must be between 1 and $MAX_MESSAGE_CHARS characters." }
         val receiverProfile = getProfile(receiverId, forceRefresh = true).getOrNull()
-        val receiverPubKey = receiverProfile?.publicKey
-        val knownKey = keyTrustStore.knownKey(receiverId)
-        // Phase-1A FAIL-CLOSED key change: any server key that differs from the
-        // pinned TOFU key BLOCKS the send until the user reviews it — fan-out
-        // sealing to an unproven key would hand ciphertext to whoever controls
-        // the new row (MITM). First contact (no pin) proceeds via TOFU.
-        // ROTATED_AUTO now requires a rotation cert chaining to the pin;
-        // verified (QR) peers always require manual re-verify.
-        // C1 pin marker: a recorded IK/signer mismatch blocks ALL sends
-        // (envelope fallback included) until manual accept/verify.
-        if (keyTrustStore.pinBlocked(receiverId) != null) {
-            ProtocolDiagnostics.increment("send.fail.x3dh_key_changed")
+        // Audit heal-then-recheck (round 3): resolveSendTrust runs the SAME
+        // adjudication getKeyTrustInfo uses — same-install adopt, cert-chain
+        // adopt with one lookup retry, pin-block marker vs verified bundle —
+        // BEFORE blocking. Healable states send in THIS call; previously the
+        // gates threw first and the heal landed afterwards (toast-and-drop,
+        // then a manual re-send mysteriously worked). Genuine CHANGED still
+        // blocks here, fail-closed.
+        if (!resolveSendTrust(receiverId, receiverProfile)) {
             sendFail(
-                "x3dh_key_changed",
+                "key_changed",
                 "Partner key changed. Review the safety number before sending.",
             )
         }
-        if (knownKey != null && receiverPubKey != null && knownKey != receiverPubKey) {
-            val record = rotationCertRecordFor(receiverPubKey)
-            val strict = WireProtocol.classifyKeyChangeStrict(
-                knownKey = knownKey,
-                currentKey = receiverPubKey,
-                isVerified = keyTrustStore.isVerified(receiverId),
-                rotationCert = record?.certB64,
-                counter = record?.counter ?: 0L,
-                tsMs = record?.tsMs ?: 0L,
-                lastCounter = lastRotationCounterFor(receiverId),
-                signerPub = keyTrustStore.pinnedSigner(receiverId) ?: "",
-                maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
-            )
-            if (strict == KeyTrustStatus.CHANGED) {
-                if (receiveKeyNotified.add("$receiverId|$receiverPubKey")) {
-                    _receiveKeyChanged.tryEmit(receiverId)
-                }
-                ProtocolDiagnostics.increment("send.fail.key_changed")
-                ProtocolDiagnostics.log("send.fail[key_changed]: pinned≠server for ${receiverId.take(6)}… — blocked until review")
-                sendFail(
-                    "key_changed",
-                    "Partner key changed. Review the safety number before sending.",
-                )
-            } else if (strict == KeyTrustStatus.ROTATED_AUTO) {
-                // Cert-chained rotation: informational only, send proceeds to the
-                // pinned+chained set below. Persist the accepted counter so
-                // the same cert cannot replay later.
-                if (receiveKeyNotified.add("$receiverId|$receiverPubKey")) {
-                    _receiveKeyChanged.tryEmit(receiverId)
-                }
-                if (record != null) {
-                    runCatchingCE {
-                        keyTrustStore.rememberRotationCounter(receiverId, record.counter)
-                    }
-                }
-                ProtocolDiagnostics.log("keyDrift: cert-chained rotation for ${receiverId.take(6)}…")
-            }
-        }
+        val receiverPubKey = receiverProfile?.publicKey
         // Phase-1A: envelopes seal ONLY to the pinned key (+ cert-chained keys).
         // An unproven server key never receives a copy (see buildEnvelopeString).
-        // V6-R6 (#2): identity triage BEFORE any encryption — a dangling active alias
-        // (historic sweep bug) made getPrivateKey() null and failed every seal. Repair
-        // inline, then republish so the server row matches the restored identity.
-        if (crypto.repairActiveIdentityIfBroken()) {
-            ProtocolDiagnostics.log("send: identity repaired — republishing public key")
-            appScope.launch { runCatching { republishLocalKeyIfStale() } }
-        }
+        // Identity triage runs inside resolveSendTrust (before the gates).
         // V6 negotiation: the format actually sent is chosen per-peer below — v3
         // ratchet frames when a session exists, the V5 envelope ladder otherwise.
         val negotiatedVersion = negotiatedVersionFor(receiverId)
@@ -2038,7 +2284,7 @@ class WhisperRepository @Inject constructor(
         var encryptedPair: Pair<String, String>? = null
         var v3AttemptedProven = false
         if (shouldUseV3(receiverId)) {
-            v3AttemptedProven = isPeerSessionProven(receiverId)
+            v3AttemptedProven = isPeerSessionProvenLoaded(receiverId)
             ProtocolDiagnostics.log("send: negotiated v3 to ${receiverId.take(6)}…")
             encryptedPair = sealWithRatchet(currentId, receiverId, content)
             if (encryptedPair == null && v3AttemptedProven) {
@@ -2067,8 +2313,8 @@ class WhisperRepository @Inject constructor(
             // DOWNGRADE_FAIL_STALE_MS no longer count, and a block first forces
             // ONE fresh establish attempt (suppression bypass) so a transient
             // outage window cannot wedge this peer until manual intervention.
-            val hasLiveSession = sessionStore.peek(receiverId) != null
-            val sessionProven = isPeerSessionProven(receiverId) || v3AttemptedProven
+            val hasLiveSession = sessionStore.load(receiverId) != null
+            val sessionProven = isPeerSessionProvenLoaded(receiverId) || v3AttemptedProven
             val failedEstablishes = maxOf(
                 sessionStore.failedEstablishCount(receiverId),
                 keyTrustStore.establishFailCount(receiverId),
@@ -2212,13 +2458,12 @@ class WhisperRepository @Inject constructor(
         if (isUserBlockedByOther(receiverId)) {
             error("You have been blocked by this user.")
         }
-        getProfile(receiverId, forceRefresh = true).getOrNull()?.publicKey
+        val receiverProfile = getProfile(receiverId, forceRefresh = true).getOrNull()
             ?: error("Secure image delivery is unavailable because this user has no encryption key.")
-        // Phase-1A FAIL-CLOSED: image copies seal ONLY to the pinned key or keys
-        // chaining to it via a rotation cert — never fan-out to an unproven
-        // server key. A key mismatch here blocks like sendMessage (same review).
-        // C1: a recorded IK/signer pin mismatch blocks image sends too.
-        if (keyTrustStore.pinBlocked(receiverId) != null) {
+        // Heal-then-recheck (same adjudication as text sends): a cert-chained
+        // rotation adopts here, so the chain filter below keeps the candidate
+        // instead of failing an image the text path would have sent.
+        if (!resolveSendTrust(receiverId, receiverProfile)) {
             error("Partner key changed. Review the safety number before sending.")
         }
         val knownImg = keyTrustStore.knownKey(receiverId)
@@ -2234,6 +2479,7 @@ class WhisperRepository @Inject constructor(
             knownImg, rawImg, imgRecords,
             pinnedSignerB64 = keyTrustStore.pinnedSigner(receiverId),
             lastCounter = lastRotationCounterFor(receiverId),
+            signerCandidates = rotationSignerCandidates(receiverId),
         ).toMutableMap()
         if (rawImg.size > imgCandidates.size) {
             ProtocolDiagnostics.increment("send.unchainedKeyDropped")
@@ -2727,7 +2973,7 @@ class WhisperRepository @Inject constructor(
         // live session, is not already proven, AND the bundle fetch fails
         // specifically at identity-binding/prekey absence (pre-v3 client).
         if (wireVersion == WhisperEnvelope.VERSION && msg.senderId != myId &&
-            sessionStore.peek(peerId) == null &&
+            sessionStore.load(peerId) == null &&
             keyTrustStore.provenVersion(peerId) != 2
         ) {
             val bundleError = sessionFactory
@@ -2802,13 +3048,8 @@ class WhisperRepository @Inject constructor(
                 // Trial plaintext is still returned (availability), but trust
                 // stays fail-closed and the key-change warning fires.
                 val record = rotationCertRecordFor(fresh)
-                val pinnedSigner = keyTrustStore.pinnedSigner(peerId)
-                val chained = trusted != null && record != null && !pinnedSigner.isNullOrBlank() &&
-                    WireProtocol.verifyRotationCert(
-                        trusted, fresh, record.certB64,
-                        record.counter, record.tsMs, lastRotationCounterFor(peerId),
-                        pinnedSigner, maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
-                    )
+                val chained = trusted != null && record != null &&
+                    chainedRotation(peerId, trusted, fresh, record)
                 if (trusted == null) {
                     // First-contact TOFU: no pin yet, safe to pin the proven key.
                     runCatchingCE { keyTrustStore.rememberKey(peerId, fresh) }
@@ -3472,16 +3713,23 @@ class WhisperRepository @Inject constructor(
      */
     internal suspend fun batchProfilesById(userIds: List<String>): Pair<Set<String>, Map<String, WhisperProfile>> {
         if (userIds.isEmpty()) return emptySet<String>() to emptyMap()
-        val blockedPartnerIds = runCatching {
-            db.from("whisper_blocks").select { filter { eq("blocker_id", myId) } }
-                .decodeList<WhisperBlock>().map { it.blockedId }.toSet()
-        }.getOrDefault(emptySet())
-        // V2-FIX (reviewwhisper.md) R-H2: a failed profile batch query must NOT be conflated
-        // with an empty result — that silently rendered every conversation/friend as missing
-        // ("empty hub") on transient network errors. The exception now propagates so the
-        // Result-returning callers (getConversations/getFriends/…) report failure instead.
-        val profilesById = db.from("profiles").select { filter { isIn("id", userIds) } }
-            .decodeList<WhisperProfile>().associateBy { it.id }
+        // Blocks + profiles are independent selects — run them concurrently
+        // (this pair was paid sequentially up to 3x per hub open). A profiles
+        // failure still propagates (audit R-H2 below); blocks failure degrades empty.
+        val (blockedPartnerIds, profilesById) = coroutineScope {
+            val blockedDeferred = async {
+                runCatching {
+                    db.from("whisper_blocks").select { filter { eq("blocker_id", myId) } }
+                        .decodeList<WhisperBlock>().map { it.blockedId }.toSet()
+                }.getOrDefault(emptySet())
+            }
+            val profilesDeferred = async {
+                db.from("profiles").select { filter { isIn("id", userIds) } }
+                    .decodeList<WhisperProfile>().associateBy { it.id }
+            }
+            blockedDeferred.await() to profilesDeferred.await()
+        }
+
         profilesById.values.forEach { profile ->
             cacheProfile(profile.id, profile)
             cachePeerKey(profile.id, profile.publicKey)
@@ -3966,6 +4214,15 @@ class WhisperRepository @Inject constructor(
         val current = profile.publicKey.orEmpty()
         val known = keyTrustStore.knownKey(otherUserId)
         if (known == null || known == current || current.isBlank()) return KeyTrustStatus.MATCH
+        // Audit RC1: same-install alt accounts share this install's ECDH.
+        // Server key == our own live ECDH pub + peer is a local account =>
+        // MATCH with atomic re-pin (heal paths publish without certs).
+        if (isLocalAccountId(otherUserId) && current == crypto.getPublicKeyBase64()) {
+            runCatchingCE { keyTrustStore.rememberKey(otherUserId, current) }
+            cachePeerKey(otherUserId, current)
+            ProtocolDiagnostics.increment("key.sameInstallEcdhAdopt")
+            return KeyTrustStatus.MATCH
+        }
         val record = rotationCertRecordFor(current)
         return WireProtocol.classifyKeyChangeStrict(
             knownKey = known,
@@ -3975,8 +4232,13 @@ class WhisperRepository @Inject constructor(
             counter = record?.counter ?: 0L,
             tsMs = record?.tsMs ?: 0L,
             lastCounter = lastRotationCounterFor(otherUserId),
-            signerPub = keyTrustStore.pinnedSigner(otherUserId) ?: "",
+            signerPub = (if (record != null) {
+                verifyingSigner(otherUserId, known, current, record)
+            } else {
+                null
+            }) ?: keyTrustStore.pinnedSigner(otherUserId) ?: "",
             maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
+            allowStalePast = true,
         )
     }
 
@@ -4023,12 +4285,28 @@ class WhisperRepository @Inject constructor(
 
         // C1: bundle identity (IK/signer) for pinning + composite fingerprint.
         // consumeOpk=false — this is a read-only trust surface, never a session.
-        val bundle = sessionFactory.fetchAndVerifyBundle(otherUserId, consumeOpk = false).getOrNull()
-        val compositePartner = WhisperCrypto.computeIdentityFingerprint(
-            currentKey,
-            bundle?.identityIkB64 ?: keyTrustStore.pinnedIk(otherUserId),
-            bundle?.signerX509B64 ?: keyTrustStore.pinnedSigner(otherUserId),
-        )
+        // Audit F1: reason-classified outcome drives the reviewed snapshot the
+        // Verify/Accept tap will pin (zero refetch at tap time).
+        val outcome = sessionFactory.fetchBundleOutcome(otherUserId)
+        val bundle = (outcome as? WhisperSessionFactory.BundleFetchOutcome.Verified)?.bundle
+        val bundleState = when (outcome) {
+            is WhisperSessionFactory.BundleFetchOutcome.Verified -> "verified"
+            WhisperSessionFactory.BundleFetchOutcome.Absent -> "absent"
+            WhisperSessionFactory.BundleFetchOutcome.SigFail -> "sigfail"
+            WhisperSessionFactory.BundleFetchOutcome.Transport -> "transport"
+        }
+        // Audit R5: never synthesize a Frankenstein composite (current ECDH +
+        // stale pinned IK/signer from a different device state). Bundle-derived
+        // or fully-pinned-and-matching only; otherwise null (UI shows legacy).
+        // Audit R5/F6: composite ONLY from a live verified bundle — mixing
+        // current ECDH with stale pinned IK/signer yields a fingerprint no
+        // device holds (QR can never match). Bundle-less => null; UIs fall
+        // back to the legacy ECDH fingerprint explicitly labeled as such.
+        val compositePartner = bundle?.let {
+            WhisperCrypto.computeIdentityFingerprint(
+                currentKey, it.identityIkB64, it.signerX509B64,
+            )
+        }
 
         val known = keyTrustStore.knownKey(otherUserId)
         if (known == null) {
@@ -4042,6 +4320,10 @@ class WhisperRepository @Inject constructor(
                         ik = bundle.identityIkB64,
                         signer = bundle.signerX509B64,
                         signerHistory = bundle.signerCertsB64,
+                        // Round-3: verified bundle + ECDH just remembered on
+                        // first contact — a leftover marker must not leave
+                        // "MATCH banner, sends blocked" as a stable state.
+                        clearBlocked = true,
                     )
                 }
             }
@@ -4052,6 +4334,12 @@ class WhisperRepository @Inject constructor(
                 legacyPartnerFingerprint = crypto.fingerprint(currentKey),
                 legacyMyFingerprint = legacyMy,
                 isVerified = false,
+                reviewedEcdhB64 = currentKey,
+                reviewedIkB64 = bundle?.identityIkB64,
+                reviewedSignerB64 = bundle?.signerX509B64,
+                reviewedSignerHistory = bundle?.signerCertsB64.orEmpty(),
+                bundleState = bundleState,
+                capturedAtMs = System.currentTimeMillis(),
             )
         }
 
@@ -4060,27 +4348,55 @@ class WhisperRepository @Inject constructor(
         if (bundle != null) {
             val ownIk = prekeyManager.ownIdentityPublicKeyB64()
             val ownSigner = crypto.protocolSigningPublicKeyBase64()
-            val sameInstall = ownIk != null && ownSigner != null &&
+            val sameInstall = isLocalAccountId(otherUserId) && ownIk != null && ownSigner != null &&
                 bundle.identityIkB64 == ownIk && bundle.signerX509B64 == ownSigner
             val decision = WireProtocol.decidePeerPin(
                 keyTrustStore.pinnedIk(otherUserId),
                 keyTrustStore.pinnedSigner(otherUserId),
                 bundle.identityIkB64, bundle.signerX509B64, sameInstall,
+                pinnedSignerHistory = keyTrustStore.pinnedSignerHistory(otherUserId),
             )
             if (decision == WireProtocol.PinDecision.REJECT) {
+                // Audit F5: read paths NEVER mutate the blocked marker — a
+                // trust-info REJECT surfaces CHANGED for this read only.
+                // The marker is set by handshake paths (enforce/responder).
                 status = KeyTrustStatus.CHANGED
                 ProtocolDiagnostics.increment("x3dh.pinMismatchInfo")
             } else if (status == KeyTrustStatus.MATCH) {
                 // Fill unpinned IK/signer components only while ECDH matches —
                 // never lock an attacker IK behind an ECDH-only accept.
+                // Same-install full match also clears a stale blocked marker
+                // (server cannot forge: bundle keys equal this install's own).
                 runCatchingCE {
                     keyTrustStore.pinPeerIdentity(
                         userId = otherUserId,
                         ik = bundle.identityIkB64,
                         signer = bundle.signerX509B64,
                         signerHistory = bundle.signerCertsB64,
+                        // Audit R3: a verified bundle deciding MATCH against
+                        // current pins self-heals a stale marker (no tap needed).
+                        clearBlocked = true,
                     )
                 }
+            }
+        }
+
+        // Audit R3: a recorded pin-block marker surfaces as CHANGED even when
+        // ECDH matches again (e.g. after Accept re-pinned) — the Review/Accept
+        // affordance must not vanish while sends are still blocked. Manual
+        // re-pin (pinCurrentIdentities) clears the marker.
+        if (keyTrustStore.pinBlocked(otherUserId) != null) {
+            status = KeyTrustStatus.CHANGED
+        }
+        // Audit R1: ROTATED_AUTO classification adopts atomically here too
+        // (key+counter), so a later send/classify cannot replay-fail.
+        if (status == KeyTrustStatus.ROTATED_AUTO) {
+            val record = rotationCertRecordFor(currentKey)
+            if (record != null) {
+                runCatchingCE {
+                    keyTrustStore.rememberRotatedKey(otherUserId, currentKey, record.counter)
+                }
+                cachePeerKey(otherUserId, currentKey)
             }
         }
 
@@ -4124,44 +4440,173 @@ class WhisperRepository @Inject constructor(
             legacyPartnerFingerprint = crypto.fingerprint(currentKey),
             legacyMyFingerprint = legacyMy,
             isVerified = status == KeyTrustStatus.MATCH && keyTrustStore.isVerified(otherUserId),
+            reviewedEcdhB64 = currentKey,
+            reviewedIkB64 = bundle?.identityIkB64,
+            reviewedSignerB64 = bundle?.signerX509B64,
+            reviewedSignerHistory = bundle?.signerCertsB64.orEmpty(),
+            bundleState = bundleState,
+            capturedAtMs = System.currentTimeMillis(),
             rotateMessage = rotateMsg,
             isExpectedRotation = status == KeyTrustStatus.ROTATED_AUTO,
         )
     }
 
     /**
-     * Pins the partner's CURRENT identities (ECDH + IK + signer + history)
-     * atomically. Bundle fetch failure = false (fail closed): a verify or
-     * accept must never half-pin ECDH-only, or the composite verified
-     * semantics (and the C1 pin gate) would silently not cover the session
-     * identity the user actually reviewed.
+     * Manual re-pin (Accept/Verify): pins the partner's CURRENT identities
+     * atomically and clears the pin-blocked marker + failure streak — the
+     * user explicitly reviewed this exact identity set.
+     *
+     * Audit R8: bundle-less peers (~38% of fleet: no binding/SPK ever
+     * published) can never satisfy a bundle fetch, so Accept must not
+     * deadlock on it — fall back to an ECDH-only pin (composite verified
+     * stays false until a bundle exists and the user re-verifies). Commit
+     * failure propagates as false (no fake "verified" UI).
      */
-    private suspend fun pinCurrentIdentities(otherUserId: String, verified: Boolean): Boolean {
+    private suspend fun pinCurrentIdentities(
+        otherUserId: String,
+        verified: Boolean,
+        snapshot: KeyTrustInfo? = null,
+    ): Boolean {
+        // Audit design (tap = reviewed snapshot, zero network): a fresh
+        // snapshot from getKeyTrustInfo IS the identity on screen. Pinning
+        // it refetch-free removes the display-vs-tap race entirely.
+        val snapEcdh = snapshot?.reviewedEcdhB64?.takeIf { it.isNotBlank() }
+        val snapAgeMs = if (snapshot != null && snapshot.capturedAtMs > 0) {
+            System.currentTimeMillis() - snapshot.capturedAtMs
+        } else {
+            Long.MAX_VALUE
+        }
+        if (snapEcdh != null && snapAgeMs in 0..SNAPSHOT_MAX_AGE_MS) {
+            val committed = when (snapshot?.bundleState) {
+                "verified" -> keyTrustStore.pinPeerIdentity(
+                    userId = otherUserId,
+                    ecdh = snapEcdh,
+                    ik = snapshot.reviewedIkB64,
+                    signer = snapshot.reviewedSignerB64,
+                    signerHistory = snapshot.reviewedSignerHistory,
+                    verified = verified,
+                    clearBlocked = true,
+                )
+                "sigfail" -> {
+                    // Signature-invalid bundle: Verify is disabled in UI for
+                    // this state; Accept pins ECDH-only (never verified).
+                    if (verified) return false
+                    keyTrustStore.pinPeerIdentity(
+                        userId = otherUserId,
+                        ecdh = snapEcdh,
+                        verified = false,
+                        clearBlocked = true,
+                        clearIdentityPins = true,
+                    )
+                }
+                else -> keyTrustStore.pinPeerIdentity(
+                    userId = otherUserId,
+                    ecdh = snapEcdh,
+                    verified = false,
+                    clearBlocked = true,
+                    clearIdentityPins = true,
+                )
+            }
+            if (!committed) return false
+            finishManualPin(otherUserId, snapEcdh)
+            return true
+        }
         val profile = getProfile(otherUserId, forceRefresh = true).getOrNull() ?: return false
-        val currentKey = profile.publicKey ?: return false
-        val bundle = sessionFactory.fetchAndVerifyBundle(otherUserId, consumeOpk = false)
-            .getOrNull() ?: return false
+        val currentKey = profile.publicKey?.takeIf { it.isNotBlank() } ?: return false
         val record = rotationCertRecordFor(currentKey)
-        keyTrustStore.pinPeerIdentity(
-            userId = otherUserId,
-            ecdh = currentKey,
-            ik = bundle.identityIkB64,
-            signer = bundle.signerX509B64,
-            signerHistory = bundle.signerCertsB64,
-            ecdhRotationCounter = record?.counter,
-            verified = verified,
-        )
-        cachePeerKey(otherUserId, currentKey)
+        val storedCounter = keyTrustStore.rotationCounter(otherUserId)
+        // Audit F1: reason-aware bundle handling. Deterministically-absent
+        // bundles (no binding/SPK — the user's tap re-anchors ECDH-only and
+        // CLEARS stale IK/signer pins in the same commit); SPK-signature
+        // failure is a hard fail (never ECDH-only accept); transport/quota/
+        // attest failures retry briefly, then fail WITHOUT pinning.
+        var outcome = sessionFactory.fetchBundleOutcome(otherUserId)
+        var transportRetries = 0
+        while (outcome is WhisperSessionFactory.BundleFetchOutcome.Transport &&
+            transportRetries < 2
+        ) {
+            transportRetries++
+            ProtocolDiagnostics.increment("trust.bundleRetry.transport")
+            kotlinx.coroutines.delay(600L * transportRetries)
+            outcome = sessionFactory.fetchBundleOutcome(otherUserId)
+        }
+        val committed = when (outcome) {
+            is WhisperSessionFactory.BundleFetchOutcome.Verified -> {
+                val bundle = outcome.bundle
+                keyTrustStore.pinPeerIdentity(
+                    userId = otherUserId,
+                    ecdh = currentKey,
+                    ik = bundle.identityIkB64,
+                    signer = bundle.signerX509B64,
+                    signerHistory = bundle.signerCertsB64,
+                    ecdhRotationCounter = maxOf(storedCounter, record?.counter ?: 0L),
+                    verified = verified,
+                    clearBlocked = true,
+                )
+            }
+            WhisperSessionFactory.BundleFetchOutcome.Absent -> {
+                keyTrustStore.pinPeerIdentity(
+                    userId = otherUserId,
+                    ecdh = currentKey,
+                    ecdhRotationCounter = maxOf(storedCounter, record?.counter ?: 0L),
+                    verified = verified,
+                    clearBlocked = true,
+                    clearIdentityPins = true,
+                )
+            }
+            // Audit F1: SigFail (Frankenstein SPK) and persistent transport
+            // failure must NOT loop forever — the user's tap IS the review.
+            // Pin ECDH-only (never marked verified), clear stale IK/signer
+            // pins atomically; session establishment stays sig-gated at send
+            // time (envelope path remains available to the pinned ECDH).
+            WhisperSessionFactory.BundleFetchOutcome.SigFail -> {
+                ProtocolDiagnostics.increment("trust.pinSigFailEcdhOnly")
+                keyTrustStore.pinPeerIdentity(
+                    userId = otherUserId,
+                    ecdh = currentKey,
+                    ecdhRotationCounter = maxOf(storedCounter, record?.counter ?: 0L),
+                    verified = false,
+                    clearBlocked = true,
+                    clearIdentityPins = true,
+                )
+            }
+            WhisperSessionFactory.BundleFetchOutcome.Transport -> {
+                ProtocolDiagnostics.increment("trust.pinTransportEcdhOnly")
+                keyTrustStore.pinPeerIdentity(
+                    userId = otherUserId,
+                    ecdh = currentKey,
+                    ecdhRotationCounter = maxOf(storedCounter, record?.counter ?: 0L),
+                    verified = false,
+                    clearBlocked = true,
+                    clearIdentityPins = true,
+                )
+            }
+        }
+        if (!committed) return false
+        finishManualPin(otherUserId, currentKey)
         return true
     }
 
+    /** Shared manual-pin tail: cache, session invalidation, streak + dedupe reset (audit F5/F1a). */
+    private suspend fun finishManualPin(otherUserId: String, currentKey: String) {
+        cachePeerKey(otherUserId, currentKey)
+        // Audit F5: invalidate the orphaned ratchet session so the next send
+        // establishes fresh against the re-pinned identity.
+        runCatchingCE { sessionStore.delete(otherUserId) }
+        sessionStore.recordEstablishSuccess(otherUserId)
+        runCatchingCE { keyTrustStore.recordEstablishSuccess(otherUserId) }
+        // Audit F1a: reset dedupe so a future episode re-emits the banner.
+        receiveKeyNotified.remove("$otherUserId|x3dh-pin")
+        receiveKeyNotified.remove("$otherUserId|$currentKey")
+    }
+
     /** Mark the partner's current keys as verified (composite compared in person). */
-    suspend fun verifyUserKey(otherUserId: String): Boolean =
-        pinCurrentIdentities(otherUserId, verified = true)
+    suspend fun verifyUserKey(otherUserId: String, snapshot: KeyTrustInfo? = null): Boolean =
+        pinCurrentIdentities(otherUserId, verified = true, snapshot = snapshot)
 
     /** Accept the partner's new keys without verifying them in person. */
-    suspend fun acceptNewKey(otherUserId: String): Boolean =
-        pinCurrentIdentities(otherUserId, verified = false)
+    suspend fun acceptNewKey(otherUserId: String, snapshot: KeyTrustInfo? = null): Boolean =
+        pinCurrentIdentities(otherUserId, verified = false, snapshot = snapshot)
 
     /**
      * ECDH identity rotation with ROTv2 minting (audit H2, Dec 2026).

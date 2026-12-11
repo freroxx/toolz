@@ -507,6 +507,95 @@ class WireProtocolTest {
     }
 
     @Test
+    fun `decidePeerPin signer in pinned history is not a substitution (R6)`() {
+        // Same IK, signer rotated to a previously-pinned historical cert.
+        assertEquals(
+            WireProtocol.PinDecision.MATCH,
+            WireProtocol.decidePeerPin(
+                "IK1", "S1", "IK1", "S0",
+                isSameInstall = false, pinnedSignerHistory = setOf("S0"),
+            ),
+        )
+        // Signer never seen before: still REJECT.
+        assertEquals(
+            WireProtocol.PinDecision.REJECT,
+            WireProtocol.decidePeerPin(
+                "IK1", "S1", "IK1", "S9",
+                isSameInstall = false, pinnedSignerHistory = setOf("S0"),
+            ),
+        )
+    }
+
+    @Test
+    fun `ROT v2 persisted cert ignores past age but rejects far-future`() {
+        val (prev, _, _) = genP256Signer()
+        val (signerPub, signerPriv, _) = genP256Signer()
+        val now = 1_700_000_000_000L
+        // 400-day-old cert: stale under the old symmetric window...
+        val oldTs = now - 400L * 24 * 60 * 60 * 1_000
+        val oldCert = signEc(signerPriv, WireProtocol.rotationPayloadV2(prev, "NEW", 1L, oldTs))
+        assertFalse(
+            WireProtocol.verifyRotationCert(
+                prev, "NEW", oldCert, counter = 1L, tsMs = oldTs, lastCounter = 0L,
+                signerPubB64 = signerPub, nowMs = now,
+                maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
+            ),
+        )
+        // ...accepted with allowStalePast (counter+signer are the defense).
+        assertTrue(
+            WireProtocol.verifyRotationCert(
+                prev, "NEW", oldCert, counter = 1L, tsMs = oldTs, lastCounter = 0L,
+                signerPubB64 = signerPub, nowMs = now,
+                maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
+                allowStalePast = true,
+            ),
+        )
+        // Far-future ts still rejects even with allowStalePast.
+        val futureTs = now + 2L * WireProtocol.ROTATION_CERT_MAX_AGE_MS
+        val futureCert = signEc(signerPriv, WireProtocol.rotationPayloadV2(prev, "NEW", 1L, futureTs))
+        assertFalse(
+            WireProtocol.verifyRotationCert(
+                prev, "NEW", futureCert, counter = 1L, tsMs = futureTs, lastCounter = 0L,
+                signerPubB64 = signerPub, nowMs = now,
+                maxAgeMs = WireProtocol.ECDH_ROTATION_MAX_AGE_MS,
+                allowStalePast = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `filterKeysChainedToPinned accepts cert signed by historical signer`() {
+        val (pinned, _, _) = genP256Signer()
+        val (histSignerPub, histSignerPriv, _) = genP256Signer()
+        val now = 1_700_000_000_000L
+        val cert = signEc(histSignerPriv, WireProtocol.rotationPayloadV2(pinned, "NEWK", 1L, now))
+        val record = WireProtocol.RotationCertRecord(cert, 1L, now)
+        val candidates = mapOf("a" to pinned, "b" to "NEWK")
+        // Current pinned signer is a DIFFERENT key; historical signer chains.
+        val (currentSignerPub, _, _) = genP256Signer()
+        assertEquals(
+            mapOf("a" to pinned, "b" to "NEWK"),
+            WireProtocol.filterKeysChainedToPinned(
+                pinned, candidates,
+                records = mapOf("NEWK" to record),
+                pinnedSignerB64 = currentSignerPub,
+                lastCounter = 0L, nowMs = now,
+                signerCandidates = listOf(histSignerPub),
+            ),
+        )
+        // Without the historical candidate: fresh key dropped.
+        assertEquals(
+            mapOf("a" to pinned),
+            WireProtocol.filterKeysChainedToPinned(
+                pinned, candidates,
+                records = mapOf("NEWK" to record),
+                pinnedSignerB64 = currentSignerPub,
+                lastCounter = 0L, nowMs = now,
+            ),
+        )
+    }
+
+    @Test
     fun `ROT v2 cert signs with protocol signer not the ECDH key (H2 domain)`() {
         val (prevEcdh, prevPriv, _) = genP256Signer()
         val (signerPub, signerPriv, _) = genP256Signer()

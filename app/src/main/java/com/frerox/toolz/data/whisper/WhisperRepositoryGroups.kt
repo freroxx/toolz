@@ -2381,7 +2381,12 @@ private suspend fun WhisperRepository.sealAndPublishContent(
             // self-bundles); it seals through the per-install self-leg anchor so
             // solo-owner groups and same-device alt-account groups send at all.
             val sealed = if (memberId == me) sealGroupSelfFrame(me, frame)
-            else sealWithRatchet(me, memberId, frame)
+            else {
+                // Heal-then-recheck per member (same adjudication as 1:1 sends):
+                // a stale marker healable via verified bundle must not fail the fan-out.
+                val memberProfile = try { getProfile(memberId).getOrNull() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                if (resolveSendTrust(memberId, memberProfile)) sealWithRatchet(me, memberId, frame) else null
+            }
             if (sealed == null) {
                 failed.add(memberId)
             } else {
@@ -2399,8 +2404,14 @@ private suspend fun WhisperRepository.sealAndPublishContent(
             "sealAndPublishContent: ${failed.size}/${targets.size} legs failed (self=${me in failed}) for $groupId",
         )
         if (me in failed) error("Could not start your secure session — message not sent. Retry in a moment.")
+        // Audit F9: name the unreachable member(s) — a pin-blocked member's
+        // fix lives in their 1:1 (Verify there clears the shared marker).
+        val failedNames = failed.mapNotNull { id ->
+            friendNameMap()[id]?.takeIf { it.isNotBlank() } ?: id.take(8)
+        }
         require(false) {
-            "Could not reach ${failed.size} member(s) — message not sent. Retry when they're reachable."
+            "Could not reach ${failed.size} member(s) (${failedNames.joinToString(", ")}) — message not sent. " +
+                "If their safety number changed, open their chat and tap Review."
         }
     }
     val content = encodeGroupRow(
@@ -3169,7 +3180,12 @@ private suspend fun WhisperRepository.publishPictureFrames(
             val frame = buildGroupFrameBody(groupId, m.epoch, System.currentTimeMillis(), keyB64, m.logHeadSeq, m.logHeadHash.ifBlank { null })
             // Self leg for picture-key frames too — same reason as the chat lane.
             val out = if (memberId == me) sealGroupSelfFrame(me, frame)
-            else sealWithRatchet(me, memberId, frame)
+            else {
+                // Heal-then-recheck per member (same adjudication as 1:1 sends):
+                // a stale marker healable via verified bundle must not fail the fan-out.
+                val memberProfile = try { getProfile(memberId).getOrNull() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                if (resolveSendTrust(memberId, memberProfile)) sealWithRatchet(me, memberId, frame) else null
+            }
             if (out == null) failed.add(memberId) else frames[memberId] = out.first
         }
         frames to failed

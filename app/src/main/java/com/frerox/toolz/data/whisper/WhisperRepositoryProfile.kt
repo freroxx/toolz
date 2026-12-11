@@ -116,7 +116,14 @@ suspend fun WhisperRepository.getMyProfile(forceRefresh: Boolean = false): Resul
                 // Build the body without nulls: a null field would be serialized as
                 // "field": null and NULL the server column (e.g. username) on self-heal.
                 val body = buildJsonObject {
-                    if (needsKey || reinstallDivergence) put("public_key", pubKey)
+                    if (needsKey || reinstallDivergence) {
+                        put("public_key", pubKey)
+                        // Audit F4: heal publishes carry no ROTv2 cert — clear
+                        // stale rotation fields for the previous key pair.
+                        put("rotation_cert", kotlinx.serialization.json.JsonNull)
+                        put("rotation_counter", kotlinx.serialization.json.JsonNull)
+                        put("rotation_ts", kotlinx.serialization.json.JsonNull)
+                    }
                     cleanUsername?.let { put("username", it) }
                     if (needsDisplayName && metaDisplayName != null) put("display_name", metaDisplayName)
                     // V5.1: republishing a key MUST look fresh to contacts, or they

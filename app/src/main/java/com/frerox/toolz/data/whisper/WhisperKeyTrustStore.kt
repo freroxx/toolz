@@ -70,7 +70,9 @@ class WhisperKeyTrustStore @Inject constructor(
      * read unverified until re-verification — deliberate soft-migrate.
      */
     fun isVerified(userId: String): Boolean {
-        if (verifiedKey(userId) == null) return false
+        // Audit R3: verified ECDH must BE the current pin — accepting a rotated
+        // key unverified must not leave the peer reading "verified".
+        if (verifiedKey(userId) == null || verifiedKey(userId) != knownKey(userId)) return false
         val pinnedIk = pinnedIk(userId)
         if (pinnedIk != null && prefs.getString("verified_x3dh_ik_$userId", null) != pinnedIk) return false
         val pinnedSigner = pinnedSigner(userId)
@@ -107,9 +109,15 @@ class WhisperKeyTrustStore @Inject constructor(
 
     /**
      * One atomic commit pinning whichever components are supplied (null =
-     * leave unchanged). [verified]=true also records the supplied IK/signer
-     * as the QR-covered values and clears any pin-blocked marker. Always
-     * refreshes known_ts_ so C1 pins ride the existing freshness heuristic.
+     * leave unchanged). Returns the commit result — callers making trust
+     * decisions MUST NOT proceed as if pinned when this is false.
+     *
+     * [verified]=true records the supplied components as QR-covered.
+     * [clearBlocked]=true (manual Accept/Verify only — never passive fills)
+     * removes the pin-blocked marker. Unverified re-pins that CHANGE a
+     * component drop its stale verified flag (audit R3). Signer history
+     * UNIONS with the stored set (audit R5: a truncated fetch must never
+     * shrink the pinned set). Always refreshes known_ts_.
      */
     suspend fun pinPeerIdentity(
         userId: String,
@@ -119,35 +127,64 @@ class WhisperKeyTrustStore @Inject constructor(
         signerHistory: Collection<String>? = null,
         ecdhRotationCounter: Long? = null,
         verified: Boolean = false,
-    ) {
-        withContext(Dispatchers.IO) {
-            val editor = prefs.edit()
-                .putLong("known_ts_$userId", System.currentTimeMillis())
-            if (ecdh != null) {
-                editor.putString("known_$userId", ecdh)
-                if (verified) editor.putString("verified_$userId", ecdh)
+        clearBlocked: Boolean = false,
+        // Manual re-anchor (audit R8): drop stale IK/signer pins + their
+        // verified flags in the same commit (bundle-less Accept path).
+        clearIdentityPins: Boolean = false,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val editor = prefs.edit()
+            .putLong("known_ts_$userId", System.currentTimeMillis())
+        if (ecdh != null) {
+            editor.putString("known_$userId", ecdh)
+            if (verified) {
+                editor.putString("verified_$userId", ecdh)
+            } else if (verifiedKey(userId) != null && verifiedKey(userId) != ecdh) {
+                editor.remove("verified_$userId")
+                    .remove("verified_x3dh_ik_$userId")
+                    .remove("verified_x3dh_signer_$userId")
             }
-            if (ik != null) {
-                editor.putString("x3dh_ik_$userId", ik)
-                if (verified) editor.putString("verified_x3dh_ik_$userId", ik)
-            }
-            if (signer != null) {
-                editor.putString("x3dh_signer_$userId", signer)
-                if (verified) editor.putString("verified_x3dh_signer_$userId", signer)
-            }
-            if (signerHistory != null) {
-                editor.putString(
-                    "x3dh_signer_hist_$userId",
-                    signerHistory.filter { it.isNotBlank() }.distinct().joinToString("\n")
-                )
-            }
-            if (ecdhRotationCounter != null) {
-                editor.putLong("rotation_counter_$userId", ecdhRotationCounter)
-            }
-            if (verified) editor.remove("x3dh_blocked_$userId")
-            val ok = editor.commit()
-            if (!ok) Log.w(TAG, "pinPeerIdentity commit failed")
         }
+        if (ik != null) {
+            editor.putString("x3dh_ik_$userId", ik)
+            if (verified) {
+                editor.putString("verified_x3dh_ik_$userId", ik)
+            } else if (prefs.getString("verified_x3dh_ik_$userId", null) != null &&
+                prefs.getString("verified_x3dh_ik_$userId", null) != ik
+            ) {
+                editor.remove("verified_x3dh_ik_$userId")
+            }
+        }
+        if (signer != null) {
+            editor.putString("x3dh_signer_$userId", signer)
+            if (verified) {
+                editor.putString("verified_x3dh_signer_$userId", signer)
+            } else if (prefs.getString("verified_x3dh_signer_$userId", null) != null &&
+                prefs.getString("verified_x3dh_signer_$userId", null) != signer
+            ) {
+                editor.remove("verified_x3dh_signer_$userId")
+            }
+        }
+        if (signerHistory != null) {
+            val union = (pinnedSignerHistory(userId) + signerHistory)
+                .filter { it.isNotBlank() }.distinct()
+            editor.putString("x3dh_signer_hist_$userId", union.joinToString("\n"))
+        }
+        if (ecdhRotationCounter != null) {
+            editor.putLong("rotation_counter_$userId", ecdhRotationCounter)
+        }
+        if (clearIdentityPins) {
+            editor.remove("x3dh_ik_$userId").remove("x3dh_signer_$userId")
+                .remove("x3dh_signer_hist_$userId")
+                .remove("verified_x3dh_ik_$userId").remove("verified_x3dh_signer_$userId")
+        }
+        // Audit R3/F3: a verified=true pin that does not re-cover a component
+        // must not leave its stale verified flag behind.
+        if (verified && ik == null) editor.remove("verified_x3dh_ik_$userId")
+        if (verified && signer == null) editor.remove("verified_x3dh_signer_$userId")
+        if (verified || clearBlocked) editor.remove("x3dh_blocked_$userId")
+        val ok = editor.commit()
+        if (!ok) Log.w(TAG, "pinPeerIdentity commit failed")
+        ok
     }
 
     /** Atomic ECDH rotation accept: known key + anti-replay counter together. */

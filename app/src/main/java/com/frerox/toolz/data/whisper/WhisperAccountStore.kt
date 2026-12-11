@@ -34,6 +34,10 @@ class WhisperAccountStore @Inject constructor(
         const val MAX_ACCOUNTS = 5
         private const val PREFS_NAME = "whisper_saved_accounts"
         private const val KEY_ACCOUNTS_JSON = "accounts_v1"
+        // Metadata-only ids of every account ever signed in on this install.
+        // Survives removeAccount (sign-out) so same-install exemptions keep
+        // working after re-login; cleared only by clearAll (account deletion).
+        private const val KEY_LOCAL_IDS = "local_account_ids_v1"
     }
 
     /** UI-safe account summary (never exposes tokens). */
@@ -131,7 +135,17 @@ class WhisperAccountStore @Inject constructor(
             records.add(updated)
         }
         persistRecords(records)
+        // Record the id in the metadata-only local set (audit F2): exemption
+        // checks use this, not the credential-bearing records list.
+        val localIds = prefs.getStringSet(KEY_LOCAL_IDS, emptySet()).orEmpty() + userId
+        prefs.edit().putStringSet(KEY_LOCAL_IDS, localIds).apply()
         true
+    }
+
+    /** Ids of every account ever signed in on this install (metadata only). */
+    fun localAccountIds(): Set<String> = synchronized(lock) {
+        val fromSet = prefs.getStringSet(KEY_LOCAL_IDS, emptySet()).orEmpty()
+        fromSet + loadRecords().map { it.userId }
     }
 
     fun loadSession(userId: String): UserSession? = synchronized(lock) {
@@ -157,7 +171,7 @@ class WhisperAccountStore @Inject constructor(
     }
 
     fun clearAll() = synchronized(lock) {
-        prefs.edit().remove(KEY_ACCOUNTS_JSON).apply()
+        prefs.edit().remove(KEY_ACCOUNTS_JSON).remove(KEY_LOCAL_IDS).apply()
         _accounts.value = emptyList()
     }
 
