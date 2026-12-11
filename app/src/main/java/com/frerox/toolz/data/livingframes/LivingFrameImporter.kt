@@ -26,24 +26,40 @@ import android.graphics.Matrix
 import android.graphics.Movie
 import android.graphics.drawable.AnimatedImageDrawable
 import android.media.ExifInterface
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
 import android.util.Log
 import com.frerox.toolz.R
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -55,7 +71,14 @@ data class LivingFrameImportResult(
     val note: String? = null
 )
 
-data class VideoProbe(val durationMs: Long, val width: Int, val height: Int)
+data class VideoProbe(
+    val durationMs: Long,
+    val width: Int,
+    val height: Int,
+    val fps: Float = 0f,
+    val hasAudio: Boolean = false,
+    val fpsMilli: Int = 0
+)
 
 /** A quota/free-space failure must abort the import, not trigger a fallback decoder. */
 private class LivingFrameStorageException(message: String) : IOException(message)
@@ -95,14 +118,49 @@ class LivingFrameImporter @Inject constructor(
                 ?.toIntOrNull() ?: 0
             val rotation = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
                 ?.toIntOrNull() ?: 0
+            val fpsMilli = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)
+                ?.toFloatOrNull()?.let { (it * 1000f).roundToInt() }?.takeIf { it > 0 } ?: 0
+            var fps = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)
+                ?.toFloatOrNull()?.takeIf { it > 0f } ?: 0f
+            if (fps <= 0f) {
+                val frameCount = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)
+                    ?.toLongOrNull() ?: 0L
+                if (frameCount > 1L && dur > 0L) {
+                    fps = frameCount * 1000f / dur
+                }
+            }
+            var hasAudio = false
+            val extractor = MediaExtractor()
+            try {
+                extractor.setDataSource(context, uri, null)
+                for (i in 0 until extractor.trackCount) {
+                    val fmt = extractor.getTrackFormat(i)
+                    val mime = fmt.getString(MediaFormat.KEY_MIME) ?: ""
+                    if (mime.startsWith("video/") && fps <= 0f && fmt.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+                        fps = runCatching { fmt.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat() }
+                            .getOrElse { runCatching { fmt.getFloat(MediaFormat.KEY_FRAME_RATE) }.getOrDefault(0f) }
+                    } else if (mime.startsWith("audio/")) {
+                        hasAudio = true
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                runCatching { extractor.release() }
+            }
             // Container dimensions are the coded frame; a 90°/270° matrix
             // swaps the displayed axes. Without this the clip sheet reports
             // a portrait clip as landscape and sizes the stored copy wrong.
             val swap = rotation % 180 != 0
             VideoProbe(
-                dur,
-                if (swap) h else w,
-                if (swap) w else h
+                durationMs = dur,
+                width = if (swap) h else w,
+                height = if (swap) w else h,
+                fps = fps.coerceAtLeast(0f),
+                hasAudio = hasAudio,
+                // Fall back to the derived track/frame-count rate when the
+                // container declares no capture framerate, so the importer's
+                // native-rate cap still binds instead of oversampling.
+                fpsMilli = if (fpsMilli > 0) fpsMilli else (fps * 1000f).roundToInt()
             )
         } catch (e: CancellationException) {
             throw e
@@ -189,7 +247,8 @@ class LivingFrameImporter @Inject constructor(
         lengthMs: Long,
         quality: LivingFrameQuality = LivingFrameQuality.DEFAULT,
         targetFps: Int = 0,
-        onProgress: (Float) -> Unit = {}
+        onProgress: (Float) -> Unit = {},
+        includeAudio: Boolean = true
     ): LivingFrameImportResult {
         // Probe outside the lock: it is cheap metadata-only work and lets us
         // clamp a too-long start/length to the real clip.
@@ -214,27 +273,45 @@ class LivingFrameImporter @Inject constructor(
                 } else {
                     startMs.coerceAtLeast(0L)
                 }
-                // Respect the user's rate, but never capture more frames than
-                // the library can store, and never more than the preset allows.
-                val wanted = if (targetFps > 0) targetFps.toFloat() else quality.maxCaptureFps.toFloat()
-                val fps = LivingFrameFps.atMost(
-                    minOf(
-                        wanted,
-                        quality.maxCaptureFps.toFloat(),
-                        LivingFramesRepository.MAX_FRAMES * 1000f / len
-                    )
+                // Respect the user's rate (or native video fps when unspecified),
+                // but never capture more frames than the library can store.
+                // Work in milli-fps end to end: snapping the wanted rate to a
+                // flipper step first (29.97→25) would quantize the slot count
+                // and defeat the exact-rate capture stored at finish.
+                val nativeMilli = probe?.fpsMilli?.takeIf { it > 0 }
+                val wantedMilli = minOf(
+                    (if (targetFps > 0) targetFps * 1000 else quality.maxCaptureFps * 1000).toLong(),
+                    quality.maxCaptureFps * 1000L,
+                    (nativeMilli ?: Int.MAX_VALUE).toLong(),
+                    LivingFramesRepository.MAX_FRAMES * 1_000_000L / len.coerceAtLeast(1L)
                 )
-                val count = (len / 1000f * fps).roundToInt()
+                val count = (len * wantedMilli / 1_000_000.0).roundToInt()
                     .coerceIn(2, LivingFramesRepository.MAX_FRAMES)
+                if (probe != null && probe.width > 0 && probe.height > 0) {
+                    val est = LivingFrameEstimate.bytes(probe.width, probe.height, quality, count)
+                    val used = repo.usageBytes()
+                    if (used + est * 2 > LivingFramesRepository.MAX_STORE_BYTES) {
+                        throw LivingFrameStorageException(
+                            context.getString(
+                                R.string.lw_storage_full_usage,
+                                LivingFramesRepository.formatBytes(used),
+                                LivingFramesRepository.formatBytes(
+                                    LivingFramesRepository.MAX_STORE_BYTES
+                                )
+                            )
+                        )
+                    }
+                }
+                val hasAudio = probe?.hasAudio == true && includeAudio
 
                 val fromCodec = videoAttempt(
                     uri, start, len, count, quality,
-                    useCodec = true, onProgress
+                    useCodec = true, hasAudio = hasAudio, onProgress = onProgress
                 )
                 if (fromCodec != null) return@withLock fromCodec
                 val fallback = videoAttempt(
                     uri, start, len, count, quality,
-                    useCodec = false, onProgress
+                    useCodec = false, hasAudio = hasAudio, onProgress = onProgress
                 )
                 if (fallback != null) return@withLock fallback
 
@@ -451,10 +528,10 @@ class LivingFrameImporter @Inject constructor(
             // Sample the real loop (clamped to 15 s) when the container
             // declares one; three seconds was the old blind default.
             // fps is at least 1 (LivingFrameFps.atMost floors at MIN).
-            val samplingDurationMs = sourceDurationMs?.coerceIn(100L, 15_000L) ?: 3_000L
+            val samplingDurationMs = sourceDurationMs?.coerceIn(100L, 20_000L) ?: 3_000L
             val fps = LivingFrameFps.atMost(
                 minOf(
-                    15f,
+                    30f,
                     quality.maxCaptureFps.toFloat(),
                     LivingFramesRepository.MAX_FRAMES * 1000f / samplingDurationMs
                 )
@@ -463,13 +540,14 @@ class LivingFrameImporter @Inject constructor(
                 .coerceIn(2, LivingFramesRepository.MAX_FRAMES)
             // Keep the stored duration truthful to the frames that landed.
             writer.setDuration(count * 1000L / fps)
-            if (sourceDurationMs != null && sourceDurationMs > 15_000L) {
+            if (sourceDurationMs != null && sourceDurationMs > 20_000L) {
                 writer.finishNote = context.getString(
                     R.string.lw_import_note_animation_truncated,
-                    15
+                    20
                 )
             }
             decoded.start()
+            val startNanos = System.nanoTime()
             for (i in 0 until count) {
                 currentCoroutineContext().ensureActive()
                 val bmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
@@ -487,7 +565,10 @@ class LivingFrameImporter @Inject constructor(
                     throw t
                 }
                 onProgress((i + 1) / count.toFloat() * 0.6f)
-                delay(1000L / fps)
+                val targetNanos = startNanos + (i + 1) * 1_000_000_000L / fps
+                val remainingMs = ((targetNanos - System.nanoTime()) / 1_000_000L)
+                    .coerceIn(0L, 5000L)
+                delay(remainingMs)
             }
             if (writer.count == 0) {
                 writer.abort()
@@ -530,11 +611,18 @@ class LivingFrameImporter @Inject constructor(
                 val fps = LivingFrameFps.snap(
                     writer.count * 1000f / writer.durationMs.coerceAtLeast(1L)
                 )
+                val milli = if (writer.durationMs > 0L) {
+                    (writer.count * 1_000_000L / writer.durationMs).toInt()
+                        .coerceIn(0, 120_000)
+                } else {
+                    0
+                }
                 writer.finish(
                     name = context.getString(R.string.lw_import_name_gif),
                     type = LivingFrameType.GIF,
                     fps = fps,
                     capturedFps = fps,
+                    capturedFpsMilli = milli,
                     sourceLabel = uri.toString(),
                     note = writer.finishNote
                 )
@@ -554,6 +642,7 @@ class LivingFrameImporter @Inject constructor(
         count: Int,
         quality: LivingFrameQuality,
         useCodec: Boolean,
+        hasAudio: Boolean,
         onProgress: (Float) -> Unit
     ): LivingFrameImportResult? {
         val writer = newWriter(
@@ -586,17 +675,22 @@ class LivingFrameImporter @Inject constructor(
                 writer.abort()
                 return null
             }
+            val savedAudio = if (hasAudio) writer.extractAudio(uri, start, len) else false
             onProgress(1f)
             // Base the stored rate on what actually landed on disk. A codec
             // timeout or a missing retriever frame must not claim a higher
             // capture rate than the files contain, or playback would run fast.
             val actualFps = LivingFrameFps.snap(writer.count * 1000f / len.coerceAtLeast(1L))
+            val milli = (writer.count * 1_000_000L / len.coerceAtLeast(1L)).toInt()
+                .coerceIn(1, 120_000)
             return writer.finish(
                 name = context.getString(R.string.lw_import_name_video),
                 type = LivingFrameType.VIDEO,
                 fps = actualFps,
                 capturedFps = actualFps,
-                sourceLabel = uri.toString()
+                capturedFpsMilli = milli,
+                sourceLabel = uri.toString(),
+                hasAudio = savedAudio
             )
         } catch (t: Throwable) {
             writer.abort()
@@ -630,20 +724,44 @@ class LivingFrameImporter @Inject constructor(
                 MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT
             )?.toIntOrNull() ?: 0
             val portrait = displayPortrait(rawW, rawH, rotation)
+            val (tw, th) = if (Build.VERSION.SDK_INT >= 31 && rawW > 0 && rawH > 0) {
+                if (rotation % 180 != 0) {
+                    LivingFrameEstimate.storedSize(rawH, rawW, quality)
+                } else {
+                    LivingFrameEstimate.storedSize(rawW, rawH, quality)
+                }
+            } else {
+                0 to 0
+            }
             for (i in 0 until count) {
                 currentCoroutineContext().ensureActive()
+                var wasScaled = false
                 val bmp = try {
                     val tUs = (startMs + i * lengthMs / count) * 1000L
-                    r.getFrameAtTime(tUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                    if (Build.VERSION.SDK_INT >= 31 && tw > 0 && th > 0) {
+                        val scaled = runCatching {
+                            r.getScaledFrameAtTime(
+                                tUs, MediaMetadataRetriever.OPTION_CLOSEST, tw, th
+                            )
+                        }.getOrNull()
+                        if (scaled != null) wasScaled = true
+                        scaled
+                            ?: r.getFrameAtTime(tUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                    } else {
+                        r.getFrameAtTime(tUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                    }
                 } catch (e: OutOfMemoryError) {
                     Log.w(TAG, "Out of memory in video fallback", e)
                     throw e
                 }
                 if (bmp != null) {
+                    // Scaled frames come back display-oriented; rotating them
+                    // again would double-apply 180° (oriented() cannot detect
+                    // that case). Only unscaled frames need oriented().
                     // downscale takes ownership: it recycles the oriented
                     // bitmap when scaling (or on OOM, returning null).
                     val d = downscale(
-                        oriented(bmp, rotation, portrait),
+                        if (wasScaled) bmp else oriented(bmp, rotation, portrait),
                         quality.storedSide
                     )
                     if (d != null) writer.add(d)
@@ -732,9 +850,25 @@ class LivingFrameImporter @Inject constructor(
         var hasMotion: Boolean = false
             private set
 
+        private val encodeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val encodePermits = Semaphore(
+            Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        )
+        private val encodeJobs = ArrayList<Deferred<Long>>()
+        private val bytesLock = Any()
+
+        /** Estimates of in-flight encodes, counted against quota at admission. */
+        private var reservedBytes = 0L
+        private var lastBitmapRef: Bitmap? = null
+        private var lastFrameFile: File? = null
+
         suspend fun add(bitmap: Bitmap, takeOwnership: Boolean = true) {
             try {
                 currentCoroutineContext().ensureActive()
+                encodeJobs.firstNotNullOfOrNull { it.getCompletionExceptionOrNull() }?.let {
+                    encodeScope.cancel()
+                    throw it
+                }
                 if (count >= maxFrames) {
                     throw LivingFrameStorageException(context.getString(R.string.lw_import_too_many_frames))
                 }
@@ -744,7 +878,10 @@ class LivingFrameImporter @Inject constructor(
                 // One snapshot plus the bytes we wrote. The old code called
                 // checkStorage() every four frames, which walked every stored
                 // set (and built orphan lists) dozens of times per import.
-                val projected = startUsedBytes + totalBytes + estimate
+                // In-flight encodes reserve their estimate at admission so
+                // parallel workers cannot collectively overshoot the caps.
+                val committed = synchronized(bytesLock) { totalBytes + reservedBytes }
+                val projected = startUsedBytes + committed + estimate
                 if (projected > LivingFramesRepository.MAX_STORE_BYTES) {
                     throw LivingFrameStorageException(
                         context.getString(R.string.lw_import_storage_full)
@@ -765,56 +902,13 @@ class LivingFrameImporter @Inject constructor(
                         )
                     }
                 }
-                if (totalBytes + estimate > LivingFramesRepository.MAX_SET_BYTES) {
+                if (committed + estimate > LivingFramesRepository.MAX_SET_BYTES) {
                     throw LivingFrameStorageException(context.getString(R.string.lw_import_set_too_large))
                 }
+                synchronized(bytesLock) { reservedBytes += estimate }
                 val file = File(dir, String.format(Locale.US, "frame_%04d.webp", count))
-                try {
-                    FileOutputStream(file).use { out ->
-                        if (!bitmap.compress(webp(), quality.webpQuality, out)) {
-                            // A failed encode on a full device is a storage
-                            // failure, not a codec failure: it must abort
-                            // rather than trigger a fallback decoder retry.
-                            if (context.filesDir.usableSpace <
-                                LivingFramesRepository.MIN_FREE_BYTES
-                            ) {
-                                throw LivingFrameStorageException(
-                                    context.getString(
-                                        R.string.lw_import_need_space,
-                                        LivingFramesRepository.formatBytes(
-                                            LivingFramesRepository.MIN_FREE_BYTES
-                                        )
-                                    )
-                                )
-                            }
-                            throw IOException(context.getString(R.string.lw_import_frame_encode_failed))
-                        }
-                        // No per-frame fsync: these files are staging data until
-                        // finish() publishes the directory. A crash leaves an
-                        // orphan for cleanup, never a half-published set.
-                    }
-                } catch (e: IOException) {
-                    if (e is LivingFrameStorageException) throw e
-                    if (e.message?.contains("No space left", ignoreCase = true) == true) {
-                        throw LivingFrameStorageException(
-                            runCatching {
-                                context.getString(
-                                    R.string.lw_import_need_space,
-                                    LivingFramesRepository.formatBytes(
-                                        LivingFramesRepository.MIN_FREE_BYTES
-                                    )
-                                )
-                            }.getOrElse { e.message ?: "No space left on device" }
-                        )
-                    }
-                    throw e
-                }
-                if (file.length() <= 0L) throw IOException(context.getString(R.string.lw_import_frame_encode_failed))
-                totalBytes += file.length()
-                if (totalBytes > LivingFramesRepository.MAX_SET_BYTES) {
-                    throw LivingFrameStorageException(context.getString(R.string.lw_import_set_too_large))
-                }
-                if (count == 0) {
+                val isFirst = count == 0
+                if (isFirst) {
                     width = bitmap.width
                     height = bitmap.height
                     writeCover(bitmap)
@@ -824,7 +918,7 @@ class LivingFrameImporter @Inject constructor(
                 // frame) OR drift from the first tracked frame (bitCount > 8
                 // vs the anchor). The anchor catches a slow pan/drift whose
                 // per-step change never exceeds one bit at a time.
-                val h = hash(bitmap)
+                val h = if (trackMotion) hash(bitmap) else null
                 if (trackMotion && h != null) {
                     if (anchorHash == null) anchorHash = h
                     val consecutiveMoved = previousHash != null &&
@@ -837,12 +931,224 @@ class LivingFrameImporter @Inject constructor(
                 }
                 previousHash = h
                 count++
-            } finally {
+
+                var toEncodeRef: Bitmap? = null
+                var handedOff = false
+                try {
+                    encodePermits.acquire()
+                    val duplicateSource = if (!takeOwnership && bitmap === lastBitmapRef) {
+                        lastFrameFile?.takeIf { it.isFile }
+                    } else {
+                        null
+                    }
+                    if (duplicateSource != null) {
+                        val prevJob = encodeJobs.lastOrNull()
+                        val settled = java.util.concurrent.atomic.AtomicBoolean(false)
+                        val started = java.util.concurrent.atomic.AtomicBoolean(false)
+                        val job = encodeScope.async {
+                            started.set(true)
+                            try {
+                                // Propagate source failure/cancellation: never
+                                // copy a partial file from a failed encode.
+                                prevJob?.await()
+                                Files.copy(
+                                    duplicateSource.toPath(),
+                                    file.toPath(),
+                                    StandardCopyOption.REPLACE_EXISTING
+                                )
+                                accountEncodedFrame(file, estimate, settled)
+                            } finally {
+                                if (!settled.getAndSet(true)) {
+                                    synchronized(bytesLock) { reservedBytes -= estimate }
+                                }
+                                encodePermits.release()
+                            }
+                        }
+                        job.invokeOnCompletion {
+                            if (!started.get()) {
+                                encodePermits.release()
+                                synchronized(bytesLock) { reservedBytes -= estimate }
+                            }
+                        }
+                        handedOff = true
+                        encodeJobs.add(job)
+                    } else {
+                        // Copy only when the caller retains ownership (e.g., codec frame reuse).
+                        val toEncode = if (takeOwnership) {
+                            bitmap
+                        } else {
+                            bitmap.copy(bitmap.config ?: Bitmap.Config.ARGB_8888, false)
+                                ?: throw OutOfMemoryError("Could not copy frame for encoding")
+                        }
+                        toEncodeRef = toEncode
+                        lastBitmapRef = bitmap
+                        lastFrameFile = file
+                        val settled = java.util.concurrent.atomic.AtomicBoolean(false)
+                        val started = java.util.concurrent.atomic.AtomicBoolean(false)
+                        val job = encodeScope.async {
+                            started.set(true)
+                            try {
+                                encodeWebpFrame(file, toEncode, estimate, settled)
+                            } finally {
+                                if (!settled.getAndSet(true)) {
+                                    synchronized(bytesLock) { reservedBytes -= estimate }
+                                }
+                                runCatching { if (!toEncode.isRecycled) toEncode.recycle() }
+                                encodePermits.release()
+                            }
+                        }
+                        job.invokeOnCompletion {
+                            if (!started.get()) {
+                                runCatching { if (!toEncode.isRecycled) toEncode.recycle() }
+                                encodePermits.release()
+                                synchronized(bytesLock) { reservedBytes -= estimate }
+                            }
+                        }
+                        handedOff = true
+                        encodeJobs.add(job)
+                    }
+                } catch (t: Throwable) {
+                    if (!handedOff) {
+                        encodePermits.release()
+                        synchronized(bytesLock) { reservedBytes -= estimate }
+                        toEncodeRef?.let {
+                            if (it !== bitmap && !it.isRecycled) {
+                                runCatching { it.recycle() }
+                            }
+                        }
+                    }
+                    throw t
+                }
+            } catch (t: Throwable) {
                 if (takeOwnership) {
                     runCatching { if (!bitmap.isRecycled) bitmap.recycle() }
                 }
+                throw t
             }
         }
+
+        private fun encodeWebpFrame(
+            file: File,
+            bitmap: Bitmap,
+            estimate: Long,
+            settled: java.util.concurrent.atomic.AtomicBoolean
+        ): Long {
+            try {
+                FileOutputStream(file).use { out ->
+                    if (!bitmap.compress(webp(), quality.webpQuality, out)) {
+                        if (context.filesDir.usableSpace < LivingFramesRepository.MIN_FREE_BYTES) {
+                            throw LivingFrameStorageException(
+                                context.getString(
+                                    R.string.lw_import_need_space,
+                                    LivingFramesRepository.formatBytes(LivingFramesRepository.MIN_FREE_BYTES)
+                                )
+                            )
+                        }
+                        throw IOException(context.getString(R.string.lw_import_frame_encode_failed))
+                    }
+                }
+            } catch (e: IOException) {
+                if (e is LivingFrameStorageException) throw e
+                if (e.message?.contains("No space left", ignoreCase = true) == true) {
+                    throw LivingFrameStorageException(
+                        runCatching {
+                            context.getString(
+                                R.string.lw_import_need_space,
+                                LivingFramesRepository.formatBytes(LivingFramesRepository.MIN_FREE_BYTES)
+                            )
+                        }.getOrElse { e.message ?: "No space left on device" }
+                    )
+                }
+                throw e
+            }
+            return accountEncodedFrame(file, estimate, settled)
+        }
+
+        private fun accountEncodedFrame(
+            file: File,
+            estimate: Long,
+            settled: java.util.concurrent.atomic.AtomicBoolean
+        ): Long {
+            val len = file.length()
+            if (len <= 0L) throw IOException(context.getString(R.string.lw_import_frame_encode_failed))
+            synchronized(bytesLock) {
+                totalBytes += len
+                reservedBytes -= estimate
+                settled.set(true)
+                if (totalBytes > LivingFramesRepository.MAX_SET_BYTES) {
+                    throw LivingFrameStorageException(context.getString(R.string.lw_import_set_too_large))
+                }
+            }
+            return len
+        }
+
+        suspend fun extractAudio(uri: Uri, startMs: Long, lengthMs: Long): Boolean =
+            withContext(Dispatchers.IO) {
+                val outFile = File(dir, "audio.m4a")
+                var extractor: MediaExtractor? = null
+                var muxer: MediaMuxer? = null
+                var started = false
+                try {
+                    extractor = MediaExtractor().also { it.setDataSource(context, uri, null) }
+                    var audioTrack = -1
+                    var audioFormat: MediaFormat? = null
+                    for (i in 0 until extractor.trackCount) {
+                        val fmt = extractor.getTrackFormat(i)
+                        val mime = fmt.getString(MediaFormat.KEY_MIME) ?: ""
+                        if (mime.startsWith("audio/")) {
+                            audioTrack = i
+                            audioFormat = fmt
+                            break
+                        }
+                    }
+                    if (audioTrack < 0 || audioFormat == null) return@withContext false
+                    extractor.selectTrack(audioTrack)
+                    val startUs = startMs.coerceAtLeast(0L) * 1000L
+                    val endUs = startUs + lengthMs.coerceAtLeast(100L) * 1000L
+                    if (startUs > 0L) extractor.seekTo(startUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                    muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                    val dstTrack = muxer.addTrack(audioFormat)
+                    muxer.start()
+                    started = true
+                    val maxBuf = runCatching { audioFormat.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) }
+                        .getOrDefault(256 * 1024).coerceIn(64 * 1024, 1024 * 1024)
+                    val buffer = ByteBuffer.allocate(maxBuf)
+                    val info = MediaCodec.BufferInfo()
+                    var wroteAny = false
+                    var basePts = -1L
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val sampleSize = extractor.readSampleData(buffer, 0)
+                        if (sampleSize < 0) break
+                        val pts = extractor.sampleTime
+                        if (pts < 0L || pts > endUs) break
+                        if (pts >= startUs) {
+                            if (basePts < 0L) basePts = pts
+                            info.offset = 0
+                            info.size = sampleSize
+                            info.presentationTimeUs = (pts - basePts).coerceAtLeast(0L)
+                            info.flags = extractor.sampleFlags
+                            muxer.writeSampleData(dstTrack, buffer, info)
+                            wroteAny = true
+                        }
+                        extractor.advance()
+                    }
+                    if (!wroteAny) {
+                        runCatching { outFile.delete() }
+                        return@withContext false
+                    }
+                    true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    runCatching { outFile.delete() }
+                    false
+                } finally {
+                    if (started) runCatching { muxer?.stop() }
+                    runCatching { muxer?.release() }
+                    runCatching { extractor?.release() }
+                }
+            }
 
         private fun writeCover(bitmap: Bitmap) {
             // On OOM scaling the cover, encode the source directly rather
@@ -871,8 +1177,12 @@ class LivingFrameImporter @Inject constructor(
             fps: Int,
             sourceLabel: String,
             capturedFps: Int = 0,
-            note: String? = null
+            capturedFpsMilli: Int = 0,
+            note: String? = null,
+            hasAudio: Boolean = false
         ): LivingFrameImportResult {
+            encodeJobs.awaitAll()
+            encodeJobs.clear()
             if (count <= 0) throw IOException(context.getString(R.string.lw_import_nothing))
             // A still GIF can arrive as several identical frames from Movie.
             // Keep only frame 0 so PHOTO metadata and storage stay truthful.
@@ -912,6 +1222,7 @@ class LivingFrameImporter @Inject constructor(
                 avgFrameBytes = totalBytes / count.coerceAtLeast(1),
                 sourceLabel = sourceLabel.take(160),
                 capturedFps = capturedFps.coerceIn(0, LivingFrameFps.MAX),
+                capturedFpsMilli = capturedFpsMilli.coerceIn(0, 120_000),
                 quality = quality,
                 // Animations are useful only if a tap can stop them on the
                 // exact frame the user saw. Stills keep the neutral default.
@@ -923,7 +1234,8 @@ class LivingFrameImporter @Inject constructor(
                 // Hard cuts are the neutral default. A seam transition is an
                 // explicit style choice: fading every loop to frame zero is
                 // exactly what makes a continuous video look like it restarts.
-                loopTransition = LivingFrameLoopTransition.NONE
+                loopTransition = LivingFrameLoopTransition.NONE,
+                hasAudio = hasAudio
             )
             // Once the files are in place, finish the metadata swap even if the
             // caller is being cancelled. Otherwise a cancellation at exactly
@@ -957,6 +1269,9 @@ class LivingFrameImporter @Inject constructor(
         fun abort() {
             // Non-suspending on purpose: this runs from cancellation handlers,
             // where a suspending withContext would throw before deleting.
+            encodeJobs.forEach { it.cancel() }
+            runBlocking { encodeJobs.joinAll() }
+            encodeJobs.clear()
             if (!published) runCatching { dir.deleteRecursively() }
             repo.untrackImport(id)
         }

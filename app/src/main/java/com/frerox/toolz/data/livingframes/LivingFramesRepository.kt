@@ -29,6 +29,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -462,6 +465,8 @@ class LivingFramesRepository @Inject constructor(
 
     fun coverFile(id: String): File = File(frameDir(id), "cover.webp")
 
+    fun audioFile(id: String): File = File(frameDir(id), "audio.m4a")
+
     private fun frameName(index: Int): String = String.format(Locale.US, "frame_%04d.webp", index)
     private fun legacyFrameName(index: Int): String = "frame_%04d.webp".format(index)
 
@@ -842,10 +847,19 @@ class LivingFramesRepository @Inject constructor(
         // fsynced frame contents survive a device power cut. Sync every
         // staged file (and the staging directory entry) BEFORE the rename,
         // so metadata can never point at zero-length frames.
-        staging.walkTopDown().filter { it.isFile }.forEach { file ->
-            runCatching {
-                java.io.RandomAccessFile(file, "rw").use { it.channel.force(true) }
-            }.onFailure { Log.w(TAG, "Could not sync ${file.name} before publish", it) }
+        val stagedFiles = staging.walkTopDown().filter { it.isFile }.toList()
+        // One shared limited view: creating it per chunk would defeat the cap.
+        val fsyncDispatcher = Dispatchers.IO.limitedParallelism(4)
+        coroutineScope {
+            stagedFiles.chunked(16).map { chunk ->
+                async(fsyncDispatcher) {
+                    chunk.forEach { file ->
+                        runCatching {
+                            java.io.RandomAccessFile(file, "rw").use { it.channel.force(true) }
+                        }.onFailure { Log.w(TAG, "Could not sync ${file.name} before publish", it) }
+                    }
+                }
+            }.awaitAll()
         }
         runCatching {
             FileOutputStream(staging, true).use { it.fd.sync() }
@@ -1003,16 +1017,16 @@ class LivingFramesRepository @Inject constructor(
          * longer window would exceed this, and the launcher still only ever
          * holds a handful of frames at once thanks to streaming playback.
          */
-        const val MAX_FRAMES = 900
-        const val MAX_SLIDES = 30
-        const val MAX_CLIP_MS = 30_000L
+        const val MAX_FRAMES = 3600
+        const val MAX_SLIDES = 100
+        const val MAX_CLIP_MS = 300_000L
 
         /** Longest edge of the thumbnail kept per set; capture sizes live in [LivingFrameQuality]. */
         const val COVER_SIDE = 400
 
-        const val MAX_STORE_BYTES = 1024L * 1024 * 1024
+        const val MAX_STORE_BYTES = 4L * 1024 * 1024 * 1024
         const val MIN_FREE_BYTES = 256L * 1024 * 1024
-        const val MAX_SET_BYTES = 640L * 1024 * 1024
+        const val MAX_SET_BYTES = 1L * 1024 * 1024 * 1024
         private const val ORPHAN_AGE_MS = 60L * 60 * 1000
 
         /**
