@@ -12,6 +12,8 @@ package com.frerox.toolz.data.webtoapp.remote
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.util.Log
+import com.frerox.toolz.BuildConfig
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.util.shizuku.ShizukuHelper
 import com.frerox.toolz.util.shizuku.ShizukuShellExecutor
@@ -97,6 +99,16 @@ class WebAppPrivilegedManager @Inject constructor(
         if (!apkFile.exists()) {
             return@withContext Result.failure(IllegalArgumentException("APK file not found"))
         }
+        // Refuse to privileged-install Toolz over itself (would strand the
+        // running app mid-write). Parse-only: if the archive info is
+        // unavailable, fall through to the existing behavior.
+        val archivePackage = runCatching {
+            context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)?.packageName
+        }.getOrNull()
+        if (archivePackage == BuildConfig.APPLICATION_ID) {
+            Log.w("WebAppPrivilegedManager", "Refusing to privileged-install Toolz itself")
+            return@withContext Result.failure(IllegalArgumentException("Refusing to operate on Toolz itself"))
+        }
         val size = apkFile.length()
         val isRootLike = status.backendMode == ShizukuHelper.BackendMode.ROOT_SU ||
             status.backendMode == ShizukuHelper.BackendMode.SUI ||
@@ -142,6 +154,10 @@ class WebAppPrivilegedManager @Inject constructor(
         if (!pkgRegex.matches(packageName)) {
             return@withContext Result.failure(IllegalArgumentException("Invalid package name"))
         }
+        if (packageName == BuildConfig.APPLICATION_ID) {
+            Log.w("WebAppPrivilegedManager", "Refusing to uninstall Toolz itself via privileged path")
+            return@withContext Result.failure(IllegalArgumentException("Refusing to operate on Toolz itself"))
+        }
         if (!getStatus().isPrivilegedReady) {
             return@withContext Result.failure(IllegalStateException("Privileged access is not ready"))
         }
@@ -161,6 +177,10 @@ class WebAppPrivilegedManager @Inject constructor(
         if (!pkgRegex.matches(packageName)) {
             return@withContext Result.failure(IllegalArgumentException("Invalid package name"))
         }
+        if (packageName == BuildConfig.APPLICATION_ID) {
+            Log.w("WebAppPrivilegedManager", "Refusing to force-stop Toolz itself via privileged path")
+            return@withContext Result.failure(IllegalArgumentException("Refusing to operate on Toolz itself"))
+        }
         if (!getStatus().isPrivilegedReady) {
             return@withContext Result.failure(IllegalStateException("Privileged access is not ready"))
         }
@@ -172,6 +192,10 @@ class WebAppPrivilegedManager @Inject constructor(
     suspend fun clearAppData(packageName: String): Result<String> = withContext(Dispatchers.IO) {
         if (!pkgRegex.matches(packageName)) {
             return@withContext Result.failure(IllegalArgumentException("Invalid package name"))
+        }
+        if (packageName == BuildConfig.APPLICATION_ID) {
+            Log.w("WebAppPrivilegedManager", "Refusing to clear Toolz's own data via privileged path")
+            return@withContext Result.failure(IllegalArgumentException("Refusing to operate on Toolz itself"))
         }
         if (!getStatus().isPrivilegedReady) {
             return@withContext Result.failure(IllegalStateException("Privileged access is not ready"))
@@ -185,6 +209,10 @@ class WebAppPrivilegedManager @Inject constructor(
         withContext(Dispatchers.IO) {
             if (!pkgRegex.matches(packageName)) {
                 return@withContext Result.failure(IllegalArgumentException("Invalid package name"))
+            }
+            if (packageName == BuildConfig.APPLICATION_ID) {
+                Log.w("WebAppPrivilegedManager", "Refusing to change Toolz's own permissions via privileged path")
+                return@withContext Result.failure(IllegalArgumentException("Refusing to operate on Toolz itself"))
             }
             if (manageablePermissions.none { it.first == permission }) {
                 return@withContext Result.failure(IllegalArgumentException("Unsupported permission"))
