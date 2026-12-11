@@ -103,6 +103,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
@@ -415,6 +416,24 @@ internal fun edgeDirForPointer(
     hysteresisPx: Float,
     previousDir: Int,
 ): Int = edgeDirForTileCenter(pointerX, widthPx, enterZonePx, hysteresisPx, previousDir)
+
+/**
+ * The single derivation for a held tile's centres, anchored in WINDOW space:
+ * pointer = finger, tile centre = finger minus the grab offset (finger minus
+ * tile centre at pickup, also window space), local centre = tile minus the
+ * band origin. Deriving from the finger every event — instead of accumulating
+ * drag deltas and layout-shift compensation separately — keeps the tile
+ * truthful when the layout moves under it (pager slide, auto-scroll): the
+ * band origin cancels out of the window values entirely.
+ */
+internal fun windowDragCenters(
+    fingerWindow: Offset,
+    grabOffset: Offset,
+    bandOrigin: Offset,
+): Triple<Offset, Offset, Offset> {
+    val tile = fingerWindow - grabOffset
+    return Triple(fingerWindow, tile, tile - bandOrigin)
+}
 
 /**
  * Latest placement of one grid band, reported to the page probe so a
@@ -1137,88 +1156,97 @@ fun HomeDragOverlay(
 
 @Composable
 private fun BoxScope.EdgeCue(dir: Int, coordinator: HomeDragCoordinator) {
-    val available = coordinator.isDragging && coordinator.canSwitch(dir)
-    val active = available && coordinator.edge == dir
-    val visibility by animateFloatAsState(
-        targetValue = if (active) 1f else if (available) 0.35f else 0f,
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
-        label = "edgeCueVisibility",
+    val performanceMode = LocalPerformanceMode.current
+    val canSwitch = coordinator.canSwitch(dir)
+    val active = coordinator.isDragging && coordinator.edge == dir
+    // Springs in only while crossing the active boundary; at rest it sits
+    // on the settled endpoint, so an idle cue costs no frames.
+    val enter by animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = if (performanceMode) snap() else spatialSpring(),
+        label = "edgeCueEnter",
     )
-    if (visibility <= 0.001f) return
-    val cs = MaterialTheme.colorScheme
-    val color = cs.primary
-    val targetName = coordinator.targetTitleFor(dir)
+    if (enter <= 0.01f && !active) return
+
+    // Dwell resets to 0 on every switch leg, so glow and chevron travel
+    // restart for each home instead of staying pegged at full.
+    val dwell = if (active && canSwitch) coordinator.dwell.coerceIn(0f, 1f) else 0f
+    val blocked = active && !canSwitch
+    val enterC = enter.coerceIn(0f, 1f)
+    val colorScheme = MaterialTheme.colorScheme
+    val primary = colorScheme.primary
+    val sign = dir.toFloat()
+
+    val glowLevel = when {
+        blocked -> 0.09f
+        performanceMode -> 0.16f + 0.20f * dwell
+        else -> 0.13f + 0.37f * dwell
+    }
+    val glowAlpha = enterC * glowLevel
+    val chevronAlpha = enterC * if (blocked) 0.35f else 0.55f + 0.45f * dwell
+    val chevronScale = (0.8f + 0.2f * enter) * (1f + 0.06f * dwell)
+    // Starts a few dp inward, springs out to the edge on activation, then
+    // creeps further outward as dwell fills. Outward is toward `dir`.
+    val mainShiftDp = sign * (dwell * 5f - (1f - enterC) * 4f)
+    val trailShiftDp = sign * (dwell * 3f - (1f - enterC) * 4f - 12f)
+    val trailAlpha = if (blocked) 0f else enterC * ((dwell - 0.25f) / 0.75f).coerceIn(0f, 1f)
+    val chevronTint = if (blocked) colorScheme.onSurfaceVariant else primary
+    val chevron = if (dir < 0) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight
+
+    // Horizontal gradient fades from the edge into the screen (reversed on
+    // the right). Perf mode skips the brush for a flat alpha strip.
+    val glowModifier = if (performanceMode) {
+        Modifier.background(primary.copy(alpha = glowAlpha))
+    } else {
+        val edgeColor = primary.copy(alpha = glowAlpha)
+        val midColor = primary.copy(alpha = glowAlpha * 0.4f)
+        Modifier.background(
+            Brush.horizontalGradient(
+                if (dir < 0) listOf(edgeColor, midColor, Color.Transparent)
+                else listOf(Color.Transparent, midColor, edgeColor),
+            ),
+        )
+    }
 
     Box(
         modifier = Modifier
             .align(if (dir < 0) Alignment.CenterStart else Alignment.CenterEnd)
-            .padding(horizontal = 12.dp),
+            .width(32.dp)
+            .fillMaxHeight()
+            .then(glowModifier)
+            .clearAndSetSemantics { },
     ) {
-        Surface(
-            shape = CircleShape,
-            color = if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.92f),
-            contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-            shadowElevation = if (active) 4.dp else 1.dp,
-            modifier = Modifier.graphicsLayer {
-                alpha = visibility.coerceIn(0f, 1f)
-            },
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = if (active) 12.dp else 6.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (dir > 0 && active && !targetName.isNullOrBlank()) {
-                    Text(
-                        text = targetName,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Box(
-                    modifier = Modifier.size(28.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val progress = if (active) coordinator.dwell else 0f
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val stroke = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-                        val inset = 2.dp.toPx()
-                        val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
-                        if (active) {
-                            drawCircle(color.copy(alpha = 0.16f), radius = size.minDimension / 2f - inset, style = stroke)
-                        }
-                        if (progress > 0f) {
-                            drawArc(
-                                color = color,
-                                startAngle = -90f,
-                                sweepAngle = 360f * progress,
-                                useCenter = false,
-                                topLeft = Offset(inset, inset),
-                                size = arcSize,
-                                style = stroke,
-                            )
-                        }
+        if (!performanceMode && trailAlpha > 0.001f) {
+            Icon(
+                imageVector = chevron,
+                contentDescription = null,
+                tint = chevronTint,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(x = trailShiftDp.dp)
+                    .graphicsLayer {
+                        alpha = trailAlpha
+                        val s = chevronScale * 0.85f
+                        scaleX = s
+                        scaleY = s
                     }
-                    Icon(
-                        imageVector = if (dir < 0) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                if (dir < 0 && active && !targetName.isNullOrBlank()) {
-                    Text(
-                        text = targetName,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                    .size(20.dp),
+            )
         }
+        Icon(
+            imageVector = chevron,
+            contentDescription = null,
+            tint = chevronTint,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .offset(x = mainShiftDp.dp)
+                .graphicsLayer {
+                    alpha = chevronAlpha
+                    scaleX = chevronScale
+                    scaleY = chevronScale
+                }
+                .size(26.dp),
+        )
     }
 }
 
@@ -2781,7 +2809,15 @@ private fun ControlCenter2DGrid(
                 val consumed = scrollState?.scrollBy(intensity * maxSpeedPxPerSec * dt) ?: 0f
                 if (consumed != 0f) {
                     gestures.gridOrigin -= Offset(0f, consumed)
-                    gestures.dragCenter += Offset(0f, consumed)
+                    // Derive from the coordinator's window tile centre when
+                    // it holds this band's tile (single-writer uniformity);
+                    // algebraically identical to += consumed.
+                    val co = coordinator
+                    if (co != null && co.item?.id == gestures.draggingId && gestures.draggingId != null) {
+                        gestures.dragCenter = co.tileCenter - gestures.gridOrigin
+                    } else {
+                        gestures.dragCenter += Offset(0f, consumed)
+                    }
                     gestures.probe?.invoke()
                 }
             }
@@ -2844,9 +2880,17 @@ private fun ControlCenter2DGrid(
                     val o = it.positionInWindow()
                     // If the layout moves under a held tile (edit bar appearing, page sliding),
                     // keep the tile where the finger is instead of letting it drift.
+                    // Derivation from the coordinator's window centre (when it
+                    // holds this band's tile) replaces shift accumulation, so
+                    // this writer can never disagree with the pointer writer.
                     if (gestures.draggingId != null) {
-                        val shift = gestures.gridOrigin - o
-                        if (shift.getDistance() > 0.5f) gestures.dragCenter += shift
+                        val co = coordinator
+                        if (co != null && co.item?.id == gestures.draggingId) {
+                            gestures.dragCenter = co.tileCenter - o
+                        } else {
+                            val shift = gestures.gridOrigin - o
+                            if (shift.getDistance() > 0.5f) gestures.dragCenter += shift
+                        }
                     }
                     gestures.gridOrigin = o
                     onBandSnapshot?.invoke(bandSnapshot(o))
@@ -2992,6 +3036,9 @@ private fun BoxScope.GridCell(
     val vibrationManager = LocalVibrationManager.current
     val performanceMode = LocalPerformanceMode.current
     val scope = rememberCoroutineScope()
+    // Latest layout coordinates of the cell box (attached outside the
+    // graphicsLayer), used to anchor drag positions in window space.
+    var cellCoordinates: LayoutCoordinates? by remember { mutableStateOf(null) }
 
     val isDragging = gestures.draggingId == item.id
     val isResizing = gestures.resizingId == item.id
@@ -3360,20 +3407,27 @@ private fun BoxScope.GridCell(
         content
     }
 
-    fun pointerWindow(): Offset = gestures.gridOrigin + gestures.dragCenter + gestures.fingerOffset
-    fun tileWindow(): Offset = gestures.gridOrigin + gestures.dragCenter
-
     val reorderModifier = if (GridItemCapabilities.forItem(item.itemType, item.refId).canMove) {
         Modifier.pointerInput(item.id) {
             var moved = false
             var attemptedMove = false
             var wasEditModeOnStart = false
             var dragBegun = false
-            var startCenter = Offset.Zero
-            var pendingCenter = Offset.Zero
-            var pendingDown = Offset.Zero
+            var downWindow = Offset.Zero
+            var grabOffsetWindow = Offset.Zero
 
-            fun beginActiveDrag(): Boolean {
+            // Cell-local -> window. LayoutCoordinates already accounts for
+            // pager slide and scroll; the fallback (pre-first-layout) is the
+            // band origin plus the cell's animated offset.
+            fun toWindow(local: Offset): Offset {
+                // localToWindow throws on a detached node; fall back instead.
+                val coords = cellCoordinates?.takeIf { it.isAttached }
+                return coords?.localToWindow(local)
+                    ?: (gestures.gridOrigin +
+                            Offset(animOffset.x.toFloat(), animOffset.y.toFloat()) + local)
+            }
+
+            fun beginActiveDrag(localPos: Offset): Boolean {
                 if (dragBegun) return true
                 // A resize in flight on this tile owns the finger, and a
                 // second finger must not steal the coordinator mid-drag:
@@ -3382,11 +3436,15 @@ private fun BoxScope.GridCell(
                 // winner's draggingId).
                 if (gestures.resizingId != null) return false
                 if (coordinator?.isDragging == true && coordinator.item?.id != item.id) return false
+                val halfSize = Offset(animSize.width / 2f, animSize.height / 2f)
+                val fingerWindow = toWindow(localPos)
+                val tileWindowNow = toWindow(halfSize)
+                grabOffsetWindow = fingerWindow - tileWindowNow
                 dragBegun = true
                 probeRetryCount = 0
                 transferred = false
-                gestures.dragCenter = pendingCenter
-                gestures.fingerOffset = pendingDown - Offset(animSize.width / 2f, animSize.height / 2f)
+                gestures.dragCenter = tileWindowNow - gestures.gridOrigin
+                gestures.fingerOffset = localPos - halfSize
                 gestures.draggingId = item.id
                 dragActiveThisCell = true
                 cancelEpochAtDragStart = coordinator?.cancelEpoch ?: cancelEpochAtDragStart
@@ -3401,8 +3459,8 @@ private fun BoxScope.GridCell(
                         latestGeometry.spanPx(latestPlaced.spanX).roundToInt(),
                         latestGeometry.spanPx(latestPlaced.spanY).roundToInt(),
                     ),
-                    pointer = pointerWindow(),
-                    tileCenter = tileWindow(),
+                    pointer = fingerWindow,
+                    tileCenter = tileWindowNow,
                     ghost = ghostContent,
                 )
                 return true
@@ -3415,11 +3473,9 @@ private fun BoxScope.GridCell(
                     attemptedMove = false
                     dragBegun = false
                     wasEditModeOnStart = latestEditMode
-                    startCenter = baseCenter()
-                    pendingCenter = startCenter
-                    pendingDown = down
+                    downWindow = toWindow(down)
                     if (wasEditModeOnStart) {
-                        beginActiveDrag()
+                        beginActiveDrag(down)
                     } else {
                         // Long-press enters edit mode but does NOT open the
                         // menu yet: onDragEnd opens it only if the drag never
@@ -3440,24 +3496,32 @@ private fun BoxScope.GridCell(
                         cancelDrag()
                     }
                 },
-                onDrag = { change, dragAmount ->
+                onDrag = { change, _ ->
                     change.consume()
                     if (dragBegun && gestures.draggingId != item.id) return@detectDragGesturesAfterLongPress
-                    pendingCenter += dragAmount
-                    if (!moved && (pendingCenter - startCenter).getDistance() > viewConfiguration.touchSlop) {
+                    // Window-anchored: change.position converted through the
+                    // cell's current layout. Compose re-bases drag deltas
+                    // into the current layout, so accumulating dragAmount
+                    // would lose any layout shift (pager slide) and clobber
+                    // the compensated centre on the first post-switch event.
+                    val fingerWindowNow = toWindow(change.position)
+                    if (!moved && (fingerWindowNow - downWindow).getDistance() > viewConfiguration.touchSlop) {
                         // Attempted move is tracked independently of begin
                         // success (menu gating uses it); moved/menu-dismiss
                         // only once the drag actually began, and a failed
                         // begin retries on the next onDrag.
                         attemptedMove = true
-                        if (beginActiveDrag()) {
+                        if (beginActiveDrag(change.position)) {
                             moved = true
                             showContextMenu = false
                         }
                     }
                     if (dragBegun && gestures.draggingId == item.id) {
-                        gestures.dragCenter = pendingCenter
-                        coordinator?.move(pointerWindow(), tileWindow())
+                        val (pointerWin, tileWin, localCenter) = windowDragCenters(
+                            fingerWindowNow, grabOffsetWindow, gestures.gridOrigin,
+                        )
+                        gestures.dragCenter = localCenter
+                        coordinator?.move(pointerWin, tileWin)
                         if (moved) probeReorder()
                     }
                 },
@@ -3531,6 +3595,10 @@ private fun BoxScope.GridCell(
                     )
                     layout(p.width, p.height) { p.place(0, 0) }
                 }
+                // Coordinates captured OUTSIDE graphicsLayer, so change.position
+                // in the pointerInput below is untranslated local coords that
+                // cellCoordinates.localToWindow can anchor to the window.
+                .onGloballyPositioned { cellCoordinates = it }
                 // pointerInput sits OUTSIDE graphicsLayer so the lifted tile never feeds back into its own deltas.
                 .then(reorderModifier)
                 .graphicsLayer {

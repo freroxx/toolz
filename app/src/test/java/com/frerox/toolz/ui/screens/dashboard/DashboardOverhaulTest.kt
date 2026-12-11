@@ -430,6 +430,58 @@ class DashboardOverhaulTest {
     }
 
     @Test
+    fun `window drag centers anchor tile to finger across pager slide`() {
+        // Regression: after an A->B page switch the origin band sits at
+        // x=-1080 while the finger is at x=1030. The tile centre must stay
+        // at the finger (1030, local 2110); the old delta-accumulation
+        // clobbered it to local ~1030 / window -50, reading as a left-edge
+        // dwell and switching straight back.
+        val (pointer, tile, local) = windowDragCenters(
+            fingerWindow = Offset(1030f, 0f),
+            grabOffset = Offset.Zero,
+            bandOrigin = Offset(-1080f, 0f),
+        )
+        assertEquals(Offset(1030f, 0f), pointer)
+        assertEquals(Offset(1030f, 0f), tile)
+        assertEquals(Offset(2110f, 0f), local)
+
+        // Origin invariance: same finger/grab, tile window centre identical
+        // wherever the band origin sits; only the local centre moves.
+        val (_, tileAtOrigin, localAtOrigin) = windowDragCenters(
+            fingerWindow = Offset(1030f, 0f),
+            grabOffset = Offset.Zero,
+            bandOrigin = Offset.Zero,
+        )
+        assertEquals(tile, tileAtOrigin)
+        assertEquals(Offset(1030f, 0f), localAtOrigin)
+
+        // Grab offset and Y invariance: tile = finger - grab in both axes,
+        // independent of band origin in both axes.
+        val (pointer2, tile2, local2) = windowDragCenters(
+            fingerWindow = Offset(1030f, 200f),
+            grabOffset = Offset(30f, -10f),
+            bandOrigin = Offset(-1080f, 100f),
+        )
+        assertEquals(Offset(1030f, 200f), pointer2)
+        assertEquals(Offset(1000f, 210f), tile2)
+        assertEquals(Offset(2080f, 110f), local2)
+        val (_, tile2AtOrigin, _) = windowDragCenters(
+            fingerWindow = Offset(1030f, 200f),
+            grabOffset = Offset(30f, -10f),
+            bandOrigin = Offset.Zero,
+        )
+        assertEquals(tile2, tile2AtOrigin)
+
+        // Parked at the right edge after the switch, hysteresis keeps the
+        // +1 dwell instead of flipping to a left-edge switch-back. (1030 is
+        // below the 1032 enter threshold but above the 978 exit bound, so
+        // it holds +1 only via hysteresis and is 0 with no previous dir.)
+        assertEquals(1, edgeDirForPointer(1030f, 1080, 48f, 54f, 1))
+        assertEquals(0, edgeDirForPointer(1030f, 1080, 48f, 54f, 0))
+        assertEquals(1, edgeDirForPointer(1040f, 1080, 48f, 54f, 0))
+    }
+
+    @Test
     fun `insertion index counts placed centres before pointer excluding dragged`() {
         fun item(id: String) = DashboardGridItemEntity(id, "homeA", GridItemType.TOOL, id, 0)
         val placed = listOf(
