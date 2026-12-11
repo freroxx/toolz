@@ -106,9 +106,8 @@ fun LoadingOverlay(
             label = "boot_progress",
         )
 
-        val readableStatus = remember(loadingMessage) {
-            formatBootMessage(loadingMessage)
-        }
+        val readableStatus = bootMessageRes(loadingMessage)?.let { stringResource(it) }
+            ?: formatBootMessage(loadingMessage)
 
         Box(
             modifier = Modifier
@@ -187,7 +186,7 @@ fun LoadingOverlay(
                     modifier = Modifier.height(48.dp),
                 ) {
                     Text(
-                        text = "Continue",
+                        text = stringResource(R.string.st_Loading_Continue),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -198,14 +197,16 @@ fun LoadingOverlay(
     }
 }
 
+private fun bootMessageRes(raw: String): Int? = when (raw.trim().uppercase()) {
+    "PREPARING WORKSPACE" -> R.string.st_Loading_Boot_Preparing
+    "CHECKING FOR UPDATES" -> R.string.st_Loading_Boot_CheckingUpdates
+    "CHECKING FOR NEWS" -> R.string.st_Loading_Boot_CheckingNews
+    "SYNCING AI MODELS" -> R.string.st_Loading_Boot_SyncingAi
+    "SYNCING DEVICE CATALOG" -> R.string.st_Loading_Boot_SyncingDevice
+    "READY" -> R.string.st_Loading_Boot_Ready
+    else -> null
+}
+
 private fun formatBootMessage(raw: String): String {
-    return when (raw.trim().uppercase()) {
-        "PREPARING WORKSPACE" -> "Preparing workspace"
-        "CHECKING FOR UPDATES" -> "Checking for updates"
-        "CHECKING FOR NEWS" -> "Refreshing news"
-        "SYNCING AI MODELS" -> "Syncing AI models"
-        "SYNCING DEVICE CATALOG" -> "Loading device profile"
-        "READY" -> "Ready"
-        else -> raw.lowercase().replaceFirstChar { it.uppercase() }
-    }
+    return raw.lowercase().replaceFirstChar { it.uppercase() }
 }

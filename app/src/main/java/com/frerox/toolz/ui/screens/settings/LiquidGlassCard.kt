@@ -12,6 +12,9 @@
 
 package com.frerox.toolz.ui.screens.settings
 
+import androidx.compose.ui.res.stringResource
+import com.frerox.toolz.R
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -144,7 +147,7 @@ fun LiquidGlassCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = "Liquid Glass",
+                            text = stringResource(R.string.st_LiquidGlass_Title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Black,
                             color = if (enabled) scheme.onSurface else scheme.onSurfaceVariant,
@@ -171,10 +174,9 @@ fun LiquidGlassCard(
                     }
 
                     Text(
-                        text = if (enabled)
-                            "Physical lens refraction, chromatic dispersion & liquid components"
-                        else
-                            "Refractive glass optics across all components · Android 12+",
+                        text = stringResource(
+                            if (enabled) R.string.st_LiquidGlass_DescOn else R.string.st_LiquidGlass_DescOff
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
                         lineHeight = 16.sp,
@@ -229,16 +231,15 @@ fun LiquidGlassCard(
                     ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Performance Mode",
+                                text = stringResource(R.string.st_LiquidGlass_PerformanceMode),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = scheme.onSurface,
                             )
                             Text(
-                                text = if (performanceMode)
-                                    "Using simplified shaders · better on older devices"
-                                else
-                                    "Full glass rendering · disable if UI feels slow",
+                                text = stringResource(
+                                    if (performanceMode) R.string.st_LiquidGlass_PerformanceOn else R.string.st_LiquidGlass_PerformanceOff
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
                                 lineHeight = 15.sp,
@@ -268,7 +269,7 @@ fun LiquidGlassCard(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Glass Blur",
+                                text = stringResource(R.string.st_LiquidGlass_Blur),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 // Sliders stay interactive in performance mode (values
@@ -276,7 +277,7 @@ fun LiquidGlassCard(
                                 color = scheme.onSurface,
                             )
                             Text(
-                                text = "${blurRadius.toInt()} dp",
+                                text = stringResource(R.string.st_LiquidGlass_DpValue, blurRadius.toInt()),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = scheme.primary,
@@ -306,7 +307,7 @@ fun LiquidGlassCard(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Glass Opacity",
+                                text = stringResource(R.string.st_LiquidGlass_Opacity),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 // Sliders stay interactive in performance mode (values
@@ -314,7 +315,7 @@ fun LiquidGlassCard(
                                 color = scheme.onSurface,
                             )
                             Text(
-                                text = "${(tintAlpha * 100).toInt()}%",
+                                text = stringResource(R.string.st_LiquidGlass_OpacityValue, (tintAlpha * 100).toInt()),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = scheme.primary,
@@ -343,7 +344,7 @@ fun LiquidGlassCard(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Lens Refraction",
+                                text = stringResource(R.string.st_LiquidGlass_Refraction),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 // Sliders stay interactive in performance mode (values
@@ -351,7 +352,7 @@ fun LiquidGlassCard(
                                 color = scheme.onSurface,
                             )
                             Text(
-                                text = "${refraction.toInt()} dp",
+                                text = stringResource(R.string.st_LiquidGlass_DpValue, refraction.toInt()),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = scheme.primary,
@@ -387,7 +388,7 @@ fun LiquidGlassCard(
                             modifier = Modifier.padding(top = 4.dp),
                         ) {
                             Text(
-                                text = "Reset Defaults",
+                                text = stringResource(R.string.st_LiquidGlass_ResetDefaults),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 // Button tint is scheme.primary; onPrimary guarantees contrast.

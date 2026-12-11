@@ -22,7 +22,7 @@
             android:layout_gravity="center"
             android:src="@android:drawable/ic_lock_lock"
             app:tint="#D0BCFF"
-            android:contentDescription="Vault Icon" />
+            android:contentDescription="@string/st_Autofill_VaultIcon" />
     </FrameLayout>
 
     <LinearLayout
@@ -55,7 +55,7 @@
         android:id="@+id/autofill_tag"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="VAULT"
+        android:text="@string/st_Autofill_VaultLabel"
         android:textColor="#D0BCFF"
         android:textSize="8sp"
         android:textStyle="bold"

@@ -69,6 +69,8 @@ import com.frerox.toolz.BuildConfig
 import com.frerox.toolz.R
 import com.frerox.toolz.data.dashboard.DashboardDensity
 import com.frerox.toolz.ui.components.*
+import com.frerox.toolz.ui.screens.AppLanguages
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
@@ -280,14 +282,9 @@ fun SettingsScreen(
     if (showDevWarningDialog) {
         AlertDialog(
             onDismissRequest = { showDevWarningDialog = false },
-            title = { Text("Enable Developer Mode?", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.st_Settings_DevDialog_Title), fontWeight = FontWeight.Bold) },
             text = {
-                Text(
-                    "• Opens a local sandbox console with fixture data, diagnostics and logcat.\n" +
-                        "• Sandboxes never write to your real tools, network, files or sensors.\n" +
-                        "• Crash tests can close the app; database maintenance can delete rows.\n" +
-                        "• Sandboxes switch off automatically after every app update."
-                )
+                Text(stringResource(R.string.st_Settings_DevDialog_Body))
             },
             confirmButton = {
                 Button(
@@ -299,14 +296,14 @@ fun SettingsScreen(
                                 onNavigateToDeveloperMode()
                             } else {
                                 scope.launch {
-                                    snackbarHostState.showSnackbar("Could not enable Developer Mode")
+                                    snackbarHostState.showSnackbar(context.getString(R.string.st_Settings_DevEnableFailed))
                                 }
                             }
                         }
                     },
                     shape = RoundedCornerShape(16.dp)
                 ) {
-                    Text("Turn on", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.st_Settings_DevDialog_TurnOn), fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
@@ -314,7 +311,7 @@ fun SettingsScreen(
                     vibrationManager?.vibrateClick()
                     showDevWarningDialog = false
                 }) {
-                    Text("Cancel", fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.st_Common_Cancel), fontWeight = FontWeight.Medium)
                 }
             },
             shape = RoundedCornerShape(40.dp),
@@ -396,7 +393,10 @@ fun SettingsScreen(
                             if (matches(searchQuery, "profile", "name", "explorer", "identity")) {
                                 SettingsItem(
                                     title = stringResource(R.string.st_SettingsScreen_e1f2),
-                                    subtitle = "Name: ${userName.ifBlank { "Explorer" }}",
+                                    subtitle = stringResource(
+                                        R.string.st_Settings_Profile_NameSubtitle,
+                                        userName.ifBlank { stringResource(R.string.st_Settings_Profile_NameFallback) }
+                                    ),
                                     icon = Icons.Rounded.Badge
                                 ) {
                                     OutlinedTextField(
@@ -523,8 +523,8 @@ fun SettingsScreen(
                             }
                             if (matches(searchQuery, "auto", "offline", "automatic", "network", "connection")) {
                                 SettingsToggleItem(
-                                    title = "Auto-offline mode",
-                                    subtitle = "Switch to offline automatically when connection is lost. Off = only manual Offline Mode switches state.",
+                                    title = stringResource(R.string.st_Settings_AutoOffline_Title),
+                                    subtitle = stringResource(R.string.st_Settings_AutoOffline_Desc),
                                     icon = Icons.Rounded.Sync,
                                     checked = autoOfflineEnabled,
                                     onCheckedChange = { viewModel.setAutoOfflineEnabled(it) }
@@ -544,8 +544,8 @@ fun SettingsScreen(
                                     val aiMonitoring by viewModel.aiClipboardMonitoringEnabled.collectAsState(initial = false)
                                     val clipboardAi by viewModel.clipboardAiEnabled.collectAsState(initial = true)
                                     SettingsToggleItem(
-                                        title = "Clipboard AI",
-                                        subtitle = "Show Summarize, AI badges and semantic search in Clipboard. Turn off to hide all clipboard AI.",
+                                        title = stringResource(R.string.st_Settings_ClipboardAi_Title),
+                                        subtitle = stringResource(R.string.st_Settings_ClipboardAi_Desc),
                                         icon = Icons.Rounded.ContentPaste,
                                         checked = clipboardAi,
                                         onCheckedChange = { viewModel.setClipboardAiEnabled(it) },
@@ -613,13 +613,13 @@ fun SettingsScreen(
                         ) {
                             // ── Home & Grid ──
                             if (matches(searchQuery, "home", "layout", "view", "dashboard", "style", "grid", "density", "tools", "names", "labels", "recent", "quick notes", "rows", "stats", "battery", "storage", "info")) {
-                                HudGroupHeader("HOME & GRID")
+                                HudGroupHeader(stringResource(R.string.st_Settings_Home_Group))
                             }
 
                             if (matches(searchQuery, "home", "layout", "view", "dashboard", "style", "grid", "density", "tools", "names", "labels")) {
                                 SettingsItem(
-                                    title = "Grid density",
-                                    subtitle = "Dense: 1×1 app tiles · Mixed: balanced · Large: 2×2 tiles",
+                                    title = stringResource(R.string.st_Settings_GridDensity_Title),
+                                    subtitle = stringResource(R.string.st_Settings_GridDensity_Desc),
                                     icon = Icons.Rounded.GridView
                                 ) {
                                     Row(
@@ -645,7 +645,7 @@ fun SettingsScreen(
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Text(
-                                                        text = DashboardDensity.label(density),
+                                                        text = stringResource(DashboardDensity.labelRes(density)),
                                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                                         style = MaterialTheme.typography.labelMedium,
                                                         color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
@@ -658,8 +658,8 @@ fun SettingsScreen(
                                 }
 
                                 SettingsToggleItem(
-                                    title = "Tool names on small tiles",
-                                    subtitle = "Show labels under 1×1 tools. Long names scroll.",
+                                    title = stringResource(R.string.st_Settings_ToolNames_Title),
+                                    subtitle = stringResource(R.string.st_Settings_ToolNames_Desc),
                                     icon = Icons.Rounded.TextFields,
                                     checked = dashboardShowToolLabels,
                                     onCheckedChange = { viewModel.setDashboardShowToolLabels(it) }
@@ -668,8 +668,12 @@ fun SettingsScreen(
 
                             if (matches(searchQuery, "recent", "quick notes", "home", "dashboard", "sections", "visibility", "rows", "tools")) {
                                     SettingsItem(
-                                        title = "Recent tools rows",
-                                        subtitle = "Display $recentToolsRows ${if (recentToolsRows == 1) "row" else "rows"} in Home & Grid mode",
+                                        title = stringResource(R.string.st_Settings_RecentRows_Title),
+                                        subtitle = stringResource(
+                                            if (recentToolsRows == 1) R.string.st_Settings_RecentRows_Desc_Single
+                                            else R.string.st_Settings_RecentRows_Desc_Plural,
+                                            recentToolsRows
+                                        ),
                                         icon = Icons.Rounded.ViewAgenda
                                     ) {
                                         Row(
@@ -695,7 +699,11 @@ fun SettingsScreen(
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
                                                         Text(
-                                                            text = "$rows ${if (rows == 1) "Row" else "Rows"}",
+                                                            text = stringResource(
+                                                                if (rows == 1) R.string.st_Settings_Rows_Single
+                                                                else R.string.st_Settings_Rows_Plural,
+                                                                rows
+                                                            ),
                                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                                             style = MaterialTheme.typography.labelMedium,
                                                             color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
@@ -710,7 +718,7 @@ fun SettingsScreen(
 
                             // ── Smart Pill & Recommendations ──
                             if (matches(searchQuery, "pill", "smart", "overlay", "todo", "focus", "fill", "hud", "featured", "for you", "recommendations")) {
-                                HudGroupHeader("SMART PILL & FOR YOU")
+                                HudGroupHeader(stringResource(R.string.st_Settings_Pill_Group))
                             }
 
                             if (matches(searchQuery, "pill", "smart", "overlay", "todo", "focus", "fill", "hud")) {
@@ -731,8 +739,8 @@ fun SettingsScreen(
                                         pillActionsEnabled,
                                     ).count { it }
                                     SettingsItem(
-                                        title = "Pill Studio",
-                                        subtitle = "$pillIntegrationCount of 13 live modules active",
+                                        title = stringResource(R.string.st_Settings_PillStudio_Title),
+                                        subtitle = stringResource(R.string.st_Settings_PillStudio_Desc, pillIntegrationCount),
                                         icon = Icons.Rounded.Tune,
                                         onClick = {
                                             vibrationManager?.vibrateClick()
@@ -744,23 +752,23 @@ fun SettingsScreen(
 
                             if (matches(searchQuery, "featured", "for you", "recommendations", "homes")) {
                                 SettingsToggleItem(
-                                    title = "Featured (For You)",
-                                    subtitle = "On-device routine engine that suggests timely tools",
+                                    title = stringResource(R.string.st_Settings_Featured_Title),
+                                    subtitle = stringResource(R.string.st_Settings_Featured_Desc),
                                     icon = Icons.Rounded.AutoAwesome,
                                     checked = featuredEngineEnabled,
                                     onCheckedChange = { viewModel.setFeaturedEngineEnabled(it) }
                                 )
                                 if (featuredEngineEnabled) {
                                     SettingsToggleItem(
-                                        title = "Show suggestion reasons",
-                                        subtitle = "Display why a tool is featured",
+                                        title = stringResource(R.string.st_Settings_FeaturedShowReasons_Title),
+                                        subtitle = stringResource(R.string.st_Settings_FeaturedShowReasons_Desc),
                                         icon = Icons.Rounded.Info,
                                         checked = featuredShowReasons,
                                         onCheckedChange = { viewModel.setFeaturedShowReasons(it) }
                                     )
                                     SettingsItem(
-                                        title = "Reset learned habits",
-                                        subtitle = "Clear local usage history used by Featured",
+                                        title = stringResource(R.string.st_Settings_FeaturedReset_Title),
+                                        subtitle = stringResource(R.string.st_Settings_FeaturedReset_Desc),
                                         icon = Icons.Rounded.RestartAlt,
                                         onClick = {
                                             vibrationManager?.vibrateClick()
@@ -772,30 +780,36 @@ fun SettingsScreen(
 
                             // ── Chrome, Sections & Popups ──
                             if (matches(searchQuery, "status", "greeting", "hero", "dashboard", "control", "bar", "sections", "offline", "online", "popup", "overlay", "transition", "banner", "hud")) {
-                                HudGroupHeader("CHROME, SECTIONS & POPUPS")
+                                HudGroupHeader(stringResource(R.string.st_Settings_Chrome_Group))
                             }
 
                             if (matches(searchQuery, "status", "greeting", "hero", "dashboard", "control", "bar", "sections")) {
                                 SettingsToggleItem(
-                                    title = "Status bar",
-                                    subtitle = "Live activity & greeting above the control bar on Home",
+                                    title = stringResource(R.string.st_Settings_StatusBar_Title),
+                                    subtitle = stringResource(R.string.st_Settings_StatusBar_Desc),
                                     icon = Icons.Rounded.AutoAwesome,
                                     checked = dashboardStatusVisible,
                                     onCheckedChange = { viewModel.setDashboardStatusVisible(it) },
                                 )
+                                val controlBarLabels = mutableListOf<String>()
+                                for (controlBarId in dashboardControlBarItems) {
+                                    controlBarLabels += com.frerox.toolz.ui.screens.dashboard.ControlBarAction.fromId(controlBarId)
+                                        ?.let { stringResource(it.labelRes) } ?: controlBarId
+                                }
                                 SettingsItem(
-                                    title = "Control bar",
-                                    subtitle = "${dashboardControlBarItems.size} of 6 buttons · " +
-                                        dashboardControlBarItems.joinToString(", ") { id ->
-                                            com.frerox.toolz.ui.screens.dashboard.ControlBarAction.fromId(id)?.label ?: id
-                                        },
+                                    title = stringResource(R.string.st_Settings_ControlBar_Title),
+                                    subtitle = stringResource(
+                                        R.string.st_Settings_ControlBar_Desc,
+                                        dashboardControlBarItems.size,
+                                        controlBarLabels.joinToString(", ")
+                                    ),
                                     icon = Icons.Rounded.Tune,
                                     onClick = { showControlBarEditorInSettings = true },
                                 )
                                 if (dashboardSections.isNotEmpty()) {
                                     SettingsItem(
-                                        title = "Dashboard sections",
-                                        subtitle = "Show or hide sections without removing their tools",
+                                        title = stringResource(R.string.st_Settings_Sections_Title),
+                                        subtitle = stringResource(R.string.st_Settings_Sections_Desc),
                                         icon = Icons.Rounded.ViewAgenda,
                                     ) {
                                         Column(
@@ -840,8 +854,8 @@ fun SettingsScreen(
 
                             if (matches(searchQuery, "offline", "online", "popup", "overlay", "transition", "banner", "hud")) {
                                 SettingsToggleItem(
-                                    title = "Offline / Online popup",
-                                    subtitle = "Show the transition banner when connection changes",
+                                    title = stringResource(R.string.st_Settings_OfflinePopup_Title),
+                                    subtitle = stringResource(R.string.st_Settings_OfflinePopup_Desc),
                                     icon = Icons.Rounded.CloudOff,
                                     checked = offlinePopupEnabled,
                                     onCheckedChange = { viewModel.setOfflinePopupEnabled(it) }
@@ -850,7 +864,7 @@ fun SettingsScreen(
 
                             // ── Haptics & Feedback ──
                             if (matches(searchQuery, "vibration", "haptic", "intensity", "feedback", "tuner")) {
-                                HudGroupHeader("HAPTICS & FEEDBACK")
+                                HudGroupHeader(stringResource(R.string.st_Settings_Haptics_Group))
                                 SettingsToggleItem(
                                     title = stringResource(R.string.st_SettingsScreen_y3z5),
                                     subtitle = stringResource(R.string.st_SettingsScreen_a5b7),
@@ -862,7 +876,7 @@ fun SettingsScreen(
                                 if (hapticFeedback) {
                                     SettingsItem(
                                         title = stringResource(R.string.st_SettingsScreen_c7d9),
-                                        subtitle = "Fine-tune vibration strength & feel",
+                                        subtitle = stringResource(R.string.st_Settings_VibrationTuner_Desc),
                                         icon = Icons.Rounded.Tune
                                     ) {
                                         Column(modifier = Modifier.padding(top = 12.dp)) {
@@ -905,7 +919,7 @@ fun SettingsScreen(
                                 if (musicShakeToSkip) {
                                     SettingsItem(
                                         title = stringResource(R.string.st_SettingsScreen_s3t5),
-                                        subtitle = "Intensity: ${(musicShakeSensitivity * 100).toInt()}%",
+                                        subtitle = stringResource(R.string.st_Settings_ShakeIntensity_Desc, (musicShakeSensitivity * 100).toInt()),
                                         icon = Icons.Rounded.GraphicEq
                                     ) {
                                         ExpressiveSlider(
@@ -1051,7 +1065,7 @@ fun SettingsScreen(
                                 if (stepCounterEnabled) {
                                     SettingsItem(
                                         title = stringResource(R.string.st_SettingsScreen_c9d1),
-                                        subtitle = "Target: $stepGoal steps",
+                                        subtitle = stringResource(R.string.st_Settings_StepGoal_Desc, stepGoal),
                                         icon = Icons.Rounded.EmojiEvents
                                     ) {
                                         ExpressiveSlider(
@@ -1087,8 +1101,8 @@ fun SettingsScreen(
                             // App widgets are disabled entirely. One honest
                             // Coming soon row replaces every widget toggle.
                             SettingsItem(
-                                title = "App widgets",
-                                subtitle = "Coming soon",
+                                title = stringResource(R.string.st_Settings_AppWidgets_Title),
+                                subtitle = stringResource(R.string.st_Settings_ComingSoon),
                                 icon = Icons.Rounded.Widgets
                             )
                             return@SettingsExpandableSection
@@ -1133,8 +1147,8 @@ fun SettingsScreen(
                                 // ── General ──
                                 if (matches(searchQuery, "background", "ongoing", "persistent", "running", "purgeshot active", "caffeinate active", "toolz is running")) {
                                     SettingsToggleItem(
-                                        title = "Background notifications",
-                                        subtitle = "Ongoing status like Toolz running, PurgeShot, Caffeinate",
+                                        title = stringResource(R.string.st_Settings_BackgroundNotifications_Title),
+                                        subtitle = stringResource(R.string.st_Settings_BackgroundNotifications_Desc),
                                         icon = Icons.Rounded.NotificationsOff,
                                         checked = backgroundNotificationsEnabled,
                                         onCheckedChange = { viewModel.setBackgroundNotificationsEnabled(it) }
@@ -1142,8 +1156,8 @@ fun SettingsScreen(
                                 }
                                 if (matches(searchQuery, "whisper", "chat", "message", "friend", "push")) {
                                     SettingsToggleItem(
-                                        title = "Whisper notifications",
-                                        subtitle = "New messages and friend requests",
+                                        title = stringResource(R.string.st_Settings_WhisperNotifications_Title),
+                                        subtitle = stringResource(R.string.st_Settings_WhisperNotifications_Desc),
                                         icon = Icons.Rounded.Forum,
                                         checked = whisperNotificationsEnabled,
                                         onCheckedChange = { viewModel.setWhisperNotificationsEnabled(it) }
@@ -1189,8 +1203,8 @@ fun SettingsScreen(
                                 }
                                 if (matches(searchQuery, "voice", "recorder", "recording", "audio", "mic")) {
                                     SettingsToggleItem(
-                                        title = "Voice recorder",
-                                        subtitle = "Ongoing recording notification",
+                                        title = stringResource(R.string.st_Settings_VoiceRecorderNotifications_Title),
+                                        subtitle = stringResource(R.string.st_Settings_VoiceRecorderNotifications_Desc),
                                         icon = Icons.Rounded.Mic,
                                         checked = voiceRecordNotifications,
                                         onCheckedChange = { viewModel.setVoiceRecordNotifications(it) }
@@ -1245,8 +1259,8 @@ fun SettingsScreen(
                                 }
                                 if (matches(searchQuery, "backup", "restore", "save", "export")) {
                                     SettingsToggleItem(
-                                        title = "Backup alerts",
-                                        subtitle = "Success and failure reports for backups",
+                                        title = stringResource(R.string.st_Settings_BackupAlerts_Title),
+                                        subtitle = stringResource(R.string.st_Settings_BackupAlerts_Desc),
                                         icon = Icons.Rounded.Backup,
                                         checked = backupNotifications,
                                         onCheckedChange = { viewModel.setBackupNotifications(it) }
@@ -1265,8 +1279,8 @@ fun SettingsScreen(
                                 }
                                 if (matches(searchQuery, "caffeinate", "awake", "screen", "reminder", "coffee")) {
                                     SettingsToggleItem(
-                                        title = "Caffeinate Notifications",
-                                        subtitle = "Reminders and stop alerts (status follows Background toggle)",
+                                        title = stringResource(R.string.st_Settings_CaffeinateNotifications_Title),
+                                        subtitle = stringResource(R.string.st_Settings_CaffeinateNotifications_Desc),
                                         icon = Icons.Rounded.Coffee,
                                         checked = caffeinateNotificationsEnabled,
                                         onCheckedChange = { viewModel.setCaffeinateNotificationsEnabled(it) }
@@ -1274,8 +1288,8 @@ fun SettingsScreen(
                                 }
                                 if (matches(searchQuery, "purgeshot", "screenshot", "delete", "scheduled", "auto")) {
                                     SettingsToggleItem(
-                                        title = "PurgeShot",
-                                        subtitle = "Show notification when screenshot deletion is scheduled",
+                                        title = stringResource(R.string.st_Settings_PurgeShotNotifications_Title),
+                                        subtitle = stringResource(R.string.st_Settings_PurgeShotNotifications_Desc),
                                         icon = Icons.Rounded.ScreenshotMonitor,
                                         checked = purgeShotNotifications,
                                         onCheckedChange = { viewModel.setPurgeShotNotifications(it) }
@@ -1350,7 +1364,7 @@ fun SettingsScreen(
                                                 contentPadding = PaddingValues(horizontal = 8.dp)
                                             ) {
                                                 @Suppress("DEPRECATION")
-                                                Text("RESET", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                Text(stringResource(R.string.st_Settings_ResetDeviceInfo_Button), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -1372,67 +1386,42 @@ fun SettingsScreen(
                         }
                     }
 
-                    // 9. Section: LANGUAGES
+                    // 9. Section: LANGUAGE
                     if (
                         matches(
                             searchQuery,
+                            "language", "idioma", "langue", "lingua", "언어",
                             "English", "en", "Português (Brasil)", "pt-BR", "Español", "es", "Français", "fr",
+                            "Italiano", "it", "한국어", "ko",
                         )
                     ) StaggeredEntrance(index = 8) {
                         SettingsExpandableSection(
-                            title = "LANGUAGES",
+                            title = stringResource(R.string.st_Settings_Language_Title),
                             icon = Icons.Rounded.Language,
-                            isExpanded = expandedSection == "LANGUAGES" || searchQuery.isNotEmpty(),
-                            onExpandToggle = { expandedSection = if (expandedSection == "LANGUAGES") null else "LANGUAGES" }
+                            isExpanded = expandedSection == "LANGUAGE" || searchQuery.isNotEmpty(),
+                            onExpandToggle = { expandedSection = if (expandedSection == "LANGUAGE") null else "LANGUAGE" }
                         ) {
-                            val languages = listOf(
-                                Triple("English", "en", "🇺🇸"),
-                                Triple("Português (Brasil)", "pt-BR", "🇧🇷"),
-                                Triple("Español", "es", "🇪🇸"),
-                                Triple("Français", "fr", "🇫🇷")
-                            )
-
-                            languages.forEach { (name, code, flag) ->
-                                if (matches(searchQuery, name, code)) {
-                                    val isSelected = appLanguage == code
+                            val activeLabel = stringResource(R.string.st_Settings_Language_Active)
+                            AppLanguages.all.forEach { language ->
+                                if (matches(searchQuery, language.name, language.code)) {
+                                    val isSelected = appLanguage == language.code
                                     SettingsItem(
-                                        title = name,
-                                        subtitle = if (isSelected) "Active" else "Switch to $name",
-                                        icon = Icons.Rounded.Language
-                                    ) {
-                                        Surface(
-                                            onClick = {
+                                        title = language.name,
+                                        subtitle = if (isSelected) activeLabel
+                                            else stringResource(R.string.st_Settings_Language_Switch, language.name),
+                                        icon = Icons.Rounded.Language,
+                                        leadingEmoji = language.flag,
+                                        selected = isSelected,
+                                        selectedLabel = activeLabel,
+                                        onClick = {
+                                            if (!isSelected) {
                                                 vibrationManager?.vibrateSuccess()
-                                                viewModel.setAppLanguage(code)
-                                                val appLocale: LocaleListCompat = LocaleListCompat.forLanguageTags(code)
+                                                viewModel.setAppLanguage(language.code)
+                                                val appLocale: LocaleListCompat = LocaleListCompat.forLanguageTags(language.code)
                                                 AppCompatDelegate.setApplicationLocales(appLocale)
-                                            },
-                                            modifier = Modifier.fillMaxWidth().height(56.dp).padding(top = 8.dp).bouncyClick {},
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                                            border = if (!isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)) else null
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Text(flag, fontSize = 20.sp)
-                                                    Spacer(Modifier.width(12.dp))
-                                                    Text(
-                                                        name,
-                                                        fontWeight = FontWeight.Black,
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                                if (isSelected) {
-                                                    Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
-                                                }
                                             }
                                         }
-                                    }
+                                    )
                                 }
                             }
 
@@ -1564,23 +1553,24 @@ fun SettingsScreen(
                         )
                     ) StaggeredEntrance(index = 11) {
                         SettingsExpandableSection(
-                            title = "DEVELOPER",
+                            title = stringResource(R.string.st_Settings_Developer_Title),
                             icon = Icons.Rounded.BugReport,
                             isExpanded = expandedSection == "DEVELOPER" || searchQuery.isNotEmpty(),
                             onExpandToggle = { expandedSection = if (expandedSection == "DEVELOPER") null else "DEVELOPER" }
                         ) {
                             if (matches(searchQuery, "developer", "dev", "debug", "fixture", "test", "sandbox", "console", "logcat")) {
                                 SettingsToggleItem(
-                                    title = "Developer Mode",
+                                    title = stringResource(R.string.st_Settings_Developer_ModeTitle),
                                     subtitle = if (developerModeEnabled) {
                                         if (devActiveSpoofs == 0) {
-                                            "On · console unlocked"
+                                            stringResource(R.string.st_Settings_Developer_On)
+                                        } else if (devActiveSpoofs == 1) {
+                                            stringResource(R.string.st_Settings_Developer_OnOne, devActiveSpoofs)
                                         } else {
-                                            val suffix = if (devActiveSpoofs == 1) "sandbox" else "sandboxes"
-                                            "On · $devActiveSpoofs $suffix active · console unlocked"
+                                            stringResource(R.string.st_Settings_Developer_OnPlural, devActiveSpoofs)
                                         }
                                     } else {
-                                        "Off · local console locked"
+                                        stringResource(R.string.st_Settings_Developer_Off)
                                     },
                                     icon = Icons.Rounded.BugReport,
                                     checked = developerModeEnabled,
@@ -1592,7 +1582,7 @@ fun SettingsScreen(
                                             viewModel.setDeveloperModeEnabled(false) { success ->
                                                 if (!success) {
                                                     scope.launch {
-                                                        snackbarHostState.showSnackbar("Could not turn off Developer Mode")
+                                                        snackbarHostState.showSnackbar(context.getString(R.string.st_Settings_DevDisableFailed))
                                                     }
                                                 }
                                             }
@@ -1601,8 +1591,8 @@ fun SettingsScreen(
                                 )
                                 if (developerModeEnabled) {
                                     SettingsItem(
-                                        title = "Developer console",
-                                        subtitle = "Sandboxes, diagnostics, logcat, screen launcher — local only",
+                                        title = stringResource(R.string.st_Settings_Developer_ConsoleTitle),
+                                        subtitle = stringResource(R.string.st_Settings_Developer_ConsoleDesc),
                                         icon = Icons.Rounded.Terminal,
                                         onClick = {
                                             vibrationManager?.vibrateClick()
@@ -1668,13 +1658,15 @@ fun SettingsScreen(
 
                     // 12. Section: ABOUT
                     if (matches(searchQuery)) StaggeredEntrance(index = 12) {
+                        val sandboxesSuffix = stringResource(R.string.st_Settings_VersionSandboxes)
+                        val developerModeSuffix = stringResource(R.string.st_Settings_VersionDeveloperMode)
                         AboutSection(
                             onCheckUpdate = onNavigateToUpdate,
                             onNewsClick = onNavigateToNews,
                             // Mirrors the console state: "V1.2.0 · Sandboxes · Developer Mode".
                             statusSuffix = buildString {
-                                if (developerModeEnabled && devActiveSpoofs > 0) append(" · Sandboxes")
-                                if (developerModeEnabled) append(" · Developer Mode")
+                                if (developerModeEnabled && devActiveSpoofs > 0) append(sandboxesSuffix)
+                                if (developerModeEnabled) append(developerModeSuffix)
                             },
                         )
                     }
@@ -1741,7 +1733,7 @@ fun AdvancedThemeDialog(
                 }
 
                 Text(
-                    "ADVANCED THEME",
+                    stringResource(R.string.st_Settings_AdvancedTheme_Title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 1.sp
@@ -1749,14 +1741,14 @@ fun AdvancedThemeDialog(
 
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     ThemeHexInput(
-                        label = "PRIMARY COLOR",
+                        label = stringResource(R.string.st_Settings_AdvancedTheme_Primary),
                         value = primaryHex,
                         onValueChange = { primaryHex = it },
                         accentColor = parseHexSafe(primaryHex, Color(currentPrimary))
                     )
 
                     ThemeHexInput(
-                        label = "SECONDARY COLOR",
+                        label = stringResource(R.string.st_Settings_AdvancedTheme_Secondary),
                         value = secondaryHex,
                         onValueChange = { secondaryHex = it },
                         accentColor = parseHexSafe(secondaryHex, Color(currentSecondary))
@@ -1775,7 +1767,7 @@ fun AdvancedThemeDialog(
                         modifier = Modifier.weight(1f).height(56.dp),
                         shape = RoundedCornerShape(20.dp)
                     ) {
-                        Text("CANCEL", fontWeight = FontWeight.Black)
+                        Text(stringResource(R.string.st_Common_Cancel), fontWeight = FontWeight.Black)
                     }
 
                     Button(
@@ -1790,7 +1782,7 @@ fun AdvancedThemeDialog(
                         shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                     ) {
-                        Text("APPLY", fontWeight = FontWeight.Black)
+                        Text(stringResource(R.string.st_Settings_AdvancedTheme_Apply), fontWeight = FontWeight.Black)
                     }
                 }
             }
@@ -2348,7 +2340,7 @@ fun HapticTuner(
 
         if (noAmplitudeControl) {
             Text(
-                "This device only supports on and off vibration, so the preview uses duration instead of strength.",
+                stringResource(R.string.st_Settings_HapticTuner_NoAmplitude),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
@@ -2363,26 +2355,26 @@ fun SettingsScreenPreview() {
         Surface(color = Color(0xFF121212)) {
             Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                 SettingsExpandableSection(
-                    title = "App Skin",
+                    title = stringResource(R.string.st_Settings_Preview_AppSkin),
                     icon = Icons.Rounded.Palette,
                     isExpanded = true,
                     onExpandToggle = {}
                 ) {
                     SettingsToggleItem(
-                        title = "Performance Mode",
-                        subtitle = "Disable blur and high-frequency animations",
+                        title = stringResource(R.string.st_Settings_Preview_PerformanceMode),
+                        subtitle = stringResource(R.string.st_Settings_Preview_PerformanceMode_Desc),
                         icon = Icons.Rounded.Speed,
                         checked = true,
                         onCheckedChange = {}
                     )
                     SettingsItem(
-                        title = "Appearance Mode",
-                        subtitle = "Current: system",
+                        title = stringResource(R.string.st_Settings_Preview_AppearanceMode),
+                        subtitle = stringResource(R.string.st_Settings_Preview_AppearanceMode_Desc),
                         icon = Icons.Rounded.DarkMode
                     )
                     SettingsItem(
-                        title = "Widget Styling",
-                        subtitle = "Customize home screen widgets",
+                        title = stringResource(R.string.st_Settings_Preview_WidgetStyling),
+                        subtitle = stringResource(R.string.st_Settings_Preview_WidgetStyling_Desc),
                         icon = Icons.Rounded.SettingsSuggest
                     )
                 }
@@ -2444,6 +2436,10 @@ fun SettingsItem(
     subtitle: String,
     icon: ImageVector,
     onClick: (() -> Unit)? = null,
+    selected: Boolean = false,
+    selectedLabel: String? = null,
+    leadingEmoji: String? = null,
+    // Last so existing trailing-lambda call sites bind to extraContent.
     extraContent: @Composable (ColumnScope.() -> Unit)? = null
 ) {
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
@@ -2468,7 +2464,15 @@ fun SettingsItem(
                         color = Color.White.copy(alpha = 0.12f)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            if (leadingEmoji != null) {
+                                Text(
+                                    leadingEmoji,
+                                    fontSize = 20.sp,
+                                    modifier = Modifier.clearAndSetSemantics {}
+                                )
+                            } else {
+                                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -2477,7 +2481,9 @@ fun SettingsItem(
                         @Suppress("DEPRECATION")
                         Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), fontWeight = FontWeight.Medium)
                     }
-                    if (onClick != null) {
+                    if (selected) {
+                        Icon(Icons.Rounded.CheckCircle, selectedLabel, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    } else if (onClick != null) {
                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
                     }
                 }
@@ -2493,8 +2499,13 @@ fun SettingsItem(
             modifier = Modifier.fillMaxWidth(),
             enabled = onClick != null,
             shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f))
+            color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
+            border = BorderStroke(
+                if (selected) 1.5.dp else 1.dp,
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f)
+            )
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
@@ -2507,7 +2518,15 @@ fun SettingsItem(
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            if (leadingEmoji != null) {
+                                Text(
+                                    leadingEmoji,
+                                    fontSize = 20.sp,
+                                    modifier = Modifier.clearAndSetSemantics {}
+                                )
+                            } else {
+                                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -2516,7 +2535,9 @@ fun SettingsItem(
                         @Suppress("DEPRECATION")
                         Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), fontWeight = FontWeight.Medium)
                     }
-                    if (onClick != null) {
+                    if (selected) {
+                        Icon(Icons.Rounded.CheckCircle, selectedLabel, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    } else if (onClick != null) {
                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
                     }
                 }

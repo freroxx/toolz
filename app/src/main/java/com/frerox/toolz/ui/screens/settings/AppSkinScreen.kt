@@ -203,7 +203,7 @@ fun AppSkinScreen(
                 // modal), so restoring the preset alone is the full undo —
                 // a second shape call raced the preset call in the ViewModel.
                 viewModel.setAppIconPresetId(prevPreset)
-                Toast.makeText(pinContext, "Icon change undone", Toast.LENGTH_SHORT).show()
+                Toast.makeText(pinContext, pinContext.getString(R.string.st_Onboarding_IconUndone), Toast.LENGTH_SHORT).show()
             },
         )
     }
@@ -213,8 +213,8 @@ fun AppSkinScreen(
     // silently swapping the alias under the foreground task.
     pendingLiquidGlass?.let { newEnabled ->
         IconChangeRestartDialog(
-            title = if (newEnabled) "Liquid Glass enabled" else "Liquid Glass disabled",
-            message = "Restart Toolz so your launcher updates the home screen icon.",
+            title = stringResource(if (newEnabled) R.string.st_AppSkin_LiquidGlassEnabled else R.string.st_AppSkin_LiquidGlassDisabled),
+            message = stringResource(R.string.st_AppSkin_RestartIconMessage),
             onConfirmRestart = {
                 pendingLiquidGlass = null
                 scope.launch {
@@ -225,7 +225,7 @@ fun AppSkinScreen(
             onCancelUndo = {
                 pendingLiquidGlass = null
                 viewModel.setLiquidGlassModeEnabled(!newEnabled)
-                Toast.makeText(pinContext, "Liquid Glass change undone", Toast.LENGTH_SHORT).show()
+                Toast.makeText(pinContext, pinContext.getString(R.string.st_AppSkin_LiquidGlassUndone), Toast.LENGTH_SHORT).show()
             },
         )
     }
@@ -346,7 +346,7 @@ fun AppSkinScreen(
                                 ),
                             )
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("Liquid Glass", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                                Text(stringResource(R.string.st_LiquidGlass_Title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
                                 Text(
                                     "${iconShapeLabel(shape).lowercase()} · Liquid Glass · 3D Gemstone",
                                     style = MaterialTheme.typography.bodyMedium,

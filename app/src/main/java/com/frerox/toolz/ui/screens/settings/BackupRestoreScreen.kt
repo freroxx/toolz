@@ -139,7 +139,7 @@ fun BackupRestoreScreen(
                     subtitle = stringResource(R.string.st_Backup_Subtitle),
                     navigationIcon = {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.st_SettingsScreen_u1v2))
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -191,7 +191,7 @@ fun BackupRestoreScreen(
                             ) {
                                 Icon(
                                     Icons.Rounded.Close,
-                                    contentDescription = "Dismiss",
+                                    contentDescription = stringResource(R.string.st_SearchScreen_ws_dl_dismiss),
                                     tint = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.size(18.dp),
                                 )

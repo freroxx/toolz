@@ -48,7 +48,7 @@
             android:id="@+id/notif_mode_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="STEADY BEAM"
+            android:text="@string/st_Flashlight_SteadyBeam"
             android:textSize="12sp"
             android:textStyle="bold"
             android:textColor="?android:attr/textColorPrimary"
@@ -80,7 +80,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:text="100%"
+                android:text="@string/st_Flashlight_PercentFull"
                 android:textSize="11sp"
                 android:textStyle="bold"
                 android:textColor="?android:attr/textColorSecondary" />
@@ -95,7 +95,7 @@
         android:layout_marginStart="10dp"
         android:src="@drawable/ic_notif_power_on"
         android:background="?android:attr/selectableItemBackgroundBorderless"
-        android:contentDescription="Toggle flashlight"
+        android:contentDescription="@string/st_Flashlight_Toggle"
         android:padding="8dp"
         android:tint="?android:attr/textColorPrimary" />
 

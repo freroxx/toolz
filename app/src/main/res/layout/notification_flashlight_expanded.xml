@@ -48,7 +48,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Steady Beam"
+                android:text="@string/st_Flashlight_SteadyBeam"
                 android:textSize="15sp"
                 android:textStyle="bold"
                 android:textColor="?android:attr/textColorPrimary"
@@ -59,7 +59,7 @@
                 android:id="@+id/notif_exp_bright_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Intensity  100%"
+                android:text="@string/st_Flashlight_IntensityFull"
                 android:textSize="11sp"
                 android:textColor="?android:attr/textColorSecondary"
                 android:textStyle="bold" />
@@ -94,7 +94,7 @@
                 android:layout_weight="1"
                 android:src="@drawable/ic_notif_brightness_dn"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Decrease brightness"
+                android:contentDescription="@string/st_Flashlight_DecreaseBrightness"
                 android:padding="10dp"
                 android:tint="?android:attr/textColorPrimary" />
 
@@ -106,7 +106,7 @@
                 android:layout_weight="1.4"
                 android:src="@drawable/ic_notif_power_on"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Toggle flashlight"
+                android:contentDescription="@string/st_Flashlight_Toggle"
                 android:padding="8dp"
                 android:tint="?android:attr/textColorPrimary" />
 
@@ -118,7 +118,7 @@
                 android:layout_weight="1"
                 android:src="@drawable/ic_notif_brightness_up"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Increase brightness"
+                android:contentDescription="@string/st_Flashlight_IncreaseBrightness"
                 android:padding="10dp"
                 android:tint="?android:attr/textColorPrimary" />
 
@@ -139,7 +139,7 @@
                 android:layout_weight="1"
                 android:src="@drawable/ic_notif_cycle_mode"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Cycle mode"
+                android:contentDescription="@string/st_Flashlight_CycleMode"
                 android:padding="10dp"
                 android:tint="?android:attr/textColorSecondary" />
 
@@ -151,7 +151,7 @@
                 android:layout_weight="1"
                 android:src="@drawable/ic_notif_close"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Stop flashlight"
+                android:contentDescription="@string/st_Flashlight_Stop"
                 android:padding="10dp"
                 android:tint="?android:attr/textColorSecondary" />
         </LinearLayout>

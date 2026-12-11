@@ -17,6 +17,9 @@
 
 package com.frerox.toolz.ui.screens.dashboard
 
+import androidx.compose.ui.res.stringResource
+import com.frerox.toolz.R
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -171,7 +174,7 @@ fun DashboardStatusHero(
                     )
                     Spacer(Modifier.width(DashSpace.M))
                     Text(
-                        text = "Status bar hidden, tap to restore",
+                        text = stringResource(R.string.st_StatusHero_Hidden),
                         style = MaterialTheme.typography.labelLarge,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -180,7 +183,7 @@ fun DashboardStatusHero(
                 }
                 Icon(
                     imageVector = Icons.Rounded.Visibility,
-                    contentDescription = "Show status bar",
+                    contentDescription = stringResource(R.string.st_StatusHero_Show),
                     tint = cs.primary,
                     modifier = Modifier.size(20.dp),
                 )
@@ -289,12 +292,11 @@ fun DashboardStatusHero(
                 .fillMaxWidth()
                 .clip(DashShape.Tile)
                 .combinedClickable(
-                    onClickLabel = if (candidate.id == "privileged_setup") {
-                        "Open privileged access setup"
-                    } else {
-                        "Show next status"
-                    },
-                    onLongClickLabel = "Status bar options",
+                    onClickLabel = stringResource(
+                        if (candidate.id == "privileged_setup") R.string.st_StatusHero_OpenPrivileged
+                        else R.string.st_StatusHero_ShowNext
+                    ),
+                    onLongClickLabel = stringResource(R.string.st_StatusHero_Options),
                     onClick = {
                         if (!isEditMode) {
                             vibrationManager?.vibrateTick()
@@ -354,7 +356,7 @@ fun DashboardStatusHero(
                     Spacer(Modifier.width(DashSpace.M))
                     Icon(
                         imageVector = Icons.Rounded.Lock,
-                        contentDescription = "Fixed position",
+                        contentDescription = stringResource(R.string.st_StatusHero_FixedPosition),
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
@@ -367,7 +369,7 @@ fun DashboardStatusHero(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.VisibilityOff,
-                            contentDescription = "Hide status bar",
+                            contentDescription = stringResource(R.string.st_StatusHero_Hide),
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
@@ -386,7 +388,7 @@ fun DashboardStatusHero(
         ) {
             if (candidate.id == "privileged_setup") {
                 DropdownMenuItem(
-                    text = { Text("Set up privileged access") },
+                    text = { Text(stringResource(R.string.st_StatusHero_SetupPrivileged)) },
                     leadingIcon = { Icon(Icons.Rounded.AdminPanelSettings, null) },
                     onClick = {
                         menuExpanded = false
@@ -395,7 +397,7 @@ fun DashboardStatusHero(
                 )
             }
             DropdownMenuItem(
-                text = { Text("Hide status bar") },
+                text = { Text(stringResource(R.string.st_StatusHero_Hide)) },
                 leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
                 onClick = {
                     menuExpanded = false
@@ -403,7 +405,7 @@ fun DashboardStatusHero(
                 },
             )
             DropdownMenuItem(
-                text = { Text("Customize dashboard") },
+                text = { Text(stringResource(R.string.st_Dashboard_CustomizeDashboard)) },
                 leadingIcon = { Icon(Icons.Rounded.Tune, null) },
                 onClick = {
                     menuExpanded = false

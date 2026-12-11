@@ -42,6 +42,13 @@ object DashboardDensity {
         else -> "Mixed"
     }
 
+    @androidx.annotation.StringRes
+    fun labelRes(value: String): Int = when (sanitize(value)) {
+        DENSE -> com.frerox.toolz.R.string.st_Density_Dense
+        LARGE -> com.frerox.toolz.R.string.st_Density_Large
+        else -> com.frerox.toolz.R.string.st_Density_Mixed
+    }
+
     /**
      * Preferred span for a freshly seeded or reset item at the given density.
      */

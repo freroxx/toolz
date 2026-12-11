@@ -17,6 +17,9 @@
 
 package com.frerox.toolz.ui.screens.dashboard
 
+import androidx.compose.ui.res.stringResource
+import com.frerox.toolz.R
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -310,12 +313,12 @@ fun HomeManagerSheet(
                 val atHomeLimit = localHomes.size >= com.frerox.toolz.data.dashboard.DashboardLayoutRepository.MAX_HOMES
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Manage Homes",
+                        text = stringResource(R.string.st_Homes_Title),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "${localHomes.size}/${com.frerox.toolz.data.dashboard.DashboardLayoutRepository.MAX_HOMES} Homes · Drag handle to reorder",
+                        text = stringResource(R.string.st_Homes_CountHint, localHomes.size, com.frerox.toolz.data.dashboard.DashboardLayoutRepository.MAX_HOMES),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -331,7 +334,7 @@ fun HomeManagerSheet(
                 ) {
                     Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (atHomeLimit) "Max 6" else "New")
+                    Text(stringResource(if (atHomeLimit) R.string.st_Homes_MaxBadge else R.string.st_Homes_New))
                 }
             }
 
@@ -344,7 +347,7 @@ fun HomeManagerSheet(
             ) {
                 Box(Modifier.padding(bottom = 16.dp)) {
                     HomeEditorCard(
-                        heading = editingHome?.let { "Edit ${it.title}" } ?: "New home",
+                        heading = editingHome?.let { stringResource(R.string.st_Homes_EditHeading, it.title) } ?: stringResource(R.string.st_Homes_NewHeading),
                         isEditing = editingHome != null,
                         title = draftTitle,
                         onTitleChange = { draftTitle = it.take(MAX_TITLE_LENGTH) },
@@ -482,10 +485,10 @@ fun HomeManagerSheet(
                 ) {
                     Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Reset layout")
+                    Text(stringResource(R.string.st_Homes_ResetLayout))
                 }
                 Button(onClick = onDismiss, shape = DashShape.Card) {
-                    Text("Done")
+                    Text(stringResource(R.string.lw_done))
                 }
             }
         }
@@ -498,14 +501,14 @@ fun HomeManagerSheet(
             ?: destinations.firstOrNull()?.id
         AlertDialog(
             onDismissRequest = { deleteDialogHome = null },
-            title = { Text("Delete \"${homeToDelete.title}\"?") },
+            title = { Text(stringResource(R.string.st_Homes_DeleteQuestion, homeToDelete.title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("This Home has $count ${if (count == 1) "item" else "items"}. Move them to another Home or delete everything.")
+                    Text(stringResource(if (count == 1) R.string.st_Homes_DeleteBodyOne else R.string.st_Homes_DeleteBodyMany, count))
                     if (destinations.isNotEmpty()) {
-                        val destTitle = destinations.firstOrNull { it.id == chosenTarget }?.title ?: "another Home"
+                        val destTitle = destinations.firstOrNull { it.id == chosenTarget }?.title ?: stringResource(R.string.st_Homes_AnotherHome)
                         Text(
-                            text = "Move destination: $destTitle",
+                            text = stringResource(R.string.st_Homes_MoveDestination, destTitle),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -519,18 +522,18 @@ fun HomeManagerSheet(
                             onDeleteHomeWithMove(homeToDelete.id, chosenTarget)
                             deleteDialogHome = null
                         },
-                    ) { Text("Move items & delete") }
+                    ) { Text(stringResource(R.string.st_Homes_MoveItemsDelete)) }
                 }
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(onClick = { deleteDialogHome = null }) { Text("Cancel") }
+                    TextButton(onClick = { deleteDialogHome = null }) { Text(stringResource(R.string.st_Common_Cancel)) }
                     TextButton(
                         onClick = {
                             onDeleteHomeWithMove(homeToDelete.id, null)
                             deleteDialogHome = null
                         },
-                    ) { Text("Delete all", color = MaterialTheme.colorScheme.error) }
+                    ) { Text(stringResource(R.string.st_Homes_DeleteAll), color = MaterialTheme.colorScheme.error) }
                 }
             },
         )
@@ -563,6 +566,8 @@ private fun HomeRow(
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val moveUpLabel = stringResource(R.string.st_Homes_MoveUp)
+    val moveDownLabel = stringResource(R.string.st_Homes_MoveDown)
     val colors = MaterialTheme.colorScheme
     val accent = home.accentColorHex?.let { Color(it) } ?: colors.primary
 
@@ -603,8 +608,8 @@ private fun HomeRow(
             .bouncyClick { onOpen() }
             .semantics {
                 customActions = listOf(
-                    CustomAccessibilityAction("Move up") { onMove(-1); true },
-                    CustomAccessibilityAction("Move down") { onMove(1); true },
+                    CustomAccessibilityAction(moveUpLabel) { onMove(-1); true },
+                    CustomAccessibilityAction(moveDownLabel) { onMove(1); true },
                 )
             },
     ) {
@@ -638,10 +643,16 @@ private fun HomeRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val defaultPrefix = stringResource(R.string.st_Homes_DefaultPrefix)
+                val activePrefix = stringResource(R.string.st_Homes_ActivePrefix)
+                val itemCountText = stringResource(
+                    if (itemCount == 1) R.string.st_Homes_ItemCountOne else R.string.st_Homes_ItemCountMany,
+                    itemCount
+                )
                 val meta = buildString {
-                    if (home.isDefault) append("Default · ")
-                    if (selected) append("Active · ")
-                    append("$itemCount ${if (itemCount == 1) "item" else "items"}")
+                    if (home.isDefault) append(defaultPrefix)
+                    if (selected) append(activePrefix)
+                    append(itemCountText)
                 }
                 Text(
                     text = meta,
@@ -662,7 +673,7 @@ private fun HomeRow(
             ) { armed ->
                 if (armed) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = onDisarmDelete) { Text("Cancel") }
+                        TextButton(onClick = onDisarmDelete) { Text(stringResource(R.string.st_Common_Cancel)) }
                         FilledTonalButton(
                             onClick = onDelete,
                             shape = DashShape.Tile,
@@ -670,20 +681,20 @@ private fun HomeRow(
                                 containerColor = colors.errorContainer,
                                 contentColor = colors.onErrorContainer,
                             ),
-                        ) { Text("Delete") }
+                        ) { Text(stringResource(R.string.lw_delete)) }
                     }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box {
                             IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
-                                Icon(Icons.Rounded.MoreVert, "More actions for ${home.title}", modifier = Modifier.size(20.dp))
+                                Icon(Icons.Rounded.MoreVert, stringResource(R.string.st_Homes_MoreActionsCd, home.title), modifier = Modifier.size(20.dp))
                             }
                             DropdownMenu(
                                 expanded = menuExpanded,
                                 onDismissRequest = { menuExpanded = false },
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("Edit") },
+                                    text = { Text(stringResource(R.string.st_Homes_Edit)) },
                                     leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                                     onClick = {
                                         menuExpanded = false
@@ -691,7 +702,7 @@ private fun HomeRow(
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Duplicate") },
+                                    text = { Text(stringResource(R.string.st_Homes_Duplicate)) },
                                     leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
                                     onClick = {
                                         menuExpanded = false
@@ -700,7 +711,7 @@ private fun HomeRow(
                                 )
                                 if (!home.isDefault) {
                                     DropdownMenuItem(
-                                        text = { Text("Set as default") },
+                                        text = { Text(stringResource(R.string.st_Homes_SetDefault)) },
                                         leadingIcon = { Icon(Icons.Rounded.Star, null) },
                                         onClick = {
                                             menuExpanded = false
@@ -709,7 +720,7 @@ private fun HomeRow(
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = { Text("Reset this Home") },
+                                    text = { Text(stringResource(R.string.st_Homes_ResetThisHome)) },
                                     leadingIcon = { Icon(Icons.Rounded.RestartAlt, null) },
                                     onClick = {
                                         menuExpanded = false
@@ -718,7 +729,7 @@ private fun HomeRow(
                                 )
                                 if (deletable) {
                                     DropdownMenuItem(
-                                        text = { Text("Delete", color = colors.error) },
+                                        text = { Text(stringResource(R.string.lw_delete), color = colors.error) },
                                         leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = colors.error) },
                                         onClick = {
                                             menuExpanded = false
@@ -737,7 +748,7 @@ private fun HomeRow(
                         ) {
                             Icon(
                                 Icons.Rounded.DragHandle,
-                                contentDescription = "Reorder ${home.title}",
+                                contentDescription = stringResource(R.string.st_Homes_ReorderCd, home.title),
                                 tint = if (lifted) accent else colors.onSurfaceVariant,
                                 modifier = Modifier.size(24.dp),
                             )
@@ -792,12 +803,13 @@ private fun HomeEditorCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     val templates = listOf(
-                        Triple("Time", "schedule", homeAccentPalette[0]),
-                        Triple("Media", "music", homeAccentPalette[2]),
-                        Triple("Utilities", "construction", homeAccentPalette[4]),
-                        Triple("System", "system", homeAccentPalette[5]),
+                        Triple(R.string.st_Homes_TemplateTime, "schedule", homeAccentPalette[0]),
+                        Triple(R.string.st_Homes_TemplateMedia, "music", homeAccentPalette[2]),
+                        Triple(R.string.st_Homes_TemplateUtilities, "construction", homeAccentPalette[4]),
+                        Triple(R.string.st_Homes_TemplateSystem, "system", homeAccentPalette[5]),
                     )
-                    templates.forEach { (tplTitle, tplIcon, tplColor) ->
+                    templates.forEach { (tplTitleRes, tplIcon, tplColor) ->
+                        val tplTitle = stringResource(tplTitleRes)
                         androidx.compose.material3.AssistChip(
                             onClick = {
                                 onTitleChange(tplTitle)
@@ -809,7 +821,7 @@ private fun HomeEditorCard(
                     }
                     androidx.compose.material3.AssistChip(
                         onClick = onDuplicateCurrent,
-                        label = { Text("Copy current") },
+                        label = { Text(stringResource(R.string.st_Homes_CopyCurrent)) },
                         leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp)) },
                     )
                 }
@@ -818,8 +830,8 @@ private fun HomeEditorCard(
             OutlinedTextField(
                 value = title,
                 onValueChange = onTitleChange,
-                label = { Text("Home name") },
-                placeholder = { Text("Work, Morning, Focus…") },
+                label = { Text(stringResource(R.string.st_Homes_NameLabel)) },
+                placeholder = { Text(stringResource(R.string.st_Homes_NamePlaceholder)) },
                 leadingIcon = {
                     Icon(DashboardIconCatalog.resolve(iconKey), contentDescription = null, tint = tint)
                 },
@@ -837,7 +849,7 @@ private fun HomeEditorCard(
 
             Spacer(Modifier.height(16.dp))
             Text(
-                text = "Icon",
+                text = stringResource(R.string.st_Homes_IconLabel),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -881,7 +893,7 @@ private fun HomeEditorCard(
 
             Spacer(Modifier.height(16.dp))
             Text(
-                text = "Accent color",
+                text = stringResource(R.string.st_Homes_AccentColorLabel),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -905,14 +917,14 @@ private fun HomeEditorCard(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onCancel) { Text("Cancel") }
+                TextButton(onClick = onCancel) { Text(stringResource(R.string.st_Common_Cancel)) }
                 Spacer(Modifier.width(8.dp))
                 Button(
                     onClick = onSubmit,
                     enabled = title.isNotBlank(),
                     shape = DashShape.Tile,
                 ) {
-                    Text(if (isEditing) "Save changes" else "Create home")
+                    Text(stringResource(if (isEditing) R.string.st_Actions_SaveChanges else R.string.st_Homes_CreateHome))
                 }
             }
         }
@@ -947,7 +959,7 @@ private fun AccentSwatch(
             enter = scaleIn(spring(Spring.DampingRatioMediumBouncy)) + fadeIn(),
             exit = scaleOut() + fadeOut(),
         ) {
-            Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.st_Homes_Selected), tint = Color.White, modifier = Modifier.size(18.dp))
         }
     }
 }

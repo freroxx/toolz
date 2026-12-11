@@ -41,7 +41,7 @@
                 android:id="@+id/iv_badge_icon"
                 android:layout_width="14dp"
                 android:layout_height="14dp"
-                android:contentDescription="Icon"
+                android:contentDescription="@string/st_CleanerOverlay_Icon"
                 android:src="@drawable/ic_shortcut_file_cleaner"
                 android:tint="#7BA7F7" />
 
@@ -51,7 +51,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:letterSpacing="0.08"
-                android:text="TOOLZ CACHE CLEANER"
+                android:text="@string/st_CleanerOverlay_Title"
                 android:textColor="#7BA7F7"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -64,7 +64,7 @@
             android:layout_height="64dp"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="20dp"
-            android:contentDescription="App Icon" />
+            android:contentDescription="@string/st_CleanerOverlay_AppIcon" />
 
         <!-- App Title -->
         <TextView
@@ -75,7 +75,7 @@
             android:ellipsize="end"
             android:gravity="center"
             android:maxLines="1"
-            android:text="App Name"
+            android:text="@string/st_CleanerOverlay_AppName"
             android:textColor="#FFFFFF"
             android:textSize="20sp"
             android:textStyle="bold" />
@@ -87,7 +87,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:gravity="center"
-            android:text="Clearing cache…"
+            android:text="@string/st_CleanerOverlay_Clearing"
             android:textColor="#98A2B3"
             android:textSize="13sp" />
 
@@ -108,7 +108,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:gravity="center"
-            android:text="Preparing…"
+            android:text="@string/st_CleanerOverlay_Preparing"
             android:textColor="#667085"
             android:textSize="11sp" />
 
@@ -124,7 +124,7 @@
             <ImageView
                 android:layout_width="13dp"
                 android:layout_height="13dp"
-                android:contentDescription="Lock"
+                android:contentDescription="@string/st_CleanerOverlay_Lock"
                 android:src="@android:drawable/ic_lock_lock"
                 android:tint="#667085" />
 
@@ -132,7 +132,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
-                android:text="Touches paused to protect cleaning"
+                android:text="@string/st_CleanerOverlay_TouchesPaused"
                 android:textColor="#667085"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -145,7 +145,7 @@
             android:layout_marginTop="22dp"
             android:background="@drawable/bg_cleaner_overlay_btn_filled"
             android:letterSpacing="0.03"
-            android:text="Stop &amp; Exit"
+            android:text="@string/st_CleanerOverlay_StopExit"
             android:textColor="#FFFFFF"
             android:textSize="14sp"
             android:textStyle="bold" />

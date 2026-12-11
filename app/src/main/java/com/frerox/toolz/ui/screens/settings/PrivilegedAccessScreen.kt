@@ -346,8 +346,8 @@ fun PrivilegedAccessScreen(
                 ToolSegmentRow(
                     shape = segmentShape(6, 7),
                     icon = Icons.Rounded.AdminPanelSettings,
-                    title = "Force app icon change",
-                    summary = "Re-apply the chosen icon and guarantee exactly one home-screen tile",
+                    title = stringResource(R.string.st_Privileged_ForceIconTitle),
+                    summary = stringResource(R.string.st_Privileged_ForceIconSummary),
                     checked = state.masterEnabled && (state.shizukuAuthorized || state.rootSuAvailable),
                     masterEnabled = state.masterEnabled,
                     onCheckedChange = {
@@ -358,7 +358,7 @@ fun PrivilegedAccessScreen(
                     },
                     onOpen = { haptic.click(); onOpenRoute(Screen.AppSkin.route) },
                     inlineActionLabel = if (state.masterEnabled && (state.shizukuAuthorized || state.rootSuAvailable)) {
-                        "Force apply"
+                        stringResource(R.string.st_Privileged_ForceApply)
                     } else null,
                     inlineActionBusy = state.busyAction == "force_icon",
                     onInlineAction = { haptic.click(); viewModel.forceApplyAppIcon() },
@@ -403,9 +403,9 @@ fun PrivilegedAccessScreen(
 
     if (state.iconRestartPrompt) {
         IconChangeRestartDialog(
-            title = "App icon applied",
-            message = "Restart Toolz so your launcher updates the home screen icon.",
-            cancelLabel = "Later",
+            title = stringResource(R.string.st_Privileged_IconAppliedTitle),
+            message = stringResource(R.string.st_AppSkin_RestartIconMessage),
+            cancelLabel = stringResource(R.string.st_Privileged_Later),
             onConfirmRestart = {
                 viewModel.dismissIconRestartPrompt()
                 restartToolzApp(context)

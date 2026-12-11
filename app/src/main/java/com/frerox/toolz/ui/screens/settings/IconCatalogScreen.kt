@@ -162,7 +162,7 @@ fun IconCatalogScreen(
                 pendingUndoPreset = null
                 pendingTargetPreset = null
                 viewModel.setAppIconPresetId(previousId)
-                Toast.makeText(pinContext, "Icon change undone", Toast.LENGTH_SHORT).show()
+                Toast.makeText(pinContext, pinContext.getString(R.string.st_Onboarding_IconUndone), Toast.LENGTH_SHORT).show()
             },
         )
     }
@@ -228,7 +228,7 @@ fun IconCatalogScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             // The glass preview always draws the official
                             // Liquid Glass mark, whatever preset is picked.
-                            Text("Liquid Glass", fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.st_LiquidGlass_Title), fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 "${iconShapeLabel(shape).lowercase()} · ${iconTagLabel(current.tag).lowercase()}",
                                 style = MaterialTheme.typography.bodySmall,

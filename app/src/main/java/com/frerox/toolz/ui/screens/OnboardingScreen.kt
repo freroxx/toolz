@@ -72,6 +72,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -99,6 +100,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LocationOn
@@ -509,10 +511,10 @@ fun OnboardingScreen(
 
     if (showIconRestartDialog) {
         IconChangeRestartDialog(
-            title = "App icon changed",
-            message = "It seems like you changed the app icon. Restart Toolz so your home screen updates, or undo to keep the default icon.",
-            confirmLabel = "Restart & launch",
-            cancelLabel = "Undo icon change",
+            title = stringResource(R.string.st_Onboarding_IconDialog_Title),
+            message = stringResource(R.string.st_Onboarding_IconDialog_Message),
+            confirmLabel = stringResource(R.string.st_Onboarding_IconDialog_Confirm),
+            cancelLabel = stringResource(R.string.st_Onboarding_IconDialog_Undo),
             onConfirmRestart = {
                 showIconRestartDialog = false
                 isFinishing = true
@@ -524,7 +526,7 @@ fun OnboardingScreen(
                 showIconRestartDialog = false
                 viewModel.updateIconPreset(IconCatalog.DEFAULT_ID)
                 viewModel.updateIconShape("OCTAGON")
-                Toast.makeText(context, "Icon change undone", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.st_Onboarding_IconUndone), Toast.LENGTH_SHORT).show()
                 isFinishing = true
                 viewModel.finishOnboarding()
             },
@@ -624,7 +626,7 @@ fun WelcomeStep(onNext: () -> Unit) {
 
         StaggeredEntrance(index = 2) {
             Text(
-                "Your device, fully orchestrated.",
+                stringResource(R.string.st_Onboarding_Welcome_Subtitle),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -641,18 +643,18 @@ fun WelcomeStep(onNext: () -> Unit) {
                 ) {
                     WelcomePillarRow(
                         icon = Icons.Rounded.Hub,
-                        title = "50+ precision tools",
-                        desc = "Time, media, sensors, PDFs, and system utilities in one app."
+                        title = stringResource(R.string.st_Onboarding_Welcome_Pillar1_Title),
+                        desc = stringResource(R.string.st_Onboarding_Welcome_Pillar1_Desc)
                     )
                     WelcomePillarRow(
                         icon = Icons.Rounded.Shield,
-                        title = "Private and offline-first",
-                        desc = "Core tools run on-device. Vaults and notes stay encrypted locally."
+                        title = stringResource(R.string.st_Onboarding_Welcome_Pillar2_Title),
+                        desc = stringResource(R.string.st_Onboarding_Welcome_Pillar2_Desc)
                     )
                     WelcomePillarRow(
                         icon = Icons.Rounded.Layers,
-                        title = "Built into Android",
-                        desc = "Quick Settings tiles, Living Widgets, and Material 3 Expressive motion."
+                        title = stringResource(R.string.st_Onboarding_Welcome_Pillar3_Title),
+                        desc = stringResource(R.string.st_Onboarding_Welcome_Pillar3_Desc)
                     )
                 }
             }
@@ -666,7 +668,7 @@ fun WelcomeStep(onNext: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().height(64.dp),
                 shape = ExtraLargeExpressiveShape
             ) {
-                Text("Set up Toolz", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Text(stringResource(R.string.st_Onboarding_Welcome_Setup), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                 Spacer(Modifier.width(10.dp))
                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, modifier = Modifier.size(20.dp))
             }
@@ -868,8 +870,15 @@ fun PersonaStep(
     onNext: () -> Unit
 ) {
     val themeOptions = listOf("LIGHT", "SYSTEM", "DARK")
-    val themeLabels = listOf("Light", "Auto", "Dark")
-    val surfaceLabels = listOf("M3 Expressive", "Liquid Glass")
+    val themeLabels = listOf(
+        stringResource(R.string.st_Onboarding_Theme_Light),
+        stringResource(R.string.st_Onboarding_Theme_Auto),
+        stringResource(R.string.st_Onboarding_Theme_Dark)
+    )
+    val surfaceLabels = listOf(
+        stringResource(R.string.st_Onboarding_Surface_M3),
+        stringResource(R.string.st_Onboarding_Surface_LiquidGlass)
+    )
     val scrollState = rememberScrollState()
 
     Column(
@@ -880,7 +889,10 @@ fun PersonaStep(
         verticalArrangement = Arrangement.Center
     ) {
         StaggeredEntrance(index = 0) {
-            SectionHeader(eyebrow = "Step 2 of 10", title = "Make it yours")
+            SectionHeader(
+                eyebrow = stringResource(R.string.st_Onboarding_Step2_Eyebrow),
+                title = stringResource(R.string.st_Onboarding_Persona_Title)
+            )
         }
 
         Spacer(Modifier.height(24.dp))
@@ -888,12 +900,12 @@ fun PersonaStep(
         StaggeredEntrance(index = 1) {
             ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(24.dp)) {
-                    CardEyebrow("Your name")
+                    CardEyebrow(stringResource(R.string.st_Onboarding_Persona_NameEyebrow))
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         value = name,
                         onValueChange = onNameChange,
-                        placeholder = { Text("What should we call you?") },
+                        placeholder = { Text(stringResource(R.string.st_Onboarding_Persona_NamePlaceholder)) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = SquircleShape,
                         singleLine = true,
@@ -907,7 +919,7 @@ fun PersonaStep(
 
                     Spacer(Modifier.height(24.dp))
 
-                    CardEyebrow("Appearance")
+                    CardEyebrow(stringResource(R.string.st_Onboarding_Persona_AppearanceEyebrow))
                     Spacer(Modifier.height(12.dp))
                     ToolzConnectedButtonGroup(
                         selectedIndex = themeOptions.indexOf(themeMode).coerceAtLeast(0),
@@ -918,7 +930,7 @@ fun PersonaStep(
 
                     Spacer(Modifier.height(20.dp))
 
-                    CardEyebrow("Surface style")
+                    CardEyebrow(stringResource(R.string.st_Onboarding_Persona_SurfaceEyebrow))
                     Spacer(Modifier.height(10.dp))
                     ToolzConnectedButtonGroup(
                         selectedIndex = if (liquidGlassEnabled) 1 else 0,
@@ -930,8 +942,8 @@ fun PersonaStep(
                     Spacer(Modifier.height(18.dp))
 
                     OnboardingToggleExpressive(
-                        title = "Match system colors",
-                        desc = "Pull accents from your wallpaper",
+                        title = stringResource(R.string.st_Onboarding_Persona_DynamicTitle),
+                        desc = stringResource(R.string.st_Onboarding_Persona_DynamicDesc),
                         icon = Icons.Rounded.Palette,
                         checked = dynamicColor,
                         onCheckedChange = onDynamicColorChange
@@ -940,8 +952,8 @@ fun PersonaStep(
                         Column {
                             Spacer(Modifier.height(10.dp))
                             OnboardingToggleExpressive(
-                                title = "Soft gradient background",
-                                desc = "A subtle touch of depth",
+                                title = stringResource(R.string.st_Onboarding_Persona_GradientTitle),
+                                desc = stringResource(R.string.st_Onboarding_Persona_GradientDesc),
                                 icon = Icons.Rounded.Gradient,
                                 checked = gradient,
                                 onCheckedChange = onGradientChange
@@ -961,13 +973,13 @@ fun PersonaStep(
                 enabled = name.isNotBlank(),
                 shape = ExtraLargeExpressiveShape
             ) {
-                Text("Continue", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.st_Onboarding_Continue), fontWeight = FontWeight.SemiBold)
             }
         }
         if (name.isBlank()) {
             Spacer(Modifier.height(10.dp))
             Text(
-                "Add a name to continue",
+                stringResource(R.string.st_Onboarding_Persona_AddNameHint),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 textAlign = TextAlign.Center,
@@ -993,7 +1005,10 @@ fun SystemStep(
         verticalArrangement = Arrangement.Center
     ) {
         StaggeredEntrance(index = 0) {
-            SectionHeader(eyebrow = "Step 3 of 10", title = "Tuned for your device")
+            SectionHeader(
+                eyebrow = stringResource(R.string.st_Onboarding_Step3_Eyebrow),
+                title = stringResource(R.string.st_Onboarding_System_Title)
+            )
         }
 
         Spacer(Modifier.height(28.dp))
@@ -1012,14 +1027,17 @@ fun SystemStep(
                             }
                         }
                         Spacer(Modifier.width(12.dp))
-                        Text("Quick hardware check", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.st_Onboarding_System_HardwareTitle), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     }
 
                     Spacer(Modifier.height(24.dp))
 
-                    InfoSpecRow("Memory", "${String.format("%.1f", specs?.totalRamGb ?: 0.0)} GB")
+                    InfoSpecRow(stringResource(R.string.st_Onboarding_System_Memory), "${String.format("%.1f", specs?.totalRamGb ?: 0.0)} GB")
                     Spacer(Modifier.height(10.dp))
-                    InfoSpecRow("Android version", specs?.androidVersion?.toString() ?: "Unknown")
+                    InfoSpecRow(
+                        stringResource(R.string.st_Onboarding_System_AndroidVersion),
+                        specs?.androidVersion?.toString() ?: stringResource(R.string.st_Onboarding_System_Unknown)
+                    )
 
                     Spacer(Modifier.height(20.dp))
 
@@ -1032,8 +1050,8 @@ fun SystemStep(
                     Spacer(Modifier.height(28.dp))
 
                     OnboardingToggleExpressive(
-                        title = "Performance mode",
-                        desc = "Lighter animations, snappier feel",
+                        title = stringResource(R.string.st_Onboarding_System_PerformanceTitle),
+                        desc = stringResource(R.string.st_Onboarding_System_PerformanceDesc),
                         icon = Icons.Rounded.Speed,
                         checked = performanceMode,
                         onCheckedChange = onPerformanceModeChange
@@ -1055,7 +1073,7 @@ fun SystemStep(
                                     Icon(Icons.Rounded.Bolt, null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(10.dp))
                                     Text(
-                                        "We think this would run smoother on your device",
+                                        stringResource(R.string.st_Onboarding_System_PerformanceHint),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onTertiaryContainer
                                     )
@@ -1075,7 +1093,7 @@ fun SystemStep(
                 modifier = Modifier.fillMaxWidth().height(60.dp),
                 shape = ExtraLargeExpressiveShape
             ) {
-                Text("Continue", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.st_Onboarding_Continue), fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -1098,7 +1116,10 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
         verticalArrangement = Arrangement.Center
     ) {
         StaggeredEntrance(index = 0) {
-            SectionHeader(eyebrow = "Step 4 of 10", title = "Turn on AI features")
+            SectionHeader(
+                eyebrow = stringResource(R.string.st_Onboarding_Step4_Eyebrow),
+                title = stringResource(R.string.st_Onboarding_Intelligence_Title)
+            )
         }
 
         Spacer(Modifier.height(28.dp))
@@ -1106,13 +1127,13 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
         StaggeredEntrance(index = 1) {
             ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(24.dp)) {
-                    CardEyebrow("Groq API key")
+                    CardEyebrow(stringResource(R.string.st_Onboarding_Intelligence_KeyEyebrow))
                     Spacer(Modifier.height(12.dp))
 
                     OutlinedTextField(
                         value = apiKey,
                         onValueChange = onApiKeyChange,
-                        placeholder = { Text("Paste your key here") },
+                        placeholder = { Text(stringResource(R.string.st_Onboarding_Intelligence_KeyPlaceholder)) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = SquircleShape,
                         singleLine = true,
@@ -1139,7 +1160,7 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(10.dp))
-                        Text("Get a free key", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.st_Onboarding_Intelligence_GetKey), fontWeight = FontWeight.SemiBold)
                     }
 
                     Spacer(Modifier.height(20.dp))
@@ -1154,9 +1175,9 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
                             Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.secondary)
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("Why Groq?", fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.st_Onboarding_Intelligence_WhyTitle), fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    "It's fast, free to start, and your key stays on this device.",
+                                    stringResource(R.string.st_Onboarding_Intelligence_WhyBody),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1180,7 +1201,13 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
                 modifier = Modifier.fillMaxWidth().height(60.dp),
                 shape = ExtraLargeExpressiveShape
             ) {
-                Text(if (apiKey.isBlank()) "Skip for now" else "Continue", fontWeight = FontWeight.SemiBold)
+                Text(
+                    stringResource(
+                        if (apiKey.isBlank()) R.string.st_Onboarding_SkipForNow
+                        else R.string.st_Onboarding_Continue
+                    ),
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }
@@ -1192,7 +1219,7 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
             shape = ExtraLargeExpressiveShape
         ) {
             Column(Modifier.padding(28.dp).navigationBarsPadding()) {
-                Text("Setting up Groq", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.st_Onboarding_Intelligence_GuideTitle), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(20.dp))
                 val steps = AiSettingsHelper.tutorials["Groq"] ?: emptyList()
                 steps.forEachIndexed { i, step ->
@@ -1218,7 +1245,7 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
                     modifier = Modifier.fillMaxWidth(),
                     shape = BouncyShape
                 ) {
-                    Text("Got it")
+                    Text(stringResource(R.string.st_Onboarding_GotIt))
                 }
             }
         }
@@ -1331,9 +1358,9 @@ fun AccessStep(
     ) {
         StaggeredEntrance(index = 0) {
             SectionHeader(
-                eyebrow = "Step 5 of 10",
-                title = "Permissions & access",
-                trailing = "$coreGrantedCount/4 core"
+                eyebrow = stringResource(R.string.st_Onboarding_Step5_Eyebrow),
+                title = stringResource(R.string.st_Onboarding_Access_Title),
+                trailing = stringResource(R.string.st_Onboarding_Access_CoreCount, coreGrantedCount)
             )
         }
 
@@ -1341,7 +1368,7 @@ fun AccessStep(
 
         StaggeredEntrance(index = 1) {
             Text(
-                "Grant only what you need. Each permission stays on your device and can be changed anytime.",
+                stringResource(R.string.st_Onboarding_Access_Body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1356,12 +1383,12 @@ fun AccessStep(
             item {
                 ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        CardEyebrow("Core tools")
+                        CardEyebrow(stringResource(R.string.st_Onboarding_Access_CoreEyebrow))
                         Spacer(Modifier.height(4.dp))
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             ProtocolRow(
-                                title = "Notifications",
-                                desc = "Timers, alarms, downloads, and Whisper alerts",
+                                title = stringResource(R.string.st_Onboarding_Access_Notifications_Title),
+                                desc = stringResource(R.string.st_Onboarding_Access_Notifications_Desc),
                                 icon = Icons.Rounded.NotificationsActive,
                                 granted = notifGranted,
                             ) {
@@ -1369,24 +1396,24 @@ fun AccessStep(
                             }
                         }
                         ProtocolRow(
-                            title = "Camera & microphone",
-                            desc = "QR scanner, magnifier, voice recorder, sound meter",
+                            title = stringResource(R.string.st_Onboarding_Access_Camera_Title),
+                            desc = stringResource(R.string.st_Onboarding_Access_Camera_Desc),
                             icon = Icons.Rounded.Mic,
                             granted = cameraMicGranted,
                         ) {
                             singleGroupLauncher.launch(cameraMicPerms)
                         }
                         ProtocolRow(
-                            title = "Media & storage",
-                            desc = "Music player, PDF reader, converter, cleaner",
+                            title = stringResource(R.string.st_Onboarding_Access_Media_Title),
+                            desc = stringResource(R.string.st_Onboarding_Access_Media_Desc),
                             icon = Icons.Rounded.Storage,
                             granted = mediaGranted,
                         ) {
                             singleGroupLauncher.launch(mediaPerms)
                         }
                         ProtocolRow(
-                            title = "Location & sensors",
-                            desc = "Compass, speedometer, step counter, network tools",
+                            title = stringResource(R.string.st_Onboarding_Access_Location_Title),
+                            desc = stringResource(R.string.st_Onboarding_Access_Location_Desc),
                             icon = Icons.Rounded.LocationOn,
                             granted = locationGranted,
                         ) {
@@ -1404,28 +1431,31 @@ fun AccessStep(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CardEyebrow("System & power access")
+                            CardEyebrow(stringResource(R.string.st_Onboarding_Access_SystemEyebrow))
                             TextButton(onClick = { showAdvancedSpecials = !showAdvancedSpecials }) {
-                                Text(if (showAdvancedSpecials) "Hide" else "Show all")
+                                Text(stringResource(
+                                    if (showAdvancedSpecials) R.string.st_Onboarding_Access_Hide
+                                    else R.string.st_Onboarding_Access_ShowAll
+                                ))
                             }
                         }
                         ProtocolRow(
-                            title = "Display over apps",
-                            desc = "Floating Toolz pill and quick overlay",
+                            title = stringResource(R.string.st_Onboarding_Access_Overlay_Title),
+                            desc = stringResource(R.string.st_Onboarding_Access_Overlay_Desc),
                             icon = Icons.Rounded.Layers,
                             granted = overlayGranted,
                         ) { openOverlaySettings(context) }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             ProtocolRow(
-                                title = "Exact alarms",
-                                desc = "Precise timers and scheduled reminders",
+                                title = stringResource(R.string.st_Onboarding_Access_Alarms_Title),
+                                desc = stringResource(R.string.st_Onboarding_Access_Alarms_Desc),
                                 icon = Icons.Rounded.Alarm,
                                 granted = exactAlarmGranted,
                             ) { openExactAlarmSettings(context) }
                         }
                         ProtocolRow(
-                            title = "Shizuku",
-                            desc = "Optional privileged utilities without root",
+                            title = stringResource(R.string.st_Onboarding_Access_Shizuku_Title),
+                            desc = stringResource(R.string.st_Onboarding_Access_Shizuku_Desc),
                             icon = Icons.Rounded.Shield,
                             granted = shizukuAuthorized,
                         ) {
@@ -1439,26 +1469,26 @@ fun AccessStep(
                         }
                         AnimatedVisibility(visible = showAdvancedSpecials) {
                             Column {
-                                ProtocolRow("Usage insights", "Focus Flow app usage stats", Icons.Rounded.Analytics, usageStatsGranted) {
+                                ProtocolRow(stringResource(R.string.st_Onboarding_Access_Usage_Title), stringResource(R.string.st_Onboarding_Access_Usage_Desc), Icons.Rounded.Analytics, usageStatsGranted) {
                                     context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                                 }
-                                ProtocolRow("Notification history", "Searchable local notification vault", Icons.Rounded.Security, notificationListenerGranted) {
+                                ProtocolRow(stringResource(R.string.st_Onboarding_Access_Vault_Title), stringResource(R.string.st_Onboarding_Access_Vault_Desc), Icons.Rounded.Security, notificationListenerGranted) {
                                     context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                                 }
-                                ProtocolRow("Accessibility", "Focus Flow automation helpers", Icons.Rounded.Hub, accessibilityGranted) {
+                                ProtocolRow(stringResource(R.string.st_Onboarding_Access_Accessibility_Title), stringResource(R.string.st_Onboarding_Access_Accessibility_Desc), Icons.Rounded.Hub, accessibilityGranted) {
                                     context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                                 }
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                    ProtocolRow("All-files access", "Manage exports and cleaner across folders", Icons.Rounded.FolderOpen, allFilesGranted) {
+                                    ProtocolRow(stringResource(R.string.st_Onboarding_Access_AllFiles_Title), stringResource(R.string.st_Onboarding_Access_AllFiles_Desc), Icons.Rounded.FolderOpen, allFilesGranted) {
                                         context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
                                     }
                                 }
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                    ProtocolRow("Install updates", "In-app APK updater", Icons.Rounded.SystemUpdate, installPackagesGranted) {
+                                    ProtocolRow(stringResource(R.string.st_Onboarding_Access_Install_Title), stringResource(R.string.st_Onboarding_Access_Install_Desc), Icons.Rounded.SystemUpdate, installPackagesGranted) {
                                         openInstallUnknownSettings(context)
                                     }
                                 }
-                                ProtocolRow("Modify system settings", "Caffeinate screen-awake control", Icons.Rounded.Settings, writeSettingsGranted) {
+                                ProtocolRow(stringResource(R.string.st_Onboarding_Access_SystemSettings_Title), stringResource(R.string.st_Onboarding_Access_SystemSettings_Desc), Icons.Rounded.Settings, writeSettingsGranted) {
                                     openWriteSettings(context)
                                 }
                             }
@@ -1470,11 +1500,11 @@ fun AccessStep(
             item {
                 ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CardEyebrow("Notification preferences")
-                        OnboardingToggleExpressive("Push notifications", "Real-time updates from Toolz", Icons.Rounded.NotificationsActive, notificationsEnabled, onNotificationsChange)
-                        OnboardingToggleExpressive("Background status", "Show status when background tasks run", Icons.Rounded.NotificationsOff, backgroundNotificationsEnabled, onBackgroundNotificationsChange)
-                        OnboardingToggleExpressive("Whisper messages", "Chat alerts from Whisper", Icons.Rounded.NotificationsActive, whisperNotificationsEnabled, onWhisperNotificationsChange)
-                        OnboardingToggleExpressive("Notification vault", "Keep an encrypted local history", Icons.Rounded.VpnKey, vaultEnabled, onVaultChange)
+                        CardEyebrow(stringResource(R.string.st_Onboarding_Access_NotifPrefsEyebrow))
+                        OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_PushNotifications_Title), stringResource(R.string.st_Onboarding_PushNotifications_Desc), Icons.Rounded.NotificationsActive, notificationsEnabled, onNotificationsChange)
+                        OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_BackgroundStatus_Title), stringResource(R.string.st_Onboarding_BackgroundStatus_Desc), Icons.Rounded.NotificationsOff, backgroundNotificationsEnabled, onBackgroundNotificationsChange)
+                        OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_WhisperMessages_Title), stringResource(R.string.st_Onboarding_WhisperMessages_AccessDesc), Icons.Rounded.NotificationsActive, whisperNotificationsEnabled, onWhisperNotificationsChange)
+                        OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_Vault_Title), stringResource(R.string.st_Onboarding_Vault_Desc), Icons.Rounded.VpnKey, vaultEnabled, onVaultChange)
                     }
                 }
             }
@@ -1487,7 +1517,7 @@ fun AccessStep(
             modifier = Modifier.fillMaxWidth().height(60.dp),
             shape = ExtraLargeExpressiveShape
         ) {
-            Text("Continue", fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.st_Onboarding_Continue), fontWeight = FontWeight.SemiBold)
         }
     }
 
@@ -1532,12 +1562,15 @@ fun PreferencesStep(
         verticalArrangement = Arrangement.Center
     ) {
         StaggeredEntrance(index = 0) {
-            SectionHeader(eyebrow = "Step 6 of 10", title = "Fine-tune Toolz")
+            SectionHeader(
+                eyebrow = stringResource(R.string.st_Onboarding_Step6_Eyebrow),
+                title = stringResource(R.string.st_Onboarding_Preferences_Title)
+            )
         }
         Spacer(Modifier.height(12.dp))
         StaggeredEntrance(index = 1) {
             Text(
-                "These match Settings, so you can change anything later.",
+                stringResource(R.string.st_Onboarding_Preferences_Body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
             )
@@ -1546,30 +1579,30 @@ fun PreferencesStep(
         StaggeredEntrance(index = 2) {
             ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CardEyebrow("Offline")
-                    OnboardingToggleExpressive("Offline Mode", "Force everything offline", Icons.Rounded.CloudOff, state.offlineMode, onOfflineModeChange)
-                    OnboardingToggleExpressive("Auto-offline mode", "Auto-switch when connection is lost (on by default)", Icons.Rounded.Sync, state.autoOffline, onAutoOfflineChange)
-                    OnboardingToggleExpressive("Offline / Online popup", "Show transition overlay", Icons.Rounded.Notifications, state.offlinePopup, onOfflinePopupChange)
+                    CardEyebrow(stringResource(R.string.st_Onboarding_Preferences_OfflineEyebrow))
+                    OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_OfflineMode_Title), stringResource(R.string.st_Onboarding_OfflineMode_Desc), Icons.Rounded.CloudOff, state.offlineMode, onOfflineModeChange)
+                    OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_AutoOffline_Title), stringResource(R.string.st_Onboarding_AutoOffline_Desc), Icons.Rounded.Sync, state.autoOffline, onAutoOfflineChange)
+                    OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_OfflinePopup_Title), stringResource(R.string.st_Onboarding_OfflinePopup_Desc), Icons.Rounded.Notifications, state.offlinePopup, onOfflinePopupChange)
                     Spacer(Modifier.height(8.dp))
-                    CardEyebrow("AI")
-                    OnboardingToggleExpressive("AI search chat", "Conversational answers in Search", Icons.Rounded.AutoAwesome, state.aiSearchChat, onAiSearchChatChange)
-                    OnboardingToggleExpressive("Clipboard AI", "Summarize + badges in Clipboard", Icons.Rounded.ContentPaste, state.clipboardAi, onClipboardAiChange)
-                    OnboardingToggleExpressive("Clipboard monitoring", "Background AI suggestions (off by default)", Icons.Rounded.AutoAwesome, state.aiClipboardMonitoring, onAiClipboardMonitoringChange)
-                    OnboardingToggleExpressive("PDF AI tools", "Summarize + extract in reader", Icons.Rounded.DocumentScanner, state.pdfAiTools, onPdfAiToolsChange)
-                    OnboardingToggleExpressive("Notepad AI tools", "Rewrite + style in notes", Icons.Rounded.EditNote, state.notepadAiTools, onNotepadAiToolsChange)
-                    OnboardingToggleExpressive("Music AI", "Lyrics meaning + smart picks", Icons.Rounded.MusicNote, state.musicAi, onMusicAiChange)
+                    CardEyebrow(stringResource(R.string.st_Onboarding_Preferences_AiEyebrow))
+                    OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_AiSearchChat_Title), stringResource(R.string.st_Onboarding_AiSearchChat_Desc), Icons.Rounded.AutoAwesome, state.aiSearchChat, onAiSearchChatChange)
+                    OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_ClipboardAi_Title), stringResource(R.string.st_Onboarding_ClipboardAi_Desc), Icons.Rounded.ContentPaste, state.clipboardAi, onClipboardAiChange)
+                    OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_ClipboardMonitoring_Title), stringResource(R.string.st_Onboarding_ClipboardMonitoring_Desc), Icons.Rounded.AutoAwesome, state.aiClipboardMonitoring, onAiClipboardMonitoringChange)
+                    OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_PdfAi_Title), stringResource(R.string.st_Onboarding_PdfAi_Desc), Icons.Rounded.DocumentScanner, state.pdfAiTools, onPdfAiToolsChange)
+                    OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_NotepadAi_Title), stringResource(R.string.st_Onboarding_NotepadAi_Desc), Icons.Rounded.EditNote, state.notepadAiTools, onNotepadAiToolsChange)
+                    OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_MusicAi_Title), stringResource(R.string.st_Onboarding_MusicAi_Desc), Icons.Rounded.MusicNote, state.musicAi, onMusicAiChange)
                     Spacer(Modifier.height(8.dp))
-                    CardEyebrow("Notifications")
-                    OnboardingToggleExpressive("Push notifications", "Real-time updates from Toolz", Icons.Rounded.NotificationsActive, state.notificationsEnabled, onNotificationsChange)
-                    OnboardingToggleExpressive("Whisper messages", "Chat + call alerts", Icons.Rounded.NotificationsActive, state.whisperNotificationsEnabled, onWhisperNotificationsChange)
+                    CardEyebrow(stringResource(R.string.st_Onboarding_Preferences_NotificationsEyebrow))
+                    OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_PushNotifications_Title), stringResource(R.string.st_Onboarding_PushNotifications_Desc), Icons.Rounded.NotificationsActive, state.notificationsEnabled, onNotificationsChange)
+                    OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_WhisperMessages_Title), stringResource(R.string.st_Onboarding_WhisperMessages_PrefsDesc), Icons.Rounded.NotificationsActive, state.whisperNotificationsEnabled, onWhisperNotificationsChange)
                     Spacer(Modifier.height(8.dp))
-                    CardEyebrow("Interface (Interaction & HUD)")
-                    OnboardingToggleExpressive("Haptic feedback", "Touch vibrations", Icons.Rounded.Vibration, state.hapticFeedback, onHapticChange)
-                    OnboardingToggleExpressive("Floating pill", "Quick Toolz overlay", Icons.Rounded.Hub, state.showToolzPill, onToolzPillChange)
+                    CardEyebrow(stringResource(R.string.st_Onboarding_Preferences_InterfaceEyebrow))
+                    OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_Haptic_Title), stringResource(R.string.st_Onboarding_Haptic_Desc), Icons.Rounded.Vibration, state.hapticFeedback, onHapticChange)
+                    OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_FloatingPill_Title), stringResource(R.string.st_Onboarding_FloatingPill_Desc), Icons.Rounded.Hub, state.showToolzPill, onToolzPillChange)
                     Spacer(Modifier.height(8.dp))
-                    CardEyebrow("News")
-                    OnboardingToggleExpressive("Toolz News", "Announcement popups (critical always shows)", Icons.Rounded.Newspaper, state.newsEnabled, onNewsChange)
-                    OnboardingToggleExpressive("News notifications", "Notify when news drops", Icons.Rounded.Notifications, state.newsNotifications, onNewsNotificationsChange)
+                    CardEyebrow(stringResource(R.string.st_Onboarding_Preferences_NewsEyebrow))
+                    OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_News_Title), stringResource(R.string.st_Onboarding_News_Desc), Icons.Rounded.Newspaper, state.newsEnabled, onNewsChange)
+                    OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_NewsNotifications_Title), stringResource(R.string.st_Onboarding_NewsNotifications_Desc), Icons.Rounded.Notifications, state.newsNotifications, onNewsNotificationsChange)
                 }
             }
         }
@@ -1580,7 +1613,7 @@ fun PreferencesStep(
                 modifier = Modifier.fillMaxWidth().height(60.dp),
                 shape = ExtraLargeExpressiveShape
             ) {
-                Text("Continue", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.st_Onboarding_Continue), fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -1595,13 +1628,7 @@ fun LanguageStep(
     onLanguageChange: (String) -> Unit,
     onNext: () -> Unit
 ) {
-    val context = LocalContext.current
-    val languages = listOf(
-        Triple("English", "en", "🇺🇸"),
-        Triple("Português (Brasil)", "pt-BR", "🇧🇷"),
-        Triple("Español", "es", "🇪🇸"),
-        Triple("Français", "fr", "🇫🇷")
-    )
+    val activeLabel = stringResource(R.string.st_Settings_Language_Active)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1609,12 +1636,15 @@ fun LanguageStep(
         verticalArrangement = Arrangement.Center
     ) {
         StaggeredEntrance(index = 0) {
-            SectionHeader(eyebrow = "Step 8 of 10", title = "Pick a language")
+            SectionHeader(
+                eyebrow = stringResource(R.string.st_Onboarding_Language_Eyebrow),
+                title = stringResource(R.string.st_Onboarding_Language_Title)
+            )
         }
         Spacer(Modifier.height(12.dp))
         StaggeredEntrance(index = 1) {
             Text(
-                "Toolz speaks your language. You can change this anytime in Settings.",
+                stringResource(R.string.st_Onboarding_Language_Body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
             )
@@ -1623,13 +1653,13 @@ fun LanguageStep(
         StaggeredEntrance(index = 2) {
             ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    languages.forEach { (name, code, flag) ->
-                        val isSelected = selected == code
+                    AppLanguages.all.forEach { language ->
+                        val isSelected = selected == language.code
                         Surface(
                             onClick = {
-                                // Store only — the locale is applied once onboarding finishes,
-                                // so the activity isn't recreated mid-flow (which reset the pager).
-                                onLanguageChange(code)
+                                // Store only: the locale is applied once onboarding finishes,
+                                // so the activity is not recreated mid-flow (which reset the pager).
+                                onLanguageChange(language.code)
                             },
                             shape = MediumExpressiveShape,
                             color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1637,19 +1667,33 @@ fun LanguageStep(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(flag, fontSize = 20.sp)
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f)
+                                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            language.flag,
+                                            fontSize = 20.sp,
+                                            modifier = Modifier.clearAndSetSemantics {}
+                                        )
+                                    }
+                                }
                                 Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge,
+                                    Text(language.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge,
                                         color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
                                     Text(
-                                        if (isSelected) "Active" else "Switch to $name",
+                                        if (isSelected) activeLabel
+                                            else stringResource(R.string.st_Settings_Language_Switch, language.name),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = (if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.75f)
                                     )
                                 }
                                 if (isSelected) {
-                                    Icon(Icons.Rounded.CheckCircle, null,
+                                    Icon(Icons.Rounded.CheckCircle, activeLabel,
                                         tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
                                 }
                             }
@@ -1665,7 +1709,7 @@ fun LanguageStep(
                 modifier = Modifier.fillMaxWidth().height(60.dp),
                 shape = ExtraLargeExpressiveShape
             ) {
-                Text("Continue", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.st_Onboarding_Continue), fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -1675,12 +1719,17 @@ fun LanguageStep(
 
 @Composable
 fun ReadyStep(state: OnboardingViewModel.OnboardingState, onComplete: () -> Unit) {
-    val themeLabel = when (state.themeMode) {
-        "LIGHT" -> "Light"
-        "DARK" -> "Dark"
-        else -> "Auto"
-    }
-    val surfaceLabel = if (state.liquidGlassEnabled) "Liquid Glass" else "M3 Expressive"
+    val themeLabel = stringResource(
+        when (state.themeMode) {
+            "LIGHT" -> R.string.st_Onboarding_Theme_Light
+            "DARK" -> R.string.st_Onboarding_Theme_Dark
+            else -> R.string.st_Onboarding_Theme_Auto
+        }
+    )
+    val surfaceLabel = stringResource(
+        if (state.liquidGlassEnabled) R.string.st_Onboarding_Surface_LiquidGlass
+        else R.string.st_Onboarding_Surface_M3
+    )
 
     Column(
         modifier = Modifier
@@ -1703,7 +1752,7 @@ fun ReadyStep(state: OnboardingViewModel.OnboardingState, onComplete: () -> Unit
 
         StaggeredEntrance(index = 1) {
             Text(
-                "You're all set",
+                stringResource(R.string.st_Onboarding_Ready_Title),
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
@@ -1714,7 +1763,12 @@ fun ReadyStep(state: OnboardingViewModel.OnboardingState, onComplete: () -> Unit
 
         StaggeredEntrance(index = 2) {
             Text(
-                "Welcome, ${state.name.ifBlank { "friend" }}. Ready with $themeLabel and $surfaceLabel.",
+                stringResource(
+                    R.string.st_Onboarding_Ready_Welcome,
+                    state.name.ifBlank { stringResource(R.string.st_Onboarding_Ready_Friend) },
+                    themeLabel,
+                    surfaceLabel
+                ),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Normal,
@@ -1730,7 +1784,7 @@ fun ReadyStep(state: OnboardingViewModel.OnboardingState, onComplete: () -> Unit
                 modifier = Modifier.fillMaxWidth().height(64.dp),
                 shape = ExtraLargeExpressiveShape
             ) {
-                Text("Launch Toolz", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Text(stringResource(R.string.st_Onboarding_Ready_Launch), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                 Spacer(Modifier.width(10.dp))
                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, modifier = Modifier.size(20.dp))
             }
@@ -1899,23 +1953,23 @@ fun SkipConfirmationDialogExpressive(
                 }
             }
             Spacer(Modifier.height(20.dp))
-            Text("Skip setup?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.st_Onboarding_Skip_Title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
             Text(
                 if (setupScore > 0f)
-                    "You're ${(setupScore * 100).toInt()}% through personalizing Toolz. You can always finish this later from Settings."
+                    stringResource(R.string.st_Onboarding_Skip_BodyProgress, (setupScore * 100).toInt())
                 else
-                    "No problem, you can personalize Toolz anytime from Settings.",
+                    stringResource(R.string.st_Onboarding_Skip_BodyNone),
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(28.dp))
             ToolzExpressiveButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Text("Keep going", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.st_Onboarding_Skip_KeepGoing), fontWeight = FontWeight.SemiBold)
             }
             TextButton(onClick = onConfirm, modifier = Modifier.padding(top = 6.dp)) {
-                Text("Skip anyway", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.st_Onboarding_Skip_Anyway), color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
             }
         }
     }
