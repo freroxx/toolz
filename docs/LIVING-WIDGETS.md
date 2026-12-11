@@ -388,6 +388,59 @@ For a full build check:
 
 ## Release notes
 
+### Living Widgets playback-truth and speed pass
+
+- Source rate is stored exactly (`capturedFpsMilli`, e.g. 29.97 fps), not
+  snapped to a flipper step, and import capture is capped at the native
+  rate — no more telecine judder from upsampling a 24 fps clip to 60
+  slots/s, and no ±17% rate error when landed frames quantize. The
+  flipper layout is still chosen from the supported steps (now including
+  25/50), but the display sequence is resampled from the exact rate
+  against the layout's real interval, so a 1.0× loop matches the source
+  duration. Loop transitions (Fade/Blur/Zoom-fade) now *reserve* ticks
+  from the loop instead of appending them: loop duration is identical
+  with a transition on or off (previously up to +30% slower on short
+  loops), blends run from the true last frame, and tiny loops keep every
+  frame pure. The static planner refuses to decimate below a third of
+  the requested rate (streaming at full rate beats a juddering static
+  push) and plans with the exact rate.
+- Streaming holds at high fps: prefetch ahead is time-based (≥1.4 s even
+  at 60 fps), miss-wait is 100 ms, workers claim the current step first,
+  and a miss no longer decodes inline on the launcher's binder thread
+  while a stale-frame fallback exists.
+- Encoding: duplicate capture slots (capture fps above native) are
+  file-copied instead of re-encoded; the codec path stride-samples YUV
+  straight to target size instead of a full-res JPEG round-trip; the
+  retriever fallback uses `getScaledFrameAtTime` (API 31+) and never
+  double-rotates; publish fsync runs in parallel. Quota is reserved at
+  frame admission so parallel encoders cannot overshoot. A pre-flight
+  byte estimate refuses imports that cannot fit before decoding starts.
+  Preset capture caps are tiered again (24/30/60) as a byte-rate budget;
+  frame/clip/store ceilings remain high (3600 frames / 300 s / 4 GiB)
+  with byte quotas (1 GiB per set, 256 MiB free reserve) as the binding
+  constraint.
+- Tap **Play sound** (video sets with an audio track): audio is extracted
+  for the trimmed window at import (opt-out in the clip sheet), and the
+  tap now seeks to the exact display step tapped (static children carry
+  per-step positions; root/streaming taps reconstruct from the render
+  report's uptime clock) and plays at the set's speed, looping with the
+  video. Boomerang loops and sets without an audio file fall back to
+  opening Living Widgets. Playback validates the live binding before
+  starting, respects audio focus, and falls back to an in-process player
+  when the system denies foreground-service start from a widget tap.
+- Editor: preview is full-length and decode-on-play — the selected loop
+  streams frame-by-frame from a byte-bounded cache (no 90-frame eager
+  decode, no first-half excerpt), with labelled Play/Pause, restart,
+  scrub slider with time, optional synced preview sound, and manual
+  play in performance mode. The preview is fixed above the scrolling
+  controls (height-capped on short screens); sections are stacked
+  ("While it plays" / "Look" / "More") instead of tabs, cards are plain
+  blocks with dividers, decorative springs and duplicate haptics are
+  removed, and the clip sheet trims with start/end thumbnails that
+  follow the drag, length chips including Whole video, and local
+  quality state that only commits on Create loop. Pinning preflights
+  launcher support before requesting.
+
 ### Living Widgets stability and a11y hardening pass
 
 - Settings edits (sliders, tap actions, interval) now reach placed widgets
