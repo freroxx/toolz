@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.data.dashboard
 
+import com.frerox.toolz.shortcuts.ToolShortcutDefinitions
 import com.frerox.toolz.ui.navigation.Screen
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -33,6 +34,8 @@ sealed class ActionParamSpec {
         override val key: String = "minutes",
         override val label: String = "Duration (minutes)",
         val defaultMinutes: Int = 5,
+        val minMinutes: Int = 1,
+        val maxMinutes: Int = 180,
         val presets: List<Int> = listOf(1, 5, 10, 15, 25, 45),
     ) : ActionParamSpec()
 
@@ -107,7 +110,7 @@ data class ActionParamsPayload(
  */
 object ToolActionRegistry {
 
-    val templates: List<ToolActionTemplate> = listOf(
+    private val handwrittenTemplates: List<ToolActionTemplate> = listOf(
         // ── Time & Productivity ───────────────────────────────────────────────
         ToolActionTemplate(
             id = "timer_start_preset",
@@ -347,11 +350,82 @@ object ToolActionRegistry {
         ),
     )
 
+    /**
+     * Every catalogue route ([ToolShortcutDefinitions.all]) not already
+     * covered by a handwritten template gets a generated open-only template,
+     * so no tool is missing from the action studio. Locked/vault tools are
+     * included: opening their lock screen is the correct degradation.
+     * Routes failing [isValidRoute] are skipped (none today).
+     */
+    val templates: List<ToolActionTemplate> =
+        handwrittenTemplates + generatedOpenOnlyTemplates(handwrittenTemplates)
+
+    private fun generatedOpenOnlyTemplates(
+        handwritten: List<ToolActionTemplate>,
+    ): List<ToolActionTemplate> {
+        val coveredRoutes = handwritten.map { it.toolRoute }.toMutableSet()
+        val usedIds = handwritten.map { it.id }.toMutableSet()
+        return ToolShortcutDefinitions.all.mapNotNull { def ->
+            val route = def.route
+            if (route in coveredRoutes || !isValidRoute(route)) return@mapNotNull null
+            coveredRoutes += route
+            val baseId = "open_" + routeSlug(route)
+            var id = baseId
+            var suffix = 2
+            while (id in usedIds) {
+                id = "${baseId}_$suffix"
+                suffix++
+            }
+            usedIds += id
+            // ToolShortcutDef carries string-resource ids, not literals, and
+            // there is no Context here to resolve them; derive the display
+            // name from the definition id instead.
+            val toolName = prettifyName(def.id.removePrefix("shortcut_"))
+                .ifBlank { prettifyName(routeSlug(route)) }
+            ToolActionTemplate(
+                id = id,
+                toolRoute = route,
+                toolName = toolName,
+                title = "Open $toolName",
+                description = "",
+                iconName = "bolt",
+                defaultColorHex = 0xFF455A64,
+                params = emptyList(),
+                supportsSilentExecution = false,
+            )
+        }
+    }
+
+    /** Lowercase alnum/underscore slug of [route] for generated template ids. */
+    private fun routeSlug(route: String): String =
+        route.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+
+    private fun prettifyName(slug: String): String =
+        slug.split('_').filter { it.isNotBlank() }.joinToString(" ") { word ->
+            when (word.lowercase()) {
+                "ai" -> "AI"
+                "qr" -> "QR"
+                "bmi" -> "BMI"
+                "pdf" -> "PDF"
+                else -> word.replaceFirstChar { it.uppercase() }
+            }
+        }
+
     fun groupedByTool(): Map<String, List<ToolActionTemplate>> =
         templates.groupBy { it.toolName }
 
     fun findById(id: String): ToolActionTemplate? =
         templates.find { it.id == id }
+
+    /** Alias for [findById] (studio callers use this name). */
+    fun templateById(id: String): ToolActionTemplate? = findById(id)
+
+    /** All templates navigating to exactly [route] (handwritten + generated). */
+    fun templatesForRoute(route: String): List<ToolActionTemplate> =
+        templates.filter { it.toolRoute == route }
+
+    /** Alias for [templatesForRoute]. */
+    fun templatesByRoute(route: String): List<ToolActionTemplate> = templatesForRoute(route)
 
     /**
      * Route to navigate to for an action. Known templates are authoritative
@@ -362,7 +436,12 @@ object ToolActionRegistry {
     fun resolveRoute(actionTypeId: String, persistedRoute: String): String =
         findById(actionTypeId)?.toolRoute ?: persistedRoute
 
-    /** Blank or still-templated (`…{arg}…`) routes can never navigate. */
+    /**
+     * Blank, whitespace-bearing, or still-templated (`…{arg}…`) routes can
+     * never navigate. Whitespace rejection mirrors the backup restore
+     * sanitizer (`route.any { it.isWhitespace() }`).
+     */
     fun isValidRoute(route: String): Boolean =
-        route.isNotBlank() && '{' !in route && '}' !in route
+        route.isNotBlank() && '{' !in route && '}' !in route &&
+            route.none { it.isWhitespace() }
 }

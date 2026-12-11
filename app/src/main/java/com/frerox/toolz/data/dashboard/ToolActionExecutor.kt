@@ -25,7 +25,10 @@ import android.hardware.camera2.CameraManager
 import com.frerox.toolz.data.music.MusicDao
 import com.frerox.toolz.data.notepad.Note
 import com.frerox.toolz.data.notepad.NoteDao
+import com.frerox.toolz.data.developer.DevToolId
+import com.frerox.toolz.data.developer.SpoofGate
 import com.frerox.toolz.data.repository.FlashlightRepository
+import com.frerox.toolz.ui.screens.developer.components.routeToDevTool
 import com.frerox.toolz.ui.screens.focus.CaffeinateViewModel
 import com.frerox.toolz.ui.screens.media.MusicPlayerViewModel
 import com.frerox.toolz.ui.screens.sensors.VoiceRecorderViewModel
@@ -40,11 +43,96 @@ import java.security.SecureRandom
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * What an execution actually did, so surfaces can word feedback honestly:
+ * a silent run, a plain navigation the user may read as "opened", an
+ * already-running no-op, a sandbox block, or a failure. [success] keeps its
+ * historical meaning (usage telemetry records a run) and stays compatible:
+ * RanSilent and OpenedTool both report success, the rest do not.
+ */
+enum class ActionReceiptKind { RanSilent, OpenedTool, AlreadyRunning, SandboxBlocked, Failed }
+
 data class ActionExecutionResult(
     val success: Boolean,
     val feedbackMessage: String,
     val navigateRoute: String? = null,
+    val receiptKind: ActionReceiptKind =
+        if (success) ActionReceiptKind.RanSilent else ActionReceiptKind.Failed,
 )
+
+/**
+ * Templates flagged open-only (they also navigate) whose executor branch
+ * still performs a real-world side effect: `notepad_new` inserts into the
+ * real notes DB and `recorder_start` starts the real microphone. The
+ * sandbox gate must cover them too; purely navigational templates (the
+ * executor's else branch) must not be blocked — opening the fixture tool
+ * is exactly right there.
+ */
+private val sandboxSideEffectTemplateIds = setOf("notepad_new", "recorder_start")
+
+/** Pure sandbox-gate predicate (see [ToolActionExecutor.execute]). */
+internal fun sandboxBlocked(
+    template: ToolActionTemplate?,
+    route: String?,
+    sandboxed: Set<DevToolId>,
+): Boolean {
+    if (template == null || route == null || sandboxed.isEmpty()) return false
+    val devTool = routeToDevTool(route) ?: return false
+    if (devTool !in sandboxed) return false
+    return template.supportsSilentExecution || template.id in sandboxSideEffectTemplateIds
+}
+
+/** Pure result for a sandbox-blocked action: no side effect, just navigate. */
+internal fun sandboxBlockedResult(
+    template: ToolActionTemplate?,
+    route: String?,
+): ActionExecutionResult {
+    val tool = template?.toolName?.takeIf { it.isNotBlank() } ?: "this tool"
+    return ActionExecutionResult(
+        success = false,
+        feedbackMessage = "Demo mode — open $tool to preview",
+        navigateRoute = route,
+        receiptKind = ActionReceiptKind.SandboxBlocked,
+    )
+}
+
+/**
+ * Pure receipt mapping for `pomodoro_start`: an already-running session is
+ * not a run (its toggle would pause it, so the branch never calls it).
+ */
+internal fun pomodoroStartResult(
+    viewModelPresent: Boolean,
+    alreadyRunning: Boolean,
+    openToolAfterRun: Boolean,
+    route: String?,
+): ActionExecutionResult = when {
+    !viewModelPresent -> ActionExecutionResult(
+        success = false,
+        feedbackMessage = "Open Pomodoro to run this action",
+        navigateRoute = route,
+        receiptKind = ActionReceiptKind.Failed,
+    )
+    alreadyRunning -> ActionExecutionResult(
+        success = false,
+        feedbackMessage = "Pomodoro already running",
+        navigateRoute = if (openToolAfterRun) route else null,
+        receiptKind = ActionReceiptKind.AlreadyRunning,
+    )
+    else -> ActionExecutionResult(
+        success = true,
+        feedbackMessage = "Pomodoro started",
+        navigateRoute = if (openToolAfterRun) route else null,
+        receiptKind = ActionReceiptKind.RanSilent,
+    )
+}
+
+/**
+ * "Most played" is only claimed when the selected track has listen history
+ * (the selector ranks by totalListenMs); a never-played library picks the
+ * first track, and the feedback must not pretend otherwise.
+ */
+internal fun musicMostPlayedFeedback(trackTitle: String, hasListenHistory: Boolean): String =
+    if (hasListenHistory) "Playing most played $trackTitle" else "Playing $trackTitle"
 
 /**
  * Executes [CustomActionEntity] instances either silently in the background
@@ -57,6 +145,9 @@ class ToolActionExecutor @Inject constructor(
     private val musicDao: MusicDao,
     private val noteDao: NoteDao,
     private val flashlightRepository: FlashlightRepository,
+    // Dagger cannot bind a Kotlin Function0<Set<DevToolId>> (wildcard
+    // mismatch), so the gate itself is injected.
+    private val spoofGate: SpoofGate,
 ) {
     suspend fun execute(
         action: CustomActionEntity,
@@ -73,6 +164,23 @@ class ToolActionExecutor @Inject constructor(
         // backup), and a blank/unfilled-template route can never navigate.
         val route: String? = ToolActionRegistry.resolveRoute(action.actionTypeId, action.toolRoute)
             .takeIf { ToolActionRegistry.isValidRoute(it) }
+
+        // Sandbox gate, before any branch can touch real state: a sandboxed
+        // tool must never run silently against real data/hardware (DAO
+        // insert, torch, mic, real music library, …). Opening the fixture
+        // tool instead is harmless. VM-routed branches gated inside their
+        // VMs stay gated — this is a second, uniform line of defence.
+        val template = ToolActionRegistry.findById(action.actionTypeId)
+        // Race-free check: SpoofGate.sandboxed() reads hot flows that start
+        // empty on cold start, so a shortcut tap beating the first snapshot
+        // would false-negative. isActive() reads the repository directly.
+        val devTool = route?.let { routeToDevTool(it) }
+        if (template != null && devTool != null &&
+            (template.supportsSilentExecution || template.id in sandboxSideEffectTemplateIds) &&
+            spoofGate.isActive(devTool)
+        ) {
+            return sandboxBlockedResult(template, route)
+        }
 
         val result: ActionExecutionResult = when (action.actionTypeId) {
             "timer_start_preset" -> {
@@ -106,17 +214,16 @@ class ToolActionExecutor @Inject constructor(
             }
             "pomodoro_start" -> {
                 // This action promises "Start focus session": never let its
-                // toggle call PAUSE an already-running session.
+                // toggle call PAUSE an already-running session. An already-
+                // running session is not a run either: success=false +
+                // AlreadyRunning receipt (no phantom usage count).
                 val alreadyRunning = pomodoroViewModel?.uiState?.value?.isRunning == true
                 if (pomodoroViewModel != null && !alreadyRunning) pomodoroViewModel.toggleStartStop()
-                ActionExecutionResult(
-                    success = pomodoroViewModel != null,
-                    feedbackMessage = when {
-                        pomodoroViewModel == null -> "Open Pomodoro to run this action"
-                        alreadyRunning -> "Pomodoro already running"
-                        else -> "Pomodoro started"
-                    },
-                    navigateRoute = if (pomodoroViewModel == null || action.openToolAfterRun) route else null,
+                pomodoroStartResult(
+                    viewModelPresent = pomodoroViewModel != null,
+                    alreadyRunning = alreadyRunning,
+                    openToolAfterRun = action.openToolAfterRun,
+                    route = route,
                 )
             }
             "stopwatch_toggle" -> {
@@ -169,7 +276,12 @@ class ToolActionExecutor @Inject constructor(
                         musicViewModel.playTrack(top, tracks)
                         ActionExecutionResult(
                             success = true,
-                            feedbackMessage = "Playing ${top.title}",
+                            // Selector ranks by totalListenMs; only claim
+                            // "most played" when some track actually has
+                            // listen history (all-zero falls back to first).
+                            feedbackMessage = musicMostPlayedFeedback(
+                                top.title, hasListenHistory = top.totalListenMs > 0L,
+                            ),
                             navigateRoute = if (action.openToolAfterRun) route else null,
                         )
                     }
@@ -222,8 +334,11 @@ class ToolActionExecutor @Inject constructor(
                 if (recorderViewModel != null && micGranted && !alreadyRecording) {
                     recorderViewModel.startRecording()
                 }
+                val alreadyRunning =
+                    recorderViewModel != null && micGranted && alreadyRecording
                 ActionExecutionResult(
-                    success = recorderViewModel != null && micGranted,
+                    // Already recording is not a new run: don't count it.
+                    success = recorderViewModel != null && micGranted && !alreadyRecording,
                     feedbackMessage = when {
                         recorderViewModel == null -> "Open Voice Recorder to start recording"
                         !micGranted -> "Microphone permission needed — recording not started"
@@ -231,6 +346,13 @@ class ToolActionExecutor @Inject constructor(
                         else -> "Recording started"
                     },
                     navigateRoute = route,
+                    receiptKind = if (alreadyRunning) {
+                        ActionReceiptKind.AlreadyRunning
+                    } else if (recorderViewModel != null && micGranted) {
+                        ActionReceiptKind.RanSilent
+                    } else {
+                        ActionReceiptKind.Failed
+                    },
                 )
             }
             "flashlight_toggle" -> {
@@ -287,6 +409,9 @@ class ToolActionExecutor @Inject constructor(
                         success = true,
                         feedbackMessage = "Opened ${action.title}",
                         navigateRoute = route,
+                        // Kept success=true for telemetry compat, but the
+                        // receipt says honestly that nothing ran silently.
+                        receiptKind = ActionReceiptKind.OpenedTool,
                     )
                 } else {
                     ActionExecutionResult(
@@ -316,7 +441,10 @@ class ToolActionExecutor @Inject constructor(
     private fun durationMinutes(params: ActionParamsPayload): Int {
         val spec = ToolActionRegistry.findById("timer_start_preset")?.params
             ?.filterIsInstance<ActionParamSpec.DurationMinutes>()?.firstOrNull()
-        return params.coercedInt(spec?.key ?: "minutes", spec?.defaultMinutes ?: 5, min = 1, max = 180)
+        return params.coercedInt(
+            spec?.key ?: "minutes", spec?.defaultMinutes ?: 5,
+            min = spec?.minMinutes ?: 1, max = spec?.maxMinutes ?: 180,
+        )
     }
 
     private fun passwordLength(params: ActionParamsPayload): Int {

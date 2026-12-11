@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.data.dashboard
 
+import com.frerox.toolz.shortcuts.ToolShortcutDefinitions
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -77,6 +78,85 @@ class ToolActionRegistryTest {
         assertFalse(ToolActionRegistry.isValidRoute("  "))
         assertFalse(ToolActionRegistry.isValidRoute("music_player?tab={tab}"))
         assertFalse(ToolActionRegistry.isValidRoute("ai_assistant?chatId={chatId}&isCoachMode={isCoachMode}"))
+    }
+
+    @Test
+    fun `isValidRoute rejects any whitespace anywhere in the route`() {
+        assertFalse(ToolActionRegistry.isValidRoute(" timer"))
+        assertFalse(ToolActionRegistry.isValidRoute("timer "))
+        assertFalse(ToolActionRegistry.isValidRoute("my timer"))
+        assertFalse(ToolActionRegistry.isValidRoute("timer\tpreset"))
+        assertFalse(ToolActionRegistry.isValidRoute("timer\npreset"))
+        assertFalse(ToolActionRegistry.isValidRoute("music_player?tab=0 "))
+    }
+
+    @Test
+    fun `every catalogue route is covered by a handwritten or generated template`() {
+        val templateRoutes = ToolActionRegistry.templates.map { it.toolRoute }.toSet()
+        val uncovered = ToolShortcutDefinitions.all
+            .map { it.route }
+            .filter { ToolActionRegistry.isValidRoute(it) && it !in templateRoutes }
+        assertEquals("catalogue routes with no template: $uncovered", emptyList<String>(), uncovered)
+    }
+
+    @Test
+    fun `generated open-only templates have unique valid ids and no params`() {
+        val generated = ToolActionRegistry.templates.filter { it.id.startsWith("open_") }
+        assertTrue("expected generated templates", generated.isNotEmpty())
+        assertEquals(generated.size, generated.map { it.id }.distinct().size)
+        val handwrittenIds = ToolActionRegistry.templates.filterNot { it.id.startsWith("open_") }
+            .map { it.id }.toSet()
+        generated.forEach { tpl ->
+            assertTrue("${tpl.id} is not a lowercase slug id", tpl.id.matches(Regex("[a-z0-9_]+")))
+            assertFalse("${tpl.id} collides with a handwritten id", tpl.id in handwrittenIds)
+            assertFalse("${tpl.id} must be open-only", tpl.supportsSilentExecution)
+            assertTrue("${tpl.id} must have no params", tpl.params.isEmpty())
+            assertTrue("${tpl.id} route must be valid", ToolActionRegistry.isValidRoute(tpl.toolRoute))
+            assertTrue("${tpl.id} title/toolName/icon must be non-blank",
+                tpl.title.isNotBlank() && tpl.toolName.isNotBlank() && tpl.iconName.isNotBlank())
+        }
+        // Generated count = catalogue routes not covered by any handwritten route.
+        val handwrittenRoutes = handwrittenIds
+            .mapNotNull { ToolActionRegistry.findById(it)?.toolRoute }.toSet()
+        val expectedGenerated = ToolShortcutDefinitions.all
+            .map { it.route }.distinct()
+            .count { it !in handwrittenRoutes && ToolActionRegistry.isValidRoute(it) }
+        assertEquals(expectedGenerated, generated.size)
+    }
+
+    @Test
+    fun `duration spec carries bounds with sane defaults and presets`() {
+        val spec = ToolActionRegistry.findById("timer_start_preset")!!.params
+            .filterIsInstance<ActionParamSpec.DurationMinutes>().single()
+        assertEquals(1, spec.minMinutes)
+        assertEquals(180, spec.maxMinutes)
+        assertTrue(spec.defaultMinutes in spec.minMinutes..spec.maxMinutes)
+        assertTrue(spec.presets.all { it in spec.minMinutes..spec.maxMinutes })
+        val defaults = ActionParamSpec.DurationMinutes()
+        assertEquals(1, defaults.minMinutes)
+        assertEquals(180, defaults.maxMinutes)
+    }
+
+    @Test
+    fun `templatesForRoute and templateById mirror the registry`() {
+        assertEquals(
+            ToolActionRegistry.findById("timer_start_preset"),
+            ToolActionRegistry.templateById("timer_start_preset"),
+        )
+        assertEquals(null, ToolActionRegistry.templateById("no_such_action"))
+        assertEquals(
+            setOf("timer_start_preset", "timer_toggle"),
+            ToolActionRegistry.templatesForRoute("timer").map { it.id }.toSet(),
+        )
+        assertEquals(
+            ToolActionRegistry.templatesForRoute("timer"),
+            ToolActionRegistry.templatesByRoute("timer"),
+        )
+        // A generated route resolves to its single open-only template.
+        val whisper = ToolActionRegistry.templatesForRoute("whisper")
+        assertEquals(listOf("open_whisper"), whisper.map { it.id })
+        assertFalse(whisper.single().supportsSilentExecution)
+        assertTrue(ToolActionRegistry.templatesForRoute("no_such_route").isEmpty())
     }
 
     @Test
