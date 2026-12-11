@@ -388,6 +388,41 @@ For a full build check:
 
 ## Release notes
 
+### Living Widgets scroll and edge-case hardening pass
+
+- The editor is one scrolling list again (stage first, settings below):
+  the previous fixed-stage layout starved the settings list to zero
+  height on short/landscape screens, making most settings unreachable.
+  Choice chips wrap in a `FlowRow` instead of a nested horizontal list
+  that stole scroll gestures; the clip sheet no longer dismisses on
+  swipe-down (explicit Cancel / Create loop buttons); dialogs scroll and
+  respect the IME inset.
+- Preview playback state (MediaPlayer) lives at screen level so scrolling
+  the stage off-screen no longer releases it mid-play; the clock
+  advances from shared tick state (scrubbing while playing works), the
+  frame cache is single-flight-safe with byte accounting captured at
+  decode time, and audio sync is throttled with create-failure release
+  (no leaked retry loop).
+- Audio taps validate the live binding before starting (stale
+  PendingIntent extras after delete/rebind no longer play the wrong
+  set), toggle-off works even after the set changed, focus is requested
+  before stopping current playback, permanent focus loss stops cleanly,
+  stale player callbacks are identity-guarded, and deleting one widget
+  copy no longer silences another copy's playback.
+- Storage: a kill between publish's two renames is recovered at load
+  (parked `.trash-*`/staging copy restored before metadata is dropped);
+  mutations during a load chain their replay ops in order with sticky
+  deletes, and no write reaches disk until the merged snapshot exists;
+  orphan cleanup never runs mid-load and exempts rollback copies of
+  live sets; publish verifies every staged file after fsync.
+- Host: renders recheck the binding right before pushing (a delete or
+  edit mid-render no longer resurrects over the placeholder); delayed
+  pin callbacks never overwrite a binding the user already chose;
+  slideshow scheduling is fully synchronized with the alarm tick;
+  motion detection also counts mean-luminance changes (fade/dim clips
+  are no longer rejected as stills); corrupt milli-fps metadata is
+  clamped/reconciled instead of allocating unbounded sequences.
+
 ### Living Widgets playback-truth and speed pass
 
 - Source rate is stored exactly (`capturedFpsMilli`, e.g. 29.97 fps), not
