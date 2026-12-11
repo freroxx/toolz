@@ -15,6 +15,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,7 +69,9 @@ class WhisperViewModel @Inject constructor(
 ) : ViewModel() {
     private var profileSearchJob: Job? = null
 
-    private val _uiState = MutableStateFlow(WhisperUiState())
+    // Round-3: skeleton from the first frame — isLoading=false initial let the
+    // "no chats" empty state flash before loadAll set it true.
+    private val _uiState = MutableStateFlow(WhisperUiState(isLoading = true))
 
     /** Cheap synchronous check used by sandbox guards below. */
     val whisperSandboxActive: Boolean
@@ -106,7 +109,7 @@ class WhisperViewModel @Inject constructor(
         } else {
             s
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WhisperUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WhisperUiState(isLoading = true))
 
     val betaWarningShown: StateFlow<Boolean?> = settingsRepository.whisperBetaWarningShown
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -240,13 +243,8 @@ class WhisperViewModel @Inject constructor(
                 // V6-R6 (#4): ordering guarantee — runs AFTER getMyProfile() completes
                 // (not a blind timer), so the divergence heal and this republish can't
                 // race; a failed profile-load heal is retried here.
-                viewModelScope.launch {
-                    runCatching {
-                        repository.getMyProfile().onSuccess {
-                            repository.republishLocalKeyIfStale()
-                        }
-                    }.onFailure { WhisperErrorMapper.log(it, "startupRepublish") }
-                }
+                // Startup republish chains off loadAll's profile fetch (below) —
+                // this was a second racing getMyProfile launch duplicating it.
                     loadAll()
                     subscribeToMessages()
                     subscribeToFriends()
@@ -469,13 +467,23 @@ class WhisperViewModel @Inject constructor(
                 else _uiState.update { it.copy(isLoading = true) }
 
                 coroutineScope {
-                    val profileDeferred = async {
-                        repository.getMyProfile(forceRefresh = isRefresh)
+                    val profileDeferred = async(Dispatchers.IO) {
+                        val profileResult = repository.getMyProfile(forceRefresh = isRefresh)
+                        profileResult
                             .onSuccess { profile ->
                                 _uiState.update { it.copy(currentProfile = profile) }
                                 snapshotActiveAccount(profile)
                             }
                             .onFailure { err -> handleError(err, "getMyProfile") }
+                        // Startup republish chained off THIS read (ordering guarantee
+                        // preserved; the old duplicated launch raced this fetch).
+                        if (profileResult.isSuccess) {
+                            viewModelScope.launch {
+                                runCatching { repository.republishLocalKeyIfStale() }
+                                    .onFailure { WhisperErrorMapper.log(it, "startupRepublish") }
+                            }
+                        }
+                        profileResult
                     }
                     val convosDeferred = async { loadConversationsInternal(forceRefresh = isRefresh) }
                     val friendsDeferred = async { loadFriendsInternal() }
@@ -484,6 +492,10 @@ class WhisperViewModel @Inject constructor(
                     profileDeferred.await()
                     convosDeferred.await()
                     friendsDeferred.await()
+                    // Recommendations/discover are off the first-paint path: clear
+                    // loading now; the await finishes in the background (Discover
+                    // has its own skeleton gate).
+                    _uiState.update { it.copy(isLoading = false, isRefreshing = false) }
                     recommendedDeferred.await()
                 }
             } finally {
@@ -613,16 +625,25 @@ class WhisperViewModel @Inject constructor(
 
     private suspend fun loadFriendsInternal() {
         if (whisperSandboxActive) return
-        repository.getFriends()
-            .onSuccess { friends -> _uiState.update { it.copy(friends = friends) } }
-        repository.getPendingIncomingWithProfiles()
-            .onSuccess { pendingRequests ->
-                _uiState.update {
-                    it.copy(pendingIncomingRequests = pendingRequests)
-                }
+        // Three independent fetches (were sequential — up to 7 chained RTTs):
+        // run concurrently, each paints its own slice as it lands.
+        coroutineScope {
+            val friendsDeferred = async {
+                repository.getFriends()
+                    .onSuccess { friends -> _uiState.update { it.copy(friends = friends) } }
             }
-        repository.getPendingOutgoing()
-            .onSuccess { pending -> _uiState.update { it.copy(pendingOutgoing = pending) } }
+            val pendingDeferred = async {
+                repository.getPendingIncomingWithProfiles()
+                    .onSuccess { pendingRequests ->
+                        _uiState.update { it.copy(pendingIncomingRequests = pendingRequests) }
+                    }
+            }
+            val outgoingDeferred = async {
+                repository.getPendingOutgoing()
+                    .onSuccess { pending -> _uiState.update { it.copy(pendingOutgoing = pending) } }
+            }
+            awaitAll(friendsDeferred, pendingDeferred, outgoingDeferred)
+        }
     }
 
     private suspend fun loadRecommendationsInternal() {

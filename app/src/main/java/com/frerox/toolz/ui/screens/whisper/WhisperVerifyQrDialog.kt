@@ -293,6 +293,7 @@ internal fun WhisperQrScanDialog(
     val verifiedMsgRef = rememberUpdatedState(context.getString(R.string.st_Whisper_QrVerifiedToast, partnerName))
     val invalidMsgRef = rememberUpdatedState(context.getString(R.string.st_Whisper_Error_QrInvalid))
     val legacyMsgRef = rememberUpdatedState(context.getString(R.string.st_Whisper_Error_QrLegacy))
+    val noIdentityMsgRef = rememberUpdatedState(context.getString(R.string.st_Whisper_Error_QrNoIdentity))
     val onVerifiedRef = rememberUpdatedState(onVerified)
     val showMismatchWarning: MutableState<Boolean> = remember { mutableStateOf(false) }
 
@@ -301,7 +302,13 @@ internal fun WhisperQrScanDialog(
             val parsed = parseWhisperVerifyPayloadV2(raw)
             val expected = expectedRef.value
             when {
-                parsed == null || expected == null ->
+                expected == null -> {
+                    // Audit F6: no composite expected value (bundle-less peer) —
+                    // fail once with a distinct message, never loop "invalid".
+                    scanHandled.set(true)
+                    toastState.show(noIdentityMsgRef.value, WhisperToastType.ERROR)
+                }
+                parsed == null ->
                     toastState.show(invalidMsgRef.value, WhisperToastType.ERROR)
                 parsed.version == 1 -> {
                     // Legacy ECDH-only code: distinct failure, never verified.
@@ -309,11 +316,10 @@ internal fun WhisperQrScanDialog(
                     toastState.show(legacyMsgRef.value, WhisperToastType.ERROR)
                 }
                 parsed.fingerprint == expected -> {
-                    // Match: verified state refreshes automatically via getKeyTrustInfo once
-                    // the caller runs its verifyKey() path.
+                    // Match: caller runs verifyKey(); success feedback comes from
+                    // ITS result, not from this pre-result toast (audit F6).
                     scanHandled.set(true)
                     haptic.success()
-                    toastState.show(verifiedMsgRef.value, WhisperToastType.SUCCESS)
                     onVerifiedRef.value.invoke()
                 }
                 else -> {
