@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.data.dashboard
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -214,6 +215,12 @@ data class CustomActionEntity(
     val runCount: Int = 0,
     val lastRunAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    /**
+     * Explicit studio order (dashboard V4, DB v76). Appended last so fresh
+     * installs and the ALTER-added column agree; pre-migration rows read 0
+     * and fall back to createdAt ordering, preserving pill stability.
+     */
+    @ColumnInfo(defaultValue = "0") val sortOrder: Int = 0,
 )
 
 /**

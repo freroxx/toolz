@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.frerox.toolz.R
+import com.frerox.toolz.data.settings.PillPageId
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.ui.navigation.Screen
 import com.frerox.toolz.ui.screens.dashboard.ToolCategory
@@ -86,6 +87,53 @@ object DashboardIconCatalog {
         return allMap[name] ?: fallback
     }
 }
+
+/** Outcome of [DashboardLayoutRepository.saveCustomAction]. */
+enum class SaveCustomActionResult { Created, Updated, MergedExisting, Rejected }
+
+/**
+ * Richer save result: the [result] kind, the surviving row's id ([savedId],
+ * null only when [result] is [SaveCustomActionResult.Rejected]), and
+ * whether a requested pill pin was not applied because the pill cap was
+ * already reached ([pinCapped], any result kind).
+ */
+data class SaveCustomActionOutcome(
+    val result: SaveCustomActionResult,
+    val savedId: String?,
+    val pinCapped: Boolean,
+)
+
+/** Snapshot captured under the layout lock for delete-with-undo. */
+data class CustomActionUndoSnapshot(
+    val action: CustomActionEntity,
+    val tiles: List<DashboardGridItemEntity>,
+)
+
+/** Outcome of [DashboardLayoutRepository.setCustomActionPinned]. */
+enum class PinCustomActionResult { Done, CapReached, NotFound }
+
+/**
+ * Where a saved custom action should also be placed. Mirrors the ViewModel's
+ * legacy placement inputs (`placeOnHomeId` + `asWidget`): null/absent spans
+ * default to 1x1 for a button and 2x2 for a widget, and a null section
+ * resolves to the home's General/first section at apply time.
+ */
+data class ActionPlacement(
+    val homeId: String,
+    val sectionId: String? = null,
+    val asWidget: Boolean = false,
+    val spanX: Int? = null,
+    val spanY: Int? = null,
+)
+
+/** Trimmed-title bound for a saved custom action (studio input cap). */
+internal const val MAX_CUSTOM_ACTION_TITLE_LENGTH = 48
+
+/** Stored paramsJson bound; mirrors the backup restore sanitizer cap. */
+internal const val MAX_CUSTOM_ACTION_PARAMS_LENGTH = 16_384
+
+/** Total custom-action cap on create; mirrors the backup restore cap. */
+internal const val MAX_CUSTOM_ACTIONS = 500
 
 @Singleton
 class DashboardLayoutRepository @Inject constructor(
@@ -918,6 +966,254 @@ class DashboardLayoutRepository @Inject constructor(
         layoutWriteMutex.withLock { dao.deleteGridItem(itemId) }
     }
 
+    // ── Custom Action persistence ─────────────────────────────────────────────
+    // All mutations run under layoutWriteMutex with fresh DAO reads inside
+    // the lock (never a UI/StateFlow snapshot), mirroring the grid-item
+    // mutations above. Callers get a typed result instead of a silent no-op.
+
+    /**
+     * Creates, updates (same id), or merges (identical tool/action/params/
+     * title under a different id) a custom action, then applies [placement]
+     * to the surviving row on every success path — the old VM code skipped
+     * placement entirely for identical re-creates, silently dropping the
+     * user's "place on home" choice.
+     *
+     * Validation happens here, not just in the studio UI: trimmed title
+     * 1..[MAX_CUSTOM_ACTION_TITLE_LENGTH], paramsJson at most
+     * [MAX_CUSTOM_ACTION_PARAMS_LENGTH] chars (both [Rejected] otherwise,
+     * as is a create at the [MAX_CUSTOM_ACTIONS] cap). Params are
+     * canonicalized against the action template (mirroring the studio's
+     * `normalizedActionPayload`) so dedup compares meanings, not raw text.
+     * Stats (runCount/lastRunAt), createdAt, and sortOrder survive
+     * updates and merges; new rows append at max sortOrder + 1. An edit
+     * that merges into a *different* existing row also retires the source
+     * row: its tiles move to the survivor (see
+     * [DashboardDao.mergeCustomActionSourceCleanup]).
+     */
+    suspend fun saveCustomAction(
+        action: CustomActionEntity,
+        placement: ActionPlacement?,
+    ): SaveCustomActionOutcome = layoutWriteMutex.withLock {
+        if (!isValidCustomActionForSave(action)) {
+            return@withLock SaveCustomActionOutcome(
+                result = SaveCustomActionResult.Rejected,
+                savedId = null,
+                pinCapped = false,
+            )
+        }
+        val trimmedTitle = action.title.trim()
+        val canonicalParams = canonicalCustomActionParams(action.actionTypeId, action.paramsJson)
+        val allActions = dao.getCustomActionsOnce()
+        val duplicate = findDuplicateCustomAction(allActions, action)
+        val byId = allActions.firstOrNull { it.id == action.id }
+        val target = duplicate ?: byId
+        val pinCapped = resolvePinCustomActionResult(
+            pinnedCount = allActions.count { it.pinToPill },
+            alreadyPinned = target?.pinToPill == true,
+            requested = action.pinToPill,
+        ) == PinCustomActionResult.CapReached
+
+        val result: SaveCustomActionResult
+        val savedId: String
+        when {
+            duplicate != null -> {
+                val merged = duplicate.copy(
+                    toolRoute = action.toolRoute,
+                    actionTypeId = action.actionTypeId,
+                    title = trimmedTitle,
+                    subtitle = action.subtitle,
+                    iconName = action.iconName,
+                    colorHex = action.colorHex,
+                    paramsJson = canonicalParams,
+                    openToolAfterRun = action.openToolAfterRun,
+                    pinToPill = if (pinCapped) {
+                        duplicate.pinToPill
+                    } else {
+                        action.pinToPill || duplicate.pinToPill
+                    },
+                )
+                dao.upsertCustomAction(merged)
+                savedId = merged.id
+                result = SaveCustomActionResult.MergedExisting
+                // Edit-into-duplicate: the incoming row (byId) is a different
+                // row than the survivor. Retire it instead of stranding a
+                // stale copy: its tiles repoint to the survivor (dropped
+                // where the survivor already has a tile on that home) and
+                // the source row is deleted, atomically in one DAO tx.
+                if (byId != null && byId.id != merged.id) {
+                    dao.mergeCustomActionSourceCleanup(
+                        sourceId = byId.id,
+                        survivorId = merged.id,
+                    )
+                }
+            }
+            byId != null -> {
+                val updated = byId.copy(
+                    toolRoute = action.toolRoute,
+                    actionTypeId = action.actionTypeId,
+                    title = trimmedTitle,
+                    subtitle = action.subtitle,
+                    iconName = action.iconName,
+                    colorHex = action.colorHex,
+                    paramsJson = canonicalParams,
+                    openToolAfterRun = action.openToolAfterRun,
+                    pinToPill = if (pinCapped) byId.pinToPill else action.pinToPill,
+                )
+                dao.upsertCustomAction(updated)
+                savedId = updated.id
+                result = SaveCustomActionResult.Updated
+            }
+            else -> {
+                if (allActions.size >= MAX_CUSTOM_ACTIONS) {
+                    return@withLock SaveCustomActionOutcome(
+                        result = SaveCustomActionResult.Rejected,
+                        savedId = null,
+                        pinCapped = false,
+                    )
+                }
+                val created = action.copy(
+                    title = trimmedTitle,
+                    paramsJson = canonicalParams,
+                    pinToPill = if (pinCapped) false else action.pinToPill,
+                    sortOrder = (allActions.maxOfOrNull { it.sortOrder } ?: -1) + 1,
+                )
+                dao.upsertCustomAction(created)
+                savedId = created.id
+                result = SaveCustomActionResult.Created
+            }
+        }
+        applyCustomActionPlacementLocked(savedId, placement)
+        SaveCustomActionOutcome(
+            result = result,
+            savedId = savedId,
+            pinCapped = pinCapped,
+        )
+    }
+
+    /**
+     * Places a tile for [actionId] per [placement] (lock already held —
+     * never re-enters the mutex). A placement whose home no longer exists
+     * is skipped rather than failing the save; a tile already on the target
+     * home is not duplicated, but a tile on another home does not block
+     * placing here too.
+     */
+    private suspend fun applyCustomActionPlacementLocked(actionId: String, placement: ActionPlacement?) {
+        if (placement == null) return
+        dao.getHomeById(placement.homeId) ?: return
+        val alreadyPlaced = dao.getAllGridItemsOnce().any { item ->
+            item.homeId == placement.homeId &&
+                item.refId == actionId &&
+                (item.itemType == GridItemType.ACTION_BUTTON ||
+                    item.itemType == GridItemType.ACTION_WIDGET)
+        }
+        if (alreadyPlaced) return
+        val sectionId = placement.sectionId
+            ?.takeIf { sectionId ->
+                dao.getSectionsForHomeOnce(placement.homeId).any { it.id == sectionId }
+            }
+            ?: ensureGeneralSection(placement.homeId).id
+        val nextOrder = (dao.getForHome(placement.homeId).maxOfOrNull { it.sortOrder } ?: -1) + 1
+        dao.upsertGridItem(
+            newGridItem(
+                homeId = placement.homeId,
+                itemType = if (placement.asWidget) GridItemType.ACTION_WIDGET else GridItemType.ACTION_BUTTON,
+                refId = actionId,
+                sortOrder = nextOrder,
+                spanX = placement.spanX ?: if (placement.asWidget) 2 else 1,
+                spanY = placement.spanY ?: if (placement.asWidget) 2 else 1,
+                sectionId = sectionId,
+            )
+        )
+    }
+
+    /**
+     * Deletes an action and its grid tiles atomically
+     * ([DashboardDao.deleteCustomActionWithTiles]). False when no such
+     * action exists (nothing written).
+     */
+    suspend fun deleteCustomAction(actionId: String): Boolean =
+        layoutWriteMutex.withLock {
+            if (dao.getCustomActionById(actionId) == null) {
+                return@withLock false
+            }
+            dao.deleteCustomActionWithTiles(actionId)
+            true
+        }
+
+    /**
+     * Delete-with-undo in one lock hold: reads the action and its tiles
+     * (refId = actionId, action types only) and deletes both via the DAO
+     * transaction, returning the snapshot for undo. Reading the snapshot
+     * outside the lock (the old VM flow) raced concurrent layout writes —
+     * a tile added between snapshot and delete would vanish unrecorded.
+     * Null (nothing written) when the action does not exist.
+     */
+    suspend fun deleteCustomActionWithUndoSnapshot(actionId: String): CustomActionUndoSnapshot? =
+        layoutWriteMutex.withLock {
+            val action = dao.getCustomActionById(actionId) ?: return@withLock null
+            val tiles = dao.getAllGridItemsOnce().filter { item ->
+                item.refId == actionId &&
+                    (item.itemType == GridItemType.ACTION_BUTTON ||
+                        item.itemType == GridItemType.ACTION_WIDGET)
+            }
+            dao.deleteCustomActionWithTiles(actionId)
+            CustomActionUndoSnapshot(action = action, tiles = tiles)
+        }
+
+    /**
+     * Restores a deleted action snapshot (undo) atomically; tiles are
+     * repaired against live homes/sections inside the DAO transaction and
+     * can never FK-throw. Always succeeds once called — missing homes drop
+     * their tiles, missing sections fall back to the home's General.
+     */
+    suspend fun restoreCustomActionSnapshot(
+        action: CustomActionEntity,
+        tiles: List<DashboardGridItemEntity>,
+    ): Boolean = layoutWriteMutex.withLock {
+        dao.restoreCustomActionSnapshot(action, tiles)
+        true
+    }
+
+    /**
+     * Pins/unpins an action for the pill. The cap decision reads fresh rows
+     * inside the lock, so concurrent pin writes cannot overshoot
+     * [PillPageId.MAX_PINNED_ACTIONS]; unpinning and re-pinning an already
+     * pinned action always succeed.
+     */
+    suspend fun setCustomActionPinned(actionId: String, pinned: Boolean): PinCustomActionResult =
+        layoutWriteMutex.withLock {
+            val current = dao.getCustomActionById(actionId)
+                ?: return@withLock PinCustomActionResult.NotFound
+            val decision = resolvePinCustomActionResult(
+                pinnedCount = dao.getCustomActionsOnce().count { it.pinToPill },
+                alreadyPinned = current.pinToPill,
+                requested = pinned,
+            )
+            if (decision == PinCustomActionResult.CapReached) {
+                return@withLock PinCustomActionResult.CapReached
+            }
+            if (current.pinToPill != pinned) {
+                dao.upsertCustomAction(current.copy(pinToPill = pinned))
+            }
+            PinCustomActionResult.Done
+        }
+
+    /**
+     * Applies a studio reorder: listed actions take the given order while
+     * unlisted ones keep their anchored slots (see [mergeAnchoredOrder]),
+     * then sortOrder is densified `0..n-1` with diff-only upserts.
+     */
+    suspend fun reorderCustomActions(orderedIds: List<String>): Boolean =
+        layoutWriteMutex.withLock {
+            val allActions = dao.getCustomActionsOnce()
+            if (allActions.isEmpty()) return@withLock true
+            val plan = planCustomActionReorder(allActions, orderedIds)
+            if (plan.isNotEmpty()) {
+                dao.upsertCustomActions(plan)
+            }
+            true
+        }
+
     companion object {
         const val MAX_HOMES = 6
         const val HOME_ID_MAIN = "home_main"
@@ -1196,4 +1492,150 @@ internal fun planCommitDragDrop(
         }
     }
     return updates
+}
+
+// ── Pure custom-action helpers ──────────────────────────────────────────────
+// Top-level and side-effect free (like the drag-drop helpers above) so save
+// validation, dedup, pin-cap, and reorder rules are unit-testable without
+// Room/Android. Canonicalization mirrors the studio sheet's
+// `normalizedActionPayload` using registry types only — the data layer
+// never imports UI.
+
+/** Save-time validation: trimmed title 1..48 chars, paramsJson ≤ 16384 chars. */
+internal fun isValidCustomActionForSave(action: CustomActionEntity): Boolean {
+    val titleLength = action.title.trim().length
+    return titleLength in 1..MAX_CUSTOM_ACTION_TITLE_LENGTH &&
+        action.paramsJson.length <= MAX_CUSTOM_ACTION_PARAMS_LENGTH
+}
+
+/**
+ * Canonical paramsJson for [actionTypeId]: known templates keep only their
+ * declared params, coerced/trimmed exactly as the studio does (duration
+ * 1..180, int ranges clamped to spec, text trimmed, defaults filled).
+ * Unknown (future/restored) templates keep their parsed values with keys
+ * sorted, so semantically equal payloads still compare equal.
+ */
+internal fun canonicalCustomActionParams(actionTypeId: String, paramsJson: String): String {
+    val payload = ActionParamsPayload.fromJson(paramsJson)
+    val template = ToolActionRegistry.findById(actionTypeId)
+        ?: return ActionParamsPayload(
+            intValues = payload.intValues.toSortedMap(),
+            stringValues = payload.stringValues.toSortedMap(),
+        ).toJson()
+    val ints = mutableMapOf<String, Int>()
+    val strs = mutableMapOf<String, String>()
+    template.params.forEach { spec ->
+        when (spec) {
+            is ActionParamSpec.DurationMinutes ->
+                ints[spec.key] = (payload.intValues[spec.key] ?: spec.defaultMinutes)
+                    .coerceIn(spec.minMinutes, spec.maxMinutes)
+            is ActionParamSpec.IntRangeValue ->
+                ints[spec.key] = (payload.intValues[spec.key] ?: spec.defaultValue)
+                    .coerceIn(spec.min, spec.max)
+            is ActionParamSpec.TextValue ->
+                strs[spec.key] = (payload.stringValues[spec.key] ?: spec.defaultValue).trim()
+        }
+    }
+    return ActionParamsPayload(intValues = ints, stringValues = strs).toJson()
+}
+
+/**
+ * The existing row an identical re-create should merge into: same tool,
+ * action type, canonical params, and case-insensitive trimmed title,
+ * excluding [candidate]'s own id (an in-place edit is an update, not a
+ * merge). Both sides are canonicalized so legacy rows saved with raw or
+ * out-of-range params still dedup.
+ */
+internal fun findDuplicateCustomAction(
+    actions: List<CustomActionEntity>,
+    candidate: CustomActionEntity,
+): CustomActionEntity? {
+    val candidateTitle = candidate.title.trim().lowercase()
+    val candidateParams = canonicalCustomActionParams(candidate.actionTypeId, candidate.paramsJson)
+    return actions.firstOrNull { existing ->
+        existing.id != candidate.id &&
+            existing.toolRoute == candidate.toolRoute &&
+            existing.actionTypeId == candidate.actionTypeId &&
+            existing.title.trim().lowercase() == candidateTitle &&
+            canonicalCustomActionParams(existing.actionTypeId, existing.paramsJson) == candidateParams
+    }
+}
+
+/**
+ * Pure pill-cap decision: unpinning and re-pinning an already-pinned action
+ * always succeed; pinning a new action succeeds only below
+ * [PillPageId.MAX_PINNED_ACTIONS].
+ */
+internal fun resolvePinCustomActionResult(
+    pinnedCount: Int,
+    alreadyPinned: Boolean,
+    requested: Boolean,
+): PinCustomActionResult = when {
+    !requested -> PinCustomActionResult.Done
+    alreadyPinned -> PinCustomActionResult.Done
+    pinnedCount >= PillPageId.MAX_PINNED_ACTIONS -> PinCustomActionResult.CapReached
+    else -> PinCustomActionResult.Done
+}
+
+/**
+ * Pure reorder plan: merges [orderedIds] into the current
+ * (sortOrder, createdAt, id) order with unlisted actions anchored in their
+ * slots (see [mergeAnchoredOrder]), densifies sortOrder to `0..n-1`, and
+ * returns only the rows whose sortOrder actually changes.
+ */
+internal fun planCustomActionReorder(
+    current: List<CustomActionEntity>,
+    orderedIds: List<String>,
+): List<CustomActionEntity> {
+    val sorted = current.sortedWith(
+        compareBy({ it.sortOrder }, { it.createdAt }, { it.id })
+    )
+    val byId = sorted.associateBy { it.id }
+    val merged = mergeAnchoredOrder(
+        current = sorted.map { it.id },
+        ordered = orderedIds.distinct().filter { it in byId },
+    )
+    return merged.mapNotNull { byId[it] }
+        .mapIndexedNotNull { idx, entity ->
+            if (entity.sortOrder == idx) null else entity.copy(sortOrder = idx)
+        }
+}
+
+/** Pure plan for retiring a merge source row's tiles (see [planMergeSourceCleanup]). */
+internal data class MergeSourceCleanupPlan(
+    val tilesToRepoint: List<DashboardGridItemEntity>,
+    val tileIdsToDrop: List<String>,
+)
+
+/**
+ * Pure edit-into-duplicate tile plan: every ACTION_BUTTON/ACTION_WIDGET
+ * tile referencing [sourceId] is repointed to [survivorId], except tiles
+ * on a home where the survivor already has an action tile (any type) —
+ * those are dropped so the merge never duplicates a tile on one home.
+ * Homes claimed by a repointed source tile count for later source tiles,
+ * so two source tiles on one home yield one repoint + one drop.
+ * Non-action tiles and other actions' tiles are ignored.
+ */
+internal fun planMergeSourceCleanup(
+    sourceId: String,
+    survivorId: String,
+    allTiles: List<DashboardGridItemEntity>,
+): MergeSourceCleanupPlan {
+    if (sourceId == survivorId) return MergeSourceCleanupPlan(emptyList(), emptyList())
+    fun DashboardGridItemEntity.isActionTileFor(id: String): Boolean =
+        refId == id &&
+            (itemType == GridItemType.ACTION_BUTTON || itemType == GridItemType.ACTION_WIDGET)
+    val survivorHomeIds = allTiles
+        .filter { it.isActionTileFor(survivorId) }
+        .mapTo(HashSet()) { it.homeId }
+    val toRepoint = mutableListOf<DashboardGridItemEntity>()
+    val toDrop = mutableListOf<String>()
+    for (tile in allTiles.filter { it.isActionTileFor(sourceId) }) {
+        if (survivorHomeIds.add(tile.homeId)) {
+            toRepoint += tile.copy(refId = survivorId)
+        } else {
+            toDrop += tile.id
+        }
+    }
+    return MergeSourceCleanupPlan(tilesToRepoint = toRepoint, tileIdsToDrop = toDrop)
 }

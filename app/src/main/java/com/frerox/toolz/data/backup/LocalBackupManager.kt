@@ -1475,46 +1475,17 @@ class LocalBackupManager @Inject constructor(
 internal fun sanitizeDashboardBackupPayloadForRestore(
     payload: DashboardBackupPayload,
 ): DashboardBackupPayload {
-    val keptActions = payload.customActions
-        .mapNotNull { action ->
-            val id = action.id.trim()
-            if (id.isEmpty() || id.length > MAX_RESTORED_ACTION_ID_LENGTH ||
-                !id.all { it.isLetterOrDigit() || it == '_' || it == '-' }
-            ) {
-                return@mapNotNull null
+    // Per-entry fault isolation: one malformed/hostile action must not
+    // abort sanitization (and thus the whole restore) for every other
+    // entry — it is simply dropped.
+    val keptActions = clampPinnedCustomActions(
+        payload.customActions
+            .mapNotNull { action ->
+                runCatching { sanitizeRestoredCustomActionOrNull(action) }.getOrNull()
             }
-            val title = action.title.trim().take(MAX_RESTORED_ACTION_TEXT_LENGTH)
-            if (title.isEmpty()) return@mapNotNull null
-            val route = action.toolRoute.trim()
-            if (route.isEmpty() || route.length > MAX_RESTORED_ACTION_ROUTE_LENGTH ||
-                route.any { it.isWhitespace() }
-            ) {
-                return@mapNotNull null
-            }
-            val typeId = action.actionTypeId.trim()
-            if (typeId.isEmpty() || typeId.length > MAX_RESTORED_ACTION_ID_LENGTH) {
-                return@mapNotNull null
-            }
-            action.copy(
-                id = id,
-                title = title,
-                toolRoute = route,
-                actionTypeId = typeId,
-                subtitle = action.subtitle?.trim()
-                    ?.take(MAX_RESTORED_ACTION_TEXT_LENGTH)
-                    ?.ifEmpty { null },
-                iconName = action.iconName.trim()
-                    .take(MAX_RESTORED_ACTION_ID_LENGTH)
-                    .ifEmpty { "bolt" },
-                paramsJson = if (action.paramsJson.length > MAX_RESTORED_PARAMS_LENGTH) {
-                    "{}"
-                } else {
-                    action.paramsJson.ifBlank { "{}" }
-                },
-            )
-        }
-        .distinctBy { it.id }
-        .take(MAX_RESTORED_CUSTOM_ACTIONS)
+            .distinctBy { it.id }
+            .take(MAX_RESTORED_CUSTOM_ACTIONS)
+    )
 
     val keptActionIds = keptActions.mapTo(HashSet()) { it.id }
     val keptItems = payload.gridItems.filter { item ->
@@ -1528,6 +1499,70 @@ internal fun sanitizeDashboardBackupPayloadForRestore(
         payload
     } else {
         payload.copy(customActions = keptActions, gridItems = keptItems)
+    }
+}
+
+/** Validates/trims one restored action; null drops the entry. Pure. */
+private fun sanitizeRestoredCustomActionOrNull(action: CustomActionEntity): CustomActionEntity? {
+    val id = action.id.trim()
+    if (id.isEmpty() || id.length > MAX_RESTORED_ACTION_ID_LENGTH ||
+        !id.all { it.isLetterOrDigit() || it == '_' || it == '-' }
+    ) {
+        return null
+    }
+    val title = action.title.trim().take(MAX_RESTORED_ACTION_TEXT_LENGTH)
+    if (title.isEmpty()) return null
+    val route = action.toolRoute.trim()
+    if (route.isEmpty() || route.length > MAX_RESTORED_ACTION_ROUTE_LENGTH ||
+        route.any { it.isWhitespace() }
+    ) {
+        return null
+    }
+    val typeId = action.actionTypeId.trim()
+    if (typeId.isEmpty() || typeId.length > MAX_RESTORED_ACTION_ID_LENGTH) {
+        return null
+    }
+    return action.copy(
+        id = id,
+        title = title,
+        toolRoute = route,
+        actionTypeId = typeId,
+        subtitle = action.subtitle?.trim()
+            ?.take(MAX_RESTORED_ACTION_TEXT_LENGTH)
+            ?.ifEmpty { null },
+        iconName = action.iconName.trim()
+            .take(MAX_RESTORED_ACTION_ID_LENGTH)
+            .ifEmpty { "bolt" },
+        paramsJson = if (action.paramsJson.length > MAX_RESTORED_PARAMS_LENGTH) {
+            "{}"
+        } else {
+            action.paramsJson.ifBlank { "{}" }
+        },
+    )
+}
+
+/**
+ * Clamps pill pins to the first [com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS]
+ * in (sortOrder, createdAt, id) order — the same order the pill query
+ * uses — unpinning the rest instead of restoring an over-cap pill that
+ * the UI can never fully page through. Pure; sortOrder (including the
+ * 0 default on pre-v76 backups) is preserved untouched.
+ */
+internal fun clampPinnedCustomActions(
+    actions: List<CustomActionEntity>,
+): List<CustomActionEntity> {
+    val allowedPinnedIds = actions
+        .sortedWith(compareBy({ it.sortOrder }, { it.createdAt }, { it.id }))
+        .filter { it.pinToPill }
+        .take(com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS)
+        .mapTo(HashSet()) { it.id }
+    if (actions.count { it.pinToPill } <= allowedPinnedIds.size) return actions
+    return actions.map { action ->
+        if (action.pinToPill && action.id !in allowedPinnedIds) {
+            action.copy(pinToPill = false)
+        } else {
+            action
+        }
     }
 }
 

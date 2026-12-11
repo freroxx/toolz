@@ -33,18 +33,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.frerox.toolz.data.ai.ChatRepository
+import com.frerox.toolz.data.dashboard.ActionPlacement
 import com.frerox.toolz.data.dashboard.CustomActionEntity
+import com.frerox.toolz.data.dashboard.CustomActionUndoSnapshot
 import com.frerox.toolz.data.dashboard.DashboardDao
 import com.frerox.toolz.data.dashboard.DashboardGridItemEntity
 import com.frerox.toolz.data.dashboard.DashboardHomeEntity
 import com.frerox.toolz.data.dashboard.DashboardLayoutRepository
 import com.frerox.toolz.data.dashboard.DashboardSectionEntity
 import com.frerox.toolz.data.dashboard.FeaturedSuggestion
-import com.frerox.toolz.data.dashboard.GridItemType
 import com.frerox.toolz.data.dashboard.LocalRecommendationEngine
+import com.frerox.toolz.data.dashboard.PinCustomActionResult
 import com.frerox.toolz.data.dashboard.RecommendationContext
+import com.frerox.toolz.data.dashboard.SaveCustomActionResult
 import com.frerox.toolz.data.dashboard.ToolActionExecutor
 import com.frerox.toolz.data.dashboard.ToolActionRegistry
+import com.frerox.toolz.data.skin.HomeShortcutPinner
 import com.frerox.toolz.data.notepad.NoteDao
 import com.frerox.toolz.data.todo.TaskDao
 import com.frerox.toolz.data.settings.SettingsRepository
@@ -176,6 +180,9 @@ class DashboardViewModel @Inject constructor(
 
     val pillCustomActions: StateFlow<List<CustomActionEntity>> = layoutRepository.pillCustomActions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _executingActionIds = MutableStateFlow<Set<String>>(emptySet())
+    val executingActionIds: StateFlow<Set<String>> = _executingActionIds.asStateFlow()
 
     private val _isEditMode = MutableStateFlow(false)
     val isEditMode = _isEditMode.asStateFlow()
@@ -818,123 +825,163 @@ class DashboardViewModel @Inject constructor(
         placeOnHomeId: String? = null,
         asWidget: Boolean = false,
     ) {
-        viewModelScope.launch {
-            // Identical re-create (same tool/action/params/title) updates the
-            // existing row instead of stacking a duplicate entry + grid tile.
-            val allActions = dashboardDao.getCustomActionsOnce()
-            val existing = allActions.firstOrNull { dup ->
-                dup.toolRoute == action.toolRoute &&
-                    dup.actionTypeId == action.actionTypeId &&
-                    dup.paramsJson == action.paramsJson &&
-                    dup.title == action.title
-            }
-            // An edit keeps its id: stats/placement must survive even when the
-            // changed title/params miss the identical-duplicate match above.
-            val byId = allActions.firstOrNull { it.id == action.id }
-            val pinnedCount = allActions.count { it.pinToPill }
-            val pinCapped = action.pinToPill && existing?.pinToPill != true && byId?.pinToPill != true &&
-                pinnedCount >= com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS
-            val toSave = when {
-                existing != null -> action.copy(
-                    id = existing.id,
-                    createdAt = existing.createdAt,
-                    runCount = existing.runCount,
-                    lastRunAt = existing.lastRunAt,
-                    openToolAfterRun = action.openToolAfterRun,
-                    pinToPill = when {
-                        pinCapped -> existing.pinToPill
-                        // Editing the row itself: honor an explicit unpin.
-                        existing.id == action.id -> action.pinToPill
-                        else -> action.pinToPill || existing.pinToPill
-                    },
-                )
-                byId != null -> action.copy(
-                    createdAt = byId.createdAt,
-                    runCount = byId.runCount,
-                    lastRunAt = byId.lastRunAt,
-                    pinToPill = if (pinCapped) byId.pinToPill else action.pinToPill,
-                )
-                pinCapped -> action.copy(pinToPill = false)
-                else -> action
-            }
-            dashboardDao.upsertCustomAction(toSave)
-            if (placeOnHomeId != null && existing == null && byId == null) {
-                layoutRepository.addItemToHome(
-                    homeId = placeOnHomeId,
-                    itemType = if (asWidget) GridItemType.ACTION_WIDGET else GridItemType.ACTION_BUTTON,
-                    refId = toSave.id,
-                    spanX = if (asWidget) 2 else 1,
-                    spanY = if (asWidget) 2 else 1,
-                )
-            }
-            _actionFeedback.tryEmit(
-                when {
-                    existing != null || byId != null -> "Updated \"${toSave.title}\""
-                    pinCapped -> "Saved \"${toSave.title}\" (pill full — max ${com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS} pinned)"
-                    else -> "Saved \"${toSave.title}\""
+        val placement = placeOnHomeId?.let { ActionPlacement(homeId = it, asWidget = asWidget) }
+        launchLayoutWrite("Couldn't save that action") {
+            // The repository owns validation, canonical dedup/merge, pill
+            // cap, stats preservation, sortOrder, and placement (applied
+            // on create, update, AND merge — the old VM silently dropped
+            // placement for identical re-creates).
+            val outcome = layoutRepository.saveCustomAction(action, placement)
+            if (outcome.result == SaveCustomActionResult.Rejected) {
+                false
+            } else {
+                // savedId is authoritative — including the merge survivor,
+                // whose id the caller never knew. Fallback is a plain
+                // lookup by that id (no dedup re-derivation here).
+                val saved = outcome.savedId?.let { dashboardDao.getCustomActionById(it) }
+                if (saved != null) {
+                    syncShortcut(saved)
                 }
+                // Edit-into-duplicate merged into a different row: the source
+                // row (and its home-screen pin) no longer exists.
+                if (outcome.savedId != null && outcome.savedId != action.id) {
+                    disableShortcut(action.id)
+                }
+                val displayTitle = saved?.title ?: action.title.trim()
+                val verb = if (
+                    outcome.result == SaveCustomActionResult.Updated ||
+                    outcome.result == SaveCustomActionResult.MergedExisting
+                ) {
+                    "Updated"
+                } else {
+                    "Saved"
+                }
+                _actionFeedback.tryEmit(
+                    if (outcome.pinCapped) {
+                        "$verb \"$displayTitle\" (pill full — max ${com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS} pinned)"
+                    } else {
+                        "$verb \"$displayTitle\""
+                    }
+                )
+                true
+            }
+        }
+    }
+
+    /**
+     * Requests/updates the home-screen pin for [action] after save/undo.
+     * Shortcut APIs can throw on some launchers — never let that crash the
+     * write that triggered the sync.
+     */
+    private suspend fun syncShortcut(action: CustomActionEntity, requestIfMissing: Boolean = false) {
+        val result = runCatching {
+            HomeShortcutPinner.syncCustomActionShortcut(context, action, requestIfMissing)
+        }
+        val failure = result.exceptionOrNull()
+        if (failure is kotlinx.coroutines.CancellationException) throw failure
+    }
+
+    /** Greys out the pin of a deleted action (its entity is already gone). */
+    private suspend fun disableShortcut(actionId: String) {
+        val result = runCatching {
+            HomeShortcutPinner.disableCustomActionShortcutById(context, actionId)
+        }
+        val failure = result.exceptionOrNull()
+        if (failure is kotlinx.coroutines.CancellationException) throw failure
+    }
+
+    /**
+     * Explicit "add to home screen" entry point for the studio/menu: asks
+     * the launcher to pin (or update) this action's shortcut. Success
+     * feedback uses the existing pinning string; the launcher dialog (or
+     * its own toasts) owns the final outcome.
+     */
+    /** Persists the studio's manual action order (repo anchors unlisted rows). */
+    fun reorderCustomActions(orderedIds: List<String>) {
+        launchLayoutWrite("Couldn't save that action") {
+            layoutRepository.reorderCustomActions(orderedIds)
+        }
+    }
+
+    fun pinCustomActionToHome(actionId: String) {
+        launchLayoutWrite("Couldn't pin that shortcut") {
+            val action = dashboardDao.getCustomActionById(actionId) ?: return@launchLayoutWrite false
+            syncShortcut(action, requestIfMissing = true)
+            _actionFeedback.tryEmit(
+                context.getString(
+                    com.frerox.toolz.R.string.st_Shortcut_Pinning,
+                    action.title,
+                )
             )
+            true
         }
     }
 
     fun deleteCustomAction(actionId: String) {
-        if (lastDeletedCustomAction?.first?.id == actionId) {
+        if (lastDeletedCustomAction?.action?.id == actionId) {
             lastDeletedCustomAction = null
         }
-        viewModelScope.launch {
+        launchLayoutWrite("Couldn't delete that action") {
             val title = dashboardDao.getCustomActionById(actionId)?.title
-            dashboardDao.deleteGridItemsForAction(actionId)
-            dashboardDao.deleteCustomAction(actionId)
-            _actionFeedback.tryEmit(title?.let { "Deleted \"$it\"" } ?: "Action deleted")
+            val deleted = layoutRepository.deleteCustomAction(actionId)
+            if (deleted) {
+                disableShortcut(actionId)
+                _actionFeedback.tryEmit(title?.let { "Deleted \"$it\"" } ?: "Action deleted")
+            }
+            deleted
         }
     }
 
-    private var lastDeletedCustomAction:
-        Pair<CustomActionEntity, List<DashboardGridItemEntity>>? = null
+    private var lastDeletedCustomAction: CustomActionUndoSnapshot? = null
 
     fun deleteCustomActionWithUndo(actionId: String, onDeleted: () -> Unit = {}) {
-        viewModelScope.launch {
-            val action = dashboardDao.getCustomActionById(actionId) ?: return@launch
-            val gridItems = dashboardDao.getAllGridItemsOnce().filter { item ->
-                item.refId == actionId &&
-                    (item.itemType == GridItemType.ACTION_BUTTON ||
-                        item.itemType == GridItemType.ACTION_WIDGET)
-            }
-            lastDeletedCustomAction = action to gridItems
-            dashboardDao.deleteGridItemsForAction(actionId)
-            dashboardDao.deleteCustomAction(actionId)
+        launchLayoutWrite("Couldn't delete that action") {
+            // Snapshot + delete happen in one repository lock hold (no
+            // pre-read here racing concurrent layout writes).
+            val snapshot = layoutRepository.deleteCustomActionWithUndoSnapshot(actionId)
+                ?: return@launchLayoutWrite false
+            lastDeletedCustomAction = snapshot
+            disableShortcut(actionId)
             onDeleted()
+            true
         }
     }
 
     fun undoDeleteCustomAction() {
         val snapshot = lastDeletedCustomAction ?: return
         lastDeletedCustomAction = null
-        viewModelScope.launch {
-            dashboardDao.upsertCustomAction(snapshot.first)
-            if (snapshot.second.isNotEmpty()) {
-                dashboardDao.upsertGridItems(snapshot.second)
+        launchLayoutWrite("Couldn't restore that action") {
+            val restored = layoutRepository.restoreCustomActionSnapshot(snapshot.action, snapshot.tiles)
+            if (restored) {
+                syncShortcut(snapshot.action)
             }
+            restored
         }
     }
 
     /** Pin/unpin an existing action for the pill; enforces the pill pin cap. */
     fun setCustomActionPinned(actionId: String, pinned: Boolean) {
-        viewModelScope.launch {
-            val current = dashboardDao.getCustomActionById(actionId) ?: return@launch
-            if (pinned && !current.pinToPill) {
-                val pinnedCount = dashboardDao.getCustomActionsOnce().count { it.pinToPill }
-                if (pinnedCount >= com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS) {
+        launchLayoutWrite("Couldn't update that action") {
+            // Title is read for feedback only; the cap decision itself is
+            // re-checked against fresh rows inside the repository lock.
+            val current = dashboardDao.getCustomActionById(actionId)
+            when (layoutRepository.setCustomActionPinned(actionId, pinned)) {
+                PinCustomActionResult.Done -> {
+                    if (current != null) {
+                        _actionFeedback.tryEmit(
+                            if (pinned) "Pinned \"${current.title}\" to pill" else "Unpinned \"${current.title}\""
+                        )
+                    }
+                    true
+                }
+                PinCustomActionResult.CapReached -> {
                     _actionFeedback.tryEmit(
                         "Pill is full — unpin an action first (max ${com.frerox.toolz.data.settings.PillPageId.MAX_PINNED_ACTIONS})"
                     )
-                    return@launch
+                    true
                 }
+                PinCustomActionResult.NotFound -> false
             }
-            dashboardDao.upsertCustomAction(current.copy(pinToPill = pinned))
-            _actionFeedback.tryEmit(
-                if (pinned) "Pinned \"${current.title}\" to pill" else "Unpinned \"${current.title}\""
-            )
         }
     }
 
@@ -953,6 +1000,7 @@ class DashboardViewModel @Inject constructor(
         // Double-tap on a toggle action (flashlight/timer/…) fired twice and
         // cancelled itself out; drop re-entry while a run is in flight.
         if (!executingActions.add(action.id)) return
+        _executingActionIds.update { it + action.id }
         viewModelScope.launch {
             try {
                 // Re-read: the tapped entity may be stale (deleted/renamed/re-pinned
@@ -981,10 +1029,12 @@ class DashboardViewModel @Inject constructor(
                     _actionFeedback.tryEmit("Couldn't run \"${fresh.title}\"")
                     return@launch
                 }
-                // Only count usage that actually happened (ran or navigated);
-                // a failed toggle must not pollute the recommendation engine.
+                // Only count usage that actually happened: success-only
+                // (the executor marks RanSilent/OpenedTool successes as
+                // success=true by construction; a failed run that merely
+                // navigates must not pollute the recommendation engine).
                 // Telemetry failures never fail the action itself.
-                if (result.success || result.navigateRoute != null) {
+                if (result.success) {
                     val usageRoute = ToolActionRegistry.resolveRoute(fresh.actionTypeId, fresh.toolRoute)
                     try {
                         recommendationEngine.recordUsage(
@@ -1005,6 +1055,7 @@ class DashboardViewModel @Inject constructor(
                 result.navigateRoute?.let(onNavigate)
             } finally {
                 executingActions.remove(action.id)
+                _executingActionIds.update { it - action.id }
             }
         }
     }

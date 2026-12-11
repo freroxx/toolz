@@ -225,16 +225,20 @@ interface DashboardDao {
 
     // ── Custom Actions ────────────────────────────────────────────────────────
 
-    @Query("SELECT * FROM custom_actions ORDER BY runCount DESC, createdAt DESC")
+    // Explicit studio order first; createdAt/id keep pre-sortOrder rows
+    // (all zero after the v76 migration) in stable creation order instead
+    // of runCount order reshuffling lists under the user after each run.
+    @Query("SELECT * FROM custom_actions ORDER BY sortOrder ASC, createdAt ASC, id ASC")
     fun observeCustomActions(): Flow<List<CustomActionEntity>>
 
-    // Stable creation order, NOT runCount: executor bumps runCount on every run,
-    // so runCount ordering reshuffled pill pager pages under the user after each tap.
+    // Stable sortOrder+creation order, NOT runCount: executor bumps runCount
+    // on every run, so runCount ordering reshuffled pill pager pages under
+    // the user after each tap.
     // LIMIT mirrors PillPageId.MAX_PINNED_ACTIONS (SQL cannot reference the const).
-    @Query("SELECT * FROM custom_actions WHERE pinToPill = 1 ORDER BY createdAt ASC, id ASC LIMIT 6")
+    @Query("SELECT * FROM custom_actions WHERE pinToPill = 1 ORDER BY sortOrder ASC, createdAt ASC, id ASC LIMIT 6")
     fun observePillCustomActions(): Flow<List<CustomActionEntity>>
 
-    @Query("SELECT * FROM custom_actions ORDER BY runCount DESC, createdAt DESC")
+    @Query("SELECT * FROM custom_actions ORDER BY sortOrder ASC, createdAt ASC, id ASC")
     suspend fun getCustomActionsOnce(): List<CustomActionEntity>
 
     @Query("SELECT * FROM custom_actions WHERE id = :actionId LIMIT 1")
@@ -254,6 +258,89 @@ interface DashboardDao {
 
     @Query("DELETE FROM custom_actions")
     suspend fun deleteAllCustomActions()
+
+    /**
+     * Atomically deletes an action and every grid tile referencing it, so a
+     * crash or failure between the two deletes can never strand dead tiles
+     * (or a live action whose tiles vanished).
+     */
+    @Transaction
+    suspend fun deleteCustomActionWithTiles(actionId: String) {
+        deleteGridItemsForAction(actionId)
+        deleteCustomAction(actionId)
+    }
+
+    /**
+     * Edit-into-duplicate cleanup (see DashboardLayoutRepository.saveCustomAction):
+     * repoints the source action's tiles to the survivor and deletes the
+     * source row, atomically. Tiles are dropped instead of repointed when
+     * the survivor already has an action tile on the same home — plan
+     * computed fresh from live rows via [planMergeSourceCleanup], so the
+     * repoint/delete/upsert sequence can never strand half-moved tiles.
+     * Note this deletes ONLY the source row (plain [deleteCustomAction]):
+     * its tiles have already been repointed or dropped by the plan.
+     */
+    @Transaction
+    suspend fun mergeCustomActionSourceCleanup(sourceId: String, survivorId: String) {
+        if (sourceId == survivorId) return
+        val plan = planMergeSourceCleanup(sourceId, survivorId, getAllGridItemsOnce())
+        if (plan.tilesToRepoint.isNotEmpty()) {
+            upsertGridItems(plan.tilesToRepoint)
+        }
+        plan.tileIdsToDrop.forEach { deleteGridItem(it) }
+        deleteCustomAction(sourceId)
+    }
+
+    /**
+     * Atomically restores a deleted action snapshot (undo). Tiles whose home
+     * no longer exists are dropped; tiles whose section is gone (or belongs
+     * to another home) are reassigned to their home's General/first section
+     * — creating General when the home somehow has none — so a restore can
+     * never throw a foreign-key error.
+     */
+    @Transaction
+    suspend fun restoreCustomActionSnapshot(
+        action: CustomActionEntity,
+        tiles: List<DashboardGridItemEntity>,
+    ) {
+        upsertCustomAction(action)
+        if (tiles.isEmpty()) return
+        val validHomeIds = getHomesOnce().mapTo(HashSet()) { it.id }
+        val sectionIdsByHome = getSectionsOnce().groupBy { it.homeId }
+        val generalIdByHome = mutableMapOf<String, String>()
+        suspend fun generalIdFor(homeId: String): String {
+            generalIdByHome[homeId]?.let { return it }
+            val homeSections = sectionIdsByHome[homeId].orEmpty()
+            val existing = homeSections.firstOrNull { it.title.equals("General", ignoreCase = true) }?.id
+                ?: homeSections
+                    .sortedWith(compareBy({ it.sortOrder }, { it.createdAt }, { it.id }))
+                    .firstOrNull()?.id
+            val resolved = if (existing != null) {
+                existing
+            } else {
+                val created = DashboardSectionEntity(
+                    id = "sec_${homeId}_general",
+                    homeId = homeId,
+                    title = "General",
+                    sortOrder = 0,
+                )
+                upsertSection(created)
+                created.id
+            }
+            generalIdByHome[homeId] = resolved
+            return resolved
+        }
+        val restoredTiles = tiles
+            .filter { it.homeId in validHomeIds }
+            .map { tile ->
+                val tileSectionValid = tile.sectionId != null &&
+                    sectionIdsByHome[tile.homeId].orEmpty().any { it.id == tile.sectionId }
+                if (tileSectionValid) tile else tile.copy(sectionId = generalIdFor(tile.homeId))
+            }
+        if (restoredTiles.isNotEmpty()) {
+            upsertGridItems(restoredTiles)
+        }
+    }
 
     // ── Usage Events (Offline Featured Engine) ────────────────────────────────
 

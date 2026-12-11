@@ -193,7 +193,9 @@ import com.frerox.toolz.data.dashboard.ToolUsageEventEntity
     // migrating SECTION_HEADER rows into sections (see MIGRATION_73_74).
     // Notification Vault V2 (75): notifications gains isPinned/deletedAt/subText/
     // bigText/channelName/notificationKey/isRemoved + indices (see MIGRATION_74_75).
-    version = 75,
+    // Actions persistence (76): custom_actions gains sortOrder (studio order,
+    // DEFAULT 0 so pre-existing rows keep createdAt ordering; see MIGRATION_75_76).
+    version = 76,
     // H-10 FIX (reviewwhisper.md): schemas are now exported to app/schemas (see
     // build.gradle.kts room.schemaLocation). Every future bump MUST ship a Migration —
     // the DatabaseModule comment documents this contract too.
