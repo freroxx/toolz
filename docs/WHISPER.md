@@ -395,9 +395,29 @@ matter more than the hashes they live in:
   identity key (IK), and the protocol signer cert (plus its history set). Any
   pinned component differing on a later handshake is a hard REJECT (blocked
   marker, key-change UI, sends blocked across all transports) until the user
-  manually accepts/re-verifies. The SPK is not pinned (weekly rotation);
-  its authenticity is transitive through the pinned signer. Same-install
-  peers (own IK+signer) refresh pins by definition (§3.9 rule unchanged).
+  manually accepts/re-verifies. Manual re-pin clears the blocked marker;
+  bundle-less peers (no binding/SPK ever published) accept ECDH-only.
+  A signer already in the pinned history is not a substitution (the IK pin
+  still anchors), and ROTv2 certs verify against current OR historical
+  pinned signers with stale-past tolerance (monotonic counter is the replay
+  defense). Verify/Accept pins the exact reviewed snapshot (zero network at
+  tap time); bundle classification is reason-aware (404 = absent, SPK
+  signature failure = hard fail for Verify, transport = retryable), and
+  manual re-pin atomically clears stale component pins, the blocked marker,
+  the failure streak, and the peer's ratchet session. ensurePublished
+  self-detects an incoherent own bundle (binding/SPK signer mismatch) and
+  forces SPK rotation in the same run. Sends heal-then-recheck in the same
+  call (`resolveSendTrust`: same-install, cert-chain with one lookup retry,
+  stale marker vs verified bundle) so healable states never toast-and-drop;
+  genuine failures surface as a failed bubble with inline Retry (text kept in
+  VM memory only), trust refreshes before anything is shown, the CHANGED
+  banner carries a one-tap Update (reviewed-snapshot pin), cert-chained
+  rotations adopt silently with no chat banner, and hub/chat first paint is
+  skeleton-gated from the first frame with parallelized loads. Pins land only after proof: responder IK after successful frame
+  AEAD, initiator bundle after DH + session save. The SPK is not pinned
+  (weekly rotation); its authenticity is transitive through the pinned
+  signer. Same-install peers (own IK+signer, known local account ids only)
+  refresh pins by definition (§3.9 rule unchanged).
 - **Safety numbers / fingerprints:** the COMPOSITE identity fingerprint —
   SHA-256 over domain-separated ECDH+IK+signer public keys (`WHISPER-ID-v2`,
   length-prefixed) — rendered as eight groups of four hex chars, surfaced in
@@ -2051,7 +2071,14 @@ A few design constraints documented as *decisions*, not surprises:
    X25519 seed handling (M3), composite-PK vault/self-read tables (M9),
    persisted proven-version/failure state (M2/A-5), and cumulative
    legacy-AAD counters (A-7, flag NOT yet flipped). Remaining tracked
-   residuals: first-use-after-upgrade pins are TOFU (inherent); chain
+   residuals: first-use-after-upgrade pins are TOFU (inherent);
+   safety-number false-positive fixes (Dec 2026 follow-up): manual Accept
+   now clears the pin-block marker and resets the failure streak, bundle-less
+   peers accept ECDH-only instead of deadlocking, ROTATED_AUTO adopts
+   key+counter atomically everywhere, IK pins land only after frame AEAD,
+   signer rotation via pinned history is accepted, persisted certs ignore
+   past age (counter+signer are the replay defense), and send-path proven
+   checks hydrate sessions from disk; chain
    PUBLISHING flips next release with the SQL write floor (B-2 phase 2);
    sid widening + AAD binding awaits a v4 wire version (M13); legacy-AAD
    flag flip awaits fleet counter evidence (M1); profiles presence gating
