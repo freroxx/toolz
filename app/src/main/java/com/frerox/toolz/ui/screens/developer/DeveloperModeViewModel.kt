@@ -1115,6 +1115,31 @@ class DeveloperModeViewModel @Inject constructor(
         try {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             activity.startActivity(intent)
+            // E1: checkpoint the main WAL before the process kill so buffered
+            // writes are durable in the main file, not only in -wal. The
+            // whisper database is not injected into this ViewModel (and this
+            // edit is scoped to restartApp), so it cannot be checkpointed
+            // here; its WAL survives an abrupt exit and is replayed on the
+            // next open, unlike a torn write into a half-copied file.
+            runCatching {
+                // wal_checkpoint returns (busy, log, checkpointed): busy=1
+                // means a reader blocked it — retry once after 200ms and
+                // log the final busy value either way.
+                val sqliteDb = database.openHelper.writableDatabase
+                fun checkpointOnce(): Int =
+                    sqliteDb.query("PRAGMA wal_checkpoint(FULL)").use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getInt(0) else 0
+                    }
+                var busy = checkpointOnce()
+                if (busy == 1) {
+                    DevLogHub.w(DevLogHub.TAG, "WAL checkpoint before restart busy; retrying once after 200ms")
+                    runCatching { Thread.sleep(200) }
+                    busy = checkpointOnce()
+                }
+                DevLogHub.i(DevLogHub.TAG, "WAL checkpoint before restart busy=$busy")
+            }.onFailure {
+                DevLogHub.w(DevLogHub.TAG, "WAL checkpoint before restart failed", it)
+            }
             activity.finishAffinity()
             Runtime.getRuntime().exit(0)
         } catch (e: Exception) {

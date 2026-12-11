@@ -382,7 +382,29 @@ interface DashboardDao {
     // ── Atomic Backup Restore ─────────────────────────────────────────────────
 
     @Transaction
-    suspend fun restoreBackupPayload(payload: DashboardBackupPayload) {
+    suspend fun restoreBackupPayload(payload: DashboardBackupPayload): Boolean {
+        // Empty-payload guard (E1): a backup with no homes/sections/items/
+        // actions is far more likely a truncated or hand-edited file than an
+        // intentional blank dashboard. If the live dashboard has any of
+        // those rows, abort before the deletes below instead of wiping it.
+        // Checked inside the transaction, before any delete runs.
+        val payloadIsEmpty = payload.gridItems.isEmpty() && payload.homes.isEmpty() &&
+            payload.sections.isEmpty() && payload.customActions.isEmpty()
+        if (payloadIsEmpty) {
+            val currentHasData = getHomeCount() > 0 ||
+                getSectionsOnce().isNotEmpty() ||
+                getAllGridItemsOnce().isNotEmpty() ||
+                getCustomActionsOnce().isNotEmpty() ||
+                getRecentUsageEventsOnce(limit = 1).isNotEmpty() ||
+                getRecommendationFeedbackOnce().isNotEmpty()
+            if (currentHasData) {
+                android.util.Log.w(
+                    "DashboardDao",
+                    "restoreBackupPayload aborted: payload is empty but the current dashboard has data; refusing to wipe it",
+                )
+                return false
+            }
+        }
         deleteAllGridItems()
         deleteAllSections()
         deleteAllHomes()
@@ -428,5 +450,6 @@ interface DashboardDao {
         if (actionsToRestore.isNotEmpty()) upsertCustomActions(actionsToRestore)
         if (payload.usageEvents.isNotEmpty()) insertUsageEvents(payload.usageEvents)
         if (payload.recommendationFeedback.isNotEmpty()) upsertFeedbackList(payload.recommendationFeedback)
+        return true
     }
 }

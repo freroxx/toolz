@@ -5,9 +5,7 @@
 
 package com.frerox.toolz.ui.screens.settings
 
-import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +47,6 @@ import com.frerox.toolz.ui.components.ToolzMarkThemed
 import com.frerox.toolz.ui.liquidglass.LiquidGlassDialogContainer
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
-import com.frerox.toolz.MainActivity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -203,33 +200,22 @@ suspend fun awaitIconPresetPersisted(flow: Flow<String>, target: String) {
 }
 
 fun restartToolzApp(context: Context) {
-    // getLaunchIntentForPackage resolves through the enabled alias; if no
-    // alias is enabled it returns null. Fall back to MainActivity directly
-    // so the user is never stranded by a dead launcher entry. Never clears
-    // app data: NEW_TASK/CLEAR_TASK only resets this app's task stack.
-    val launchIntent = try {
-        context.packageManager.getLaunchIntentForPackage(context.packageName)
-    } catch (_: Exception) { null } ?: Intent().apply {
-        setClassName(context, MainActivity::class.java.name)
-    }
-    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-    try {
-        context.startActivity(launchIntent)
-    } catch (_: Exception) {
-        return
-    }
-    if (context is Activity) {
-        context.finishAffinity()
-    }
-    Runtime.getRuntime().exit(0)
+    // No-op by design (DATA-WIPE PROOFING E1): launcher-alias swaps are
+    // DONT_KILL_APP safe and the launcher refreshes its icon on its own, so
+    // no restart is needed. The old startActivity + finishAffinity +
+    // Runtime.exit(0) killed the process with no WAL checkpoint, risking
+    // loss of merely-buffered writes. Callers dismiss their dialogs (and,
+    // in onboarding, persist completion) before invoking this, so simply
+    // returning completes the flow; the parameter is kept for call-site
+    // compatibility.
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IconChangeRestartDialog(
     title: String = "App icon changed",
-    message: String = "Restart Toolz so your launcher updates the home screen icon.",
-    confirmLabel: String = "Restart app",
+    message: String = "Your launcher will refresh the home screen icon shortly.",
+    confirmLabel: String = "Done",
     cancelLabel: String = "Undo",
     onConfirmRestart: () -> Unit,
     onCancelUndo: () -> Unit,

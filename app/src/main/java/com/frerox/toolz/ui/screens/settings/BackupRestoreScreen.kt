@@ -787,6 +787,7 @@ private fun CategorySelectionCard(
                         BackupItem.MATH_HISTORY -> stringResource(R.string.st_Backup_Item_MathHistory)
                         BackupItem.PDF_METADATA -> stringResource(R.string.st_Backup_Item_PdfMetadata)
                         BackupItem.WEB_TO_APP -> stringResource(R.string.st_Backup_Item_WebToApp)
+                        BackupItem.MUSIC -> stringResource(R.string.st_Backup_Item_Music)
                         BackupItem.DASHBOARD_CUSTOMIZATION -> item.displayName
                         BackupItem.CATALOG_DATA -> stringResource(R.string.st_Backup_Item_CatalogData)
                         BackupItem.OTHERS -> stringResource(R.string.st_Backup_Item_Others)

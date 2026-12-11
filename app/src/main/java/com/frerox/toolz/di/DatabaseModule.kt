@@ -897,19 +897,48 @@ object DatabaseModule {
         }
     }
 
+    // Music anchoring 76->77: fingerprint/sizeBytes/lastSeenMs/deletedAtMs on
+    // music_tracks. Purely additive; the fingerprint backfill mirrors
+    // musicFingerprint() in MusicRepository (lower(trim(...)) parts joined by
+    // '|', then duration — the column is named `duration` — then sizeBytes).
+    // Existing rows keep every stat; deletedAtMs defaults 0 (alive).
+    internal val MIGRATION_76_77 = object : Migration(76, 77) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `music_tracks` ADD COLUMN `fingerprint` TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE `music_tracks` ADD COLUMN `sizeBytes` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `music_tracks` ADD COLUMN `lastSeenMs` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `music_tracks` ADD COLUMN `deletedAtMs` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL(
+                "UPDATE `music_tracks` SET `fingerprint` = " +
+                    "lower(trim(`title`)) || '|' || lower(trim(coalesce(`artist`, ''))) || '|' || " +
+                    "lower(trim(coalesce(`album`, ''))) || '|' || `duration` || '|' || coalesce(`sizeBytes`, 0) " +
+                    "WHERE `fingerprint` = ''"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_music_tracks_fingerprint` ON `music_tracks` (`fingerprint`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_music_tracks_deletedAtMs` ON `music_tracks` (`deletedAtMs`)")
+        }
+    }
+
     @Provides
     @Singleton
     fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase {
         System.loadLibrary("sqlcipher")
 
         val dbName = "toolz_db"
-        val passphrase = KeyManager.getOrCreateMasterKey(context)
-        val factory = SupportOpenHelperFactory(passphrase)
+        // acquireMasterPassphrase owns the missing-passphrase recovery
+        // (quarantine both DBs + force-mint) so the fail-closed KeyManager
+        // guard cannot crash-loop the app. `factory` is a var so the
+        // pending-passphrase promotion in the catch below can swap in the
+        // promoted key for the rebuild/return instance.
+        val passphraseString = acquireMasterPassphrase(context)
+        var factory = SupportOpenHelperFactory(passphraseString.toByteArray(Charsets.UTF_8))
         
         // P0-1 FIX (reviewwhisper.md): fallbackToDestructiveMigration(true) would WIPES
         // E2EE history on any schema drift (version bump). For a messenger this is
         // catastrophic — pending outbox, tombstones, queued images become unrecoverable.
-        // Replace with explicit migrations only + destructive only on downgrade for dev.
+        // Explicit migrations only; no destructive fallback on downgrade either —
+        // a downgrade surfaces as a missing-migration error and goes through the
+        // quarantine-and-rebuild catch below, preserving the original files.
         val builder = Room.databaseBuilder(
             context,
             AppDatabase::class.java,
@@ -947,7 +976,7 @@ object DatabaseModule {
             // "Room cannot verify the data integrity" on every launch (fatal crash at
             // first Hilt injection). Such a schema predates our exported history, so no
             // honest Migration can be written from it — the only correct move is the
-            // same one used for corrupt/wrong-key files above: delete and rebuild.
+            // same one used for corrupt/wrong-key files above: quarantine and rebuild.
             // Going forward this cannot recur silently: schemas are exported
             // (app/schemas) and every version bump MUST ship an explicit Migration.
             val isLegacyHashMismatch = e is IllegalStateException &&
@@ -956,9 +985,13 @@ object DatabaseModule {
             // before this fix shipped), Room throws "A migration from X to Y was
             // required but not found" on the main thread and crash-loops forever at
             // MusicPlayerService.onCreate. Treat it as unrecoverable schema drift
-            // (same as hash mismatch) — delete and rebuild so the app can launch.
-            // Data loss is preferable to a permanent crash; the explicit migrations
-            // above make this path unreachable for current/future versions.
+            // (same as hash mismatch) — quarantine and rebuild so the app can launch;
+            // the originals stay on disk for salvage, so this is not silent data loss.
+            // A downgrade lands here too: RoomOpenHelper.onDowngrade delegates to
+            // onUpgrade, which throws the same "A migration from X to Y was required
+            // but not found" message this condition matches (room-runtime 2.8.5).
+            // The explicit migrations above make this path unreachable for
+            // current/future versions.
             // Also handle "Migration didn't properly handle" (e.g. protocol_version vs
             // protocolVersion typo in 49->50) which leaves the DB in a validated-failure
             // state that otherwise crash-loops forever without recovery.
@@ -967,30 +1000,47 @@ object DatabaseModule {
                     e.message?.contains("Migration didn't properly handle") == true)
 
             if (isCorruptOrWrongKey || isLegacyHashMismatch || isMissingMigration) {
-                android.util.Log.e(
-                    "DatabaseModule",
-                    "Unopenable database (${e.javaClass.simpleName}: ${e.message}). " +
-                        "Preserving a .corrupt backup and rebuilding from scratch.",
-                    e
-                )
-                // Preserve evidence before wiping: copy the unreadable file so a
-                // vault is never silently destroyed without a recovery artifact.
-                runCatching {
-                    val dbFile = context.getDatabasePath(dbName)
-                    if (dbFile.exists()) {
-                        val backup = java.io.File(
-                            dbFile.parent,
-                            "$dbName.corrupt.${System.currentTimeMillis()}.bak"
-                        )
-                        dbFile.copyTo(backup, overwrite = false)
+                // Close the failed instance first: the pending-passphrase
+                // probe opens a second instance on the same files, and
+                // quarantine renames them — neither is safe while the
+                // failed helper holds its connection.
+                runCatching { db.close() }
+                    .onFailure {
+                        android.util.Log.w("DatabaseModule", "Failed to close unopenable main database before recovery", it)
                     }
+                // Interrupted-rekey recovery BEFORE quarantine: if the
+                // backup key a restore was rekeying to (pending slot)
+                // opens these files, promote it and keep the database.
+                val promotedPending = promotePendingPassphraseIfOpenable(
+                    context, AppDatabase::class.java, dbName, passphraseString,
+                )
+                if (promotedPending != null) {
+                    factory = SupportOpenHelperFactory(promotedPending.toByteArray(Charsets.UTF_8))
+                } else {
+                    // Quarantine-never-delete: copy and rename db/-wal/-shm
+                    // aside (see quarantineDatabaseFiles) so the originals
+                    // survive for salvage instead of deleteDatabase
+                    // destroying the sidecars unread. A failed main-file
+                    // quarantine is fatal — never build fresh over the
+                    // leftover files.
+                    val quarantined = quarantineDatabaseFiles(context, dbName)
+                    if (!quarantined) {
+                        throw IllegalStateException(
+                            "Failed to quarantine unopenable main database files; refusing to build fresh over leftover files",
+                            e,
+                        )
+                    }
+                    android.util.Log.e(
+                        "DatabaseModule",
+                        "Unopenable database (${e.javaClass.simpleName}: ${e.message}). " +
+                            "Quarantined originals aside and rebuilding from scratch.",
+                        e
+                    )
                 }
-                context.deleteDatabase(dbName)
                 // Fresh builder avoids leaking the first helper's connection.
                 return Room.databaseBuilder(context, AppDatabase::class.java, dbName)
                     .openHelperFactory(factory)
-        .addMigrations(MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54, MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62, MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66, MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70, MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74, MIGRATION_74_75, MIGRATION_75_76)
-                    .fallbackToDestructiveMigrationOnDowngrade()
+        .addMigrations(MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54, MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62, MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66, MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70, MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74, MIGRATION_74_75, MIGRATION_75_76, MIGRATION_76_77)
                     .addCallback(object : androidx.room.RoomDatabase.Callback() {
                         override fun onOpen(db: SupportSQLiteDatabase) {
                             db.query("PRAGMA secure_delete = ON").close()
@@ -1002,6 +1052,186 @@ object DatabaseModule {
         }
 
         return db
+    }
+
+    /**
+     * Quarantine-never-delete for an unopenable database: copies the main
+     * file plus its `-wal`/`-shm` sidecars to `<name>.corrupt.<ts>.bak`
+     * (sidecars get `-wal`/`-shm` appended after `.bak`), then renames the
+     * originals to `<name>.quarantine.<ts>` (sidecars suffixed the same way).
+     * Renaming instead of `deleteDatabase` preserves sidecar originals for
+     * salvage/recovery, since deleteDatabase would delete them unread.
+     *
+     * Returns true when no main file remains at the original path (renamed
+     * away, or never existed) — the caller may then build fresh safely.
+     * Returns false ONLY when the main-file rename fails; the caller MUST
+     * treat that as fatal instead of building fresh over leftover files
+     * (the "quarantine poisoning" case). Sidecar renames are retried once
+     * after the main rename; a sidecar that still cannot be renamed is
+     * deleted explicitly (its `.bak` copy was already made above) so a
+     * fresh database never attaches an orphan WAL.
+     */
+    private fun quarantineDatabaseFiles(context: Context, dbName: String): Boolean {
+        // Millis + nanoTime: two faults in the same millisecond (e.g. main
+        // provider quarantines both triples back-to-back after a lost
+        // passphrase) must not collide on / overwrite each other's copies.
+        val ts = "${System.currentTimeMillis()}_${System.nanoTime()}"
+        val dbFile = context.getDatabasePath(dbName)
+        if (!dbFile.exists()) return true
+        val dir = dbFile.parentFile ?: return false
+
+        // Preserve copies first (best-effort per file, loudly logged).
+        for (suffix in listOf("", "-wal", "-shm")) {
+            val src = if (suffix.isEmpty()) dbFile else java.io.File("${dbFile.path}$suffix")
+            if (!src.exists()) continue
+            runCatching {
+                src.copyTo(
+                    java.io.File(dir, "$dbName.corrupt.$ts.bak$suffix"),
+                    overwrite = false,
+                )
+            }.onFailure {
+                android.util.Log.w(
+                    "DatabaseModule",
+                    "Failed to preserve corrupt backup for $dbName$suffix",
+                    it,
+                )
+            }
+        }
+
+        // Main file first: if it cannot be renamed away, building fresh
+        // would silently stack a new database over the old bytes.
+        val mainDest = java.io.File(dir, "$dbName.quarantine.$ts")
+        val mainRenamed = runCatching { dbFile.renameTo(mainDest) }.getOrDefault(false)
+        if (!mainRenamed) {
+            android.util.Log.e(
+                "DatabaseModule",
+                "Failed to quarantine main database file $dbName to ${mainDest.absolutePath}; refusing to rebuild over it",
+            )
+            return false
+        }
+        android.util.Log.w("DatabaseModule", "Quarantined $dbName to ${mainDest.absolutePath}")
+
+        for (suffix in listOf("-wal", "-shm")) {
+            val src = java.io.File("${dbFile.path}$suffix")
+            if (!src.exists()) continue
+            val dest = java.io.File(dir, "$dbName.quarantine.$ts$suffix")
+            var renamed = runCatching { src.renameTo(dest) }.getOrDefault(false)
+            if (!renamed) {
+                android.util.Log.w("DatabaseModule", "Quarantine rename failed for $dbName$suffix; retrying once")
+                renamed = runCatching { src.renameTo(dest) }.getOrDefault(false)
+            }
+            if (!renamed) {
+                val deleted = runCatching { src.delete() }.getOrDefault(false)
+                android.util.Log.w(
+                    "DatabaseModule",
+                    "Sidecar $dbName$suffix could not be quarantined; explicit delete of leftover succeeded=$deleted (salvage copy is the .bak made above)",
+                )
+            }
+        }
+        return true
+    }
+
+    /**
+     * Passphrase acquisition with crash-loop escape (P1): the fail-closed
+     * guard in [KeyManager.getOrCreateMasterKeyString] throws when prefs were
+     * cleared but a database exists. Uncaught, that is a permanent crash loop
+     * whose only escape is clear-data. Instead: quarantine BOTH database
+     * triples (same passphrase — neither can open without it), then
+     * force-mint a fresh key and let the caller build fresh databases from
+     * the quarantined originals' replacement. Quarantine failure is fatal
+     * (never mint over leftover files the fresh DB would reopen).
+     */
+    private fun acquireMasterPassphrase(context: Context): String {
+        return try {
+            KeyManager.getOrCreateMasterKeyString(context)
+        } catch (e: IllegalStateException) {
+            if (e.message?.contains("passphrase missing but database exists") != true) throw e
+            android.util.Log.e(
+                "DatabaseModule",
+                "Stored vault passphrase is missing but database files exist. " +
+                    "Quarantining both databases and force-minting a recovery passphrase.",
+                e,
+            )
+            val mainQuarantined = quarantineDatabaseFiles(context, "toolz_db")
+            val whisperQuarantined = quarantineDatabaseFiles(context, WhisperDatabase.DB_NAME)
+            if (!mainQuarantined || !whisperQuarantined) {
+                throw IllegalStateException(
+                    "Vault passphrase missing and database quarantine failed; refusing to mint over leftover files",
+                    e,
+                )
+            }
+            KeyManager.forceMintPassphrase(context)
+        }
+    }
+
+    /**
+     * Single-attempt probe (P1 rekey recovery): builds a throwaway Room
+     * instance and forces it open with [passphrase], then closes it. The
+     * probe deliberately carries no migrations/callbacks — it only proves
+     * key + identity on the existing file (a rekey interrupted by process
+     * death leaves the file at the current schema version). Returns true
+     * iff the file opened; the caller then promotes the pending key and
+     * builds the real instance with the full migration chain. The failed
+     * original instance must already be closed by the caller.
+     */
+    private fun <T : androidx.room.RoomDatabase> probeOpenWithPassphrase(
+        context: Context,
+        klass: Class<T>,
+        dbName: String,
+        passphrase: ByteArray,
+    ): Boolean {
+        var probe: T? = null
+        return try {
+            probe = Room.databaseBuilder(context, klass, dbName)
+                .openHelperFactory(SupportOpenHelperFactory(passphrase))
+                .build()
+            probe.openHelper.writableDatabase.version
+            true
+        } catch (e: Exception) {
+            android.util.Log.w(
+                "DatabaseModule",
+                "Pending-passphrase probe failed for $dbName (${e.javaClass.simpleName}: ${e.message})",
+            )
+            false
+        } finally {
+            runCatching { probe?.close() }
+        }
+    }
+
+    /**
+     * Interrupted-rekey recovery (P1): if a pending passphrase (backup key a
+     * restore was rekeying to when the process died) differs from the
+     * current key and actually opens the existing files, promote it to
+     * current and clear the pending slot. Returns the promoted passphrase,
+     * or null to fall through to quarantine. Single probe attempt — if the
+     * pending key does not open the file (never rekeyed, or half-rekeyed
+     * the other way), quarantine proceeds exactly as before.
+     */
+    private fun <T : androidx.room.RoomDatabase> promotePendingPassphraseIfOpenable(
+        context: Context,
+        klass: Class<T>,
+        dbName: String,
+        currentPassphrase: String,
+    ): String? {
+        val pending = KeyManager.getPendingPassphrase(context) ?: return null
+        if (pending == currentPassphrase) return null
+        if (!probeOpenWithPassphrase(context, klass, dbName, pending.toByteArray(Charsets.UTF_8))) {
+            android.util.Log.w(
+                "DatabaseModule",
+                "Pending passphrase does not open $dbName; leaving it in place and falling through to quarantine",
+            )
+            return null
+        }
+        KeyManager.storePassphrase(context, pending)
+        runCatching { KeyManager.clearPendingPassphrase(context) }
+            .onFailure {
+                android.util.Log.w("DatabaseModule", "Promoted pending passphrase but failed to clear pending slot", it)
+            }
+        android.util.Log.e(
+            "DatabaseModule",
+            "Pending passphrase opens $dbName (interrupted rekey); promoted it to current and proceeding with the existing database",
+        )
+        return pending
     }
 
     internal val WHISPER_MIGRATION_1_2 = object : Migration(1, 2) {
@@ -1049,8 +1279,10 @@ object DatabaseModule {
      * install, and deletes by messageId alone destroyed the other owner's
      * row. Rebuild both tables (create-copy-drop-rename) in one transaction;
      * old PK uniqueness is a subset of the new, so plain INSERT is safe.
-     * Downgrade note: fallbackToDestructiveMigrationOnDowngrade wipes this
-     * database - ciphertext rebuilds from the server, sealed copies do not.
+     * Downgrade note: there is no destructive-downgrade fallback; a downgrade
+     * throws a missing-migration error and the provider quarantines the
+     * original files before rebuilding - ciphertext rebuilds from the server,
+     * sealed copies do not, so they must survive on disk.
      */
     internal val WHISPER_MIGRATION_3_4 = object : Migration(3, 4) {
         override fun migrate(db: SupportSQLiteDatabase) {
@@ -1101,7 +1333,11 @@ object DatabaseModule {
     ): WhisperDatabase {
         System.loadLibrary("sqlcipher")
         val dbName = WhisperDatabase.DB_NAME
-        val factory = SupportOpenHelperFactory(KeyManager.getOrCreateMasterKey(context))
+        // Same missing-passphrase recovery as the main provider (see
+        // acquireMasterPassphrase); `factory` is a var so the catch below
+        // can swap in a promoted pending passphrase for build().
+        val passphraseString = acquireMasterPassphrase(context)
+        var factory = SupportOpenHelperFactory(passphraseString.toByteArray(Charsets.UTF_8))
 
         fun build(): WhisperDatabase = Room.databaseBuilder(
             context,
@@ -1110,7 +1346,6 @@ object DatabaseModule {
         )
             .openHelperFactory(factory)
             .addMigrations(WHISPER_MIGRATION_1_2, WHISPER_MIGRATION_2_3, WHISPER_MIGRATION_3_4)
-            .fallbackToDestructiveMigrationOnDowngrade()
             // Privacy: a messenger deletes messages, tombstones, expired stories
             // and soon-expired self-read copies. secure_delete makes SQLite
             // overwrite those cells/pages instead of leaving recoverable bytes in
@@ -1131,27 +1366,40 @@ object DatabaseModule {
                 (e.message?.contains("file is not a database") == true)
             val isLegacyHashMismatch = e is IllegalStateException &&
                 e.message?.contains("Room cannot verify the data integrity") == true
-            if (!isCorruptOrWrongKey && !isLegacyHashMismatch) throw e
-            android.util.Log.e(
-                "DatabaseModule",
-                "Unopenable whisper database (${e.javaClass.simpleName}: ${e.message}). " +
-                    "Preserving a .corrupt backup and rebuilding.",
-                e,
-            )
+            // Mirror the main builder: a missing migration (including a
+            // downgrade, which Room reports with the same message) quarantines
+            // and rebuilds instead of crash-looping on every launch.
+            val isMissingMigration = e is IllegalStateException &&
+                (e.message?.contains("A migration from") == true ||
+                    e.message?.contains("Migration didn't properly handle") == true)
+            if (!isCorruptOrWrongKey && !isLegacyHashMismatch && !isMissingMigration) throw e
+            // Close first (the pending probe and quarantine both need the
+            // files free), then interrupted-rekey pending promotion before
+            // quarantine — mirrors the main provider.
             runCatching { db.close() }
-            runCatching {
-                val dbFile = context.getDatabasePath(dbName)
-                if (dbFile.exists()) {
-                    dbFile.copyTo(
-                        java.io.File(
-                            dbFile.parent,
-                            "$dbName.corrupt.${System.currentTimeMillis()}.bak",
-                        ),
-                        overwrite = false,
+                .onFailure {
+                    android.util.Log.w("DatabaseModule", "Failed to close unopenable whisper database before recovery", it)
+                }
+            val promotedPending = promotePendingPassphraseIfOpenable(
+                context, WhisperDatabase::class.java, dbName, passphraseString,
+            )
+            if (promotedPending != null) {
+                factory = SupportOpenHelperFactory(promotedPending.toByteArray(Charsets.UTF_8))
+            } else {
+                val quarantined = quarantineDatabaseFiles(context, dbName)
+                if (!quarantined) {
+                    throw IllegalStateException(
+                        "Failed to quarantine unopenable whisper database files; refusing to build fresh over leftover files",
+                        e,
                     )
                 }
+                android.util.Log.e(
+                    "DatabaseModule",
+                    "Unopenable whisper database (${e.javaClass.simpleName}: ${e.message}). " +
+                        "Quarantined originals aside and rebuilding.",
+                    e,
+                )
             }
-            context.deleteDatabase(dbName)
             db = build()
             db.openHelper.writableDatabase
         }

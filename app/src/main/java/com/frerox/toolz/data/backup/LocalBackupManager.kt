@@ -23,9 +23,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.room.Room
 import com.frerox.toolz.BuildConfig
 import com.frerox.toolz.data.AppDatabase
 import com.frerox.toolz.data.webtoapp.WebAppProjectEntity
+import com.frerox.toolz.data.whisper.WhisperDatabase
 import com.frerox.toolz.data.ai.AiChat
 import com.frerox.toolz.data.ai.AiMessage
 import com.frerox.toolz.data.ai.AiSettingsManager
@@ -49,6 +51,10 @@ import com.frerox.toolz.data.focus.CaffeinateApp
 import com.frerox.toolz.data.math.MathHistory
 import com.frerox.toolz.data.music.MusicTrack
 import com.frerox.toolz.data.music.Playlist
+import com.frerox.toolz.data.music.effectiveMusicFingerprint
+import com.frerox.toolz.data.music.mergeExactUriUserData
+import com.frerox.toolz.data.music.mergeUserData
+import com.frerox.toolz.data.music.musicFingerprint
 import com.frerox.toolz.data.notepad.Note
 import com.frerox.toolz.data.notepad.NoteAttachment
 import com.frerox.toolz.data.notifications.NotificationEntry
@@ -68,6 +74,7 @@ import com.frerox.toolz.R
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import dagger.hilt.android.qualifiers.ApplicationContext
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -171,7 +178,7 @@ class LocalBackupManager @Inject constructor(
                     it == BackupItem.CLIPBOARD || it == BackupItem.STEPS ||
                     it == BackupItem.MATH_HISTORY || it == BackupItem.PDF_METADATA ||
                     it == BackupItem.CATALOG_DATA || it == BackupItem.DASHBOARD_CUSTOMIZATION ||
-                    it == BackupItem.OTHERS
+                    it == BackupItem.MUSIC || it == BackupItem.OTHERS
             }
             if (needsPassphrase) {
                 addTextEntry(
@@ -487,13 +494,18 @@ class LocalBackupManager @Inject constructor(
             setProgress("Music Catalog Data", 0.48f)
             addTextEntry(zip, "data/catalog_search.json", listAdapter<CatalogSearchEntry>().toJson(database.catalogSearchDao().getAllSearchesSync()), entryHashes)
         }
+        // E2: music rides OTHERS for legacy archives; MUSIC is its own item.
+        // Export when either is selected so old "Misc" expectations still hold.
+        if (items.contains(BackupItem.MUSIC) || items.contains(BackupItem.OTHERS)) {
+            setProgress("Music Library", 0.52f)
+            addTextEntry(zip, "data/music_tracks.json", listAdapter<MusicTrack>().toJson(database.musicDao().getAllTracksSync()), entryHashes)
+            addTextEntry(zip, "data/playlists.json", listAdapter<Playlist>().toJson(database.musicDao().getAllPlaylistsSync()), entryHashes)
+        }
         if (items.contains(BackupItem.OTHERS)) {
             setProgress(context.getString(R.string.st_Backup_Progress_Others), 0.52f)
             addTextEntry(zip, "data/app_limits.json", listAdapter<AppLimit>().toJson(database.appLimitDao().getAllLimitsSync()), entryHashes)
             addTextEntry(zip, "data/caffeinate.json", listAdapter<CaffeinateApp>().toJson(database.caffeinateDao().getAllAppsSync()), entryHashes)
             addTextEntry(zip, "data/crypto_history.json", listAdapter<CryptoHistoryEntry>().toJson(database.cryptoDao().getAllHistorySync()), entryHashes)
-            addTextEntry(zip, "data/music_tracks.json", listAdapter<MusicTrack>().toJson(database.musicDao().getAllTracksSync()), entryHashes)
-            addTextEntry(zip, "data/playlists.json", listAdapter<Playlist>().toJson(database.musicDao().getAllPlaylistsSync()), entryHashes)
         }
         setProgress(context.getString(R.string.st_Backup_Progress_Finalizing), 0.56f)
     }
@@ -690,17 +702,123 @@ class LocalBackupManager @Inject constructor(
                     // under the current key. Rekey them to the backup's
                     // passphrase BEFORE overwriting the stored key, or the
                     // next launch would fail to open them and rebuild empty.
-                    // The passphrase is validated hex (KeyManager), so it is
-                    // safe to embed in the PRAGMA literal. If a rekey fails
-                    // we abort here with both databases and the stored key
-                    // untouched. Runs on Dispatchers.IO (caller context).
-                    checkpointDatabase()
-                    database.openHelper.writableDatabase
-                        .execSQL("PRAGMA rekey = '$passphrase'")
-                    whisperDatabase.openHelper.writableDatabase
-                        .execSQL("PRAGMA rekey = '$passphrase'")
+                    // Validate the hex shape first: the literal is embedded in
+                    // a PRAGMA, so an unvalidated backup string must never
+                    // reach execSQL. Atomicity: the old key is parked in
+                    // the previous slot and the backup key in the pending
+                    // slot FIRST; on any failure below we rekey both
+                    // databases back to the old key, verify on fresh
+                    // connections, and only then restore current-from-
+                    // previous and clear both slots before rethrowing, so a
+                    // half-rekeyed restore cannot strand a database under a
+                    // key the next launch does not hold. Runs on
+                    // Dispatchers.IO (caller context).
+                    require(
+                        passphrase.length == 64 &&
+                            passphrase.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+                    ) { "Backup SQLCipher passphrase must be 64 hex chars" }
+                    KeyManager.storePreviousPassphrase(context, current)
+                    // Pending slot BEFORE the first rekey: if the process
+                    // dies mid-rekey, the next launch probes the files with
+                    // this key and promotes it if they open (DatabaseModule),
+                    // instead of quarantining a half-rekeyed vault.
+                    KeyManager.storePendingPassphrase(context, passphrase)
+                    try {
+                        checkpointDatabase()
+                        database.openHelper.writableDatabase
+                            .execSQL("PRAGMA rekey = '$passphrase'")
+                        whisperDatabase.openHelper.writableDatabase
+                            .execSQL("PRAGMA rekey = '$passphrase'")
+                        // Verify on FRESH connections (throwaway Room
+                        // instances) that both databases open under the
+                        // backup key before committing it as current — the
+                        // live connections above trivially stay open after
+                        // their own rekey, so they prove nothing.
+                        verifyOpensWithPassphrase(AppDatabase::class.java, DATABASE_NAME, passphrase)
+                        verifyOpensWithPassphrase(WhisperDatabase::class.java, WhisperDatabase.DB_NAME, passphrase)
+                        KeyManager.storePassphrase(context, passphrase)
+                    } catch (e: Exception) {
+                        android.util.Log.e(
+                            "LocalBackupManager",
+                            "Backup rekey failed; attempting rollback to previous passphrase",
+                            e,
+                        )
+                        // Rollback = rekey both back to the old key AND
+                        // prove it on fresh connections. Both slots are
+                        // cleared only after that proof; if the rollback
+                        // itself fails they stay in place for manual
+                        // recovery (previous = old key, pending = backup
+                        // key) and the next launch's providers can probe
+                        // either key.
+                        val rollbackVerified = try {
+                            // Rekeying a database already on the old key
+                            // to that same key is a no-op, so attempt both.
+                            database.openHelper.writableDatabase
+                                .execSQL("PRAGMA rekey = '$current'")
+                            whisperDatabase.openHelper.writableDatabase
+                                .execSQL("PRAGMA rekey = '$current'")
+                            verifyOpensWithPassphrase(AppDatabase::class.java, DATABASE_NAME, current)
+                            verifyOpensWithPassphrase(WhisperDatabase::class.java, WhisperDatabase.DB_NAME, current)
+                            true
+                        } catch (rollbackError: Exception) {
+                            android.util.Log.e(
+                                "LocalBackupManager",
+                                "Rollback rekey/verify failed; keeping previous+pending passphrase slots for manual recovery",
+                                rollbackError,
+                            )
+                            false
+                        }
+                        if (rollbackVerified) {
+                            runCatching { KeyManager.restoreCurrentFromPrevious(context) }
+                                .onFailure {
+                                    android.util.Log.e("LocalBackupManager", "Rollback of stored passphrase failed", it)
+                                }
+                            runCatching { KeyManager.clearPreviousPassphrase(context) }
+                                .onFailure {
+                                    android.util.Log.w("LocalBackupManager", "Previous passphrase slot was not cleared after verified rollback", it)
+                                }
+                            runCatching { KeyManager.clearPendingPassphrase(context) }
+                                .onFailure {
+                                    android.util.Log.w("LocalBackupManager", "Pending passphrase slot was not cleared after verified rollback", it)
+                                }
+                        }
+                        throw e
+                    }
+                    // Committed (storePassphrase succeeded): clear both
+                    // slots. Guarded — a clear failure here is logged, not
+                    // fatal; a stale pending equal to current is inert.
+                    runCatching { KeyManager.clearPendingPassphrase(context) }
+                        .onFailure {
+                            android.util.Log.w(
+                                "LocalBackupManager",
+                                "Rekey committed but pending passphrase slot was not cleared",
+                                it,
+                            )
+                        }
+                    runCatching { KeyManager.clearPreviousPassphrase(context) }
+                        .onFailure {
+                            android.util.Log.w(
+                                "LocalBackupManager",
+                                "Rekey committed but previous passphrase slot was not cleared",
+                                it,
+                            )
+                        }
+                } else {
+                    KeyManager.storePassphrase(context, passphrase)
                 }
-                KeyManager.restoreMasterKey(context, passphrase)
+            }
+
+            // E2: music tracks restore FIRST (entry order is not guaranteed) so
+            // playlists can remap backed-up URIs onto live rows. The loop's
+            // music_tracks branch then only accounts the entry as restored.
+            val musicUriRemap = mutableMapOf<String, String>()
+            var musicPreRestored = false
+            if (itemsToRestore.contains(BackupItem.MUSIC) || itemsToRestore.contains(BackupItem.OTHERS)) {
+                zipFile.getEntry("data/music_tracks.json")?.let { musicEntry ->
+                    val musicJson = zipFile.getInputStream(musicEntry).bufferedReader().use { it.readText() }
+                    restoreMusicTracksFromJson(musicJson, musicUriRemap)
+                    musicPreRestored = true
+                }
             }
 
             val allEntries = zipFile.entries().asSequence().toList()
@@ -722,7 +840,7 @@ class LocalBackupManager @Inject constructor(
                     // Never parse them as JSON or restore them as loose files.
                     entry.name.startsWith("data/clipboard_blobs/") -> Unit
                     entry.name.startsWith("data/") -> {
-                        if (restoreDatabaseItem(zipFile, entry, itemsToRestore)) {
+                        if (restoreDatabaseItem(zipFile, entry, itemsToRestore, musicUriRemap, musicPreRestored)) {
                             restoredEntries++
                             // CAL-P3: CALENDAR restore must reschedule (alarms don't survive export).
                             if (entry.name == "data/events.json") {
@@ -853,7 +971,9 @@ class LocalBackupManager @Inject constructor(
     private suspend fun restoreDatabaseItem(
         zipFile: ZipFile,
         entry: ZipEntry,
-        itemsToRestore: Set<BackupItem>
+        itemsToRestore: Set<BackupItem>,
+        musicUriRemap: Map<String, String> = emptyMap(),
+        musicPreRestored: Boolean = false
     ): Boolean {
         val json = zipFile.getInputStream(entry).bufferedReader().use { it.readText() }
         _progress.value = context.getString(R.string.st_Backup_Progress_Restoring, entry.name.substringAfterLast("/").substringBefore("."))
@@ -1010,14 +1130,22 @@ class LocalBackupManager @Inject constructor(
                             "and ${payload.gridItems.size - sanitized.gridItems.size} dangling action tiles",
                     )
                 }
-                database.dashboardDao().restoreBackupPayload(sanitized)
-                if (payload.recentToolEntries.isNotEmpty() || payload.recentToolsRows != null) {
+                val restored = database.dashboardDao().restoreBackupPayload(sanitized)
+                if (!restored) {
+                    // Empty-payload guard aborted the wipe-and-replace:
+                    // report the entry as failed (not counted restored)
+                    // instead of silently claiming success.
+                    android.util.Log.w(
+                        "LocalBackupManager",
+                        "Dashboard restore aborted by the empty-payload guard; entry not counted as restored",
+                    )
+                } else if (payload.recentToolEntries.isNotEmpty() || payload.recentToolsRows != null) {
                     settingsRepository.restoreRecentToolsRaw(
                         entries = payload.recentToolEntries,
                         rows = payload.recentToolsRows,
                     )
                 }
-                true
+                restored
             } else false
             // Remake V2: pdf_annotations dropped — old backups containing the entry
             // are acknowledged and skipped so restore stays forward-compatible.
@@ -1038,16 +1166,107 @@ class LocalBackupManager @Inject constructor(
                 database.cryptoDao().insertHistory(listAdapter<CryptoHistoryEntry>().fromJson(json).orEmpty())
                 true
             } else false
-            "data/music_tracks.json" -> if (itemsToRestore.contains(BackupItem.OTHERS)) {
-                database.musicDao().insertTracks(listAdapter<MusicTrack>().fromJson(json).orEmpty())
+            "data/music_tracks.json" -> if (itemsToRestore.contains(BackupItem.MUSIC) || itemsToRestore.contains(BackupItem.OTHERS)) {
+                // E2: already restored (and remapped) before the loop so
+                // playlists could resolve URIs regardless of entry order.
+                if (!musicPreRestored) {
+                    val remap = mutableMapOf<String, String>()
+                    restoreMusicTracksFromJson(json, remap)
+                }
                 true
             } else false
-            "data/playlists.json" -> if (itemsToRestore.contains(BackupItem.OTHERS)) {
-                database.musicDao().insertPlaylists(listAdapter<Playlist>().fromJson(json).orEmpty())
+            "data/playlists.json" -> if (itemsToRestore.contains(BackupItem.MUSIC) || itemsToRestore.contains(BackupItem.OTHERS)) {
+                // E2: new autogen ids (incoming id stripped — never REPLACE a
+                // local playlist) and URIs remapped onto live rows; URIs with
+                // no row anywhere are dropped.
+                val incoming = listAdapter<Playlist>().fromJson(json).orEmpty()
+                val liveUris = database.musicDao().getAllTracksSync().map { it.uri }.toSet()
+                val existingPlaylists = database.musicDao().getAllPlaylistsSync().toMutableList()
+                incoming.forEach { playlist ->
+                    val remappedUris = remapPlaylistUris(playlist.trackUris, musicUriRemap, liveUris)
+                    if (!restoredPlaylistAlreadyExists(
+                            incomingName = playlist.name,
+                            incomingIsSystemPlaylist = playlist.isSystemPlaylist,
+                            remappedTrackUris = remappedUris,
+                            existing = existingPlaylists,
+                        )
+                    ) {
+                        val toInsert = playlist.copy(id = 0, trackUris = remappedUris)
+                        database.musicDao().insertPlaylist(toInsert)
+                        existingPlaylists += toInsert
+                    }
+                }
                 true
             } else false
             else -> false
         }
+    }
+
+    // ── Music restore (E2) ────────────────────────────────────────────────
+
+    /**
+     * Restore backed-up tracks by re-anchoring onto live rows (see
+     * [remapRestoredMusic]): matched tracks merge their user stats into the
+     * live row; unmatched tracks insert as new rows — tombstoned when the
+     * file is absent on this device, so a later scan matching by
+     * fingerprint/path resurrects them with stats intact. Fills [uriRemap]
+     * with backed-up-uri → live-uri for playlist rewriting. Never REPLACE:
+     * local rows keep their identity and newer metadata.
+     */
+    private suspend fun restoreMusicTracksFromJson(json: String, uriRemap: MutableMap<String, String>) {
+        val incoming = try {
+            listAdapter<MusicTrack>().fromJson(json).orEmpty()
+        } catch (e: Exception) {
+            android.util.Log.w("LocalBackupManager", "Skipping invalid music_tracks payload", e)
+            emptyList()
+        }
+        if (incoming.isEmpty()) return
+        val live = database.musicDao().getAllTracksSync()
+        val now = System.currentTimeMillis()
+        val plans = remapRestoredMusic(incoming, live, now) { track -> isRestoredTrackFilePresent(track) }
+        plans.forEach { plan ->
+            when (plan) {
+                is RestoredMusicPlan.Merge -> {
+                    // Re-read the live row before each merge: two incoming
+                    // tracks can map to the same live row, and the second
+                    // merge must see the first merge's updated stats.
+                    val liveNow = database.musicDao().getTrackByUri(plan.live.uri) ?: plan.live
+                    val merged = if (plan.exactUri) {
+                        mergeExactUriUserData(liveNow, plan.incoming)
+                    } else {
+                        mergeUserData(liveNow, plan.incoming)
+                    }
+                    database.musicDao().updateUserData(
+                        uri = liveNow.uri,
+                        playCount = merged.playCount,
+                        totalListenMs = merged.totalListenMs,
+                        lastPlayed = merged.lastPlayed,
+                        isFavorite = merged.isFavorite,
+                        aiLyrics = merged.aiLyrics,
+                        aiArtistVitals = merged.aiArtistVitals,
+                        aiSongMeaning = merged.aiSongMeaning,
+                        aiRecommendationsJson = merged.aiRecommendationsJson,
+                        lastAiSync = merged.lastAiSync,
+                        lrcOffsetMs = merged.lrcOffsetMs,
+                        karaokeSingCount = merged.karaokeSingCount
+                    )
+                    uriRemap[plan.incoming.uri] = liveNow.uri
+                }
+                is RestoredMusicPlan.Insert -> {
+                    database.musicDao().insertTrack(plan.row)
+                    uriRemap[plan.incoming.uri] = plan.row.uri
+                }
+            }
+        }
+    }
+
+    private fun isRestoredTrackFilePresent(track: MusicTrack): Boolean {
+        if (isRestoredTrackOnline(track)) return true
+        val path = track.path
+        if (!path.isNullOrBlank() && path.startsWith("/") && File(path).exists()) return true
+        return track.uri.startsWith("content://") && runCatching {
+            context.contentResolver.openFileDescriptor(Uri.parse(track.uri), "r")?.use { true } ?: false
+        }.getOrDefault(false)
     }
 
     // ── Clipboard restore ─────────────────────────────────────────────────
@@ -1280,8 +1499,58 @@ class LocalBackupManager @Inject constructor(
         }
     }
 
+    /**
+     * Fresh-connection proof that [dbName] opens under [passphrase]:
+     * builds a throwaway Room instance, forces it open, reads the version,
+     * closes it. Throws on failure. Used to verify rekeys (forward and
+     * rollback) before either key is committed to the current slot.
+     */
+    private fun <T : androidx.room.RoomDatabase> verifyOpensWithPassphrase(
+        klass: Class<T>,
+        dbName: String,
+        passphrase: String,
+    ) {
+        val probe = Room.databaseBuilder(context, klass, dbName)
+            .openHelperFactory(SupportOpenHelperFactory(passphrase.toByteArray(Charsets.UTF_8)))
+            .build()
+        try {
+            probe.openHelper.writableDatabase.version
+        } finally {
+            runCatching { probe.close() }
+        }
+    }
+
+    /**
+     * WAL checkpoint with busy handling: `PRAGMA wal_checkpoint(FULL)`
+     * returns one row `(busy, log, checkpointed)` — busy=1 means a reader
+     * blocked the checkpoint, so retry once after 200ms and log the final
+     * busy value either way. Busy-after-retry is logged, not thrown (the
+     * pre-existing behavior for the main database never failed on busy).
+     */
+    private fun checkpointWithRetry(label: String, db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        fun checkpointOnce(): Int =
+            db.query("PRAGMA wal_checkpoint(FULL)").use { cursor ->
+                if (cursor.moveToFirst()) cursor.getInt(0) else 0
+            }
+        var busy = checkpointOnce()
+        if (busy == 1) {
+            android.util.Log.w("LocalBackupManager", "WAL checkpoint ($label) busy; retrying once after 200ms")
+            runCatching { Thread.sleep(200) }
+            busy = checkpointOnce()
+        }
+        android.util.Log.i("LocalBackupManager", "WAL checkpoint ($label) busy=$busy")
+    }
+
     private fun checkpointDatabase() {
-        database.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use { }
+        checkpointWithRetry("main", database.openHelper.writableDatabase)
+        // Whisper DB too (backup export reads its file; rekey must not race
+        // an uncheckpointed WAL): best-effort so a whisper hiccup never
+        // aborts an otherwise-valid main-database backup/restore.
+        runCatching {
+            checkpointWithRetry("whisper", whisperDatabase.openHelper.writableDatabase)
+        }.onFailure {
+            android.util.Log.w("LocalBackupManager", "Whisper WAL checkpoint failed", it)
+        }
     }
 
     private fun addDirectory(
@@ -1576,3 +1845,131 @@ private val ACTION_GRID_ITEM_TYPES = setOf(
     GridItemType.ACTION_BUTTON,
     GridItemType.ACTION_WIDGET,
 )
+
+// ── E2 music restore remap (pure; unit-tested without Android) ──────────────
+
+/** What restore should do with one backed-up track. */
+internal sealed interface RestoredMusicPlan {
+    /**
+     * Merge the incoming row's user stats into this live row. [exactUri]
+     * marks the exact-uri tier (same track, same device): restore merges
+     * counts with max instead of sum so re-restoring is idempotent.
+     */
+    data class Merge(
+        val incoming: MusicTrack,
+        val live: MusicTrack,
+        val exactUri: Boolean = false,
+    ) : RestoredMusicPlan
+
+    /** Insert [row] (prepared by the remap: live when its file exists here,
+     * tombstoned otherwise so a future scan can resurrect it by fingerprint). */
+    data class Insert(val incoming: MusicTrack, val row: MusicTrack) : RestoredMusicPlan
+}
+
+/**
+ * Match each backed-up track onto a live row: exact uri first (same-device
+ * restore identity), then sourceUrl, then fingerprint, then
+ * basename(path)+duration. A tier only yields a singleton — or an exact-uri /
+ * single-live candidate — otherwise matching falls through; never merge into
+ * an ambiguous row. Unmatched tracks become inserts (tombstoned when
+ * [fileExists] is false). Pure: the filesystem probe is injected.
+ */
+internal fun remapRestoredMusic(
+    incoming: List<MusicTrack>,
+    live: List<MusicTrack>,
+    nowMs: Long,
+    fileExists: (MusicTrack) -> Boolean
+): List<RestoredMusicPlan> {
+    fun basenameOf(track: MusicTrack): String? =
+        track.path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+
+    fun pick(candidates: List<MusicTrack>, incomingTrack: MusicTrack): MusicTrack? = when {
+        candidates.isEmpty() -> null
+        candidates.size == 1 -> candidates.single()
+        else -> candidates.firstOrNull { it.uri == incomingTrack.uri }
+            ?: candidates.filter { it.deletedAtMs == 0L }.singleOrNull()
+    }
+
+    val liveByUri = live.associateBy { it.uri }
+    return incoming.distinctBy { it.uri }.map { inc ->
+        val incomingFingerprint = effectiveMusicFingerprint(inc)
+        // Bidirectional fingerprint comparison: incoming effective AND
+        // incoming recomputed spellings both meet live effective AND live
+        // recomputed spellings (stored SQL vs Kotlin recompute may differ
+        // on either side).
+        val incomingFingerprints = setOf(
+            incomingFingerprint,
+            musicFingerprint(inc.title, inc.artist, inc.album, inc.duration, inc.sizeBytes),
+        ).filter { it.isNotBlank() }.toSet()
+        val incSourceUrl = inc.sourceUrl?.trim()?.takeIf { it.isNotEmpty() }
+        val tiers = listOf(
+            listOfNotNull(liveByUri[inc.uri]),
+            if (incSourceUrl == null) emptyList()
+            else live.filter { it.sourceUrl?.trim() == incSourceUrl },
+            if (incomingFingerprints.isEmpty()) emptyList()
+            else live.filter {
+                effectiveMusicFingerprint(it) in incomingFingerprints ||
+                    musicFingerprint(it.title, it.artist, it.album, it.duration, it.sizeBytes) in
+                    incomingFingerprints
+            },
+            run {
+                val base = basenameOf(inc)
+                if (base == null) emptyList()
+                else live.filter { basenameOf(it) == base && it.duration == inc.duration }
+            }
+        )
+        val match = tiers.firstNotNullOfOrNull { pick(it, inc) }
+        if (match != null) {
+            RestoredMusicPlan.Merge(inc, match, exactUri = match.uri == inc.uri)
+        } else {
+            val present = runCatching { fileExists(inc) }.getOrDefault(false)
+            RestoredMusicPlan.Insert(
+                incoming = inc,
+                row = inc.copy(
+                    fingerprint = incomingFingerprint,
+                    lastSeenMs = if (present) nowMs else inc.lastSeenMs,
+                    deletedAtMs = if (present) 0L else nowMs
+                )
+            )
+        }
+    }
+}
+
+/**
+ * Online restored tracks count as present: a non-blank sourceUrl or an
+ * http(s) uri streams on demand, so the row must restore live, never
+ * tombstoned.
+ */
+internal fun isRestoredTrackOnline(track: MusicTrack): Boolean =
+    !track.sourceUrl.isNullOrBlank() ||
+        track.uri.startsWith("http://") ||
+        track.uri.startsWith("https://")
+
+/**
+ * Idempotent playlist restore: an existing playlist with the same name,
+ * system flag, and remapped uri set is the same playlist — skip the insert
+ * instead of duplicating it on every restore.
+ */
+internal fun restoredPlaylistAlreadyExists(
+    incomingName: String,
+    incomingIsSystemPlaylist: Boolean,
+    remappedTrackUris: List<String>,
+    existing: List<Playlist>,
+): Boolean {
+    val remappedSet = remappedTrackUris.toSet()
+    return existing.any { existingPlaylist ->
+        existingPlaylist.name == incomingName &&
+            existingPlaylist.isSystemPlaylist == incomingIsSystemPlaylist &&
+            existingPlaylist.trackUris.toSet() == remappedSet
+    }
+}
+
+/** Rewrite a restored playlist's URIs: remapped first, else kept only when a
+ * live row (including a tombstone-inserted one) exists for it. */
+internal fun remapPlaylistUris(
+    trackUris: List<String>,
+    uriRemap: Map<String, String>,
+    liveUris: Set<String>
+): List<String> = trackUris.mapNotNull { uri ->
+    uriRemap[uri] ?: uri.takeIf { it in liveUris }
+}.distinct()

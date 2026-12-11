@@ -68,6 +68,7 @@ enum class BackupItem(val displayName: String, val category: BackupCategory) {
     WEB_TO_APP("Web-to-App Projects", BackupCategory.SYSTEM),
     DASHBOARD_CUSTOMIZATION("Homes, Grid & Actions", BackupCategory.SYSTEM),
     CATALOG_DATA("Music Catalog Taste Profile", BackupCategory.PERSONAL),
+    MUSIC("Music Library & Playlists", BackupCategory.PERSONAL),
     OTHERS("Miscellaneous Data", BackupCategory.SYSTEM)
 }
 
