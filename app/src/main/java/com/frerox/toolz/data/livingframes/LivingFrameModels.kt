@@ -42,7 +42,7 @@ enum class LivingFrameLoopMode { LOOP, BOOMERANG }
  * BOOMERANG and single-frame sets ignore it.
  */
 @Serializable
-enum class LivingFrameLoopTransition { NONE, FADE, BLUR }
+enum class LivingFrameLoopTransition { NONE, FADE, BLUR, ZOOM_FADE }
 
 /** FILL = centre-crop to the widget, FIT = letterbox inside it. */
 @Serializable
@@ -56,7 +56,7 @@ enum class LivingFrameFit { FIT, FILL }
  * the set fits the single-update (static) path.
  */
 @Serializable
-enum class LivingFrameTapAction { OPEN_PREVIEW, OPEN_TOOL, NEXT_FRAME, NOTHING, PAUSE_PLAY }
+enum class LivingFrameTapAction { OPEN_PREVIEW, OPEN_TOOL, NEXT_FRAME, NOTHING, PAUSE_PLAY, PLAY_AUDIO }
 
 /**
  * Import/export quality. This is chosen when a set is imported: it decides how
@@ -79,7 +79,7 @@ enum class LivingFrameQuality(
     val webpQuality: Int,
     val maxCaptureFps: Int
 ) {
-    COMPACT(1280, 1280, 86, 15),
+    COMPACT(1280, 1280, 86, 24),
     HIGH(1920, 1920, 92, 30),
     ULTRA(2560, 2560, 96, 60);
 
@@ -173,13 +173,17 @@ data class LivingFrame(
     val sourceLabel: String = "",
     /** Frames actually extracted per second. 0 on old metadata means "same as fps". */
     val capturedFps: Int = 0,
+    /** Exact capture rate in milli-fps (e.g. 29970 = 29.97). 0 = use [capturedFps]/[sourceFps]. */
+    val capturedFpsMilli: Int = 0,
     val quality: LivingFrameQuality = LivingFrameQuality.DEFAULT,
     /** Playback multiplier. Applied by resampling, not by re-encoding frames. */
     val speed: Float = LivingFrameSpeed.DEFAULT,
     /** Render resolution as a percentage of the stored frame size. */
     val resolutionPercent: Int = LivingFrameResolution.DEFAULT,
     /** Softens the loop seam. Ignored by boomerang and single-frame sets. */
-    val loopTransition: LivingFrameLoopTransition = LivingFrameLoopTransition.NONE
+    val loopTransition: LivingFrameLoopTransition = LivingFrameLoopTransition.NONE,
+    /** True when the imported video carries a playable audio track (audio.m4a). */
+    val hasAudio: Boolean = false
 ) {
     val isAnimated: Boolean
         get() = (type == LivingFrameType.GIF || type == LivingFrameType.VIDEO) && frameCount > 1
@@ -215,7 +219,7 @@ data class LivingFrame(
  * plays the loop faster.
  */
 object LivingFrameFps {
-    val STEPS = listOf(1, 2, 4, 5, 6, 8, 10, 12, 15, 20, 24, 30, 40, 48, 60)
+    val STEPS = listOf(1, 2, 4, 5, 6, 8, 10, 12, 15, 20, 24, 25, 30, 40, 48, 50, 60)
     const val DEFAULT = 12
     const val MIN = 1
     const val MAX = 60
@@ -285,6 +289,7 @@ object LivingFrameValidation {
             avgFrameBytes = frame.avgFrameBytes.coerceIn(0L, LivingFramesRepository.MAX_SET_BYTES),
             sourceLabel = frame.sourceLabel.take(160),
             capturedFps = frame.capturedFps.coerceIn(0, LivingFrameFps.MAX),
+            capturedFpsMilli = frame.capturedFpsMilli.coerceIn(0, 120_000),
             speed = LivingFrameSpeed.snap(frame.speed),
             resolutionPercent = LivingFrameResolution.snap(frame.resolutionPercent),
             tapTargetRoute = frame.tapTargetRoute.trim().take(160)

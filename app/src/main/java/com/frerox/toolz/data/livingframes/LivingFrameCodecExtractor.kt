@@ -166,7 +166,7 @@ class LivingFrameCodecExtractor @Inject constructor(
             while (next < count) {
                 currentCoroutineContext().ensureActive()
                 val now = SystemClock.elapsedRealtime()
-                if (now - startedAt > 180_000L) break // never decode forever
+                if (now - lastOutputAt > 20_000L) break // stall guard
                 // Keep the decoder fed: queue every free input buffer instead
                 // of one per loop, so it never idles waiting on us.
                 var fed = 0
@@ -284,35 +284,34 @@ class LivingFrameCodecExtractor @Inject constructor(
             val image = codec.getOutputImage(index) ?: return null
             try {
                 val crop = image.cropRect
-                val w = (crop.width() / 2 * 2).coerceAtLeast(2)
-                val h = (crop.height() / 2 * 2).coerceAtLeast(2)
+                val cropW = crop.width().coerceAtLeast(2)
+                val cropH = crop.height().coerceAtLeast(2)
+                val target = targetSide.coerceAtLeast(1)
+                val cropLongest = maxOf(cropW, cropH)
+                val scale = if (cropLongest > target) target / cropLongest.toFloat() else 1f
+                val outW = ((cropW * scale).toInt() / 2 * 2).coerceAtLeast(2)
+                val outH = ((cropH * scale).toInt() / 2 * 2).coerceAtLeast(2)
                 val expand = range.expand
                     ?: detectLimitedRange(image).also { range.expand = it }
                 val nv21 = yuv420ToNv21(
-                    image, crop.left, crop.top, w, h, expand
+                    image, crop.left, crop.top, cropW, cropH, outW, outH, expand
                 ) ?: return null
                 // Guard the ByteArrayOutputStream initial capacity (and the
-                // w*h arithmetic behind it) against Int overflow.
-                if (w.toLong() * h.toLong() > Int.MAX_VALUE - 8L) return null
-                val stream = ByteArrayOutputStream(w * h)
-                val ok = YuvImage(nv21, ImageFormat.NV21, w, h, null)
-                    .compressToJpeg(Rect(0, 0, w, h), 95, stream)
+                // outW*outH arithmetic behind it) against Int overflow.
+                if (outW.toLong() * outH.toLong() > Int.MAX_VALUE - 8L) return null
+                val stream = ByteArrayOutputStream((outW * outH / 6).coerceAtLeast(8192))
+                val ok = YuvImage(nv21, ImageFormat.NV21, outW, outH, null)
+                    .compressToJpeg(Rect(0, 0, outW, outH), 95, stream)
                 if (!ok) return null
                 val bytes = stream.toByteArray()
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                if (bounds.outWidth <= 0) return null
-                val longest = maxOf(bounds.outWidth, bounds.outHeight)
-                var sample = 1
-                while (longest / (sample * 2) >= targetSide) sample *= 2
                 var bmp = BitmapFactory.decodeByteArray(
                     bytes, 0, bytes.size,
-                    BitmapFactory.Options().apply { inSampleSize = sample }
+                    BitmapFactory.Options().apply { inSampleSize = 1 }
                 ) ?: return null
                 owned = bmp
                 val side = maxOf(bmp.width, bmp.height)
-                if (side > targetSide) {
-                    val s = targetSide / side.toFloat()
+                if (side > target) {
+                    val s = target / side.toFloat()
                     val scaled = Bitmap.createScaledBitmap(
                         bmp,
                         (bmp.width * s).toInt().coerceAtLeast(1),
@@ -406,36 +405,32 @@ class LivingFrameCodecExtractor @Inject constructor(
         image: Image,
         xOff: Int,
         yOff: Int,
-        w: Int,
-        h: Int,
+        srcW: Int,
+        srcH: Int,
+        outW: Int,
+        outH: Int,
         expandLimitedRange: Boolean
     ): ByteArray? {
         return try {
-            // Guard the w*h*3/2 allocation against Int overflow.
-            if (w.toLong() * h.toLong() * 3L / 2L > Int.MAX_VALUE) return null
+            // Guard the outW*outH*3/2 allocation against Int overflow.
+            if (outW.toLong() * outH.toLong() * 3L / 2L > Int.MAX_VALUE) return null
+            if (srcW <= 0 || srcH <= 0 || outW <= 0 || outH <= 0) return null
             val planes = image.planes
             if (planes.size < 3) return null
-            val nv21 = ByteArray(w * h + w * h / 2)
+            val nv21 = ByteArray(outW * outH + outW * outH / 2)
             val yBuf = planes[0].buffer
             val yStride = planes[0].rowStride
             val yPix = planes[0].pixelStride
             var pos = 0
-            for (row in 0 until h) {
-                val base = (row + yOff) * yStride + xOff * yPix
-                if (yPix == 1 && !expandLimitedRange) {
-                    yBuf.position(base)
-                    yBuf.get(nv21, pos, w)
-                } else {
-                    for (col in 0 until w) {
-                        val y = yBuf.get(base + col * yPix).toInt() and 0xFF
-                        nv21[pos + col] = if (expandLimitedRange) {
-                            LIMITED_Y[y]
-                        } else {
-                            y.toByte()
-                        }
-                    }
+            for (outY in 0 until outH) {
+                val srcY = yOff + (outY.toLong() * srcH / outH).toInt()
+                val rowBase = srcY * yStride
+                for (outX in 0 until outW) {
+                    val srcX = xOff + (outX.toLong() * srcW / outW).toInt()
+                    val y = yBuf.get(rowBase + srcX * yPix).toInt() and 0xFF
+                    nv21[pos + outX] = if (expandLimitedRange) LIMITED_Y[y] else y.toByte()
                 }
-                pos += w
+                pos += outW
             }
             val uBuf = planes[1].buffer
             val vBuf = planes[2].buffer
@@ -443,15 +438,15 @@ class LivingFrameCodecExtractor @Inject constructor(
             val vRow = planes[2].rowStride
             val uPix = planes[1].pixelStride
             val vPix = planes[2].pixelStride
-            val cx = xOff / 2
-            val cy = yOff / 2
-            for (row in 0 until h / 2) {
-                for (col in 0 until w / 2) {
-                    val o = pos + row * w + col * 2
-                    val v = vBuf.get((row + cy) * vRow + (col + cx) * vPix)
-                        .toInt() and 0xFF
-                    val u = uBuf.get((row + cy) * uRow + (col + cx) * uPix)
-                        .toInt() and 0xFF
+            val cw = outW / 2
+            val ch = outH / 2
+            for (row in 0 until ch) {
+                val srcY = (yOff + ((row * 2).toLong() * srcH / outH).toInt()) / 2
+                for (col in 0 until cw) {
+                    val srcX = (xOff + ((col * 2).toLong() * srcW / outW).toInt()) / 2
+                    val o = pos + row * outW + col * 2
+                    val v = vBuf.get(srcY * vRow + srcX * vPix).toInt() and 0xFF
+                    val u = uBuf.get(srcY * uRow + srcX * uPix).toInt() and 0xFF
                     if (expandLimitedRange) {
                         nv21[o] = LIMITED_C[v]
                         nv21[o + 1] = LIMITED_C[u]

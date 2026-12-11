@@ -63,15 +63,21 @@ object LivingFrameEngine {
      * The layout picked for the widget MUST use this same value, because
      * [displaySequence] is resampled for exactly this flipper interval.
      */
-    fun playbackFps(sourceFps: Int, requestedFps: Int, speed: Float): Int {
-        val source = LivingFrameFps.snap(sourceFps).coerceAtLeast(1)
-        val needed = LivingFrameFps.snap(source * LivingFrameSpeed.snap(speed))
-        return minOf(needed, LivingFrameFps.snap(requestedFps))
-            .coerceAtLeast(LivingFrameFps.MIN)
-    }
+    /** Exact source rate in milli-fps, falling back to the snapped legacy rate. */
+    fun sourceRateMilli(frame: LivingFrame): Int =
+        if (frame.capturedFpsMilli > 0) frame.capturedFpsMilli else frame.sourceFps * 1000
+
+    fun playbackFpsExact(sourceMilli: Int, requestedFps: Int, speed: Float): Int =
+        minOf(
+            LivingFrameFps.snap((sourceMilli / 1000.0 * LivingFrameSpeed.snap(speed)).toFloat()),
+            LivingFrameFps.snap(requestedFps)
+        ).coerceAtLeast(1)
+
+    fun playbackFps(sourceFps: Int, requestedFps: Int, speed: Float): Int =
+        playbackFpsExact(sourceFps * 1000, requestedFps, speed)
 
     fun playbackFps(frame: LivingFrame): Int =
-        playbackFps(frame.sourceFps, frame.fps, frame.speed)
+        playbackFpsExact(sourceRateMilli(frame), frame.fps, frame.speed)
 
     /**
      * Frames the widget should actually display for [displayFps] and [speed].
@@ -90,22 +96,41 @@ object LivingFrameEngine {
         displayFps: Int,
         speed: Float,
         mode: LivingFrameLoopMode
+    ): List<Int> = displaySequenceExact(
+        frameCount,
+        LivingFrameFps.snap(sourceFps) * 1000,
+        displayFps,
+        speed,
+        mode
+    )
+
+    fun displaySequenceExact(
+        frameCount: Int,
+        sourceMilli: Int,
+        displayFps: Int,
+        speed: Float,
+        mode: LivingFrameLoopMode
     ): List<Int> {
         val base = playbackOrder(frameCount, mode)
         if (base.size <= 1) return base
-        val source = LivingFrameFps.snap(sourceFps).coerceAtLeast(1)
+        val source = (if (sourceMilli <= 0) 1000 else sourceMilli) / 1000.0
         val display = LivingFrameFps.snap(displayFps).coerceAtLeast(1)
         val multiplier = LivingFrameSpeed.snap(speed).toDouble()
         // Source frames consumed per flipper tick.
         val step = source * multiplier / LivingFrameFps.actualRate(display)
         val count = (base.size / step).roundToInt().coerceAtLeast(1)
-        return List(count) { i ->
+        val result = List(count) { i ->
             // Sample modulo the loop length: at extreme decimation the centre
             // of the only display slot lies past the end of the base order, and
             // clamping would pin every loop to the last frame. Wrapping keeps
             // the sampled position spread across the loop instead.
             val sourcePosition = floor((i + 0.5) * step + 1e-9).toInt() % base.size
             base[sourcePosition.coerceAtLeast(0)]
+        }
+        return if (result.size > 1 && result.last() == result.first()) {
+            result.dropLast(1)
+        } else {
+            result
         }
     }
 
@@ -156,6 +181,11 @@ object LivingFrameEngine {
         return frames.toLong() * LivingFrameFps.intervalMs(displayFps)
     }
 
+    fun displayDurationMs(frame: LivingFrame, displayFps: Int): Long {
+        val frames = displaySteps(frame, displayFps).size
+        return frames.toLong() * LivingFrameFps.intervalMs(displayFps)
+    }
+
     /**
      * One flipper child. Normal frames are `from == to`; seam frames blend the
      * last source frame into the first. [mix] is 0 for normal frames and
@@ -170,7 +200,7 @@ object LivingFrameEngine {
     }
 
     /** Target length of the loop-seam crossfade. */
-    const val LOOP_SEAM_MS = 180
+    const val LOOP_SEAM_MS = 200
 
     /**
      * Number of extra blend children needed to fade the seam over roughly
@@ -196,27 +226,51 @@ object LivingFrameEngine {
         speed: Float,
         mode: LivingFrameLoopMode,
         transition: LivingFrameLoopTransition
+    ): List<DisplayStep> = displayStepsExact(
+        frameCount,
+        LivingFrameFps.snap(sourceFps) * 1000,
+        displayFps,
+        speed,
+        mode,
+        transition
+    )
+
+    fun displayStepsExact(
+        frameCount: Int,
+        sourceMilli: Int,
+        displayFps: Int,
+        speed: Float,
+        mode: LivingFrameLoopMode,
+        transition: LivingFrameLoopTransition
     ): List<DisplayStep> {
-        val base = displaySequence(frameCount, sourceFps, displayFps, speed, mode)
+        val base = displaySequenceExact(frameCount, sourceMilli, displayFps, speed, mode)
         val normal = base.map { DisplayStep(it, it, 0f) }
         if (transition == LivingFrameLoopTransition.NONE) return normal
-        if (mode == LivingFrameLoopMode.BOOMERANG || base.size <= 1) return normal
+        if (mode == LivingFrameLoopMode.BOOMERANG || base.size < 8) return normal
         val first = base.first()
         val last = base.last()
         if (first == last) return normal
-        val count = seamStepCount(displayFps)
-        val seam = List(count) { i ->
-            DisplayStep(last, first, (i + 1f) / (count + 1f))
+        // Reserve a few tail ticks for the dissolve instead of appending:
+        // total duration stays identical to NONE, and the blends run from
+        // the true last frame so no source frame is silently dropped.
+        // Capped at 3 so short loops never become mostly crossfade.
+        val reserved = seamStepCount(displayFps)
+            .coerceIn(1, 3)
+            .coerceAtMost(base.size / 4)
+        if (reserved < 1) return normal
+        val kept = base.dropLast(reserved)
+        val seam = List(reserved) { i ->
+            DisplayStep(last, first, (i + 1f) / (reserved + 1f))
         }
-        return normal + seam
+        return kept.map { DisplayStep(it, it, 0f) } + seam
     }
 
     fun displaySteps(
         frame: LivingFrame,
         displayFps: Int = playbackFps(frame)
-    ): List<DisplayStep> = displaySteps(
+    ): List<DisplayStep> = displayStepsExact(
         frame.frameCount,
-        frame.sourceFps,
+        sourceRateMilli(frame),
         displayFps,
         frame.speed,
         frame.loopMode,
@@ -305,7 +359,7 @@ object LivingFrameEngine {
     }
 
     private val SCALES = floatArrayOf(
-        1f, 0.9f, 0.8f, 0.7f, 0.6f, 0.5f, 0.4f, 0.33f, 0.25f, 0.2f, 0.15f, 0.1f
+        1f, 0.9f, 0.8f, 0.7f, 0.6f, 0.55f, 0.5f, 0.4f, 0.33f, 0.25f, 0.2f, 0.15f, 0.1f
     )
 
     /** Binder/serialization cost per child; without it tiny budgets are fictional. */
@@ -320,13 +374,13 @@ object LivingFrameEngine {
      * (even at a reduced size) keeps the motion smooth and avoids locking a
      * blurry copy into the launcher forever.
      */
-    const val MIN_STATIC_SCALE = 0.8f
+    const val MIN_STATIC_SCALE = 0.55f
 
     /**
      * A 900-child RemoteViews would be enormous regardless of the bitmap
-     * budget. 240 children is 20 s at 12 fps and still comfortable to inflate.
+     * budget. 360 children is 12 s at 30 fps (or 30 s at 12 fps).
      */
-    const val MAX_STATIC_CHILDREN = 240
+    const val MAX_STATIC_CHILDREN = 360
 
     /**
      * Sharpness-first static planner: try the requested rate first, then each
@@ -351,7 +405,8 @@ object LivingFrameEngine {
         loopMode: LivingFrameLoopMode,
         transition: LivingFrameLoopTransition = LivingFrameLoopTransition.NONE,
         minFps: Int = MIN_STATIC_FPS,
-        minScale: Float = MIN_STATIC_SCALE
+        minScale: Float = MIN_STATIC_SCALE,
+        sourceMilli: Int = 0
     ): RenderPlan? {
         val n = frameCount.coerceAtLeast(1)
         if (n <= 1) return null
@@ -362,8 +417,17 @@ object LivingFrameEngine {
         // lowering a faster request, not a reason to raise a slow one.
         val top = LivingFrameFps.snap(requestedFps).coerceAtLeast(1)
         val floor = minOf(minFps, top).coerceAtLeast(1)
+        // Planner may decimate for budget/child-cap, but not below a third
+        // of the requested rate (and never below MIN_STATIC_FPS): past that
+        // the cadence judders worse than streaming at full rate.
+        val decimationFloor = maxOf(MIN_STATIC_FPS, top / 3)
         for (rate in LivingFrameFps.STEPS.filter { it in floor..top }.sortedDescending()) {
-            val steps = displaySteps(n, sourceFps, rate, speed, loopMode, transition)
+            if (rate < decimationFloor) break
+            val steps = if (sourceMilli > 0) {
+                displayStepsExact(n, sourceMilli, rate, speed, loopMode, transition)
+            } else {
+                displaySteps(n, sourceFps, rate, speed, loopMode, transition)
+            }
             // Child count and unique bitmap count are different limits: a
             // 60 fps request over a 12 fps source repeats each picture five
             // times, which is one bitmap but five RemoteViews children.

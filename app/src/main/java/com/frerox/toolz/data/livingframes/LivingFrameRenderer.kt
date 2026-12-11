@@ -25,7 +25,10 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import com.frerox.toolz.data.media.FastBlur
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * One renderer for every widget bitmap. It draws straight to the widget's
@@ -62,9 +65,8 @@ object LivingFrameRenderer {
 
     /**
      * Crossfade between two source frames for the loop seam. [mix] is the
-     * weight of [to] (0 = [from], 1 = [to]). With [soft] the result is
-     * rendered through a low-resolution pass, which gives the blur transition
-     * its soft-focus dissolve without an expensive stack blur.
+     * linear progress of [to] (0 = [from], 1 = [to]); smoothstep easing is
+     * applied here so transitions accelerate and settle naturally.
      */
     fun renderBlend(
         from: Bitmap,
@@ -76,7 +78,8 @@ object LivingFrameRenderer {
         densityY: Float,
         mix: Float,
         rgb565: Boolean,
-        soft: Boolean
+        soft: Boolean,
+        transition: LivingFrameLoopTransition = if (soft) LivingFrameLoopTransition.BLUR else LivingFrameLoopTransition.FADE
     ): Bitmap {
         val w = outW.coerceAtLeast(2)
         val h = outH.coerceAtLeast(2)
@@ -87,16 +90,31 @@ object LivingFrameRenderer {
         if (amount >= 0.999f) {
             return render(to, frame, w, h, densityX, densityY, rgb565)
         }
+        val eased = amount * amount * (3f - 2f * amount)
         val out = newBitmap(w, h, rgb565, frame)
         val canvas = Canvas(out)
         val opacity = frame.opacity.coerceIn(0f, 1f)
-        // Drawing `to` over `from` leaves the colour at (1-mix)·from + mix·to
+        if (transition == LivingFrameLoopTransition.ZOOM_FADE) {
+            val outScale = 1f + 0.08f * eased
+            val inScale = 1.06f - 0.06f * eased
+            canvas.save()
+            canvas.scale(outScale, outScale, w / 2f, h / 2f)
+            drawSource(canvas, from, frame, w, h, densityX, densityY, opacity, rgb565)
+            canvas.restore()
+            canvas.save()
+            canvas.scale(inScale, inScale, w / 2f, h / 2f)
+            drawSource(canvas, to, frame, w, h, densityX, densityY, opacity * eased, rgb565)
+            canvas.restore()
+            return out
+        }
+        // Drawing `to` over `from` leaves the colour at (1-eased)·from + eased·to
         // while the union of the two identical corner masks keeps alpha right.
         drawSource(canvas, from, frame, w, h, densityX, densityY, opacity, rgb565)
-        drawSource(canvas, to, frame, w, h, densityX, densityY, opacity * amount, rgb565)
-        if (!soft) return out
+        drawSource(canvas, to, frame, w, h, densityX, densityY, opacity * eased, rgb565)
+        if (transition != LivingFrameLoopTransition.BLUR) return out
+        val blurRadius = (sin(PI * eased) * 14.0).roundToInt().coerceIn(2, 16)
         return try {
-            soften(out, frame, rgb565)
+            soften(out, frame, rgb565, blurRadius)
         } finally {
             // The softened copy is what the flipper keeps; the intermediate
             // full-size blend would otherwise linger until the next GC.
@@ -179,8 +197,16 @@ object LivingFrameRenderer {
         }
     }
 
-    /** Low-resolution round-trip used by the BLUR loop transition. */
-    private fun soften(src: Bitmap, frame: LivingFrame, rgb565: Boolean): Bitmap {
+    /** Gaussian stack-blur pass used by the BLUR loop transition. */
+    private fun soften(src: Bitmap, frame: LivingFrame, rgb565: Boolean, radius: Int): Bitmap {
+        val blurred = FastBlur.blurredBackdrop(src, workEdge = 360, radius = radius)
+        if (blurred != null) {
+            if (!rgb565 && isOpaque(frame)) blurred.setHasAlpha(false)
+            if (!rgb565) return blurred
+            val converted = blurred.copy(Bitmap.Config.RGB_565, false)
+            blurred.recycle()
+            if (converted != null) return converted
+        }
         val w = (src.width / 4).coerceAtLeast(2)
         val h = (src.height / 4).coerceAtLeast(2)
         val config = if (rgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
@@ -242,7 +268,8 @@ object LivingFrameRenderer {
         densityY: Float,
         mix: Float,
         rgb565: Boolean,
-        soft: Boolean
+        soft: Boolean,
+        transition: LivingFrameLoopTransition = frame.loopTransition
     ): Bitmap = renderBlend(
         from,
         to,
@@ -253,7 +280,8 @@ object LivingFrameRenderer {
         densityY,
         mix,
         rgb565,
-        soft
+        soft,
+        transition
     )
 
     /**
