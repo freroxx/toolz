@@ -222,6 +222,16 @@ class CaffeinateViewModel @Inject constructor(
         }
     }
 
+    /** Starts Caffeinate with auto-stop after [minutes]; updates auto-stop config first. */
+    suspend fun startTimed(minutes: Int) {
+        val mins = minutes.coerceAtLeast(1)
+        // Await the single atomic edit (enabled+mins together) so the service
+        // started below reads the new config, not the pre-edit pair.
+        settingsRepository.setCaffeinateAutoStop(enabled = true, mins = mins)
+        notifyServiceConfigChanged()
+        startInfinite()
+    }
+
     fun stopCaffeinate() {
         if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.SYSTEM)) {
             sandboxRunning = false
