@@ -622,7 +622,7 @@ class LivingFrameImporter @Inject constructor(
                     type = LivingFrameType.GIF,
                     fps = fps,
                     capturedFps = fps,
-                    capturedFpsMilli = milli,
+                    capturedFpsMilli = milli.toLong(),
                     sourceLabel = uri.toString(),
                     note = writer.finishNote
                 )
@@ -688,7 +688,7 @@ class LivingFrameImporter @Inject constructor(
                 type = LivingFrameType.VIDEO,
                 fps = actualFps,
                 capturedFps = actualFps,
-                capturedFpsMilli = milli,
+                capturedFpsMilli = milli.toLong(),
                 sourceLabel = uri.toString(),
                 hasAudio = savedAudio
             )
@@ -843,7 +843,9 @@ class LivingFrameImporter @Inject constructor(
         }
         private var totalBytes = 0L
         private var previousHash: Long? = null
+        private var previousMean: Int? = null
         private var anchorHash: Long? = null
+        private var anchorMean: Int? = null
         private var startUsedBytes = -1L
         /** Optional user-facing note carried into finish() (e.g. truncated loop). */
         var finishNote: String? = null
@@ -905,7 +907,6 @@ class LivingFrameImporter @Inject constructor(
                 if (committed + estimate > LivingFramesRepository.MAX_SET_BYTES) {
                     throw LivingFrameStorageException(context.getString(R.string.lw_import_set_too_large))
                 }
-                synchronized(bytesLock) { reservedBytes += estimate }
                 val file = File(dir, String.format(Locale.US, "frame_%04d.webp", count))
                 val isFirst = count == 0
                 if (isFirst) {
@@ -918,24 +919,40 @@ class LivingFrameImporter @Inject constructor(
                 // frame) OR drift from the first tracked frame (bitCount > 8
                 // vs the anchor). The anchor catches a slow pan/drift whose
                 // per-step change never exceeds one bit at a time.
-                val h = if (trackMotion) hash(bitmap) else null
-                if (trackMotion && h != null) {
-                    if (anchorHash == null) anchorHash = h
-                    val consecutiveMoved = previousHash != null &&
-                        java.lang.Long.bitCount(h xor previousHash!!) > 1
-                    val driftedFromAnchor = anchorHash != null &&
-                        java.lang.Long.bitCount(h xor anchorHash!!) > 8
+                val hashed = if (trackMotion) hash(bitmap) else null
+                if (trackMotion && hashed != null) {
+                    val (h, mean) = hashed
+                    if (anchorHash == null) {
+                        anchorHash = h
+                        anchorMean = mean
+                    }
+                    // dHash is gain-invariant: a pure fade/dim clip keeps
+                    // identical bits, so mean-luminance deltas also count.
+                    val consecutiveMoved = previousHash != null && (
+                        java.lang.Long.bitCount(h xor previousHash!!) > 1 ||
+                            kotlin.math.abs(mean - (previousMean ?: mean)) > 10
+                        )
+                    val driftedFromAnchor = anchorHash != null && (
+                        java.lang.Long.bitCount(h xor anchorHash!!) > 8 ||
+                            kotlin.math.abs(mean - (anchorMean ?: mean)) > 20
+                        )
                     if (consecutiveMoved || driftedFromAnchor) {
                         hasMotion = true
                     }
+                    previousHash = h
+                    previousMean = mean
                 }
-                previousHash = h
                 count++
 
                 var toEncodeRef: Bitmap? = null
                 var handedOff = false
+                var acquired = false
                 try {
                     encodePermits.acquire()
+                    acquired = true
+                    // Reserve only at admission: cover/hash failures above
+                    // must not leak quota for a frame that never encodes.
+                    synchronized(bytesLock) { reservedBytes += estimate }
                     val duplicateSource = if (!takeOwnership && bitmap === lastBitmapRef) {
                         lastFrameFile?.takeIf { it.isFile }
                     } else {
@@ -1009,7 +1026,9 @@ class LivingFrameImporter @Inject constructor(
                     }
                 } catch (t: Throwable) {
                     if (!handedOff) {
-                        encodePermits.release()
+                        // Release only if acquire actually succeeded: releasing
+                        // after a cancelled acquire() steals another job's permit.
+                        if (acquired) encodePermits.release()
                         synchronized(bytesLock) { reservedBytes -= estimate }
                         toEncodeRef?.let {
                             if (it !== bitmap && !it.isRecycled) {
@@ -1177,7 +1196,7 @@ class LivingFrameImporter @Inject constructor(
             fps: Int,
             sourceLabel: String,
             capturedFps: Int = 0,
-            capturedFpsMilli: Int = 0,
+            capturedFpsMilli: Long = 0L,
             note: String? = null,
             hasAudio: Boolean = false
         ): LivingFrameImportResult {
@@ -1222,7 +1241,7 @@ class LivingFrameImporter @Inject constructor(
                 avgFrameBytes = totalBytes / count.coerceAtLeast(1),
                 sourceLabel = sourceLabel.take(160),
                 capturedFps = capturedFps.coerceIn(0, LivingFrameFps.MAX),
-                capturedFpsMilli = capturedFpsMilli.coerceIn(0, 120_000),
+                capturedFpsMilli = capturedFpsMilli.coerceIn(0L, 120_000L),
                 quality = quality,
                 // Animations are useful only if a tap can stop them on the
                 // exact frame the user saw. Stills keep the neutral default.
@@ -1423,7 +1442,8 @@ class LivingFrameImporter @Inject constructor(
         }
     }
 
-    private fun hash(bmp: Bitmap): Long? {
+    /** (dHash bits, mean luminance 0..255) for motion detection. */
+    private fun hash(bmp: Bitmap): Pair<Long, Int>? {
         var tiny: Bitmap? = null
         return try {
             tiny = Bitmap.createScaledBitmap(bmp, 8, 8, true)
@@ -1439,7 +1459,7 @@ class LivingFrameImporter @Inject constructor(
                 h = h shl 1
                 if (v > avg) h = h or 1L
             }
-            h
+            h to avg
         } catch (_: Exception) {
             null
         } finally {

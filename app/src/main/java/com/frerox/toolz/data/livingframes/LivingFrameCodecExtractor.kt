@@ -98,7 +98,15 @@ class LivingFrameCodecExtractor @Inject constructor(
             // satisfied by one early frame.
             val firstPts = extractor.sampleTime.takeIf { it >= 0L } ?: 0L
             val timeBase = if (firstPts > startUs) firstPts else startUs
-            val targets = LongArray(count) { i -> timeBase + i * lengthUs / count }
+            // Fail fast to the retriever fallback instead of silently
+            // decoding a later segment (or nothing) when the first sample
+            // already sits past the requested window.
+            if (firstPts >= startUs + lengthUs) {
+                throw IOException("No frames in requested window")
+            }
+            val targets = LongArray(count) { i ->
+                (timeBase + i * lengthUs / count).coerceIn(startUs, startUs + lengthUs - 1L)
+            }
 
             val mime = format.getString(MediaFormat.KEY_MIME) ?: "video/avc"
             codec = MediaCodec.createDecoderByType(mime)

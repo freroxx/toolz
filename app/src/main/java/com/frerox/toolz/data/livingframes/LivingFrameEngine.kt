@@ -27,6 +27,9 @@ import kotlin.math.sqrt
 /** Pure math: playback order, render budgeting, shuffle. No Android dependencies. */
 object LivingFrameEngine {
 
+    /** Hard ceiling for one resampled display sequence (allocation guard). */
+    const val MAX_DISPLAY_TICKS = 7_200
+
     /**
      * Child order for the widget's flipper. BOOMERANG replays the middle
      * frames backwards (0..n-1, n-2..1) so the loop seam has no duplicate.
@@ -65,7 +68,11 @@ object LivingFrameEngine {
      */
     /** Exact source rate in milli-fps, falling back to the snapped legacy rate. */
     fun sourceRateMilli(frame: LivingFrame): Int =
-        if (frame.capturedFpsMilli > 0) frame.capturedFpsMilli else frame.sourceFps * 1000
+        if (frame.capturedFpsMilli >= 1_000L) {
+            frame.capturedFpsMilli.coerceAtMost(120_000L).toInt()
+        } else {
+            frame.sourceFps * 1000
+        }
 
     fun playbackFpsExact(sourceMilli: Int, requestedFps: Int, speed: Float): Int =
         minOf(
@@ -118,7 +125,9 @@ object LivingFrameEngine {
         val multiplier = LivingFrameSpeed.snap(speed).toDouble()
         // Source frames consumed per flipper tick.
         val step = source * multiplier / LivingFrameFps.actualRate(display)
-        val count = (base.size / step).roundToInt().coerceAtLeast(1)
+        // Hard cap before allocation: corrupt milli values (e.g. 1) with a
+        // large boomerang base would otherwise try to build millions of steps.
+        val count = (base.size / step).roundToInt().coerceIn(1, MAX_DISPLAY_TICKS)
         val result = List(count) { i ->
             // Sample modulo the loop length: at extreme decimation the centre
             // of the only display slot lies past the end of the base order, and
@@ -410,6 +419,9 @@ object LivingFrameEngine {
     ): RenderPlan? {
         val n = frameCount.coerceAtLeast(1)
         if (n <= 1) return null
+        // Unknown source rate (legacy 0/0): fabricating 1 fps would never
+        // fit statically; let the caller stream instead.
+        if (sourceMilli <= 0 && sourceFps <= 0) return null
         val budget = budgetBytes.coerceAtLeast(0L)
         val width = widthPx.coerceAtLeast(2)
         val height = heightPx.coerceAtLeast(2)

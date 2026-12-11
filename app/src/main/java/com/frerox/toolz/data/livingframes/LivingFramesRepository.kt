@@ -117,7 +117,10 @@ class LivingFramesRepository @Inject constructor(
      * unconditional setFrames would erase an edit made seconds earlier.
      */
     @Volatile private var loading = false
-    private val loadOps = LinkedHashMap<String, (LivingFrame?) -> LivingFrame?>()
+    private val loadOps = LinkedHashMap<String, MutableList<(LivingFrame?) -> LivingFrame?>>()
+
+    /** Ids deleted during a load: update() transforms must not resurrect them. */
+    private val deletedLoadIds = HashSet<String>()
 
     /** Import ids with a live staging/publish in flight; orphan cleanup must skip them. */
     private val activeImports = HashSet<String>()
@@ -184,7 +187,7 @@ class LivingFramesRepository @Inject constructor(
             val valid = ArrayList<LivingFrame>(decoded.size)
             for (candidate in decoded) {
                 val frame = LivingFrameValidation.normalize(candidate) ?: continue
-                if (!seen.add(frame.id)) continue
+                if (frame.id in seen) continue
                 // One damaged set must not take the whole library down with it:
                 // drop only that set and keep loading the rest.
                 val actual = try {
@@ -202,6 +205,7 @@ class LivingFramesRepository @Inject constructor(
                     continue
                 }
                 if (actual != frame) repaired = true
+                seen.add(actual.id)
                 valid.add(actual)
             }
             if (usedBackup) {
@@ -216,8 +220,7 @@ class LivingFramesRepository @Inject constructor(
                     repaired = true
                 }
             }
-            val hadOps = synchronized(stateLock) { loadOps.isNotEmpty() }
-            finishLoad(valid)
+            val hadOps = finishLoad(valid)
             loaded = true
             // Only a successful read may clear the failure flag. A canceled
             // recovery retry must leave the UI/workers in the safe state.
@@ -227,6 +230,7 @@ class LivingFramesRepository @Inject constructor(
             synchronized(stateLock) {
                 loading = false
                 loadOps.clear()
+                deletedLoadIds.clear()
             }
             throw e
         } catch (e: Exception) {
@@ -241,16 +245,23 @@ class LivingFramesRepository @Inject constructor(
      * Publishes a loaded snapshot, replaying any mutations made while the load
      * was in flight so a slider edit or delete from that window survives.
      */
-    private fun finishLoad(valid: List<LivingFrame>) {
+    private fun finishLoad(valid: List<LivingFrame>): Boolean {
         synchronized(stateLock) {
+            val hadOps = loadOps.isNotEmpty()
             val byId = valid.associateBy { it.id }.toMutableMap()
-            loadOps.forEach { (id, op) ->
-                val next = op(byId[id])
-                if (next == null) byId.remove(id) else byId[id] = next
+            loadOps.forEach { (id, ops) ->
+                var current = byId[id]
+                for (op in ops) {
+                    current = op(current)
+                    if (current == null) break
+                }
+                if (current == null) byId.remove(id) else byId[id] = current
             }
             loadOps.clear()
+            deletedLoadIds.clear()
             _frames.value = byId.values.sortedByDescending { it.createdAt }
             loading = false
+            return hadOps
         }
     }
 
@@ -318,11 +329,35 @@ class LivingFramesRepository @Inject constructor(
     }
 
     /**
+     * A kill between publishImport's two renames (old → trash, staging →
+     * live) leaves the live directory missing while both copies survive.
+     * Put the parked copy back before repair would drop the set's metadata
+     * (and orphan cleanup would then delete the only frames).
+     */
+    private fun recoverInterruptedPublish(id: String) {
+        val target = frameDir(id)
+        if (target.isDirectory) return
+        val trash = root.listFiles { f ->
+            f.isDirectory && f.name.startsWith(".trash-$id-")
+        }?.firstOrNull()
+        if (trash != null) {
+            if (target.exists()) target.deleteRecursively()
+            if (trash.renameTo(target)) return
+        }
+        val staging = stagingDir(id)
+        if (staging.isDirectory && File(staging, frameName(0)).exists()) {
+            if (target.exists()) target.deleteRecursively()
+            staging.renameTo(target)
+        }
+    }
+
+    /**
      * A killed import or an older write can leave holes in the numbered
      * frames. Compact them instead of deleting the whole set. Returns null
      * only when there is genuinely nothing to draw.
      */
     private fun repairFrameFiles(frame: LivingFrame): LivingFrame? {
+        recoverInterruptedPublish(frame.id)
         val dir = frameDir(frame.id)
         if (!dir.exists()) return null
         if (!dir.isDirectory) return null
@@ -521,7 +556,10 @@ class LivingFramesRepository @Inject constructor(
             val existing = previous.firstOrNull { it.id == valid.id }
             _frames.value = (previous.filterNot { it.id == valid.id } + valid)
                 .sortedByDescending { it.createdAt }
-            if (loading) loadOps[valid.id] = { valid }
+            if (loading) {
+                deletedLoadIds.remove(valid.id)
+                loadOps.getOrPut(valid.id) { mutableListOf() }.add { valid }
+            }
             existing
         }
         val saved = withContext(Dispatchers.IO) { writeNow() }
@@ -540,7 +578,11 @@ class LivingFramesRepository @Inject constructor(
                     _frames.value = restored.sortedByDescending { it.createdAt }
                 }
                 if (loading) {
-                    if (replaced == null) loadOps.remove(valid.id) else loadOps[valid.id] = { replaced }
+                    if (replaced == null) {
+                        loadOps.remove(valid.id)
+                    } else {
+                        loadOps[valid.id] = mutableListOf({ replaced })
+                    }
                 }
             }
             // The corrected list must be durable BEFORE the caller acts on
@@ -570,8 +612,9 @@ class LivingFramesRepository @Inject constructor(
             if (edited) _frames.value = next
             // During a load the snapshot is replaced wholesale at the end;
             // record the transform so it replays over the loaded frame.
-            if (loading) {
-                loadOps[id] = { current ->
+            // Deletes are sticky: an update after delete() must not resurrect.
+            if (loading && id !in deletedLoadIds) {
+                loadOps.getOrPut(id) { mutableListOf() }.add { current ->
                     current?.let { LivingFrameValidation.normalize(transform(it)) ?: it }
                 }
             }
@@ -593,7 +636,10 @@ class LivingFramesRepository @Inject constructor(
             val previous = _frames.value
             val existing = previous.firstOrNull { it.id == id }
             _frames.value = previous.filterNot { it.id == id }
-            if (loading) loadOps[id] = { null }
+            if (loading) {
+                deletedLoadIds.add(id)
+                loadOps[id] = mutableListOf({ null })
+            }
             existing
         }
         val saved = withContext(Dispatchers.IO) { writeNow() }
@@ -605,7 +651,10 @@ class LivingFramesRepository @Inject constructor(
                     _frames.value = (_frames.value + removed)
                         .sortedByDescending { it.createdAt }
                 }
-                if (loading && removed != null) loadOps[id] = { removed }
+                if (loading && removed != null) {
+                    deletedLoadIds.remove(id)
+                    loadOps[id] = mutableListOf({ removed })
+                }
             }
             // Make the restored list durable synchronously; a debounced
             // write firing after a kill could otherwise resurrect the
@@ -630,6 +679,10 @@ class LivingFramesRepository @Inject constructor(
     fun newId(): String = UUID.randomUUID().toString().replace("-", "").take(12)
 
     private suspend fun writeNow(): Boolean = writeLock.withLock {
+        // While a load is in flight the in-memory list is not the library
+        // yet: persisting it would overwrite frames.json with a partial
+        // snapshot. finishLoad persists the merged result.
+        if (loading) return@withLock true
         withContext(Dispatchers.IO) {
             try {
                 if (!root.exists() && !root.mkdirs()) {
@@ -772,7 +825,7 @@ class LivingFramesRepository @Inject constructor(
     }
 
     suspend fun cleanupOrphans(): Long = withContext(Dispatchers.IO) {
-        if (!loaded || loadFailed) {
+        if (!loaded || loadFailed || loading) {
             Log.w(TAG, "Skipping orphan cleanup until the library loads successfully")
             return@withContext 0L
         }
@@ -791,7 +844,10 @@ class LivingFramesRepository @Inject constructor(
             val isStaging = f.name.endsWith(".tmp")
             val isTrash = f.name.startsWith(".trash-")
             val isOrphan = f.name !in knownNow && !isStaging && !isTrash && !f.name.startsWith(".")
-            if ((isStaging || isTrash || isOrphan) && now - f.lastModified() > ORPHAN_AGE_MS) {
+            // A parked rollback copy for a set still in metadata is not an
+            // orphan: deleting it destroys the only restore path.
+            val trashProtected = isTrash && baseId in knownNow
+            if (!trashProtected && (isStaging || isTrash || isOrphan) && now - f.lastModified() > ORPHAN_AGE_MS) {
                 val size = directorySize(f)
                 val gone = runCatching { f.deleteRecursively() }.getOrDefault(false) && !f.exists()
                 if (gone) {
@@ -861,6 +917,12 @@ class LivingFramesRepository @Inject constructor(
                 }
             }.awaitAll()
         }
+        // A file deleted between the walk and the rename must fail the
+        // publish, not ship a partial set under the importer's full count.
+        val incomplete = stagedFiles.firstOrNull { !it.isFile || it.length() <= 0L }
+        if (incomplete != null) {
+            throw IOException("Staged frame missing before publish: ${incomplete.name}")
+        }
         runCatching {
             FileOutputStream(staging, true).use { it.fd.sync() }
         }
@@ -900,7 +962,11 @@ class LivingFramesRepository @Inject constructor(
             if (oldMoved) trash else null
         } catch (t: Throwable) {
             // Roll back to the previous set if the new files did not land.
+            // One retry: a transient locked file must not strand the only
+            // good copy in .trash-* (orphan cleanup now exempts it while
+            // the set is in metadata, and load-time recovery restores it).
             runCatching { target.deleteRecursively() }
+            if (target.exists()) runCatching { target.deleteRecursively() }
             if (oldMoved && !target.exists()) {
                 if (!trash.renameTo(target)) {
                     Log.e(TAG, "Could not restore previous files for $id", t)

@@ -174,7 +174,9 @@ data class LivingFrame(
     /** Frames actually extracted per second. 0 on old metadata means "same as fps". */
     val capturedFps: Int = 0,
     /** Exact capture rate in milli-fps (e.g. 29970 = 29.97). 0 = use [capturedFps]/[sourceFps]. */
-    val capturedFpsMilli: Int = 0,
+    // Long so an out-of-range JSON value clamps in normalize instead of
+    // failing the whole metadata decode.
+    val capturedFpsMilli: Long = 0L,
     val quality: LivingFrameQuality = LivingFrameQuality.DEFAULT,
     /** Playback multiplier. Applied by resampling, not by re-encoding frames. */
     val speed: Float = LivingFrameSpeed.DEFAULT,
@@ -273,6 +275,20 @@ object LivingFrameValidation {
         val count = frame.frameCount.coerceIn(1, maxCount)
         val width = frame.width.coerceIn(1, 8_192)
         val height = frame.height.coerceIn(1, 8_192)
+        // Reconcile the exact milli rate with the legacy Int rate: either
+        // one alone (restored/hand-edited metadata) derives the other, and
+        // sub-1fps milli values are treated as absent.
+        val milliClamped = when {
+            frame.capturedFpsMilli >= 1_000L -> frame.capturedFpsMilli.coerceAtMost(120_000L)
+            else -> 0L
+        }
+        val capturedClamped = frame.capturedFps.coerceIn(0, LivingFrameFps.MAX)
+        val reconciledMilli = if (milliClamped > 0L) milliClamped else capturedClamped * 1000L
+        val reconciledCapturedFps = if (capturedClamped > 0) {
+            capturedClamped
+        } else {
+            LivingFrameFps.snap(reconciledMilli / 1000f)
+        }
         return frame.copy(
             name = name,
             frameCount = count,
@@ -288,8 +304,8 @@ object LivingFrameValidation {
             slideshowIntervalMin = frame.slideshowIntervalMin.coerceIn(1, 1_440),
             avgFrameBytes = frame.avgFrameBytes.coerceIn(0L, LivingFramesRepository.MAX_SET_BYTES),
             sourceLabel = frame.sourceLabel.take(160),
-            capturedFps = frame.capturedFps.coerceIn(0, LivingFrameFps.MAX),
-            capturedFpsMilli = frame.capturedFpsMilli.coerceIn(0, 120_000),
+            capturedFps = reconciledCapturedFps,
+            capturedFpsMilli = reconciledMilli,
             speed = LivingFrameSpeed.snap(frame.speed),
             resolutionPercent = LivingFrameResolution.snap(frame.resolutionPercent),
             tapTargetRoute = frame.tapTargetRoute.trim().take(160)
