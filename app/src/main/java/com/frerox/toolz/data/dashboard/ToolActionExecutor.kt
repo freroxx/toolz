@@ -84,17 +84,14 @@ internal fun sandboxBlocked(
 
 /** Pure result for a sandbox-blocked action: no side effect, just navigate. */
 internal fun sandboxBlockedResult(
-    template: ToolActionTemplate?,
+    feedbackMessage: String,
     route: String?,
-): ActionExecutionResult {
-    val tool = template?.toolName?.takeIf { it.isNotBlank() } ?: "this tool"
-    return ActionExecutionResult(
-        success = false,
-        feedbackMessage = "Demo mode — open $tool to preview",
-        navigateRoute = route,
-        receiptKind = ActionReceiptKind.SandboxBlocked,
-    )
-}
+): ActionExecutionResult = ActionExecutionResult(
+    success = false,
+    feedbackMessage = feedbackMessage,
+    navigateRoute = route,
+    receiptKind = ActionReceiptKind.SandboxBlocked,
+)
 
 /**
  * Pure receipt mapping for `pomodoro_start`: an already-running session is
@@ -105,22 +102,25 @@ internal fun pomodoroStartResult(
     alreadyRunning: Boolean,
     openToolAfterRun: Boolean,
     route: String?,
+    openMessage: String,
+    alreadyRunningMessage: String,
+    startedMessage: String,
 ): ActionExecutionResult = when {
     !viewModelPresent -> ActionExecutionResult(
         success = false,
-        feedbackMessage = "Open Pomodoro to run this action",
+        feedbackMessage = openMessage,
         navigateRoute = route,
         receiptKind = ActionReceiptKind.Failed,
     )
     alreadyRunning -> ActionExecutionResult(
         success = false,
-        feedbackMessage = "Pomodoro already running",
+        feedbackMessage = alreadyRunningMessage,
         navigateRoute = if (openToolAfterRun) route else null,
         receiptKind = ActionReceiptKind.AlreadyRunning,
     )
     else -> ActionExecutionResult(
         success = true,
-        feedbackMessage = "Pomodoro started",
+        feedbackMessage = startedMessage,
         navigateRoute = if (openToolAfterRun) route else null,
         receiptKind = ActionReceiptKind.RanSilent,
     )
@@ -131,8 +131,11 @@ internal fun pomodoroStartResult(
  * (the selector ranks by totalListenMs); a never-played library picks the
  * first track, and the feedback must not pretend otherwise.
  */
-internal fun musicMostPlayedFeedback(trackTitle: String, hasListenHistory: Boolean): String =
-    if (hasListenHistory) "Playing most played $trackTitle" else "Playing $trackTitle"
+internal fun musicMostPlayedFeedback(
+    hasListenHistory: Boolean,
+    mostPlayedMessage: String,
+    playingMessage: String,
+): String = if (hasListenHistory) mostPlayedMessage else playingMessage
 
 /**
  * Executes [CustomActionEntity] instances either silently in the background
@@ -179,7 +182,12 @@ class ToolActionExecutor @Inject constructor(
             (template.supportsSilentExecution || template.id in sandboxSideEffectTemplateIds) &&
             spoofGate.isActive(devTool)
         ) {
-            return sandboxBlockedResult(template, route)
+            val toolName = template?.let { context.getString(it.toolNameRes) }
+                ?: context.getString(com.frerox.toolz.R.string.st_Exec_ThisTool)
+            return sandboxBlockedResult(
+                context.getString(com.frerox.toolz.R.string.st_Exec_DemoModeOpen, toolName),
+                route,
+            )
         }
 
         val result: ActionExecutionResult = when (action.actionTypeId) {
@@ -189,7 +197,11 @@ class ToolActionExecutor @Inject constructor(
                 timerViewModel?.startPresetDuration(durationMs)
                 ActionExecutionResult(
                     success = timerViewModel != null,
-                    feedbackMessage = if (timerViewModel != null) "Started ${mins}m timer" else "Open Timer to start ${mins}m timer",
+                    feedbackMessage = if (timerViewModel != null) {
+                        context.getString(com.frerox.toolz.R.string.st_Exec_StartedTimer, mins)
+                    } else {
+                        context.getString(com.frerox.toolz.R.string.st_Exec_OpenTimerStart, mins)
+                    },
                     navigateRoute = if (timerViewModel == null || action.openToolAfterRun) route else null,
                 )
             }
@@ -205,9 +217,9 @@ class ToolActionExecutor @Inject constructor(
                 ActionExecutionResult(
                     success = timerViewModel != null && !nothingToToggle,
                     feedbackMessage = when {
-                        timerViewModel == null -> "Open Timer to run this action"
-                        nothingToToggle -> "Set a timer duration first"
-                        else -> "Toggled timer"
+                        timerViewModel == null -> context.getString(com.frerox.toolz.R.string.st_Exec_OpenTimerRun)
+                        nothingToToggle -> context.getString(com.frerox.toolz.R.string.st_Exec_SetTimerFirst)
+                        else -> context.getString(com.frerox.toolz.R.string.st_Exec_ToggledTimer)
                     },
                     navigateRoute = if (timerViewModel == null || action.openToolAfterRun) route else null,
                 )
@@ -224,13 +236,20 @@ class ToolActionExecutor @Inject constructor(
                     alreadyRunning = alreadyRunning,
                     openToolAfterRun = action.openToolAfterRun,
                     route = route,
+                    openMessage = context.getString(com.frerox.toolz.R.string.st_Exec_OpenPomodoroRun),
+                    alreadyRunningMessage = context.getString(com.frerox.toolz.R.string.st_Exec_PomodoroAlreadyRunning),
+                    startedMessage = context.getString(com.frerox.toolz.R.string.st_Exec_PomodoroStarted),
                 )
             }
             "stopwatch_toggle" -> {
                 stopwatchViewModel?.toggleStartStop()
                 ActionExecutionResult(
                     success = stopwatchViewModel != null,
-                    feedbackMessage = if (stopwatchViewModel != null) "Toggled stopwatch" else "Open Stopwatch to run this action",
+                    feedbackMessage = if (stopwatchViewModel != null) {
+                        context.getString(com.frerox.toolz.R.string.st_Exec_ToggledStopwatch)
+                    } else {
+                        context.getString(com.frerox.toolz.R.string.st_Exec_OpenStopwatchRun)
+                    },
                     navigateRoute = if (stopwatchViewModel == null || action.openToolAfterRun) route else null,
                 )
             }
@@ -243,9 +262,9 @@ class ToolActionExecutor @Inject constructor(
                 ActionExecutionResult(
                     success = lapReady,
                     feedbackMessage = when {
-                        stopwatchViewModel == null -> "Open Stopwatch to run this action"
-                        !lapReady -> "Stopwatch isn't running"
-                        else -> "Recorded lap"
+                        stopwatchViewModel == null -> context.getString(com.frerox.toolz.R.string.st_Exec_OpenStopwatchRun)
+                        !lapReady -> context.getString(com.frerox.toolz.R.string.st_Exec_StopwatchNotRunning)
+                        else -> context.getString(com.frerox.toolz.R.string.st_Exec_LapRecorded)
                     },
                     navigateRoute = if (stopwatchViewModel == null || action.openToolAfterRun) route else null,
                 )
@@ -254,7 +273,11 @@ class ToolActionExecutor @Inject constructor(
                 caffeinateViewModel?.toggleService()
                 ActionExecutionResult(
                     success = caffeinateViewModel != null,
-                    feedbackMessage = if (caffeinateViewModel != null) "Toggled Caffeinate" else "Open Caffeinate to run this action",
+                    feedbackMessage = if (caffeinateViewModel != null) {
+                        context.getString(com.frerox.toolz.R.string.st_Exec_ToggledCaffeinate)
+                    } else {
+                        context.getString(com.frerox.toolz.R.string.st_Exec_OpenCaffeinateRun)
+                    },
                     navigateRoute = if (caffeinateViewModel == null || action.openToolAfterRun) route else null,
                 )
             }
@@ -264,12 +287,12 @@ class ToolActionExecutor @Inject constructor(
                 when {
                     top == null -> ActionExecutionResult(
                         success = false,
-                        feedbackMessage = "No tracks in library",
+                        feedbackMessage = context.getString(com.frerox.toolz.R.string.st_Exec_NoTracks),
                         navigateRoute = route,
                     )
                     musicViewModel == null -> ActionExecutionResult(
                         success = false,
-                        feedbackMessage = "Open Music Player to run this action",
+                        feedbackMessage = context.getString(com.frerox.toolz.R.string.st_Exec_OpenMusicPlayerRun),
                         navigateRoute = route,
                     )
                     else -> {
@@ -280,7 +303,13 @@ class ToolActionExecutor @Inject constructor(
                             // "most played" when some track actually has
                             // listen history (all-zero falls back to first).
                             feedbackMessage = musicMostPlayedFeedback(
-                                top.title, hasListenHistory = top.totalListenMs > 0L,
+                                hasListenHistory = top.totalListenMs > 0L,
+                                mostPlayedMessage = context.getString(
+                                    com.frerox.toolz.R.string.st_Exec_PlayingMostPlayed, top.title,
+                                ),
+                                playingMessage = context.getString(
+                                    com.frerox.toolz.R.string.st_Exec_PlayingTrack, top.title,
+                                ),
                             ),
                             navigateRoute = if (action.openToolAfterRun) route else null,
                         )
@@ -297,9 +326,9 @@ class ToolActionExecutor @Inject constructor(
                 ActionExecutionResult(
                     success = musicViewModel != null && !libraryEmpty,
                     feedbackMessage = when {
-                        musicViewModel == null -> "Open Music Player to run this action"
-                        libraryEmpty -> "No tracks in library"
-                        else -> "Toggled music playback"
+                        musicViewModel == null -> context.getString(com.frerox.toolz.R.string.st_Exec_OpenMusicPlayerRun)
+                        libraryEmpty -> context.getString(com.frerox.toolz.R.string.st_Exec_NoTracks)
+                        else -> context.getString(com.frerox.toolz.R.string.st_Exec_ToggledMusic)
                     },
                     navigateRoute = if (musicViewModel == null || action.openToolAfterRun) route else null,
                 )
@@ -314,9 +343,9 @@ class ToolActionExecutor @Inject constructor(
                 ActionExecutionResult(
                     success = musicViewModel != null && !nothingToShuffle,
                     feedbackMessage = when {
-                        musicViewModel == null -> "Open Music Player to run this action"
-                        nothingToShuffle -> "Nothing to shuffle yet"
-                        else -> "Shuffled queue"
+                        musicViewModel == null -> context.getString(com.frerox.toolz.R.string.st_Exec_OpenMusicPlayerRun)
+                        nothingToShuffle -> context.getString(com.frerox.toolz.R.string.st_Exec_NothingToShuffle)
+                        else -> context.getString(com.frerox.toolz.R.string.st_Exec_ShuffledQueue)
                     },
                     navigateRoute = if (musicViewModel == null || action.openToolAfterRun) route else null,
                 )
@@ -340,10 +369,10 @@ class ToolActionExecutor @Inject constructor(
                     // Already recording is not a new run: don't count it.
                     success = recorderViewModel != null && micGranted && !alreadyRecording,
                     feedbackMessage = when {
-                        recorderViewModel == null -> "Open Voice Recorder to start recording"
-                        !micGranted -> "Microphone permission needed — recording not started"
-                        alreadyRecording -> "Already recording"
-                        else -> "Recording started"
+                        recorderViewModel == null -> context.getString(com.frerox.toolz.R.string.st_Exec_OpenRecorderStart)
+                        !micGranted -> context.getString(com.frerox.toolz.R.string.st_Exec_MicPermissionNeeded)
+                        alreadyRecording -> context.getString(com.frerox.toolz.R.string.st_Exec_AlreadyRecording)
+                        else -> context.getString(com.frerox.toolz.R.string.st_Exec_RecordingStarted)
                     },
                     navigateRoute = route,
                     receiptKind = if (alreadyRunning) {
@@ -362,15 +391,16 @@ class ToolActionExecutor @Inject constructor(
                 ActionExecutionResult(
                     success = toggled,
                     feedbackMessage = when {
-                        !toggled -> "Couldn't toggle flashlight"
-                        next -> "Flashlight on"
-                        else -> "Flashlight off"
+                        !toggled -> context.getString(com.frerox.toolz.R.string.st_Exec_CouldntToggleFlashlight)
+                        next -> context.getString(com.frerox.toolz.R.string.st_Exec_FlashlightOn)
+                        else -> context.getString(com.frerox.toolz.R.string.st_Exec_FlashlightOff)
                     },
                     navigateRoute = if (action.openToolAfterRun) route else null,
                 )
             }
             "notepad_new" -> {
-                val title = params.stringValues["note_title"]?.trim().orEmpty().ifEmpty { "Quick Note" }
+                val title = params.stringValues["note_title"]?.trim().orEmpty()
+                    .ifEmpty { context.getString(com.frerox.toolz.R.string.st_Exec_QuickNote) }
                 noteDao.insertNote(
                     Note(
                         title = title,
@@ -381,7 +411,7 @@ class ToolActionExecutor @Inject constructor(
                 )
                 ActionExecutionResult(
                     success = true,
-                    feedbackMessage = "Created \"$title\"",
+                    feedbackMessage = context.getString(com.frerox.toolz.R.string.st_Exec_CreatedNote, title),
                     navigateRoute = route,
                 )
             }
@@ -390,12 +420,19 @@ class ToolActionExecutor @Inject constructor(
                 val pw = generateStrongPassword(len)
                 // Sensitive clip + timed auto-clear, same as vault copies.
                 val copied = runCatching {
-                    com.frerox.toolz.util.password.VaultClipboard.copySecret(context, pw, "Toolz Password")
+                    com.frerox.toolz.util.password.VaultClipboard.copySecret(
+                        context, pw,
+                        context.getString(com.frerox.toolz.R.string.st_Exec_ClipboardLabel),
+                    )
                     true
                 }.getOrDefault(false)
                 ActionExecutionResult(
                     success = copied,
-                    feedbackMessage = if (copied) "Copied ${len}-char password" else "Couldn't copy password",
+                    feedbackMessage = if (copied) {
+                        context.getString(com.frerox.toolz.R.string.st_Exec_CopiedPassword, len)
+                    } else {
+                        context.getString(com.frerox.toolz.R.string.st_Exec_CouldntCopyPassword)
+                    },
                     navigateRoute = if (action.openToolAfterRun) route else null,
                 )
             }
@@ -407,7 +444,7 @@ class ToolActionExecutor @Inject constructor(
                 if (route != null) {
                     ActionExecutionResult(
                         success = true,
-                        feedbackMessage = "Opened ${action.title}",
+                        feedbackMessage = context.getString(com.frerox.toolz.R.string.st_Exec_OpenedAction, action.title),
                         navigateRoute = route,
                         // Kept success=true for telemetry compat, but the
                         // receipt says honestly that nothing ran silently.
@@ -416,7 +453,7 @@ class ToolActionExecutor @Inject constructor(
                 } else {
                     ActionExecutionResult(
                         success = false,
-                        feedbackMessage = "Couldn't open ${action.title}",
+                        feedbackMessage = context.getString(com.frerox.toolz.R.string.st_Exec_CouldntOpenAction, action.title),
                         navigateRoute = null,
                     )
                 }

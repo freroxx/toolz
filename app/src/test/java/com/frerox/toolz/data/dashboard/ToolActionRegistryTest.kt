@@ -43,7 +43,7 @@ class ToolActionRegistryTest {
         assertEquals(ids.toSet().size, ids.size)
         assertTrue(ids.all { it.isNotBlank() })
         assertTrue(ToolActionRegistry.templates.all { ToolActionRegistry.isValidRoute(it.toolRoute) })
-        assertTrue(ToolActionRegistry.templates.all { it.title.isNotBlank() && it.toolName.isNotBlank() })
+        assertTrue(ToolActionRegistry.templates.all { it.titleRes != 0 && it.toolNameRes != 0 })
     }
 
     @Test
@@ -113,7 +113,7 @@ class ToolActionRegistryTest {
             assertTrue("${tpl.id} must have no params", tpl.params.isEmpty())
             assertTrue("${tpl.id} route must be valid", ToolActionRegistry.isValidRoute(tpl.toolRoute))
             assertTrue("${tpl.id} title/toolName/icon must be non-blank",
-                tpl.title.isNotBlank() && tpl.toolName.isNotBlank() && tpl.iconName.isNotBlank())
+                tpl.titleRes != 0 && tpl.toolNameRes != 0 && tpl.iconName.isNotBlank())
         }
         // Generated count = catalogue routes not covered by any handwritten route.
         val handwrittenRoutes = handwrittenIds

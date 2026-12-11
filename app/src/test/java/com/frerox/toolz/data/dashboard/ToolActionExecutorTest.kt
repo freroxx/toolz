@@ -75,14 +75,14 @@ class ToolActionExecutorTest {
 
     @Test
     fun `sandbox blocked result navigates without claiming success`() {
-        val result = sandboxBlockedResult(template("timer_start_preset"), "timer")
+        val result = sandboxBlockedResult("Demo mode: open Timer to preview", "timer")
         assertFalse(result.success)
         assertEquals(ActionReceiptKind.SandboxBlocked, result.receiptKind)
         assertEquals("timer", result.navigateRoute)
-        assertEquals("Demo mode — open Timer to preview", result.feedbackMessage)
+        assertEquals("Demo mode: open Timer to preview", result.feedbackMessage)
 
-        val fallback = sandboxBlockedResult(null, "timer")
-        assertEquals("Demo mode — open this tool to preview", fallback.feedbackMessage)
+        val fallback = sandboxBlockedResult("Demo mode: open this tool to preview", "timer")
+        assertEquals("Demo mode: open this tool to preview", fallback.feedbackMessage)
     }
 
     // ── Receipt defaults ────────────────────────────────────────────────
@@ -113,6 +113,9 @@ class ToolActionExecutorTest {
         val result = pomodoroStartResult(
             viewModelPresent = true, alreadyRunning = true,
             openToolAfterRun = false, route = "pomodoro",
+            openMessage = "Open Pomodoro to run this action",
+            alreadyRunningMessage = "Pomodoro already running",
+            startedMessage = "Pomodoro started",
         )
         assertFalse(result.success)
         assertEquals(ActionReceiptKind.AlreadyRunning, result.receiptKind)
@@ -125,6 +128,9 @@ class ToolActionExecutorTest {
         val result = pomodoroStartResult(
             viewModelPresent = true, alreadyRunning = true,
             openToolAfterRun = true, route = "pomodoro",
+            openMessage = "Open Pomodoro to run this action",
+            alreadyRunningMessage = "Pomodoro already running",
+            startedMessage = "Pomodoro started",
         )
         assertFalse(result.success)
         assertEquals(ActionReceiptKind.AlreadyRunning, result.receiptKind)
@@ -136,6 +142,9 @@ class ToolActionExecutorTest {
         val started = pomodoroStartResult(
             viewModelPresent = true, alreadyRunning = false,
             openToolAfterRun = false, route = "pomodoro",
+            openMessage = "Open Pomodoro to run this action",
+            alreadyRunningMessage = "Pomodoro already running",
+            startedMessage = "Pomodoro started",
         )
         assertTrue(started.success)
         assertEquals(ActionReceiptKind.RanSilent, started.receiptKind)
@@ -145,6 +154,9 @@ class ToolActionExecutorTest {
         val missing = pomodoroStartResult(
             viewModelPresent = false, alreadyRunning = false,
             openToolAfterRun = false, route = "pomodoro",
+            openMessage = "Open Pomodoro to run this action",
+            alreadyRunningMessage = "Pomodoro already running",
+            startedMessage = "Pomodoro started",
         )
         assertFalse(missing.success)
         assertEquals(ActionReceiptKind.Failed, missing.receiptKind)
@@ -156,7 +168,21 @@ class ToolActionExecutorTest {
 
     @Test
     fun `music feedback only claims most played with listen history`() {
-        assertEquals("Playing most played Song", musicMostPlayedFeedback("Song", hasListenHistory = true))
-        assertEquals("Playing Song", musicMostPlayedFeedback("Song", hasListenHistory = false))
+        assertEquals(
+            "Playing most played Song",
+            musicMostPlayedFeedback(
+                hasListenHistory = true,
+                mostPlayedMessage = "Playing most played Song",
+                playingMessage = "Playing Song",
+            ),
+        )
+        assertEquals(
+            "Playing Song",
+            musicMostPlayedFeedback(
+                hasListenHistory = false,
+                mostPlayedMessage = "Playing most played Song",
+                playingMessage = "Playing Song",
+            ),
+        )
     }
 }

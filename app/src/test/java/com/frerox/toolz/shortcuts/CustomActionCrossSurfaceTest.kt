@@ -120,7 +120,7 @@ class CustomActionCrossSurfaceTest {
         assertNull(ToolActionRegistry.findById(""))
         val grouped = ToolActionRegistry.groupedByTool()
         assertEquals(
-            ToolActionRegistry.templates.map { it.toolName }.toSet(),
+            ToolActionRegistry.templates.map { it.toolNameRes }.toSet(),
             grouped.keys,
         )
         assertEquals(

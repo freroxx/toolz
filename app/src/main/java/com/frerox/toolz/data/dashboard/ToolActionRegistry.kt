@@ -17,6 +17,8 @@
 
 package com.frerox.toolz.data.dashboard
 
+import androidx.annotation.StringRes
+import com.frerox.toolz.R
 import com.frerox.toolz.shortcuts.ToolShortcutDefinitions
 import com.frerox.toolz.ui.navigation.Screen
 import kotlinx.serialization.Serializable
@@ -28,11 +30,11 @@ import kotlinx.serialization.json.intOrNull
 
 sealed class ActionParamSpec {
     abstract val key: String
-    abstract val label: String
+    @get:StringRes abstract val labelRes: Int
 
     data class DurationMinutes(
         override val key: String = "minutes",
-        override val label: String = "Duration (minutes)",
+        @StringRes override val labelRes: Int = R.string.st_Actions_DurationLabel,
         val defaultMinutes: Int = 5,
         val minMinutes: Int = 1,
         val maxMinutes: Int = 180,
@@ -41,14 +43,14 @@ sealed class ActionParamSpec {
 
     data class TextValue(
         override val key: String,
-        override val label: String,
-        val placeholder: String = "",
+        @StringRes override val labelRes: Int,
+        @StringRes val placeholderRes: Int = 0,
         val defaultValue: String = "",
     ) : ActionParamSpec()
 
     data class IntRangeValue(
         override val key: String,
-        override val label: String,
+        @StringRes override val labelRes: Int,
         val min: Int,
         val max: Int,
         val defaultValue: Int,
@@ -58,9 +60,9 @@ sealed class ActionParamSpec {
 data class ToolActionTemplate(
     val id: String,
     val toolRoute: String,
-    val toolName: String,
-    val title: String,
-    val description: String,
+    @StringRes val toolNameRes: Int,
+    @StringRes val titleRes: Int,
+    @StringRes val descriptionRes: Int,
     val iconName: String,
     val defaultColorHex: Long,
     val params: List<ActionParamSpec> = emptyList(),
@@ -115,9 +117,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "timer_start_preset",
             toolRoute = Screen.Timer.route,
-            toolName = "Timer",
-            title = "Start preset timer",
-            description = "Immediately starts a countdown for a chosen duration.",
+            toolNameRes = R.string.st_Tool_Timer,
+            titleRes = R.string.st_ActionTpl_TimerStartPreset_Title,
+            descriptionRes = R.string.st_ActionTpl_TimerStartPreset_Desc,
             iconName = "timer",
             defaultColorHex = 0xFF43A047,
             params = listOf(ActionParamSpec.DurationMinutes(defaultMinutes = 5)),
@@ -126,9 +128,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "timer_toggle",
             toolRoute = Screen.Timer.route,
-            toolName = "Timer",
-            title = "Pause or resume timer",
-            description = "Toggles the currently active timer.",
+            toolNameRes = R.string.st_Tool_Timer,
+            titleRes = R.string.st_ActionTpl_TimerToggle_Title,
+            descriptionRes = R.string.st_ActionTpl_TimerToggle_Desc,
             iconName = "timer",
             defaultColorHex = 0xFF43A047,
             supportsSilentExecution = true,
@@ -136,9 +138,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "pomodoro_start",
             toolRoute = Screen.Pomodoro.route,
-            toolName = "Pomodoro",
-            title = "Start focus session",
-            description = "Begins or resumes your Pomodoro focus cycle.",
+            toolNameRes = R.string.st_Tool_Pomodoro,
+            titleRes = R.string.st_ActionTpl_PomodoroStart_Title,
+            descriptionRes = R.string.st_ActionTpl_PomodoroStart_Desc,
             iconName = "pomodoro",
             defaultColorHex = 0xFFFF5252,
             supportsSilentExecution = true,
@@ -146,9 +148,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "stopwatch_toggle",
             toolRoute = Screen.Stopwatch.route,
-            toolName = "Stopwatch",
-            title = "Start or pause stopwatch",
-            description = "Toggles the stopwatch without leaving the dashboard.",
+            toolNameRes = R.string.st_Tool_Stopwatch,
+            titleRes = R.string.st_ActionTpl_StopwatchToggle_Title,
+            descriptionRes = R.string.st_ActionTpl_StopwatchToggle_Desc,
             iconName = "bolt",
             defaultColorHex = 0xFFFB8C00,
             supportsSilentExecution = true,
@@ -156,9 +158,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "stopwatch_lap",
             toolRoute = Screen.Stopwatch.route,
-            toolName = "Stopwatch",
-            title = "Record stopwatch lap",
-            description = "Marks a lap on the running stopwatch.",
+            toolNameRes = R.string.st_Tool_Stopwatch,
+            titleRes = R.string.st_ActionTpl_StopwatchLap_Title,
+            descriptionRes = R.string.st_ActionTpl_StopwatchLap_Desc,
             iconName = "bolt",
             defaultColorHex = 0xFFFB8C00,
             supportsSilentExecution = true,
@@ -166,9 +168,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "caffeinate_toggle",
             toolRoute = Screen.Caffeinate.route,
-            toolName = "Caffeinate",
-            title = "Toggle keep screen awake",
-            description = "Turns Caffeinate on or off in one tap.",
+            toolNameRes = R.string.st_Tool_Caffeinate,
+            titleRes = R.string.st_ActionTpl_CaffeinateToggle_Title,
+            descriptionRes = R.string.st_ActionTpl_CaffeinateToggle_Desc,
             iconName = "coffee",
             defaultColorHex = 0xFF6F4E37,
             supportsSilentExecution = true,
@@ -176,9 +178,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "todo_open",
             toolRoute = Screen.Todo.route,
-            toolName = "Todo List",
-            title = "Open tasks",
-            description = "Jump directly to your active task list.",
+            toolNameRes = R.string.st_Tool_TodoList,
+            titleRes = R.string.st_ActionTpl_TodoOpen_Title,
+            descriptionRes = R.string.st_ActionTpl_TodoOpen_Desc,
             iconName = "task",
             defaultColorHex = 0xFF43A047,
             supportsSilentExecution = false,
@@ -186,16 +188,16 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "notepad_new",
             toolRoute = Screen.Notepad.route,
-            toolName = "Notepad",
-            title = "Create quick note",
-            description = "Creates a new note with an optional title.",
+            toolNameRes = R.string.st_Tool_Notepad,
+            titleRes = R.string.st_ActionTpl_NoteNew_Title,
+            descriptionRes = R.string.st_ActionTpl_NoteNew_Desc,
             iconName = "note",
             defaultColorHex = 0xFFFDD835,
             params = listOf(
                 ActionParamSpec.TextValue(
                     key = "note_title",
-                    label = "Default note title (optional)",
-                    placeholder = "Quick thought",
+                    labelRes = R.string.st_Actions_NoteTitleLabel,
+                    placeholderRes = R.string.st_Actions_NoteTitleHint,
                 )
             ),
             supportsSilentExecution = false,
@@ -205,9 +207,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "music_most_played",
             toolRoute = Screen.MusicPlayer.createRoute(0),
-            toolName = "Music Player",
-            title = "Play most played song",
-            description = "Plays your top-listened track from your local library.",
+            toolNameRes = R.string.st_Tool_MusicPlayer,
+            titleRes = R.string.st_ActionTpl_MusicMostPlayed_Title,
+            descriptionRes = R.string.st_ActionTpl_MusicMostPlayed_Desc,
             iconName = "music",
             defaultColorHex = 0xFFD81B60,
             supportsSilentExecution = true,
@@ -215,9 +217,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "music_toggle",
             toolRoute = Screen.MusicPlayer.createRoute(0),
-            toolName = "Music Player",
-            title = "Play or pause music",
-            description = "Toggles playback on your current queue.",
+            toolNameRes = R.string.st_Tool_MusicPlayer,
+            titleRes = R.string.st_ActionTpl_MusicToggle_Title,
+            descriptionRes = R.string.st_ActionTpl_MusicToggle_Desc,
             iconName = "play",
             defaultColorHex = 0xFFD81B60,
             supportsSilentExecution = true,
@@ -225,9 +227,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "music_shuffle",
             toolRoute = Screen.MusicPlayer.createRoute(0),
-            toolName = "Music Player",
-            title = "Shuffle music library",
-            description = "Shuffles your remaining music queue.",
+            toolNameRes = R.string.st_Tool_MusicPlayer,
+            titleRes = R.string.st_ActionTpl_MusicShuffle_Title,
+            descriptionRes = R.string.st_ActionTpl_MusicShuffle_Desc,
             iconName = "music",
             defaultColorHex = 0xFFD81B60,
             supportsSilentExecution = true,
@@ -235,9 +237,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "recorder_start",
             toolRoute = Screen.VoiceRecorder.route,
-            toolName = "Voice Recorder",
-            title = "Open and start recording",
-            description = "Opens Voice Recorder and begins capturing audio immediately.",
+            toolNameRes = R.string.st_Tool_VoiceRecorder,
+            titleRes = R.string.st_ActionTpl_RecorderStart_Title,
+            descriptionRes = R.string.st_ActionTpl_RecorderStart_Desc,
             iconName = "mic",
             defaultColorHex = 0xFFE53935,
             supportsSilentExecution = false,
@@ -245,9 +247,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "downloader_open",
             toolRoute = Screen.MediaDownloader.homeRoute,
-            toolName = "Media Downloader",
-            title = "Open downloader",
-            description = "Launches Media Downloader ready for your link.",
+            toolNameRes = R.string.st_Tool_MediaDownloader,
+            titleRes = R.string.st_ActionTpl_DownloaderOpen_Title,
+            descriptionRes = R.string.st_ActionTpl_DownloaderOpen_Desc,
             iconName = "download",
             defaultColorHex = 0xFF00ACC1,
             supportsSilentExecution = false,
@@ -257,9 +259,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "flashlight_toggle",
             toolRoute = Screen.Flashlight.route,
-            toolName = "Flashlight",
-            title = "Toggle flashlight",
-            description = "Switches the flashlight on or off.",
+            toolNameRes = R.string.st_Tool_Flashlight,
+            titleRes = R.string.st_ActionTpl_FlashlightToggle_Title,
+            descriptionRes = R.string.st_ActionTpl_FlashlightToggle_Desc,
             iconName = "flashlight",
             defaultColorHex = 0xFFFFD600,
             supportsSilentExecution = true,
@@ -267,9 +269,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "scanner_open",
             toolRoute = Screen.Scanner.createRoute(),
-            toolName = "QR Scanner",
-            title = "Scan QR or barcode",
-            description = "Opens the camera scanner immediately.",
+            toolNameRes = R.string.st_Tool_QRScanner,
+            titleRes = R.string.st_ActionTpl_ScannerOpen_Title,
+            descriptionRes = R.string.st_ActionTpl_ScannerOpen_Desc,
             iconName = "qr",
             defaultColorHex = 0xFF546E7A,
             supportsSilentExecution = false,
@@ -277,9 +279,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "compass_open",
             toolRoute = Screen.Compass.route,
-            toolName = "Compass",
-            title = "Open compass",
-            description = "Launch compass bearing view.",
+            toolNameRes = R.string.st_Tool_Compass,
+            titleRes = R.string.st_ActionTpl_CompassOpen_Title,
+            descriptionRes = R.string.st_ActionTpl_CompassOpen_Desc,
             iconName = "compass",
             defaultColorHex = 0xFF00897B,
             supportsSilentExecution = false,
@@ -287,9 +289,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "speedometer_open",
             toolRoute = Screen.Speedometer.route,
-            toolName = "Speedometer",
-            title = "Open speedometer",
-            description = "Launch GPS speed & trip tracker.",
+            toolNameRes = R.string.st_Tool_Speedometer,
+            titleRes = R.string.st_ActionTpl_SpeedometerOpen_Title,
+            descriptionRes = R.string.st_ActionTpl_SpeedometerOpen_Desc,
             iconName = "speed",
             defaultColorHex = 0xFF1976D2,
             supportsSilentExecution = false,
@@ -299,15 +301,15 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "passgen_copy",
             toolRoute = Screen.PasswordGenerator.route,
-            toolName = "Password Generator",
-            title = "Generate and copy password",
-            description = "Creates a strong random password and copies it to clipboard.",
+            toolNameRes = R.string.st_Tool_PasswordGenerator,
+            titleRes = R.string.st_ActionTpl_PassgenCopy_Title,
+            descriptionRes = R.string.st_ActionTpl_PassgenCopy_Desc,
             iconName = "key",
             defaultColorHex = 0xFF455A64,
             params = listOf(
                 ActionParamSpec.IntRangeValue(
                     key = "length",
-                    label = "Password length",
+                    labelRes = R.string.st_Actions_PasswordLengthLabel,
                     min = 8,
                     max = 32,
                     defaultValue = 16,
@@ -318,9 +320,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "calc_open",
             toolRoute = Screen.Calculator.route,
-            toolName = "Calculator",
-            title = "Open calculator",
-            description = "Quick launch scientific calculator.",
+            toolNameRes = R.string.st_Tool_Calculator,
+            titleRes = R.string.st_ActionTpl_CalcOpen_Title,
+            descriptionRes = R.string.st_ActionTpl_CalcOpen_Desc,
             iconName = "calculate",
             defaultColorHex = 0xFF00ACC1,
             supportsSilentExecution = false,
@@ -328,9 +330,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "cleaner_open",
             toolRoute = Screen.FileCleaner.route,
-            toolName = "File Cleaner",
-            title = "Open file cleaner",
-            description = "Jump straight to storage cleanup.",
+            toolNameRes = R.string.st_Tool_FileCleaner,
+            titleRes = R.string.st_ActionTpl_CleanerOpen_Title,
+            descriptionRes = R.string.st_ActionTpl_CleanerOpen_Desc,
             iconName = "cleaning",
             defaultColorHex = 0xFFD81B60,
             supportsSilentExecution = false,
@@ -338,9 +340,9 @@ object ToolActionRegistry {
         ToolActionTemplate(
             id = "ai_prompt",
             toolRoute = Screen.AiAssistant.createRoute(),
-            toolName = "AI Assistant",
-            title = "Open AI Assistant",
-            description = "Start a fresh AI conversation.",
+            toolNameRes = R.string.st_Tool_AiAssistant,
+            titleRes = R.string.st_ActionTpl_AiOpen_Title,
+            descriptionRes = R.string.st_ActionTpl_AiOpen_Desc,
             iconName = "ai",
             defaultColorHex = 0xFF8E24AA,
             // No "prompt" param: the AI destination has no starter-prompt
@@ -377,17 +379,12 @@ object ToolActionRegistry {
                 suffix++
             }
             usedIds += id
-            // ToolShortcutDef carries string-resource ids, not literals, and
-            // there is no Context here to resolve them; derive the display
-            // name from the definition id instead.
-            val toolName = prettifyName(def.id.removePrefix("shortcut_"))
-                .ifBlank { prettifyName(routeSlug(route)) }
             ToolActionTemplate(
                 id = id,
                 toolRoute = route,
-                toolName = toolName,
-                title = "Open $toolName",
-                description = "",
+                toolNameRes = def.labelRes,
+                titleRes = R.string.st_Actions_OpenTool,
+                descriptionRes = def.descriptionRes,
                 iconName = "bolt",
                 defaultColorHex = 0xFF455A64,
                 params = emptyList(),
@@ -400,19 +397,8 @@ object ToolActionRegistry {
     private fun routeSlug(route: String): String =
         route.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
 
-    private fun prettifyName(slug: String): String =
-        slug.split('_').filter { it.isNotBlank() }.joinToString(" ") { word ->
-            when (word.lowercase()) {
-                "ai" -> "AI"
-                "qr" -> "QR"
-                "bmi" -> "BMI"
-                "pdf" -> "PDF"
-                else -> word.replaceFirstChar { it.uppercase() }
-            }
-        }
-
-    fun groupedByTool(): Map<String, List<ToolActionTemplate>> =
-        templates.groupBy { it.toolName }
+    fun groupedByTool(): Map<Int, List<ToolActionTemplate>> =
+        templates.groupBy { it.toolNameRes }
 
     fun findById(id: String): ToolActionTemplate? =
         templates.find { it.id == id }

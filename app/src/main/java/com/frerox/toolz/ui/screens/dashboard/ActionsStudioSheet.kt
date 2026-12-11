@@ -188,7 +188,7 @@ private val DraftSnapshotSaver: Saver<DraftSnapshot?, List<Any?>> = Saver(
 
 private data class LastTemplateDefaults(
     val templateId: String,
-    val defaultTitle: String,
+    @androidx.annotation.StringRes val defaultTitleRes: Int,
     val defaultColorHex: Long,
     val defaultIconName: String,
 )
@@ -242,7 +242,7 @@ fun ActionsStudioSheet(
     // draft. The initialAction id keys the restore so opening a different
     // action re-seeds the draft.
     var editingActionId by rememberSaveable(initialAction?.id) { mutableStateOf(initialAction?.id) }
-    var selectedToolName by rememberSaveable(initialAction?.id) { mutableStateOf(initialTemplate?.toolName) }
+    var selectedToolNameRes by rememberSaveable(initialAction?.id) { mutableIntStateOf(initialTemplate?.toolNameRes ?: 0) }
     var selectedTemplateId by rememberSaveable(initialAction?.id) { mutableStateOf(initialTemplate?.id) }
     val selectedTemplate = remember(selectedTemplateId) {
         selectedTemplateId?.let { ToolActionRegistry.findById(it) }
@@ -305,7 +305,7 @@ fun ActionsStudioSheet(
     var lastTemplateDefaults by remember {
         mutableStateOf(
             initialTemplate?.let { tpl ->
-                LastTemplateDefaults(tpl.id, tpl.title, tpl.defaultColorHex, tpl.iconName)
+                LastTemplateDefaults(tpl.id, tpl.titleRes, tpl.defaultColorHex, tpl.iconName)
             },
         )
     }
@@ -365,7 +365,7 @@ fun ActionsStudioSheet(
         // When configure was cleared by back navigation, fall back to the
         // last shown template's defaults for the adoption comparisons.
         val oldDefaults = oldTemplate?.let { old ->
-            LastTemplateDefaults(old.id, old.title, old.defaultColorHex, old.iconName)
+            LastTemplateDefaults(old.id, old.titleRes, old.defaultColorHex, old.iconName)
         } ?: lastTemplateDefaults
         // Adopt new template defaults only when the current look was never
         // customized away from the old template's defaults.
@@ -374,12 +374,12 @@ fun ActionsStudioSheet(
         val iconWasDefault = oldDefaults == null || selectedIconName.isBlank() ||
             selectedIconName == oldDefaults.defaultIconName
         selectedTemplateId = tpl.id
-        selectedToolName = tpl.toolName
+        selectedToolNameRes = tpl.toolNameRes
         if (titleAuto) {
-            customTitle = tpl.title
+            customTitle = context.getString(tpl.titleRes)
         } else if (editingActionId == null && oldTemplate == null) {
             // Keep the user's label when re-picking a trigger while editing.
-            customTitle = tpl.title
+            customTitle = context.getString(tpl.titleRes)
             titleAuto = true
         }
         openAfterRun = !tpl.supportsSilentExecution
@@ -391,7 +391,7 @@ fun ActionsStudioSheet(
         stringParams = defaults.stringValues
         lastTemplateDefaults = LastTemplateDefaults(
             tpl.id,
-            tpl.title,
+            tpl.titleRes,
             tpl.defaultColorHex,
             tpl.iconName,
         )
@@ -402,7 +402,7 @@ fun ActionsStudioSheet(
         val tpl = ToolActionRegistry.findById(action.actionTypeId) ?: return
         editingActionId = action.id
         selectedTemplateId = tpl.id
-        selectedToolName = tpl.toolName
+        selectedToolNameRes = tpl.toolNameRes
         customTitle = action.title
         titleAuto = false
         openAfterRun = action.openToolAfterRun
@@ -416,7 +416,7 @@ fun ActionsStudioSheet(
         stringParams = normalized.stringValues
         lastTemplateDefaults = LastTemplateDefaults(
             tpl.id,
-            tpl.title,
+            tpl.titleRes,
             tpl.defaultColorHex,
             tpl.iconName,
         )
@@ -428,22 +428,22 @@ fun ActionsStudioSheet(
             selectedTemplate != null && editingActionId != null -> {
                 // Back from configure while editing returns to the saved list.
                 selectedTemplateId = null
-                selectedToolName = null
+                selectedToolNameRes = 0
                 editingActionId = null
             }
             selectedTemplate != null -> {
                 selectedTemplateId = null
                 // Single-template tools were flattened straight to configure,
                 // so there is no template step to return to.
-                if (selectedToolName == null ||
-                    grouped[selectedToolName].orEmpty().size == 1
+                if (selectedToolNameRes == 0 ||
+                    grouped[selectedToolNameRes].orEmpty().size == 1
                 ) {
-                    selectedToolName = null
+                    selectedToolNameRes = 0
                     editingActionId = null
                 }
             }
-            selectedToolName != null -> {
-                selectedToolName = null
+            selectedToolNameRes != 0 -> {
+                selectedToolNameRes = 0
                 editingActionId = null
             }
             else -> onDismiss()
@@ -462,7 +462,7 @@ fun ActionsStudioSheet(
 
     LaunchedEffect(initialToolRoute) {
         val route = initialToolRoute ?: return@LaunchedEffect
-        if (selectedTemplate != null || selectedToolName != null) return@LaunchedEffect
+        if (selectedTemplate != null || selectedToolNameRes != 0) return@LaunchedEffect
         val seeded = ToolActionRegistry.templatesForRoute(route)
         val templates = seeded.ifEmpty {
             ToolActionRegistry.templates.filter { tpl ->
@@ -472,10 +472,10 @@ fun ActionsStudioSheet(
         }
         if (templates.size == 1) {
             val tpl = templates.first()
-            selectedToolName = tpl.toolName
+            selectedToolNameRes = tpl.toolNameRes
             selectTemplate(tpl)
         } else if (templates.isNotEmpty()) {
-            selectedToolName = templates.first().toolName
+            selectedToolNameRes = templates.first().toolNameRes
         }
     }
 
@@ -515,7 +515,7 @@ fun ActionsStudioSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (selectedTemplate != null || selectedToolName != null) {
+                    if (selectedTemplate != null || selectedToolNameRes != 0) {
                         IconButton(
                             onClick = {
                                 vibrationManager?.vibrateTick()
@@ -530,7 +530,7 @@ fun ActionsStudioSheet(
                             text = when {
                                 selectedTemplate != null ->
                                     stringResource(if (editingActionId != null) R.string.st_Actions_EditTitle else R.string.st_Actions_ConfigureTitle)
-                                selectedToolName != null -> selectedToolName!!
+                                selectedToolNameRes != 0 -> stringResource(selectedToolNameRes)
                                 else -> stringResource(R.string.st_Actions_Title)
                             },
                             style = MaterialTheme.typography.headlineSmall,
@@ -539,7 +539,7 @@ fun ActionsStudioSheet(
                         Text(
                             text = when {
                                 selectedTemplate != null -> stringResource(R.string.st_Actions_CustomizeSubtitle)
-                                selectedToolName != null -> stringResource(R.string.st_Actions_PickForTool, selectedToolName!!)
+                                selectedToolNameRes != 0 -> stringResource(R.string.st_Actions_PickForTool, stringResource(selectedToolNameRes))
                                 else -> stringResource(R.string.st_Actions_DefaultSubtitle)
                             },
                             style = MaterialTheme.typography.bodySmall,
@@ -586,7 +586,7 @@ fun ActionsStudioSheet(
                 footerTrimmedTitle.isNotEmpty() && !footerExactDuplicate && !savedOnce
             val stepIndex = when {
                 selectedTemplate != null -> 2
-                selectedToolName != null -> 1
+                selectedToolNameRes != 0 -> 1
                 else -> 0
             }
 
@@ -661,7 +661,7 @@ fun ActionsStudioSheet(
                                             Spacer(Modifier.width(12.dp))
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = trimmedTitle.ifEmpty { template.title },
+                                                    text = trimmedTitle.ifEmpty { stringResource(template.titleRes) },
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     maxLines = 1,
@@ -669,9 +669,9 @@ fun ActionsStudioSheet(
                                                 )
                                                 Text(
                                                     text = if (previewSummary.isEmpty()) {
-                                                        template.toolName
+                                                        stringResource(template.toolNameRes)
                                                     } else {
-                                                        stringResource(R.string.st_Actions_PreviewSummary, template.toolName, previewSummary)
+                                                        stringResource(R.string.st_Actions_PreviewSummary, stringResource(template.toolNameRes), previewSummary)
                                                     },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -743,7 +743,7 @@ fun ActionsStudioSheet(
                                         }
                                         Column {
                                             Text(
-                                                text = stringResource(R.string.st_Actions_DurationValue, spec.label, mins),
+                                                text = stringResource(R.string.st_Actions_DurationValue, stringResource(spec.labelRes), mins),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.SemiBold,
                                             )
@@ -795,7 +795,7 @@ fun ActionsStudioSheet(
                                             .coerceIn(spec.min, spec.max)
                                         Column {
                                             Text(
-                                                text = stringResource(R.string.st_Actions_ValueLabel, spec.label, value),
+                                                text = stringResource(R.string.st_Actions_ValueLabel, stringResource(spec.labelRes), value),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.SemiBold,
                                             )
@@ -838,8 +838,12 @@ fun ActionsStudioSheet(
                                                     spec.key to it.take(ACTION_TEXT_PARAM_MAX_LENGTH)
                                                     )
                                             },
-                                            label = { Text(spec.label) },
-                                            placeholder = { Text(spec.placeholder) },
+                                            label = { Text(stringResource(spec.labelRes)) },
+                                            placeholder = {
+                                                if (spec.placeholderRes != 0) {
+                                                    Text(stringResource(spec.placeholderRes))
+                                                }
+                                            },
                                             supportingText = {
                                                 Text("${textValue.length}/$ACTION_TEXT_PARAM_MAX_LENGTH")
                                             },
@@ -1093,9 +1097,8 @@ fun ActionsStudioSheet(
                     }
 
                     // Step 2: Pick action for selected tool
-                    step == 1 && selectedToolName != null -> {
-                        val toolName = selectedToolName ?: ""
-                        val toolTemplates = grouped[toolName].orEmpty()
+                    step == 1 && selectedToolNameRes != 0 -> {
+                        val toolTemplates = grouped[selectedToolNameRes].orEmpty()
                         LazyColumn(
                             state = step2ListState,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1133,9 +1136,9 @@ fun ActionsStudioSheet(
                                             )
                                             Spacer(Modifier.width(12.dp))
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text(tpl.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                Text(stringResource(tpl.titleRes), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                                 Text(
-                                                    tpl.description,
+                                                    stringResource(tpl.descriptionRes),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
@@ -1188,10 +1191,10 @@ fun ActionsStudioSheet(
                         }
                         val filteredToolNames = grouped.keys.filter { tool ->
                             query.isEmpty() ||
-                                tool.contains(query, ignoreCase = true) ||
+                                stringResource(tool).contains(query, ignoreCase = true) ||
                                 grouped[tool].orEmpty().any { tpl ->
-                                    tpl.title.contains(query, ignoreCase = true) ||
-                                        tpl.description.contains(query, ignoreCase = true)
+                                    stringResource(tpl.titleRes).contains(query, ignoreCase = true) ||
+                                        stringResource(tpl.descriptionRes).contains(query, ignoreCase = true)
                                 }
                         }
                         // Index of the "Create by tool" header in this list:
@@ -1528,10 +1531,10 @@ fun ActionsStudioSheet(
                                             // Flatten on the grouped list Step 2
                                             // would show, not a route subset.
                                             if (list.size == 1) {
-                                                selectedToolName = tool
+                                                selectedToolNameRes = tool
                                                 selectTemplate(list.first())
                                             } else {
-                                                selectedToolName = tool
+                                                selectedToolNameRes = tool
                                             }
                                         },
                                 ) {
@@ -1553,7 +1556,7 @@ fun ActionsStudioSheet(
                                         )
                                         Spacer(Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(tool, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            Text(stringResource(tool), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                             Text(
                                                 stringResource(if (list.size == 1) R.string.st_Actions_ActionCountOne else R.string.st_Actions_ActionCountMany, list.size),
                                                 style = MaterialTheme.typography.labelSmall,
@@ -1607,7 +1610,7 @@ fun ActionsStudioSheet(
                                     toolRoute = tpl.toolRoute,
                                     actionTypeId = tpl.id,
                                     title = footerTrimmedTitle,
-                                    subtitle = tpl.toolName,
+                                    subtitle = context.getString(tpl.toolNameRes),
                                     iconName = selectedIconName.ifBlank { tpl.iconName },
                                     colorHex = footerAccentHex,
                                     paramsJson = footerSanitized.toJson(),
