@@ -580,7 +580,8 @@ class CatalogViewModel @Inject constructor(
             // 1. Check if the song has already been downloaded (offline playback)
             val normalizedUrl = track.sourceUrl.normalizeYoutubeUrl()
             val localTrack = withContext(Dispatchers.IO) {
-                musicRepository.getTrackBySourceUrl(normalizedUrl) ?: musicRepository.getTrackBySourceUrl(track.sourceUrl)
+                musicRepository.getTrackBySourceUrl(normalizedUrl)?.takeIf { it.deletedAtMs == 0L }
+                    ?: musicRepository.getTrackBySourceUrl(track.sourceUrl)?.takeIf { it.deletedAtMs == 0L }
             }
             
             if (localTrack != null && localTrack.uri.isNotBlank() && !forceOnline) {

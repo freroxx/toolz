@@ -195,7 +195,10 @@ import com.frerox.toolz.data.dashboard.ToolUsageEventEntity
     // bigText/channelName/notificationKey/isRemoved + indices (see MIGRATION_74_75).
     // Actions persistence (76): custom_actions gains sortOrder (studio order,
     // DEFAULT 0 so pre-existing rows keep createdAt ordering; see MIGRATION_75_76).
-    version = 76,
+    // Music anchoring (77): music_tracks gains fingerprint/sizeBytes/lastSeenMs/
+    // deletedAtMs (tombstones) so scan re-indexes and backup restores re-anchor
+    // by content instead of the mutable content:// URI (see MIGRATION_76_77).
+    version = 77,
     // H-10 FIX (reviewwhisper.md): schemas are now exported to app/schemas (see
     // build.gradle.kts room.schemaLocation). Every future bump MUST ship a Migration —
     // the DatabaseModule comment documents this contract too.

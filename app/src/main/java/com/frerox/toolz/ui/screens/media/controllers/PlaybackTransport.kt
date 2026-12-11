@@ -303,7 +303,7 @@ class PlaybackTransport(
                 val quality = settingsRepository.catalogStreamQuality.first()
                 val items = tracks.map { track ->
                     val localTrack = withContext(Dispatchers.IO) {
-                        repository.getTrackBySourceUrl(track.sourceUrl)
+                        repository.getTrackBySourceUrl(track.sourceUrl)?.takeIf { it.deletedAtMs == 0L }
                     }
                     val playableUri = if (localTrack != null && localTrack.uri.isNotBlank()) {
                         localTrack.uri
@@ -339,7 +339,7 @@ class PlaybackTransport(
                 runCatching {
                     val startTrack = tracks[safeIndex]
                     val startLocal = withContext(Dispatchers.IO) {
-                        repository.getTrackBySourceUrl(startTrack.sourceUrl)
+                        repository.getTrackBySourceUrl(startTrack.sourceUrl)?.takeIf { it.deletedAtMs == 0L }
                     }
                     if (startLocal == null || startLocal.uri.isBlank()) {
                         val streamUrl = withContext(Dispatchers.IO) {
@@ -394,7 +394,7 @@ class PlaybackTransport(
     fun enqueueCatalogTrack(track: CatalogTrack, playNext: Boolean) {
         scope.launch {
             val localTrack = withContext(Dispatchers.IO) {
-                repository.getTrackBySourceUrl(track.sourceUrl)
+                repository.getTrackBySourceUrl(track.sourceUrl)?.takeIf { it.deletedAtMs == 0L }
             }
             val item = if (localTrack != null && localTrack.uri.isNotBlank()) {
                 localTrack.toMediaItem()

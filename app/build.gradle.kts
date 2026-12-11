@@ -51,7 +51,8 @@ android {
         applicationId = "com.frerox.toolz"
         minSdk = 26 // Android 8.0 Oreo: lowest API supporting AutofillService, NotificationChannel, ClipDescription.getTimestamp, and WebToApp runtime (Liquid Glass blur/lens degrade gracefully below API 31/33)
         targetSdk = 37
-        versionCode = 19
+        // MUST bump with every DB schema/version change; never reuse.
+        versionCode = 20
         versionName = "1.1.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

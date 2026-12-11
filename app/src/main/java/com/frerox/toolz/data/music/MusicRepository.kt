@@ -176,14 +176,16 @@ class MusicRepository @Inject constructor(
         meaning: String? = null,
         recommendationsJson: String? = null
     ) = withContext(Dispatchers.IO) {
-        val track = musicDao.getTrackByUri(uri) ?: return@withContext
-        musicDao.updateTrack(track.copy(
-            aiLyrics = lyrics ?: track.aiLyrics,
-            aiArtistVitals = vitals ?: track.aiArtistVitals,
-            aiSongMeaning = meaning ?: track.aiSongMeaning,
-            aiRecommendationsJson = recommendationsJson ?: track.aiRecommendationsJson,
+        // E2: targeted AI-fields update — a null param keeps the stored value
+        // (COALESCE in SQL), so a stale read can no longer clobber play stats.
+        musicDao.updateTrackAiFields(
+            uri = uri,
+            aiLyrics = lyrics,
+            aiArtistVitals = vitals,
+            aiSongMeaning = meaning,
+            aiRecommendationsJson = recommendationsJson,
             lastAiSync = System.currentTimeMillis()
-        ))
+        )
     }
 
     private fun getArtworkStorageDir(): File {
@@ -281,7 +283,9 @@ class MusicRepository @Inject constructor(
         if (!hasAudioPermission()) return@withContext emptyList()
 
         val scannedUris = mutableSetOf<String>()
-        val scannedPaths = mutableSetOf<String>()
+        // E2: the full cursor is collected into memory FIRST (no DB writes, no
+        // thumbnail extraction while the cursor is open); reconcile runs after.
+        val scannedRaw = mutableListOf<MusicTrack>()
         val newOrUpdatedTracks = mutableListOf<MusicTrack>()
 
         val projection = arrayOf(
@@ -291,7 +295,8 @@ class MusicRepository @Inject constructor(
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.DATA
+            MediaStore.Audio.Media.DATA,
+            MediaStore.Audio.Media.SIZE
         )
 
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
@@ -314,6 +319,8 @@ class MusicRepository @Inject constructor(
                 val albumIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
                 val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                 val dataColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
+                // SIZE exists on API 30+; tolerate older devices (size stays 0).
+                val sizeColumn = cursor.getColumnIndex(MediaStore.Audio.Media.SIZE)
 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idColumn)
@@ -327,106 +334,213 @@ class MusicRepository @Inject constructor(
                     val contentUriString = contentUri.toString()
 
                     scannedUris.add(contentUriString)
-                    if (path != null) scannedPaths.add(path)
 
-                    val existingTrack = musicDao.getTrackByUri(contentUriString)
-                        ?: (path?.let { musicDao.getTrackByPath(it) })
-                        ?: musicDao.findDuplicate(title, artist, album, duration, path)
-
-                    if (existingTrack == null) {
-                        val thumbnailUri = getEmbeddedArtworkUri(contentUri, path, albumId)
-                        val newTrack = MusicTrack(
+                    val size = if (sizeColumn >= 0) cursor.getLong(sizeColumn).coerceAtLeast(0L) else 0L
+                    scannedRaw.add(
+                        MusicTrack(
                             uri = contentUriString,
                             title = title,
                             artist = artist,
                             album = album,
                             albumId = albumId,
                             duration = duration,
-                            thumbnailUri = thumbnailUri,
-                            isFavorite = false,
-                            lastPlayed = 0L,
-                            playCount = 0,
                             path = path,
-                            dateAdded = System.currentTimeMillis(),
-                            stableId = computeStableId(path, null, contentUriString, title, artist)
+                            fingerprint = musicFingerprint(title, artist, album, duration, size),
+                            sizeBytes = size
                         )
-                        musicDao.insertTrack(newTrack)
-                        newOrUpdatedTracks.add(newTrack)
+                    )
+                }
+            }
+
+            // ── Reconcile ────────────────────────────────────────────────────
+            // Match priority: uri -> path -> sourceUrl -> fingerprint singleton
+            // among dead candidates (see resolveScanMatch). A match against an
+            // existing row at a different URI migrates atomically (merging user
+            // data when the destination row already exists); a tombstoned match
+            // resurrects. Fingerprint ties with multiple live rows insert new —
+            // never merge distinct files that merely share metadata.
+            val scanNowMs = System.currentTimeMillis()
+            val existingSnapshot = musicDao.getAllTracksSync()
+            val working = existingSnapshot.associateBy { it.uri }.toMutableMap()
+            val scanIndexes = ScanMatchIndexes(existingSnapshot)
+            val deadUris = existingSnapshot
+                .filter {
+                    it.uri !in scannedUris &&
+                        it.path?.startsWith("/") == true && !File(it.path!!).exists()
+                }
+                .map { it.uri }
+                .toSet()
+
+            for (scanned in scannedRaw) {
+                val contentUri = Uri.parse(scanned.uri)
+                val match = resolveScanMatch(scanned, scanIndexes, scannedUris, deadUris)
+
+                if (match == null) {
+                    val thumbnailUri = getEmbeddedArtworkUri(contentUri, scanned.path, scanned.albumId)
+                    val newTrack = scanned.copy(
+                        thumbnailUri = thumbnailUri,
+                        dateAdded = scanNowMs,
+                        stableId = computeStableId(scanned.path, null, scanned.uri, scanned.title, scanned.artist),
+                        lastSeenMs = scanNowMs,
+                        deletedAtMs = 0L
+                    )
+                    musicDao.insertTrack(newTrack)
+                    working[newTrack.uri] = newTrack
+                    scanIndexes.put(newTrack)
+                    newOrUpdatedTracks.add(newTrack)
+                    continue
+                }
+
+                val currentThumb = match.thumbnailUri
+                val isThumbValid = isThumbnailValid(currentThumb) && currentThumb != match.uri && currentThumb != match.path
+                val newThumb = if (!isThumbValid) {
+                    getEmbeddedArtworkUri(contentUri, scanned.path, scanned.albumId) ?: currentThumb
+                } else {
+                    currentThumb
+                }
+                val stable = match.stableId.takeIf { it.isNotBlank() }
+                    ?: computeStableId(scanned.path ?: match.path, match.sourceUrl, scanned.uri, scanned.title, scanned.artist)
+
+                if (match.uri != scanned.uri) {
+                    // Primary key changed (file relocated or re-indexed) — atomic migration
+                    val migrated = match.copy(
+                        uri = scanned.uri,
+                        title = if (scanned.title != "Unknown") scanned.title else match.title,
+                        artist = if (scanned.artist != "Unknown Artist") scanned.artist else match.artist,
+                        album = if (scanned.album != "Unknown Album") scanned.album else match.album,
+                        albumId = scanned.albumId,
+                        duration = if (scanned.duration > 0) scanned.duration else match.duration,
+                        path = scanned.path,
+                        thumbnailUri = newThumb,
+                        stableId = stable,
+                        fingerprint = scanned.fingerprint,
+                        sizeBytes = scanned.sizeBytes,
+                        lastSeenMs = scanNowMs,
+                        deletedAtMs = 0L,
+                        sourceUrl = scanned.sourceUrl ?: match.sourceUrl
+                    )
+                    val destinationBefore = working[scanned.uri]
+                    // P0-01 fix: single transaction guarantees playlist consistency on crash
+                    musicDao.atomicMigrateUri(match.uri, migrated)
+                    working.remove(match.uri)
+                    scanIndexes.remove(match.uri)
+                    val resulting = if (destinationBefore != null) {
+                        mergeUserData(destinationBefore, match).copy(
+                            uri = migrated.uri,
+                            title = migrated.title,
+                            artist = migrated.artist,
+                            album = migrated.album,
+                            albumId = migrated.albumId,
+                            duration = migrated.duration,
+                            path = migrated.path,
+                            thumbnailUri = migrated.thumbnailUri,
+                            sourceUrl = migrated.sourceUrl,
+                            stableId = migrated.stableId,
+                            fingerprint = migrated.fingerprint,
+                            sizeBytes = migrated.sizeBytes,
+                            lastSeenMs = migrated.lastSeenMs,
+                            deletedAtMs = 0L
+                        )
                     } else {
-                        val currentThumb = existingTrack.thumbnailUri
-                        val isThumbValid = isThumbnailValid(currentThumb) && currentThumb != existingTrack.uri && currentThumb != existingTrack.path
+                        migrated
+                    }
+                    working[scanned.uri] = resulting
+                    scanIndexes.put(resulting)
+                    newOrUpdatedTracks.add(resulting)
+                } else {
+                    // Same URI: targeted metadata update only (user columns and
+                    // title/artist/album preserved exactly as before this slice).
+                    val resurrected = match.deletedAtMs > 0L
+                    val needsUpdate = resurrected ||
+                        match.path != scanned.path ||
+                        match.albumId != scanned.albumId ||
+                        (scanned.duration > 0 && match.duration <= 0) ||
+                        newThumb != currentThumb ||
+                        match.stableId.isBlank() ||
+                        match.fingerprint != scanned.fingerprint ||
+                        match.sizeBytes != scanned.sizeBytes
 
-                        val newThumb = if (!isThumbValid) {
-                            getEmbeddedArtworkUri(contentUri, path, albumId) ?: currentThumb
-                        } else {
-                            currentThumb
-                        }
-
-                        if (existingTrack.uri != contentUriString) {
-                            // Primary key changed (file relocated or re-indexed) — atomic migration
-                            val stable = existingTrack.stableId.takeIf { it.isNotBlank() }
-                                ?: computeStableId(path ?: existingTrack.path, existingTrack.sourceUrl, contentUriString, title, artist)
-                            val updatedTrack = existingTrack.copy(
-                                uri = contentUriString,
-                                title = if (title != "Unknown") title else existingTrack.title,
-                                artist = if (artist != "Unknown Artist") artist else existingTrack.artist,
-                                album = if (album != "Unknown Album") album else existingTrack.album,
-                                albumId = albumId,
-                                duration = if (duration > 0) duration else existingTrack.duration,
-                                path = path,
-                                thumbnailUri = newThumb,
-                                stableId = stable
-                            )
-                            // P0-01 fix: single transaction guarantees playlist consistency on crash
-                            musicDao.atomicMigrateUri(existingTrack.uri, updatedTrack)
-                            newOrUpdatedTracks.add(updatedTrack)
-                        } else {
-                            // Same URI: update in place
-                            val needsUpdate = existingTrack.path != path ||
-                                    existingTrack.albumId != albumId ||
-                                    (duration > 0 && existingTrack.duration <= 0) ||
-                                    newThumb != currentThumb
-
-                            if (needsUpdate || existingTrack.stableId.isBlank()) {
-                                val stable = existingTrack.stableId.takeIf { it.isNotBlank() }
-                                    ?: computeStableId(path, existingTrack.sourceUrl, existingTrack.uri, existingTrack.title, existingTrack.artist)
-                                val updatedTrack = existingTrack.copy(
-                                    path = path,
-                                    albumId = albumId,
-                                    duration = if (duration > 0) duration else existingTrack.duration,
-                                    thumbnailUri = newThumb,
-                                    stableId = stable
-                                )
-                                musicDao.updateTrack(updatedTrack)
-                                newOrUpdatedTracks.add(updatedTrack)
-                            }
-                        }
+                    if (needsUpdate) {
+                        musicDao.updateTrackMetadata(
+                            uri = match.uri,
+                            title = match.title,
+                            artist = match.artist,
+                            album = match.album,
+                            albumId = scanned.albumId,
+                            duration = scanned.duration,
+                            thumbnailUri = newThumb,
+                            path = scanned.path,
+                            sourceUrl = scanned.sourceUrl,
+                            stableId = stable,
+                            fingerprint = scanned.fingerprint,
+                            sizeBytes = scanned.sizeBytes,
+                            lastSeenMs = scanNowMs,
+                            deletedAtMs = 0L
+                        )
+                        val updated = match.copy(
+                            albumId = scanned.albumId,
+                            duration = if (scanned.duration > 0) scanned.duration else match.duration,
+                            path = scanned.path,
+                            thumbnailUri = newThumb,
+                            stableId = stable,
+                            fingerprint = scanned.fingerprint,
+                            sizeBytes = scanned.sizeBytes,
+                            lastSeenMs = scanNowMs,
+                            deletedAtMs = 0L
+                        )
+                        working[match.uri] = updated
+                        scanIndexes.put(updated)
+                        newOrUpdatedTracks.add(updated)
                     }
                 }
             }
 
-            // Prune dead/stale tracks that no longer exist in MediaStore AND don't exist on disk
-            val allExistingTracks = musicDao.getAllTracksSync()
-            allExistingTracks.forEach { track ->
-                // Do not delete remote online-only catalog tracks
-                if (track.sourceUrl != null && track.path == null && !track.uri.startsWith("content://")) {
-                    return@forEach
-                }
-
-                // If not found in current scan
-                if (!scannedUris.contains(track.uri)) {
-                    // P0-01: also check contentResolver for content:// URIs before pruning
-                    // File.exists() alone can falsely prune when scoped-storage permission was lost.
-                    val fileOnDiskExists = track.path?.let { File(it).exists() } == true
-                    val contentExists = if (!fileOnDiskExists && track.uri.startsWith("content://")) {
-                        runCatching {
-                            context.contentResolver.openFileDescriptor(Uri.parse(track.uri), "r")?.use { true } ?: false
-                        }.getOrDefault(false)
-                    } else false
-                    if (!fileOnDiskExists && !contentExists) {
-                        // Dead track: remove atomically with playlist cleanup
-                        musicDao.atomicDeleteTrackAndCleanPlaylists(track)
+            // ── Prune → tombstone ────────────────────────────────────────────
+            // Scan-pruning never hard-deletes: candidates are tombstoned so a
+            // partial/outage scan cannot destroy library stats, and a later
+            // reappearance resurrects the row (playlists keep the URI meanwhile).
+            // Hard delete stays on the explicit user-delete path only.
+            val allAfterScan = musicDao.getAllTracksSync()
+            if (scannedUris.isEmpty() && allAfterScan.isNotEmpty()) {
+                android.util.Log.w(
+                    "MusicRepository",
+                    "scan prune skipped: empty scan against ${allAfterScan.size} existing tracks"
+                )
+            } else {
+                val pruneCandidates = allAfterScan.filter { track ->
+                    // Do not tombstone remote online-only catalog tracks
+                    if (track.deletedAtMs > 0L) {
+                        false
+                    } else if (track.sourceUrl != null && track.path == null && !track.uri.startsWith("content://")) {
+                        false
+                    } else if (scannedUris.contains(track.uri)) {
+                        false
+                    } else {
+                        // P0-01 double-check preserved: file AND content:// fd must both miss
+                        val fileOnDiskExists = track.path?.let { File(it).exists() } == true
+                        val contentExists = if (!fileOnDiskExists && track.uri.startsWith("content://")) {
+                            runCatching {
+                                context.contentResolver.openFileDescriptor(Uri.parse(track.uri), "r")?.use { true } ?: false
+                            }.getOrDefault(false)
+                        } else false
+                        !fileOnDiskExists && !contentExists
                     }
+                }
+                // Denominator: ALIVE LOCAL rows only — tombstones and remote
+                // online-only catalog rows would dilute the 20% threshold.
+                val aliveLocalCount = allAfterScan.count { track ->
+                    track.deletedAtMs == 0L &&
+                        !(track.sourceUrl != null && track.path == null && !track.uri.startsWith("content://"))
+                }
+                if (shouldSkipPrune(scannedUris.size, aliveLocalCount, pruneCandidates.size)) {
+                    android.util.Log.w(
+                        "MusicRepository",
+                        "scan prune skipped: ${pruneCandidates.size} candidates vs aliveLocal=$aliveLocalCount " +
+                            "(> max(10, 20%)) — will re-evaluate next scan"
+                    )
+                } else if (pruneCandidates.isNotEmpty()) {
+                    val tombstoneNow = System.currentTimeMillis()
+                    pruneCandidates.forEach { musicDao.tombstoneTrack(it.uri, tombstoneNow) }
                 }
             }
         } catch (e: Exception) {
@@ -477,7 +591,7 @@ class MusicRepository @Inject constructor(
 
                 val newThumb = getEmbeddedArtworkUri(fileUri, track.path, track.albumId)
                 if (newThumb != null && newThumb != currentThumb) {
-                    musicDao.updateTrack(track.copy(thumbnailUri = newThumb))
+                    musicDao.setThumbnailUri(track.uri, newThumb)
                 }
             }
         }
@@ -508,10 +622,14 @@ class MusicRepository @Inject constructor(
                             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0L
 
                             val fileUriString = file.uri.toString()
+                            val sizeBytes = runCatching { file.length() }.getOrDefault(0L).coerceAtLeast(0L)
+                            val fingerprint = musicFingerprint(title, artist, album, duration, sizeBytes)
                             val existingTrack = musicDao.getTrackByUri(fileUriString)
+                                ?: file.uri.path?.let { musicDao.getTrackByPath(it) }
                                 ?: musicDao.findDuplicate(title, artist, album, duration, file.uri.path)
 
                             val thumb = getEmbeddedArtworkUri(file.uri, file.uri.path)
+                            val scanNow = System.currentTimeMillis()
 
                             if (existingTrack == null) {
                                 val track = MusicTrack(
@@ -525,8 +643,11 @@ class MusicRepository @Inject constructor(
                                     lastPlayed = 0L,
                                     playCount = 0,
                                     path = file.uri.path,
-                                    dateAdded = System.currentTimeMillis(),
-                                    stableId = computeStableId(file.uri.path, null, fileUriString, title, artist)
+                                    dateAdded = scanNow,
+                                    stableId = computeStableId(file.uri.path, null, fileUriString, title, artist),
+                                    fingerprint = fingerprint,
+                                    sizeBytes = sizeBytes,
+                                    lastSeenMs = scanNow
                                 )
                                 musicDao.insertTrack(track)
                                 tracks.add(track)
@@ -541,20 +662,44 @@ class MusicRepository @Inject constructor(
                                         album = album,
                                         duration = if (duration > 0) duration else existingTrack.duration,
                                         thumbnailUri = thumb ?: existingTrack.thumbnailUri,
-                                        stableId = stable
+                                        stableId = stable,
+                                        fingerprint = fingerprint,
+                                        sizeBytes = sizeBytes,
+                                        lastSeenMs = scanNow,
+                                        deletedAtMs = 0L
                                     )
                                     // atomic migration via DAO
                                     musicDao.atomicMigrateUri(existingTrack.uri, updated)
                                     tracks.add(updated)
                                 } else {
+                                    musicDao.updateTrackMetadata(
+                                        uri = existingTrack.uri,
+                                        title = title,
+                                        artist = artist,
+                                        album = album,
+                                        albumId = existingTrack.albumId,
+                                        duration = duration,
+                                        thumbnailUri = thumb,
+                                        // Preserve stored path (SAF file.uri.path is not a file path)
+                                        path = existingTrack.path,
+                                        sourceUrl = null,
+                                        stableId = existingTrack.stableId,
+                                        fingerprint = fingerprint,
+                                        sizeBytes = sizeBytes,
+                                        lastSeenMs = scanNow,
+                                        deletedAtMs = 0L
+                                    )
                                     val updated = existingTrack.copy(
                                         title = title,
                                         artist = artist,
                                         album = album,
                                         duration = if (duration > 0) duration else existingTrack.duration,
-                                        thumbnailUri = thumb ?: existingTrack.thumbnailUri
+                                        thumbnailUri = thumb ?: existingTrack.thumbnailUri,
+                                        fingerprint = fingerprint,
+                                        sizeBytes = sizeBytes,
+                                        lastSeenMs = scanNow,
+                                        deletedAtMs = 0L
                                     )
-                                    musicDao.updateTrack(updated)
                                     tracks.add(updated)
                                 }
                             }
@@ -603,7 +748,9 @@ class MusicRepository @Inject constructor(
                 playCount = 0,
                 path = null,
                 dateAdded = System.currentTimeMillis(),
-                stableId = computeStableId(null, null, uri.toString(), title, artist)
+                stableId = computeStableId(null, null, uri.toString(), title, artist),
+                fingerprint = musicFingerprint(title, artist, album, duration, 0L),
+                lastSeenMs = System.currentTimeMillis()
             )
         } catch (e: Exception) {
             val fallbackTitle = uri.lastPathSegment?.substringBeforeLast(".") ?: "Unknown"
@@ -619,7 +766,9 @@ class MusicRepository @Inject constructor(
                 playCount = 0,
                 path = null,
                 dateAdded = System.currentTimeMillis(),
-                stableId = computeStableId(null, null, uri.toString(), fallbackTitle, "Unknown Artist")
+                stableId = computeStableId(null, null, uri.toString(), fallbackTitle, "Unknown Artist"),
+                fingerprint = musicFingerprint(fallbackTitle, "Unknown Artist", "Unknown Album", 0L, 0L),
+                lastSeenMs = System.currentTimeMillis()
             )
         } finally {
             try {
@@ -653,37 +802,69 @@ class MusicRepository @Inject constructor(
     }
 
     suspend fun incrementKaraokeSingCount(uri: String) {
-        val track = getTrackByUri(uri) ?: return
-        updateTrack(track.copy(karaokeSingCount = track.karaokeSingCount + 1))
+        musicDao.incrementKaraokeSingCount(uri)
+    }
+
+    suspend fun setLrcOffset(uri: String, offsetMs: Long) {
+        musicDao.setLrcOffset(uri, offsetMs)
+    }
+
+    /** VM snapshot writers: fill a still-unknown duration without a whole-row write. */
+    suspend fun backfillTrackDuration(uri: String, durationMs: Long) {
+        if (durationMs > 0L && uri.isNotBlank()) musicDao.setDurationIfMissing(uri, durationMs)
     }
 
     suspend fun insertTrack(track: MusicTrack) {
-        musicDao.insertTrack(track)
+        // Safety net for inserters outside this file (VM ephemeral rows,
+        // downloaders): never store a row with no anchor fingerprint.
+        val anchored = if (track.fingerprint.isBlank()) {
+            track.copy(
+                fingerprint = effectiveMusicFingerprint(track),
+                lastSeenMs = if (track.lastSeenMs > 0L) track.lastSeenMs else System.currentTimeMillis()
+            )
+        } else track
+        musicDao.insertTrack(anchored)
     }
 
     suspend fun upsertDownloadedTrack(track: MusicTrack) = withContext(Dispatchers.IO) {
         val existing = track.sourceUrl?.let { musicDao.getTrackBySourceUrl(it) }
             ?: musicDao.getTrackByUri(track.uri)
 
-        // Ensure incoming has stableId
+        // Ensure incoming has stableId; downloads anchor on a sourceUrl-based
+        // fingerprint variant (preserved across re-tagging), local rows on the
+        // metadata fingerprint.
         val incomingStable = track.stableId.takeIf { it.isNotBlank() }
             ?: computeStableId(track.path, track.sourceUrl, track.uri, track.title, track.artist)
-        val incoming = track.copy(stableId = incomingStable)
+        val now = System.currentTimeMillis()
+        val incomingFingerprint = track.fingerprint.ifBlank {
+            if (!track.sourceUrl.isNullOrBlank()) musicFingerprintForSourceUrl(track.sourceUrl)
+            else musicFingerprint(track.title, track.artist, track.album, track.duration, track.sizeBytes)
+        }
+        val incoming = track.copy(
+            stableId = incomingStable,
+            fingerprint = incomingFingerprint,
+            lastSeenMs = if (track.lastSeenMs > 0L) track.lastSeenMs else now
+        )
         if (existing == null) {
             musicDao.insertTrack(incoming)
         } else if (existing.uri == incoming.uri) {
             val stable = existing.stableId.takeIf { it.isNotBlank() } ?: incomingStable
-            musicDao.updateTrack(existing.copy(
-                title       = incoming.title,
-                artist      = incoming.artist,
-                album       = incoming.album,
-                duration    = if (incoming.duration > 0L) incoming.duration else existing.duration,
-                thumbnailUri= incoming.thumbnailUri ?: existing.thumbnailUri,
-                path        = incoming.path,
-                sourceUrl   = incoming.sourceUrl ?: existing.sourceUrl,
-                dateAdded   = incoming.dateAdded,
-                stableId    = stable
-            ))
+            musicDao.updateTrackMetadata(
+                uri = incoming.uri,
+                title = incoming.title.takeIf { it.isNotBlank() } ?: existing.title,
+                artist = incoming.artist?.takeIf { it.isNotBlank() } ?: existing.artist,
+                album = incoming.album?.takeIf { it.isNotBlank() } ?: existing.album,
+                albumId = incoming.albumId,
+                duration = incoming.duration,
+                thumbnailUri = incoming.thumbnailUri,
+                path = incoming.path,
+                sourceUrl = incoming.sourceUrl,
+                stableId = stable,
+                fingerprint = incomingFingerprint,
+                sizeBytes = incoming.sizeBytes,
+                lastSeenMs = now,
+                deletedAtMs = 0L
+            )
         } else {
             val stable = existing.stableId.takeIf { it.isNotBlank() } ?: incomingStable
             val merged = incoming.copy(
@@ -699,7 +880,11 @@ class MusicRepository @Inject constructor(
                 karaokeSingCount      = existing.karaokeSingCount,
                 thumbnailUri          = incoming.thumbnailUri ?: existing.thumbnailUri,
                 sourceUrl             = incoming.sourceUrl ?: existing.sourceUrl,
-                stableId              = stable
+                stableId              = stable,
+                fingerprint           = incomingFingerprint,
+                lastSeenMs            = now,
+                deletedAtMs           = 0L,
+                lrcOffsetMs           = existing.lrcOffsetMs
             )
             // P0-01: atomic to keep playlist consistency
             musicDao.atomicMigrateUri(existing.uri, merged)
@@ -719,7 +904,7 @@ class MusicRepository @Inject constructor(
         } ?: Uri.parse(track.uri)
         val newThumb = getEmbeddedArtworkUri(fileUri, track.path, track.albumId)
         if (newThumb != null && newThumb != current) {
-            musicDao.updateTrack(track.copy(thumbnailUri = newThumb))
+            musicDao.setThumbnailUri(track.uri, newThumb)
         }
     }
 
@@ -744,7 +929,7 @@ class MusicRepository @Inject constructor(
     }
 
     suspend fun toggleFavorite(track: MusicTrack) {
-        musicDao.updateTrack(track.copy(isFavorite = !track.isFavorite))
+        musicDao.toggleFavorite(track.uri)
     }
 
     /**
@@ -807,7 +992,9 @@ class MusicRepository @Inject constructor(
             aiLyrics = embeddedLyrics?.takeIf { it.isNotBlank() } ?: track.aiLyrics,
             lastAiSync = if (!embeddedLyrics.isNullOrBlank()) System.currentTimeMillis() else track.lastAiSync
         )
-        musicDao.updateTrack(updated)
+        // E2: `updated` is only the planned state for now — the DB write lands
+        // after the file-write attempt below (see tail of this function).
+        var finalThumb = thumbToPersist
 
         // Attempt to write ID3 tags to file if path is a real file
         val path = updated.path
@@ -836,9 +1023,7 @@ class MusicRepository @Inject constructor(
                     getEmbeddedArtworkUri(Uri.fromFile(File(path)), path, updated.albumId, forceRefresh = true)
                 }.getOrNull()
                 if (refreshedThumb != null && refreshedThumb != updated.thumbnailUri) {
-                    val withRefreshed = updated.copy(thumbnailUri = refreshedThumb)
-                    musicDao.updateTrack(withRefreshed)
-                    return@withContext withRefreshed
+                    finalThumb = refreshedThumb
                 }
             }
         } else if (!path.isNullOrBlank() && path.startsWith("content://")) {
@@ -891,7 +1076,23 @@ class MusicRepository @Inject constructor(
             }
         }
 
-        updated
+        // E2: persist AFTER the file attempt (a failed tag write no longer
+        // leaves the DB claiming tags the file never received). Targeted
+        // columns only; fingerprint recomputed from the edited fields.
+        val newFingerprint = musicFingerprint(
+            updated.title, updated.artist, updated.album, track.duration, track.sizeBytes
+        )
+        musicDao.updateTrackTags(
+            uri = track.uri,
+            title = updated.title,
+            artist = updated.artist,
+            album = updated.album,
+            thumbnailUri = finalThumb,
+            aiLyrics = embeddedLyrics?.takeIf { it.isNotBlank() },
+            lastAiSync = updated.lastAiSync,
+            fingerprint = newFingerprint
+        )
+        updated.copy(thumbnailUri = finalThumb, fingerprint = newFingerprint)
     }
 
     /**
@@ -1017,4 +1218,212 @@ internal fun buildTagEditArgs(
     }
     args.addAll(listOf("-y", tmpOutPath))
     return args.toTypedArray()
+}
+
+// ── E2 pure anchoring helpers (unit-testable; no Android dependencies) ───────
+
+private val fingerprintWhitespaceRun = Regex("\\s+")
+
+/** One fingerprint part: null → "", else trimmed, lowercased, runs collapsed. */
+internal fun normalizeFingerprintPart(value: String?): String =
+    value?.trim()?.lowercase()?.replace(fingerprintWhitespaceRun, " ") ?: ""
+
+/**
+ * Content fingerprint for a local track. Mirrors the MIGRATION_76_77 SQL
+ * backfill (lower(trim(...)) parts joined by '|', then `duration`, then
+ * `sizeBytes`); the Kotlin form additionally collapses internal whitespace
+ * runs, and matchers also compare a recomputed Kotlin fingerprint against
+ * SQL-backfilled rows so the two spellings still meet.
+ */
+internal fun musicFingerprint(
+    title: String?,
+    artist: String?,
+    album: String?,
+    durationMs: Long,
+    sizeBytes: Long
+): String = listOf(
+    normalizeFingerprintPart(title),
+    normalizeFingerprintPart(artist),
+    normalizeFingerprintPart(album),
+    durationMs.coerceAtLeast(0L).toString(),
+    sizeBytes.coerceAtLeast(0L).toString()
+).joinToString("|")
+
+/** Downloads anchor on their source URL instead of re-tag-able metadata. */
+internal fun musicFingerprintForSourceUrl(sourceUrl: String): String =
+    "src|" + sourceUrl.trim()
+
+/**
+ * The fingerprint a row effectively carries: its stored value, or — for rows
+ * inserted before v77 / by paths that never set one — a recomputed value
+ * (sourceUrl variant for online-only rows, metadata fingerprint otherwise).
+ */
+internal fun effectiveMusicFingerprint(track: MusicTrack): String {
+    if (track.fingerprint.isNotBlank()) return track.fingerprint
+    val sourceUrl = track.sourceUrl?.trim().orEmpty()
+    return if (sourceUrl.isNotEmpty() && track.path == null) {
+        musicFingerprintForSourceUrl(sourceUrl)
+    } else {
+        musicFingerprint(track.title, track.artist, track.album, track.duration, track.sizeBytes)
+    }
+}
+
+/**
+ * Merge [source]'s user data into [target] (target keeps its identity/metadata):
+ * play/listen/karaoke counts sum, lastPlayed/lastAiSync take the max, favorite
+ * is OR-ed, AI text is latest-non-blank (source preferred), and lrcOffsetMs
+ * follows the source unless it is 0 (unset).
+ */
+internal fun mergeUserData(target: MusicTrack, source: MusicTrack): MusicTrack {
+    fun latest(sourceValue: String?, targetValue: String?): String? =
+        sourceValue?.takeIf { it.isNotBlank() } ?: targetValue
+
+    return target.copy(
+        playCount = target.playCount + source.playCount,
+        totalListenMs = target.totalListenMs + source.totalListenMs,
+        lastPlayed = maxOf(target.lastPlayed, source.lastPlayed),
+        isFavorite = target.isFavorite || source.isFavorite,
+        aiLyrics = latest(source.aiLyrics, target.aiLyrics),
+        aiArtistVitals = latest(source.aiArtistVitals, target.aiArtistVitals),
+        aiSongMeaning = latest(source.aiSongMeaning, target.aiSongMeaning),
+        aiRecommendationsJson = latest(source.aiRecommendationsJson, target.aiRecommendationsJson),
+        lastAiSync = maxOf(target.lastAiSync, source.lastAiSync),
+        lrcOffsetMs = if (source.lrcOffsetMs != 0L) source.lrcOffsetMs else target.lrcOffsetMs,
+        karaokeSingCount = target.karaokeSingCount + source.karaokeSingCount
+    )
+}
+
+/**
+ * Merge for the exact-uri backup tier: both rows are the SAME track on the
+ * same device, so counts take the max instead of summing — restoring the
+ * same backup twice is idempotent. All other fields follow [mergeUserData].
+ */
+internal fun mergeExactUriUserData(target: MusicTrack, source: MusicTrack): MusicTrack =
+    mergeUserData(target, source).copy(
+        playCount = maxOf(target.playCount, source.playCount),
+        totalListenMs = maxOf(target.totalListenMs, source.totalListenMs)
+    )
+
+/**
+ * Resolve which existing row a freshly scanned track belongs to.
+ *
+ * Priority: exact uri → exact path → sourceUrl → fingerprint, where the
+ * fingerprint tier only matches a SINGLETON among dead candidates (tombstoned,
+ * uri absent from this scan, or in [deadUris] i.e. file-missing as computed by
+ * the caller). Multiple live rows sharing a fingerprint are distinct files:
+ * they return null here (caller inserts new, merging nothing). [deadUris] is
+ * passed in so this stays pure (no filesystem access).
+ */
+/**
+ * Precomputed scan-match indexes, built once per scan from the existing rows
+ * (uri / path / trimmed sourceUrl / effective fingerprint / recomputed
+ * fingerprint) so matching never linear-scans the library or recomputes a
+ * row fingerprint per comparison. The scan loop keeps the indexes in sync
+ * via [put]/[remove] at every point where its working map mutates
+ * (insert, migration, same-uri metadata update). Lists preserve insertion
+ * order, matching the old first-match-wins linear scans.
+ */
+internal class ScanMatchIndexes(existing: List<MusicTrack>) {
+    private val byUri = mutableMapOf<String, MusicTrack>()
+    private val byPath = mutableMapOf<String, MutableList<MusicTrack>>()
+    private val bySourceUrl = mutableMapOf<String, MutableList<MusicTrack>>()
+    private val byEffectiveFingerprint = mutableMapOf<String, MutableList<MusicTrack>>()
+    private val byRecomputedFingerprint = mutableMapOf<String, MutableList<MusicTrack>>()
+
+    init {
+        existing.forEach { put(it) }
+    }
+
+    fun put(track: MusicTrack) {
+        remove(track.uri)
+        byUri[track.uri] = track
+        track.path?.takeIf { it.isNotBlank() }?.let { path ->
+            byPath.getOrPut(path) { mutableListOf() } += track
+        }
+        track.sourceUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { sourceUrl ->
+            bySourceUrl.getOrPut(sourceUrl) { mutableListOf() } += track
+        }
+        effectiveMusicFingerprint(track).takeIf { it.isNotBlank() }?.let { fingerprint ->
+            byEffectiveFingerprint.getOrPut(fingerprint) { mutableListOf() } += track
+        }
+        musicFingerprint(track.title, track.artist, track.album, track.duration, track.sizeBytes)
+            .let { fingerprint ->
+                byRecomputedFingerprint.getOrPut(fingerprint) { mutableListOf() } += track
+            }
+    }
+
+    fun remove(uri: String) {
+        val old = byUri.remove(uri) ?: return
+        old.path?.let { path -> byPath[path]?.remove(old) }
+        old.sourceUrl?.trim()?.let { sourceUrl -> bySourceUrl[sourceUrl]?.remove(old) }
+        effectiveMusicFingerprint(old).let { fingerprint ->
+            byEffectiveFingerprint[fingerprint]?.remove(old)
+        }
+        musicFingerprint(old.title, old.artist, old.album, old.duration, old.sizeBytes).let { fingerprint ->
+            byRecomputedFingerprint[fingerprint]?.remove(old)
+        }
+    }
+
+    fun trackByUri(uri: String): MusicTrack? = byUri[uri]
+
+    fun tracksByPath(path: String): List<MusicTrack> = byPath[path].orEmpty()
+
+    fun tracksBySourceUrl(sourceUrl: String): List<MusicTrack> = bySourceUrl[sourceUrl].orEmpty()
+
+    /**
+     * Rows whose effective OR recomputed fingerprint equals [fingerprint]
+     * (SQL-backfilled rows trim but do not collapse whitespace; the recomputed
+     * Kotlin spelling bridges the two). Deduped by uri.
+     */
+    fun fingerprintCandidates(fingerprint: String): List<MusicTrack> {
+        val effective = byEffectiveFingerprint[fingerprint].orEmpty()
+        val recomputed = byRecomputedFingerprint[fingerprint].orEmpty()
+        if (recomputed.isEmpty()) return effective
+        val seenUris = effective.mapTo(mutableSetOf()) { it.uri }
+        return effective + recomputed.filter { it.uri !in seenUris }
+    }
+}
+
+internal fun resolveScanMatch(
+    scanned: MusicTrack,
+    indexes: ScanMatchIndexes,
+    scannedUris: Set<String>,
+    deadUris: Set<String> = emptySet()
+): MusicTrack? {
+    indexes.trackByUri(scanned.uri)?.let { return it }
+
+    val scannedPath = scanned.path?.takeIf { it.isNotBlank() }
+    if (scannedPath != null) {
+        indexes.tracksByPath(scannedPath).firstOrNull()?.let { return it }
+    }
+
+    val scannedSourceUrl = scanned.sourceUrl?.trim().orEmpty()
+    if (scannedSourceUrl.isNotEmpty()) {
+        val bySourceUrl = indexes.tracksBySourceUrl(scannedSourceUrl)
+        bySourceUrl.firstOrNull { it.deletedAtMs == 0L }?.let { return it }
+        bySourceUrl.firstOrNull()?.let { return it }
+    }
+
+    val scannedFingerprint = effectiveMusicFingerprint(scanned)
+    if (scannedFingerprint.isBlank()) return null
+
+    fun isDead(row: MusicTrack): Boolean =
+        row.deletedAtMs > 0L || row.uri !in scannedUris || row.uri in deadUris
+
+    val deadCandidates = indexes.fingerprintCandidates(scannedFingerprint)
+        .filter { it.uri != scanned.uri && isDead(it) }
+    return deadCandidates.singleOrNull()
+}
+
+/**
+ * Prune safety gate: an empty scan over a non-empty library, or a candidate
+ * set larger than max(10, 20% of library), skips tombstoning this pass.
+ * [libraryCount] is the caller's alive-local row count (tombstones and
+ * remote catalog rows excluded), so the percentage tracks the prunable base.
+ */
+internal fun shouldSkipPrune(scannedCount: Int, libraryCount: Int, candidateCount: Int): Boolean {
+    if (candidateCount <= 0) return false
+    if (scannedCount <= 0 && libraryCount > 0) return true
+    val threshold = maxOf(10, libraryCount / 5)
+    return candidateCount > threshold
 }

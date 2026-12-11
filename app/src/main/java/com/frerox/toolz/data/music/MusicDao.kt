@@ -22,16 +22,18 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MusicDao {
-    @Query("SELECT * FROM music_tracks")
+    // E2: observe* queries exclude tombstoned rows (deletedAtMs > 0). Internal
+    // sync reads (getAllTracksSync/remap/resurrection) stay unfiltered.
+    @Query("SELECT * FROM music_tracks WHERE deletedAtMs = 0")
     fun getAllTracks(): Flow<List<MusicTrack>>
 
-    @Query("SELECT * FROM music_tracks WHERE isFavorite = 1")
+    @Query("SELECT * FROM music_tracks WHERE isFavorite = 1 AND deletedAtMs = 0")
     fun getFavoriteTracks(): Flow<List<MusicTrack>>
 
-    @Query("SELECT * FROM music_tracks WHERE lastPlayed > 0 ORDER BY lastPlayed DESC LIMIT 100")
+    @Query("SELECT * FROM music_tracks WHERE lastPlayed > 0 AND deletedAtMs = 0 ORDER BY lastPlayed DESC LIMIT 100")
     fun getRecentlyPlayed(): Flow<List<MusicTrack>>
 
-    @Query("SELECT * FROM music_tracks WHERE totalListenMs > 0 ORDER BY totalListenMs DESC LIMIT 100")
+    @Query("SELECT * FROM music_tracks WHERE totalListenMs > 0 AND deletedAtMs = 0 ORDER BY totalListenMs DESC LIMIT 100")
     fun getMostPlayed(): Flow<List<MusicTrack>>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -86,6 +88,121 @@ interface MusicDao {
     @Query("UPDATE music_tracks SET totalListenMs = totalListenMs + :deltaMs WHERE sourceUrl = :sourceUrl")
     suspend fun addListenTimeBySourceUrl(sourceUrl: String, deltaMs: Long)
 
+    // E2 targeted writers: whole-row updateTrack(copy(...)) from a stale read
+    // clobbered play stats written after the read. These touch only their own
+    // columns, so concurrent counters/AI writes can no longer erase each other.
+    @Query("UPDATE music_tracks SET isFavorite = 1 - isFavorite WHERE uri = :uri")
+    suspend fun toggleFavorite(uri: String)
+
+    @Query("UPDATE music_tracks SET lrcOffsetMs = :offsetMs WHERE uri = :uri")
+    suspend fun setLrcOffset(uri: String, offsetMs: Long)
+
+    @Query("UPDATE music_tracks SET karaokeSingCount = karaokeSingCount + 1 WHERE uri = :uri")
+    suspend fun incrementKaraokeSingCount(uri: String)
+
+    @Query("UPDATE music_tracks SET duration = :duration WHERE uri = :uri AND duration <= 0")
+    suspend fun setDurationIfMissing(uri: String, duration: Long)
+
+    @Query("UPDATE music_tracks SET thumbnailUri = :thumbnailUri WHERE uri = :uri")
+    suspend fun setThumbnailUri(uri: String, thumbnailUri: String?)
+
+    @Query(
+        "UPDATE music_tracks SET aiLyrics = COALESCE(:aiLyrics, aiLyrics), " +
+            "aiArtistVitals = COALESCE(:aiArtistVitals, aiArtistVitals), " +
+            "aiSongMeaning = COALESCE(:aiSongMeaning, aiSongMeaning), " +
+            "aiRecommendationsJson = COALESCE(:aiRecommendationsJson, aiRecommendationsJson), " +
+            "lastAiSync = :lastAiSync WHERE uri = :uri"
+    )
+    suspend fun updateTrackAiFields(
+        uri: String,
+        aiLyrics: String?,
+        aiArtistVitals: String?,
+        aiSongMeaning: String?,
+        aiRecommendationsJson: String?,
+        lastAiSync: Long
+    )
+
+    // Scan/download metadata refresh. Never touches user columns (playCount,
+    // totalListenMs, lastPlayed, isFavorite, AI fields, lrcOffsetMs, karaoke).
+    // Blank stableId/fingerprint and null thumbnail/sourceUrl keep the stored
+    // value; duration only advances when the scan actually measured one.
+    @Query(
+        "UPDATE music_tracks SET title = :title, artist = :artist, album = :album, " +
+            "albumId = :albumId, " +
+            "duration = CASE WHEN :duration > 0 THEN :duration ELSE duration END, " +
+            "thumbnailUri = COALESCE(:thumbnailUri, thumbnailUri), " +
+            "path = :path, sourceUrl = COALESCE(:sourceUrl, sourceUrl), " +
+            "stableId = CASE WHEN :stableId = '' THEN stableId ELSE :stableId END, " +
+            "fingerprint = CASE WHEN :fingerprint = '' THEN fingerprint ELSE :fingerprint END, " +
+            "sizeBytes = :sizeBytes, lastSeenMs = :lastSeenMs, deletedAtMs = :deletedAtMs " +
+            "WHERE uri = :uri"
+    )
+    suspend fun updateTrackMetadata(
+        uri: String,
+        title: String,
+        artist: String?,
+        album: String?,
+        albumId: Long,
+        duration: Long,
+        thumbnailUri: String?,
+        path: String?,
+        sourceUrl: String?,
+        stableId: String,
+        fingerprint: String,
+        sizeBytes: Long,
+        lastSeenMs: Long,
+        deletedAtMs: Long
+    )
+
+    // Tag-edit write (title/artist/album + cover + embedded lyrics). Fingerprint
+    // is recomputed by the caller from the edited fields.
+    @Query(
+        "UPDATE music_tracks SET title = :title, artist = :artist, album = :album, " +
+            "thumbnailUri = COALESCE(:thumbnailUri, thumbnailUri), " +
+            "aiLyrics = COALESCE(:aiLyrics, aiLyrics), lastAiSync = :lastAiSync, " +
+            "fingerprint = CASE WHEN :fingerprint = '' THEN fingerprint ELSE :fingerprint END " +
+            "WHERE uri = :uri"
+    )
+    suspend fun updateTrackTags(
+        uri: String,
+        title: String,
+        artist: String?,
+        album: String?,
+        thumbnailUri: String?,
+        aiLyrics: String?,
+        lastAiSync: Long,
+        fingerprint: String
+    )
+
+    // User-data columns only — used when merging a source row into a live
+    // destination row (scan migrate / backup restore) without touching the
+    // destination's metadata.
+    @Query(
+        "UPDATE music_tracks SET playCount = :playCount, totalListenMs = :totalListenMs, " +
+            "lastPlayed = :lastPlayed, isFavorite = :isFavorite, " +
+            "aiLyrics = :aiLyrics, aiArtistVitals = :aiArtistVitals, " +
+            "aiSongMeaning = :aiSongMeaning, aiRecommendationsJson = :aiRecommendationsJson, " +
+            "lastAiSync = :lastAiSync, lrcOffsetMs = :lrcOffsetMs, karaokeSingCount = :karaokeSingCount " +
+            "WHERE uri = :uri"
+    )
+    suspend fun updateUserData(
+        uri: String,
+        playCount: Int,
+        totalListenMs: Long,
+        lastPlayed: Long,
+        isFavorite: Boolean,
+        aiLyrics: String?,
+        aiArtistVitals: String?,
+        aiSongMeaning: String?,
+        aiRecommendationsJson: String?,
+        lastAiSync: Long,
+        lrcOffsetMs: Long,
+        karaokeSingCount: Int
+    )
+
+    @Query("UPDATE music_tracks SET deletedAtMs = :deletedAtMs WHERE uri = :uri")
+    suspend fun tombstoneTrack(uri: String, deletedAtMs: Long)
+
     @Query("DELETE FROM music_tracks WHERE uri = :uri")
     suspend fun deleteTrackByUri(uri: String)
 
@@ -105,12 +222,104 @@ interface MusicDao {
     // playlists referencing a deleted URI — now either all succeed or none.
     @Transaction
     suspend fun atomicMigrateUri(oldUri: String, newTrack: MusicTrack) {
-        deleteTrackByUri(oldUri)
-        insertTrack(newTrack)
+        if (oldUri == newTrack.uri) {
+            updateTrackMetadata(
+                uri = newTrack.uri,
+                title = newTrack.title,
+                artist = newTrack.artist,
+                album = newTrack.album,
+                albumId = newTrack.albumId,
+                duration = newTrack.duration,
+                thumbnailUri = newTrack.thumbnailUri,
+                path = newTrack.path,
+                sourceUrl = newTrack.sourceUrl,
+                stableId = newTrack.stableId,
+                fingerprint = newTrack.fingerprint,
+                sizeBytes = newTrack.sizeBytes,
+                lastSeenMs = newTrack.lastSeenMs,
+                deletedAtMs = 0L
+            )
+            return
+        }
+        val source = getTrackByUri(oldUri)
+        val destination = getTrackByUri(newTrack.uri)
+        if (destination != null) {
+            // E2 P1 trap fix: the destination row already exists (re-indexed or
+            // re-downloaded copy). The old IGNORE-insert silently dropped it and
+            // the source's stats with it — merge the source's user data into the
+            // destination, refresh its metadata from newTrack, then drop source.
+            if (source != null) {
+                val merged = mergeUserData(destination, source)
+                updateUserData(
+                    uri = merged.uri,
+                    playCount = merged.playCount,
+                    totalListenMs = merged.totalListenMs,
+                    lastPlayed = merged.lastPlayed,
+                    isFavorite = merged.isFavorite,
+                    aiLyrics = merged.aiLyrics,
+                    aiArtistVitals = merged.aiArtistVitals,
+                    aiSongMeaning = merged.aiSongMeaning,
+                    aiRecommendationsJson = merged.aiRecommendationsJson,
+                    lastAiSync = merged.lastAiSync,
+                    lrcOffsetMs = merged.lrcOffsetMs,
+                    karaokeSingCount = merged.karaokeSingCount
+                )
+                deleteTrackByUri(oldUri)
+            }
+            updateTrackMetadata(
+                uri = newTrack.uri,
+                title = newTrack.title,
+                artist = newTrack.artist,
+                album = newTrack.album,
+                albumId = newTrack.albumId,
+                duration = newTrack.duration,
+                thumbnailUri = newTrack.thumbnailUri,
+                path = newTrack.path,
+                sourceUrl = newTrack.sourceUrl,
+                stableId = newTrack.stableId,
+                fingerprint = newTrack.fingerprint,
+                sizeBytes = newTrack.sizeBytes,
+                lastSeenMs = newTrack.lastSeenMs,
+                deletedAtMs = 0L
+            )
+        } else {
+            // Build the inserted row from a FRESH source read (inside this tx)
+            // plus the caller's new metadata — never the caller's snapshot,
+            // whose user-data fields may be stale. Source hard-deleted
+            // mid-scan: skip the insert entirely (no zombie row).
+            val freshSource = getTrackByUri(oldUri)
+            if (freshSource != null) {
+                deleteTrackByUri(oldUri)
+                insertTrack(
+                    freshSource.copy(
+                        uri = newTrack.uri,
+                        title = newTrack.title,
+                        artist = newTrack.artist,
+                        album = newTrack.album,
+                        albumId = newTrack.albumId,
+                        duration = newTrack.duration,
+                        thumbnailUri = newTrack.thumbnailUri,
+                        path = newTrack.path,
+                        sourceUrl = newTrack.sourceUrl,
+                        stableId = newTrack.stableId,
+                        fingerprint = newTrack.fingerprint,
+                        sizeBytes = newTrack.sizeBytes,
+                        lastSeenMs = newTrack.lastSeenMs,
+                        deletedAtMs = 0L
+                    )
+                )
+            }
+        }
         val playlists = getAllPlaylistsSync()
         playlists.forEach { pl ->
             if (pl.trackUris.contains(oldUri)) {
-                updatePlaylist(pl.copy(trackUris = pl.trackUris.map { if (it == oldUri) newTrack.uri else it }))
+                updatePlaylist(
+                    pl.copy(
+                        trackUris = pl.trackUris
+                            .map { if (it == oldUri) newTrack.uri else it }
+                            .distinct()
+                    )
+                )
             }
         }
     }

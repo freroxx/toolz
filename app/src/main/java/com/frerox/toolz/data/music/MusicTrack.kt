@@ -30,7 +30,9 @@ import androidx.room.PrimaryKey
         Index(value = ["totalListenMs"]),
         Index(value = ["sourceUrl"]),
         Index(value = ["path"]),
-        Index(value = ["stableId"])
+        Index(value = ["stableId"]),
+        Index(value = ["fingerprint"]),
+        Index(value = ["deletedAtMs"])
     ]
 )
 data class MusicTrack(
@@ -62,7 +64,21 @@ data class MusicTrack(
     val aiSongMeaning: String? = null,
     val aiRecommendationsJson: String? = null, // Store list of recommendations as JSON string
     val lastAiSync: Long = 0L,
-    val karaokeSingCount: Int = 0
+    val karaokeSingCount: Int = 0,
+    // E2 (v77): content fingerprint title|artist|album|duration|size (normalized),
+    // or a sourceUrl variant for downloads. Anchors scan/backup matching when the
+    // content:// URI changes on re-index.
+    @ColumnInfo(defaultValue = "''")
+    val fingerprint: String = "",
+    @ColumnInfo(defaultValue = "0")
+    val sizeBytes: Long = 0L,
+    // E2 (v77): last scan that saw this track; 0 = never seen by a v77+ scan.
+    @ColumnInfo(defaultValue = "0")
+    val lastSeenMs: Long = 0L,
+    // E2 (v77): tombstone — pruned-from-scan tracks stay (with user stats) until
+    // an explicit user delete; 0 = alive. Queries exclude tombstoned rows.
+    @ColumnInfo(defaultValue = "0")
+    val deletedAtMs: Long = 0L
 )
 
 @Entity(tableName = "playlists")

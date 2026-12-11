@@ -61,6 +61,7 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import com.frerox.toolz.MainActivity
 import com.frerox.toolz.R
+import com.frerox.toolz.data.music.MusicDao
 import com.frerox.toolz.data.music.MusicRepository
 import com.frerox.toolz.data.music.MusicTrack
 import com.frerox.toolz.data.music.toMediaItem
@@ -192,6 +193,10 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
         // process from crediting minutes it never played.
         private const val LISTEN_TIME_TICK_MS = 15_000L
         private const val LISTEN_TIME_MAX_TICK_GAP_MS = 60_000L
+
+        // E2: minimum heard playing-time before a transition counts a play.
+        // Absorbs seek-scrubs and repeat-one restarts (<5s loops never count).
+        private const val PLAY_COUNT_MIN_HEARD_MS = 5_000L
     }
 
     private var mediaSession: MediaSession? = null
@@ -207,6 +212,15 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
     private var listenTrackUri: String? = null
     private var listenTrackSourceUrl: String? = null
     private var listenTickElapsedMs: Long = 0L
+
+    // E2 play counting (service-owned; the VM no longer increments on
+    // transition): a play counts only when the track was actually heard for
+    // >= PLAY_COUNT_MIN_HEARD_MS of playing time before transitioning away.
+    private var playTrackUri: String? = null
+    private var playTrackSourceUrl: String? = null
+    private var playStartElapsedMs: Long = 0L
+    private var playPausedAtElapsedMs: Long = 0L
+    private var sleepDeadlineJob: Job? = null
 
     private var sensorManager: SensorManager? = null
     private var audioManager: AudioManager? = null
@@ -566,6 +580,9 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
     lateinit var musicRepository: MusicRepository
 
     @Inject
+    lateinit var musicDao: MusicDao
+
+    @Inject
     lateinit var vibrationManager: com.frerox.toolz.util.VibrationManager
 
     @Inject
@@ -633,6 +650,7 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
 
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            onPlayTransition(mediaItem)
             updateWidget(forceBitmapRefresh = true)
             savePlaybackState()
             onListenTrackChanged()
@@ -648,6 +666,7 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             updateWidget()
             if (isPlaying) {
+                onPlayResumed()
                 // Any play start (UI tap, widget, headset, auto-resume) opens
                 // the steal-back window so a stale LOSS redelivery can't latch
                 // the player paused forever. Transient losses still pause.
@@ -669,6 +688,7 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
                     requestAudioFocus("playing")
                 }
             } else {
+                onPlayPaused()
                 stopWidgetCorrectionLoop()
                 stopStatePersistenceLoop()
                 stopListenSessionLoop()
@@ -717,8 +737,14 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
                 savePlaybackState()
             }
         }
-        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { updateWidget() }
-        override fun onRepeatModeChanged(repeatMode: Int) { updateWidget() }
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            updateWidget()
+            persistPlaybackModesNow()
+        }
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            updateWidget()
+            persistPlaybackModesNow()
+        }
 
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
             super.onPlayerError(error)
@@ -1065,21 +1091,33 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
                 val uri = settingsRepository.musicLastPlayedUri.first()
                 val pos = settingsRepository.musicLastPlayedPosition.first().coerceAtLeast(0L)
                 val queueJson = settingsRepository.musicLastPlayedQueue.first()
+                val savedStableId = settingsRepository.musicLastPlayedStableId.first()
+                val savedSourceUrl = settingsRepository.musicLastPlayedSourceUrl.first()
+                val savedRepeatMode = settingsRepository.musicRepeatMode.first()
+                val savedShuffleEnabled = settingsRepository.musicShuffleModeEnabled.first()
+                val sleepDeadlineMs = settingsRepository.musicSleepDeadlineEpochMs.first()
+                if (sleepDeadlineMs > 0L && System.currentTimeMillis() >= sleepDeadlineMs) {
+                    // Expired while dead; this BT/headset press is a fresh play
+                    // intent, so just clear the stale deadline and resume.
+                    runCatching { settingsRepository.setMusicSleepDeadlineEpochMs(0L) }
+                }
 
                 if (uri != null) {
                     val saved = readPersistedQueue(queueJson)
-                    var items = resolveQueueTracks(saved)
-                    if (items.isEmpty()) {
-                        val single = musicRepository.getTrackByUri(uri)
-                            ?: musicRepository.getTrackBySourceUrl(uri)
-                        if (single != null) items = mutableListOf(single.toMediaItem())
+                    val resolved = resolveSavedQueue(saved)
+                    var items = resolved.map { it.track.toMediaItem() }
+                    val lastTrack = musicRepository.resolveTrackForPlayback(uri, savedSourceUrl, savedStableId)
+                        ?.takeIf { it.deletedAtMs == 0L }
+                    if (items.isEmpty() && lastTrack != null) {
+                        items = mutableListOf(lastTrack.toMediaItem())
                     }
                     // Last resort: never return empty when the library still has
                     // songs — fall back to the most recent track so a headset
                     // PLAY press days later always does something.
                     if (items.isEmpty()) {
                         val fallback = runCatching {
-                            musicRepository.getAllTracksSyncForBackfill().firstOrNull()
+                            musicRepository.getAllTracksSyncForBackfill()
+                                .firstOrNull { it.deletedAtMs == 0L }
                         }.getOrNull()
                         if (fallback != null) items = mutableListOf(fallback.toMediaItem())
                     }
@@ -1087,9 +1125,27 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
                         setter.setException(Exception("No playable tracks"))
                         return@launch
                     }
-                    var startIndex = items.indexOfFirst { it.mediaId == uri }.coerceAtLeast(0)
-                        .coerceIn(0, items.size - 1)
-                    setter.set(MediaSession.MediaItemsWithStartPosition(items, startIndex, pos))
+                    val savedIndex = savedIndexOfCurrent(saved, uri, savedStableId, savedSourceUrl)
+                    val rawStartIndex = if (resolved.isNotEmpty()) {
+                        nearestResolvedIndex(resolved, savedIndex, lastTrack)
+                    } else {
+                        items.indexOfFirst { it.mediaId == (lastTrack?.uri ?: uri) }.coerceAtLeast(0)
+                    }
+                    val startIndex = rawStartIndex.coerceIn(0, items.size - 1)
+                    val currentTrack = resolved.getOrNull(startIndex)?.track ?: lastTrack
+                    val safePos = restoredStartPositionMs(
+                        savedPositionMs = pos,
+                        savedUri = uri,
+                        startTrackUri = currentTrack?.uri,
+                        startTrackDurationMs = currentTrack?.duration ?: 0L,
+                        fallbackTrackUri = lastTrack?.uri,
+                    )
+                    runCatching { player.repeatMode = savedRepeatMode }
+                    runCatching { player.shuffleModeEnabled = savedShuffleEnabled }
+                    // Future sleep deadline survives resumption: enforce it
+                    // here too (previously only expired deadlines were cleared).
+                    scheduleFutureSleepDeadline(sleepDeadlineMs)
+                    setter.set(MediaSession.MediaItemsWithStartPosition(items, startIndex, safePos))
                 } else {
                     setter.setException(Exception("No last played track"))
                 }
@@ -1661,12 +1717,137 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
         }
     }
 
+    // ── Play counting (E2, service-owned) ───────────────────────────────────
+    // Counts the PREVIOUS track when transitioning away, once it was heard for
+    // >= PLAY_COUNT_MIN_HEARD_MS of playing time (pauses excluded). Repeat-one
+    // restarts the timer for the new iteration, so a <5s loop never counts and
+    // a full replay counts on the next transition. Resolution is by uri (or
+    // sourceUrl when the item carries one), matching the old VM semantics.
+
+    private fun heardPlayingMs(now: Long): Long {
+        if (playStartElapsedMs <= 0L) return 0L
+        val end = if (playPausedAtElapsedMs > 0L) playPausedAtElapsedMs else now
+        return (end - playStartElapsedMs).coerceAtLeast(0L)
+    }
+
+    private fun settlePlayCount() {
+        val uri = playTrackUri ?: return
+        val sourceUrl = playTrackSourceUrl
+        if (heardPlayingMs(SystemClock.elapsedRealtime()) < PLAY_COUNT_MIN_HEARD_MS) return
+        val timestamp = System.currentTimeMillis()
+        serviceScope.launch {
+            runCatching {
+                if (!sourceUrl.isNullOrBlank()) {
+                    musicDao.incrementPlayCountBySourceUrl(sourceUrl, timestamp)
+                } else {
+                    musicDao.incrementPlayCount(uri, timestamp)
+                }
+            }
+        }
+    }
+
+    private fun settlePlayCountBlocking() {
+        val uri = playTrackUri ?: return
+        val sourceUrl = playTrackSourceUrl
+        if (heardPlayingMs(SystemClock.elapsedRealtime()) < PLAY_COUNT_MIN_HEARD_MS) return
+        val timestamp = System.currentTimeMillis()
+        kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(1_000L) {
+                runCatching {
+                    if (!sourceUrl.isNullOrBlank()) {
+                        musicDao.incrementPlayCountBySourceUrl(sourceUrl, timestamp)
+                    } else {
+                        musicDao.incrementPlayCount(uri, timestamp)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun onPlayTransition(mediaItem: MediaItem?) {
+        settlePlayCount()
+        playTrackUri = mediaItem?.mediaId?.takeIf { it.isNotBlank() }
+        playTrackSourceUrl = mediaItem?.mediaMetadata?.extras?.getString("source_url")
+        val now = SystemClock.elapsedRealtime()
+        playStartElapsedMs = now
+        // Paused-at-transition (e.g. auto-pause into a new item): seed the
+        // paused marker at the start so heardPlayingMs excludes the paused
+        // span until playback actually starts. onPlayResumed shifts
+        // playStartElapsedMs forward by (resume - pausedAt), which with the
+        // seed counts only post-resume playing time — unchanged math.
+        playPausedAtElapsedMs = if (runCatching { player.isPlaying }.getOrDefault(false)) 0L else now
+    }
+
+    private fun onPlayPaused() {
+        if (playTrackUri != null && playPausedAtElapsedMs <= 0L) {
+            playPausedAtElapsedMs = SystemClock.elapsedRealtime()
+        }
+    }
+
+    private fun onPlayResumed() {
+        val now = SystemClock.elapsedRealtime()
+        if (playPausedAtElapsedMs > 0L && playStartElapsedMs > 0L) {
+            playStartElapsedMs += (now - playPausedAtElapsedMs).coerceAtLeast(0L)
+            playPausedAtElapsedMs = 0L
+        }
+        if (playTrackUri == null) {
+            val item = try { player.currentMediaItem } catch (_: Exception) { null }
+            playTrackUri = item?.mediaId?.takeIf { it.isNotBlank() }
+            playTrackSourceUrl = item?.mediaMetadata?.extras?.getString("source_url")
+            if (playTrackUri != null) playStartElapsedMs = now
+        }
+    }
+
+    /** E2 v2: repeat/shuffle changes persist immediately (the 5s checkpoint
+     * loop also carries them). Fire-and-forget, never blocks the listener. */
+    /** Schedule enforcement of a still-future persisted sleep deadline. */
+    private fun scheduleFutureSleepDeadline(
+        deadlineEpochMs: Long,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    ) {
+        if (deadlineEpochMs > nowEpochMs) {
+            scheduleSleepDeadline(deadlineEpochMs)
+        }
+    }
+
+    /** Enforce a persisted sleep deadline that outlived its VM timer. */
+    private fun scheduleSleepDeadline(deadlineEpochMs: Long) {
+        sleepDeadlineJob?.cancel()
+        val delayMs = deadlineEpochMs - System.currentTimeMillis()
+        if (delayMs <= 0L) return
+        sleepDeadlineJob = serviceScope.launch {
+            delay(delayMs)
+            // A newer deadline may have been stored since this job was
+            // scheduled (VM timer owns extensions): only clear + pause when
+            // the stored deadline is still the one this job captured.
+            val storedDeadlineMs = runCatching {
+                settingsRepository.musicSleepDeadlineEpochMs.first()
+            }.getOrDefault(0L)
+            if (storedDeadlineMs == deadlineEpochMs) {
+                runCatching { settingsRepository.setMusicSleepDeadlineEpochMs(0L) }
+                runCatching { if (player.isPlaying) player.pause() }
+            }
+        }
+    }
+
+    private fun persistPlaybackModesNow() {
+        val repeatMode = try { player.repeatMode } catch (_: Exception) { return }
+        val shuffle = try { player.shuffleModeEnabled } catch (_: Exception) { return }
+        serviceScope.launch {
+            runCatching { settingsRepository.setMusicPlaybackModes(repeatMode, shuffle) }
+        }
+    }
+
     private fun savePlaybackState() {
         val currentItem = try { player.currentMediaItem } catch (_: Exception) { return }
             ?: return
         val position = try { player.currentPosition } catch (_: Exception) { return }
         val uri = currentItem.mediaId
         if (uri.isBlank()) return
+        val currentStableId = currentItem.mediaMetadata.extras?.getString("stable_id")
+        val currentSourceUrl = currentItem.mediaMetadata.extras?.getString("source_url")
+        val repeatMode = try { player.repeatMode } catch (_: Exception) { null }
+        val shuffleEnabled = try { player.shuffleModeEnabled } catch (_: Exception) { null }
 
         // Persist rich entries (uri + stableId + sourceUrl) so a MediaStore
         // re-index (content:// ID change) can still re-resolve. Reader stays
@@ -1698,7 +1879,18 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
         }.getOrNull()
 
         serviceScope.launch {
-            runCatching { settingsRepository.setMusicLastPlayedState(uri, position, queueJson) }
+            runCatching {
+                settingsRepository.setMusicLastPlayedState(
+                    uri = uri,
+                    position = position,
+                    queue = queueJson,
+                    stableId = currentStableId,
+                    sourceUrl = currentSourceUrl,
+                    repeatMode = repeatMode,
+                    shuffleModeEnabled = shuffleEnabled
+                    // sleepDeadlineEpochMs stays null: VM-owned, never clobbered here
+                )
+            }
         }
     }
 
@@ -1742,35 +1934,75 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
         return emptyList()
     }
 
-    private suspend fun resolveQueueTracks(
+    /** E2: a saved-queue entry that resolved to a live, readable track. */
+    private data class ResolvedQueueEntry(val savedIndex: Int, val track: MusicTrack)
+
+    private suspend fun resolveSavedQueue(
         saved: List<Triple<String, String?, String?>>
-    ): List<MediaItem> {
+    ): List<ResolvedQueueEntry> {
         if (saved.isEmpty()) return emptyList()
         // Permission gone (auto-revoke / reboot): every content:// will throw
         // IO_NO_PERMISSION. Return empty fast so callers fall back to a clear
         // "grant permission" state instead of feeding a queue of dead items that
         // error-skip one by one and look "blocked".
         if (!musicRepository.hasAudioPermission()) {
-            Log.w("MusicPlayerService", "resolveQueueTracks: no audio permission, skipping resolve")
+            Log.w("MusicPlayerService", "resolveSavedQueue: no audio permission, skipping resolve")
             return emptyList()
         }
-        val resolved = mutableListOf<MediaItem>()
+        val resolved = mutableListOf<ResolvedQueueEntry>()
         var missing = 0
         var unreadable = 0
-        for ((uri, stableId, sourceUrl) in saved) {
+        saved.forEachIndexed { index, (uri, stableId, sourceUrl) ->
             val track = musicRepository.resolveTrackForPlayback(uri, sourceUrl, stableId)
-            if (track != null) {
-                if (isTrackReadable(track.uri, track.path)) {
-                    resolved.add(track.toMediaItem())
-                } else {
-                    unreadable++
-                }
-            } else missing++
+            when {
+                track == null -> missing++
+                // E2: tombstoned rows are not playable restore targets; a later
+                // scan resurrects them, restore picks the nearest survivor.
+                track.deletedAtMs > 0L -> missing++
+                isTrackReadable(track.uri, track.path) -> resolved.add(ResolvedQueueEntry(index, track))
+                else -> unreadable++
+            }
         }
         if (missing > 0 || unreadable > 0) {
-            Log.w("MusicPlayerService", "restore resolved ${resolved.size}/${saved.size} (pruned $missing deleted, $unreadable unreadable)")
+            Log.w("MusicPlayerService", "restore resolved ${resolved.size}/${saved.size} (pruned $missing deleted/tombstoned, $unreadable unreadable)")
         }
         return resolved
+    }
+
+    /** Saved-queue index of the current-track triple, or -1 (legacy saves). */
+    private fun savedIndexOfCurrent(
+        saved: List<Triple<String, String?, String?>>,
+        uri: String?,
+        stableId: String?,
+        sourceUrl: String?
+    ): Int = saved.indexOfFirst { (entryUri, entryStableId, entrySourceUrl) ->
+        entryUri == uri ||
+            (!stableId.isNullOrBlank() && entryStableId == stableId) ||
+            (!sourceUrl.isNullOrBlank() && entrySourceUrl == sourceUrl)
+    }
+
+    /**
+     * Start index into [resolved] for the saved current position: exact track
+     * first, else the nearest surviving entry after the saved index, else the
+     * nearest before it, else the first resolved entry.
+     */
+    private fun nearestResolvedIndex(
+        resolved: List<ResolvedQueueEntry>,
+        savedIndex: Int,
+        currentTrack: MusicTrack?
+    ): Int {
+        if (resolved.isEmpty()) return -1
+        if (currentTrack != null) {
+            val exact = resolved.indexOfFirst { it.track.uri == currentTrack.uri }
+            if (exact >= 0) return exact
+        }
+        if (savedIndex >= 0) {
+            val after = resolved.indexOfFirst { it.savedIndex > savedIndex }
+            if (after >= 0) return after
+            val before = resolved.indexOfLast { it.savedIndex < savedIndex }
+            if (before >= 0) return before
+        }
+        return 0
     }
 
     /** Best-effort readability probe: content:// via fd, file via exists+canRead. http(s) assumed readable. */
@@ -1818,14 +2050,28 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
             val uri = settingsRepository.musicLastPlayedUri.first()
             val position = settingsRepository.musicLastPlayedPosition.first().coerceAtLeast(0L)
             val queueJson = settingsRepository.musicLastPlayedQueue.first()
+            val savedStableId = settingsRepository.musicLastPlayedStableId.first()
+            val savedSourceUrl = settingsRepository.musicLastPlayedSourceUrl.first()
+            val savedRepeatMode = settingsRepository.musicRepeatMode.first()
+            val savedShuffleEnabled = settingsRepository.musicShuffleModeEnabled.first()
+            val sleepDeadlineMs = settingsRepository.musicSleepDeadlineEpochMs.first()
+            val nowEpochMs = System.currentTimeMillis()
+            val sleepExpired = sleepDeadlineMs > 0L && nowEpochMs >= sleepDeadlineMs
+            if (sleepExpired) {
+                // The sleep timer fired while the process was dead: honor it by
+                // not autoplaying, and clear the stale deadline.
+                runCatching { settingsRepository.setMusicSleepDeadlineEpochMs(0L) }
+            }
 
             if (uri != null) {
-                // Resolve the last track itself with stable fallbacks first so we
-                // always have at least one playable item even if the queue is stale.
-                val lastTrack = musicRepository.getTrackByUri(uri)
-                    ?: musicRepository.getTrackBySourceUrl(uri)
+                // E2 v2: resolve the current track by its full triple
+                // (uri -> sourceUrl -> stableId) so re-indexed rows re-anchor.
+                val lastTrack = musicRepository.resolveTrackForPlayback(uri, savedSourceUrl, savedStableId)
+                    ?.takeIf { it.deletedAtMs == 0L }
                 val saved = readPersistedQueue(queueJson)
-                var items = resolveQueueTracks(saved)
+                val resolved = resolveSavedQueue(saved)
+                var items = resolved.map { it.track.toMediaItem() }
+                var currentResolved: ResolvedQueueEntry? = null
                 if (items.isEmpty() && lastTrack != null) {
                     items = mutableListOf(lastTrack.toMediaItem())
                 }
@@ -1836,7 +2082,8 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
                     // If the library itself is empty (fresh install / permission
                     // revoked), stay empty silently — nothing to play.
                     val fallback = runCatching {
-                        musicRepository.getAllTracksSyncForBackfill().firstOrNull()
+                        musicRepository.getAllTracksSyncForBackfill()
+                            .firstOrNull { it.deletedAtMs == 0L }
                     }.getOrNull()
                     if (fallback != null) {
                         Log.w("MusicPlayerService", "restore queue empty, falling back to most recent library track")
@@ -1848,28 +2095,42 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
                     return@launch
                 }
 
-                val safePosition = position
+                val savedIndex = savedIndexOfCurrent(saved, uri, savedStableId, savedSourceUrl)
+                val rawStartIndex = if (resolved.isNotEmpty()) {
+                    nearestResolvedIndex(resolved, savedIndex, lastTrack)
+                } else {
+                    items.indexOfFirst { it.mediaId == (lastTrack?.uri ?: uri) }.coerceAtLeast(0)
+                }
+                val startIndex = rawStartIndex.coerceIn(0, items.size - 1)
+                currentResolved = resolved.getOrNull(startIndex)
+                val startTrack = currentResolved?.track ?: lastTrack
+                val safePosition = restoredStartPositionMs(
+                    savedPositionMs = position,
+                    savedUri = uri,
+                    startTrackUri = startTrack?.uri,
+                    startTrackDurationMs = startTrack?.duration ?: 0L,
+                    fallbackTrackUri = lastTrack?.uri,
+                )
+                val effectiveAutoPlay = autoPlay && !sleepExpired
                 withContext(Dispatchers.Main) {
                     runCatching {
-                        var startIndex = items.indexOfFirst { it.mediaId == uri }.coerceAtLeast(0)
-                        // If the exact URI is gone (re-index), the resolved list
-                        // holds the same song under a new URI — anchor on the
-                        // last track's current URI instead of index 0 guess.
-                        if (startIndex == 0 && lastTrack != null && items.none { it.mediaId == uri }) {
-                            startIndex = items.indexOfFirst { it.mediaId == lastTrack.uri }.coerceAtLeast(0)
-                        }
-                        startIndex = startIndex.coerceIn(0, items.size - 1)
                         // Don't clobber a queue the user just built while we
                         // were resolving (tap raced restore): if the player
                         // gained items meanwhile, keep them.
                         if (player.mediaItemCount != 0) {
                             Log.w("MusicPlayerService", "restore skipped: player gained queue during resolve")
-                            if (autoPlay && !player.isPlaying) player.play()
+                            if (effectiveAutoPlay && !player.isPlaying) player.play()
+                            scheduleFutureSleepDeadline(sleepDeadlineMs, nowEpochMs)
                             return@withContext
                         }
+                        runCatching { player.repeatMode = savedRepeatMode }
+                        runCatching { player.shuffleModeEnabled = savedShuffleEnabled }
                         player.setMediaItems(items, startIndex, safePosition)
                         player.prepare()
-                        if (autoPlay) player.play()
+                        if (effectiveAutoPlay) player.play()
+                        // Future sleep deadline survives restore: enforce it here
+                        // (the VM job that set it may be gone with its process).
+                        scheduleFutureSleepDeadline(sleepDeadlineMs, nowEpochMs)
                     }.onFailure {
                         Log.e("MusicPlayerService", "restorePlaybackState failed", it)
                     }
@@ -2070,9 +2331,20 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
                             )
                         ).toJson(entries)
                     }.getOrNull()
+                    val extras = item.mediaMetadata.extras
+                    val repeatMode = try { player.repeatMode } catch (_: Exception) { null }
+                    val shuffleEnabled = try { player.shuffleModeEnabled } catch (_: Exception) { null }
                     kotlinx.coroutines.runBlocking {
                         kotlinx.coroutines.withTimeoutOrNull(1_500L) {
-                            settingsRepository.setMusicLastPlayedState(uri, pos, queueJson)
+                            settingsRepository.setMusicLastPlayedState(
+                                uri = uri,
+                                position = pos,
+                                queue = queueJson,
+                                stableId = extras?.getString("stable_id"),
+                                sourceUrl = extras?.getString("source_url"),
+                                repeatMode = repeatMode,
+                                shuffleModeEnabled = shuffleEnabled
+                            )
                         }
                     }
                 }
@@ -2094,15 +2366,41 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(FGS_NOTIFICATION_ID)
         }
-        // Credit the final seconds before the scope dies.
+        // Credit the final seconds + final play count before the scope dies.
         listenSessionJob?.cancel()
         listenSessionJob = null
         runCatching { flushListenTimeBlocking() }
+        runCatching { settlePlayCountBlocking() }
+        sleepDeadlineJob?.cancel()
         serviceScope.cancel()
         mediaSession?.run {
             release()
             mediaSession = null
         }
         super.onDestroy()
+    }
+}
+
+/**
+ * Start position for a restored/resumed queue. The saved position belongs to
+ * the saved current track (identified by [savedUri], or by its triple-resolved
+ * re-indexed row [fallbackTrackUri]): when the resolved start track is a
+ * different track, the position must reset to 0 instead of landing mid-song
+ * in the wrong track. Same track: clamp to its known duration as before.
+ */
+internal fun restoredStartPositionMs(
+    savedPositionMs: Long,
+    savedUri: String?,
+    startTrackUri: String?,
+    startTrackDurationMs: Long,
+    fallbackTrackUri: String?,
+): Long {
+    val isSavedTrack = startTrackUri != null &&
+        (startTrackUri == savedUri || (fallbackTrackUri != null && startTrackUri == fallbackTrackUri))
+    if (!isSavedTrack) return 0L
+    return if (startTrackDurationMs > 0L) {
+        savedPositionMs.coerceIn(0L, startTrackDurationMs)
+    } else {
+        savedPositionMs.coerceAtLeast(0L)
     }
 }

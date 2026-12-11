@@ -488,6 +488,12 @@ class SettingsRepository @Inject constructor(
     private val MUSIC_LAST_PLAYED_URI = stringPreferencesKey("music_last_played_uri")
     private val MUSIC_LAST_PLAYED_POSITION = longPreferencesKey("music_last_played_position")
     private val MUSIC_LAST_PLAYED_QUEUE = stringPreferencesKey("music_last_played_queue") // JSON array of URIs
+    // E2 playback persistence v2: current-track triple + repeat/shuffle/sleep.
+    private val MUSIC_LAST_PLAYED_STABLE_ID = stringPreferencesKey("music_last_played_stable_id")
+    private val MUSIC_LAST_PLAYED_SOURCE_URL = stringPreferencesKey("music_last_played_source_url")
+    private val MUSIC_REPEAT_MODE = intPreferencesKey("music_repeat_mode") // ExoPlayer REPEAT_MODE_*
+    private val MUSIC_SHUFFLE_MODE_ENABLED = booleanPreferencesKey("music_shuffle_mode_enabled")
+    private val MUSIC_SLEEP_DEADLINE_EPOCH_MS = longPreferencesKey("music_sleep_deadline_epoch_ms") // 0 = none
 
     // Performance Mode
     private val PERFORMANCE_MODE = booleanPreferencesKey("performance_mode")
@@ -662,6 +668,14 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setCaffeinateAutoStopMins(mins: Int) {
         dataStore.edit { it[CAFFEINATE_AUTOSTOP_MINS] = mins }
+    }
+
+    /** Atomic pair write so a timed start never lands enabled-with-stale-mins. */
+    suspend fun setCaffeinateAutoStop(enabled: Boolean, mins: Int) {
+        dataStore.edit {
+            it[CAFFEINATE_AUTOSTOP_ENABLED] = enabled
+            it[CAFFEINATE_AUTOSTOP_MINS] = mins
+        }
     }
 
     suspend fun setCaffeinateEverything(enabled: Boolean) {
@@ -1133,6 +1147,11 @@ class SettingsRepository @Inject constructor(
     val musicLastPlayedUri: Flow<String?> = dataStore.data.map { it[MUSIC_LAST_PLAYED_URI] }
     val musicLastPlayedPosition: Flow<Long> = dataStore.data.map { it[MUSIC_LAST_PLAYED_POSITION] ?: 0L }
     val musicLastPlayedQueue: Flow<String?> = dataStore.data.map { it[MUSIC_LAST_PLAYED_QUEUE] }
+    val musicLastPlayedStableId: Flow<String?> = dataStore.data.map { it[MUSIC_LAST_PLAYED_STABLE_ID] }
+    val musicLastPlayedSourceUrl: Flow<String?> = dataStore.data.map { it[MUSIC_LAST_PLAYED_SOURCE_URL] }
+    val musicRepeatMode: Flow<Int> = dataStore.data.map { it[MUSIC_REPEAT_MODE] ?: 0 }
+    val musicShuffleModeEnabled: Flow<Boolean> = dataStore.data.map { it[MUSIC_SHUFFLE_MODE_ENABLED] ?: false }
+    val musicSleepDeadlineEpochMs: Flow<Long> = dataStore.data.map { it[MUSIC_SLEEP_DEADLINE_EPOCH_MS] ?: 0L }
     val musicCustomEqualizer: Flow<String> = dataStore.data.map { it[MUSIC_CUSTOM_EQUALIZER] ?: "" }
 
     val performanceMode: Flow<Boolean> = dataStore.data.map { it[PERFORMANCE_MODE] ?: false }
@@ -1849,12 +1868,39 @@ class SettingsRepository @Inject constructor(
     suspend fun setMusicVisualizerSensitivity(sensitivity: Float) { dataStore.edit { it[MUSIC_VISUALIZER_SENSITIVITY] = sensitivity } }
     suspend fun setMusicVisualizerAutoSensitivity(enabled: Boolean) { dataStore.edit { it[MUSIC_VISUALIZER_AUTO_SENSITIVITY] = enabled } }
     suspend fun setMusicSleepTimerLastCustomMinutes(minutes: Int) { dataStore.edit { it[MUSIC_SLEEP_TIMER_LAST_CUSTOM_MINUTES] = minutes } }
-    suspend fun setMusicLastPlayedState(uri: String?, position: Long, queue: String? = null) {
+    suspend fun setMusicLastPlayedState(
+        uri: String?,
+        position: Long,
+        queue: String? = null,
+        stableId: String? = null,
+        sourceUrl: String? = null,
+        repeatMode: Int? = null,
+        shuffleModeEnabled: Boolean? = null,
+        sleepDeadlineEpochMs: Long? = null
+    ) {
+        // E2 v2: ONE edit for the whole checkpoint. Null triple parts remove
+        // their key (the current track genuinely has none); null repeat/shuffle/
+        // sleep params leave the stored value untouched so legacy callers and
+        // the VM-owned sleep deadline are never clobbered by a checkpoint.
         dataStore.edit {
             if (uri == null) it.remove(MUSIC_LAST_PLAYED_URI) else it[MUSIC_LAST_PLAYED_URI] = uri
             it[MUSIC_LAST_PLAYED_POSITION] = position
             if (queue == null) it.remove(MUSIC_LAST_PLAYED_QUEUE) else it[MUSIC_LAST_PLAYED_QUEUE] = queue
+            if (stableId == null) it.remove(MUSIC_LAST_PLAYED_STABLE_ID) else it[MUSIC_LAST_PLAYED_STABLE_ID] = stableId
+            if (sourceUrl == null) it.remove(MUSIC_LAST_PLAYED_SOURCE_URL) else it[MUSIC_LAST_PLAYED_SOURCE_URL] = sourceUrl
+            repeatMode?.let { mode -> it[MUSIC_REPEAT_MODE] = mode }
+            shuffleModeEnabled?.let { enabled -> it[MUSIC_SHUFFLE_MODE_ENABLED] = enabled }
+            sleepDeadlineEpochMs?.let { deadline -> it[MUSIC_SLEEP_DEADLINE_EPOCH_MS] = deadline }
         }
+    }
+    suspend fun setMusicPlaybackModes(repeatMode: Int, shuffleModeEnabled: Boolean) {
+        dataStore.edit {
+            it[MUSIC_REPEAT_MODE] = repeatMode
+            it[MUSIC_SHUFFLE_MODE_ENABLED] = shuffleModeEnabled
+        }
+    }
+    suspend fun setMusicSleepDeadlineEpochMs(deadlineEpochMs: Long) {
+        dataStore.edit { it[MUSIC_SLEEP_DEADLINE_EPOCH_MS] = deadlineEpochMs.coerceAtLeast(0L) }
     }
     suspend fun setMusicCustomEqualizer(data: String) { dataStore.edit { it[MUSIC_CUSTOM_EQUALIZER] = data } }
 

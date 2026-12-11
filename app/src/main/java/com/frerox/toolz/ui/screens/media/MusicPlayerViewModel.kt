@@ -275,24 +275,25 @@ class MusicPlayerViewModel @Inject constructor(
                         thumbnailUri = metadata?.artworkUri?.toString() ?: "",
                         sourceUrl = sourceUrl,
                         lastPlayed = System.currentTimeMillis(),
-                        stableId = (sourceUrl ?: ephUri).hashCode().toString() + "_" + ephTitle.hashCode()
+                        stableId = (sourceUrl ?: ephUri).hashCode().toString() + "_" + ephTitle.hashCode(),
+                        lastSeenMs = System.currentTimeMillis()
                     )
                     repository.insertTrack(track)
                 } else if (track != null) {
-                    val updated = track.copy(
-                        lastPlayed = System.currentTimeMillis(),
-                        duration = if (player.duration > 0 && track.duration <= 0)
-                            player.duration else track.duration
-                    )
-                    repository.updateTrack(updated)
-                    track = updated
+                    // E2: no whole-row snapshot write and no play counting here —
+                    // the service counts plays by heard-time on transition and
+                    // its atomic increment sets lastPlayed. Only backfill a
+                    // still-unknown duration (in-memory copy for the UI state).
+                    if (player.duration > 0 && track.duration <= 0) {
+                        repository.backfillTrackDuration(track.uri, player.duration)
+                        track = track.copy(duration = player.duration)
+                    }
                 }
 
                 val dur = player.duration.coerceAtLeast(0L)
                 _uiState.update { it.copy(currentTrack = track, duration = dur) }
                 playbackTransport.updateDuration(dur)
 
-                if (track != null) repository.incrementPlayCount(track)
                 queueManager.updateQueue()
             }
         }
@@ -312,7 +313,7 @@ class MusicPlayerViewModel @Inject constructor(
                     val currentTrack = _uiState.value.currentTrack
                     if (currentTrack != null && dur > 0 && currentTrack.duration <= 0) {
                         val updated = currentTrack.copy(duration = dur)
-                        viewModelScope.launch { repository.updateTrack(updated) }
+                        viewModelScope.launch { repository.backfillTrackDuration(currentTrack.uri, dur) }
                         _uiState.update { it.copy(currentTrack = updated) }
                     }
 
@@ -1919,7 +1920,7 @@ class MusicPlayerViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val clamped = offsetMs.coerceIn(-2000L, 2000L)
-            repository.updateTrack(track.copy(lrcOffsetMs = clamped))
+            repository.setLrcOffset(track.uri, clamped)
             // also update uiState currentTrack if same
             _uiState.update { s -> if (s.currentTrack?.uri == track.uri) s.copy(currentTrack = s.currentTrack?.copy(lrcOffsetMs = clamped)) else s }
             hapticTick()
@@ -1940,6 +1941,15 @@ class MusicPlayerViewModel @Inject constructor(
             return
         }
         sleepTimerManager.setSleepTimer(minutes)
+        // E2: persist the deadline so it survives process death — the service
+        // enforces/clears it on restore; playback checkpoints never clobber it.
+        viewModelScope.launch {
+            runCatching {
+                settingsRepository.setMusicSleepDeadlineEpochMs(
+                    if (minutes == null) 0L else System.currentTimeMillis() + minutes * 60_000L
+                )
+            }
+        }
     }
 
     fun toggleSleepTimerDialog() = sleepTimerManager.toggleSleepTimerDialog()
