@@ -41,6 +41,8 @@ import com.frerox.toolz.ui.theme.LocalPerformanceMode
 fun StaggeredEntrance(
     index: Int,
     modifier: Modifier = Modifier,
+    delayMillis: Long = 0,
+    started: Boolean = true,
     spatialOffset: IntOffset = IntOffset(0, 32),
     enter: EnterTransition = fadeIn(
         animationSpec = spring(
@@ -70,15 +72,20 @@ fun StaggeredEntrance(
     content: @Composable () -> Unit,
 ) {
     val performanceMode = LocalPerformanceMode.current
+    // Hoisted above the performance branch: toggling performance mode must
+    // not remount this state, or the whole page replays its entrance.
+    val visibleState = remember { MutableTransitionState(false) }
     if (performanceMode) {
+        LaunchedEffect(started) { if (started) visibleState.targetState = true }
         Box(modifier = modifier) { content() }
         return
     }
 
-    val visibleState = remember { MutableTransitionState(false) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(started) {
+        if (!started) return@LaunchedEffect
         // Add a small initial delay for the first item to let the layout settle
         if (index == 0) kotlinx.coroutines.delay(50)
+        if (delayMillis > 0) kotlinx.coroutines.delay(delayMillis)
         visibleState.targetState = true
     }
 

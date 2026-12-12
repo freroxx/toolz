@@ -37,7 +37,6 @@ import com.frerox.toolz.data.skin.IconCatalog
 import com.frerox.toolz.data.skin.LegacySkins
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ExtraLargeExpressiveShape
-import com.frerox.toolz.ui.components.StaggeredEntrance
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzMarkThemed
 import com.frerox.toolz.ui.components.fadingEdges
@@ -56,6 +55,7 @@ fun StyleStep(
     onIconFollowChange: (Boolean) -> Unit,
     onSkinApply: (com.frerox.toolz.data.skin.SkinDto) -> Unit,
     onNext: () -> Unit,
+    started: Boolean = true,
 ) {
     val scroll = rememberScrollState()
     val scheme = MaterialTheme.colorScheme
@@ -65,25 +65,30 @@ fun StyleStep(
         else -> androidx.compose.foundation.isSystemInDarkTheme()
     }
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp).verticalScroll(scroll).fadingEdges(top = 12.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
-        StaggeredEntrance(index = 0) {
+        OnboardingEntrance(started = started, index = 0) {
             SectionHeader(eyebrow = stringResource(R.string.st_AppSkin_ob_eyebrow), title = stringResource(R.string.st_AppSkin_ob_style_title))
         }
         Spacer(Modifier.height(8.dp))
-        StaggeredEntrance(index = 1) {
+        OnboardingEntrance(started = started, index = 1) {
             Text(
                 stringResource(R.string.st_AppSkin_ob_style_desc),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         Spacer(Modifier.height(20.dp))
-        StaggeredEntrance(index = 2) {
-            ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scroll)
+                .fadingEdges(scroll, top = 16.dp, bottom = 24.dp),
+        ) {
+        OnboardingEntrance(started = started, index = 2) {
+            ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     CardEyebrow(stringResource(R.string.st_AppSkin_header_app_icon))
                     LazyRow(
@@ -151,8 +156,8 @@ fun StyleStep(
             }
         }
         Spacer(Modifier.height(16.dp))
-        StaggeredEntrance(index = 3) {
-            ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+        OnboardingEntrance(started = started, index = 3) {
+            ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CardEyebrow(stringResource(R.string.st_AppSkin_ob_skins_count, LegacySkins.ALL.size))
                     LegacySkins.ALL.take(4).forEach { skin ->
@@ -194,11 +199,11 @@ fun StyleStep(
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
-        StaggeredEntrance(index = 4) {
-            ToolzExpressiveButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(60.dp), shape = ExtraLargeExpressiveShape) {
-                Text(stringResource(R.string.st_Whisper_Onboarding_Next), fontWeight = FontWeight.SemiBold)
-            }
         }
+        Spacer(Modifier.height(16.dp))
+        OnboardingFooterButton(
+            label = stringResource(R.string.st_Onboarding_Continue),
+            onClick = onNext,
+        )
     }
 }

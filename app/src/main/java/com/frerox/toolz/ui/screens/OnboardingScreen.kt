@@ -45,14 +45,17 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -63,11 +66,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -161,6 +169,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -184,6 +193,7 @@ import com.frerox.toolz.ui.components.MediumExpressiveShape
 import com.frerox.toolz.ui.components.SmallExpressiveShape
 import com.frerox.toolz.ui.components.SquircleShape
 import com.frerox.toolz.ui.components.StaggeredEntrance
+import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.ToolzConnectedButtonGroup
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
@@ -236,21 +246,35 @@ fun OnboardingScreen(
     var showIconRestartDialog by remember { mutableStateOf(false) }
     var isFinishing by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val reducedMotion = com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled()
 
+    // The footer button already vibrates on press; vibrating here too made
+    // every Continue tap buzz twice (three times in Liquid Glass mode).
+    val pagerSpring = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMedium,
+    )
     val goNext: () -> Unit = {
-        vibrationManager?.vibrateClick()
         scope.launch {
-            if (pagerState.currentPage < pageCount - 1) {
-                pagerState.animateScrollToPage(pagerState.currentPage + 1)
-            }
+            if (pagerState.isScrollInProgress) return@launch
+            val target = (pagerState.currentPage + 1).coerceAtMost(pageCount - 1)
+            if (target == pagerState.currentPage) return@launch
+            if (reducedMotion) pagerState.scrollToPage(target)
+            else pagerState.animateScrollToPage(target, animationSpec = pagerSpring)
         }
     }
     val goPrev: () -> Unit = {
-        vibrationManager?.vibrateClick()
-        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+        scope.launch {
+            if (pagerState.isScrollInProgress) return@launch
+            val target = (pagerState.currentPage - 1).coerceAtLeast(0)
+            if (target == pagerState.currentPage) return@launch
+            if (reducedMotion) pagerState.scrollToPage(target)
+            else pagerState.animateScrollToPage(target, animationSpec = pagerSpring)
+        }
     }
 
     BackHandler(enabled = pagerState.currentPage > 0 && !isFinishing) {
+        vibrationManager?.vibrateClick()
         goPrev()
     }
 
@@ -262,12 +286,13 @@ fun OnboardingScreen(
 
     // Live personalization score — a small, honest signal of how "set up" the
     // experience will feel, without gating anything. Purely informative.
+    // Counts real choices only (name, AI key, deep access, language, news);
+    // the notification preference defaults on and would pad the score.
     val setupScore = remember(uiState) {
         var total = 0
         var done = 0
         total++; if (uiState.name.isNotBlank()) done++
         total++; if (uiState.groqApiKey.isNotBlank()) done++
-        total++; if (uiState.notificationsEnabled) done++
         total++; if (uiState.shizukuAuthorized) done++
         total++; if (uiState.appLanguage.isNotBlank()) done++
         total++; if (uiState.newsEnabled) done++
@@ -278,7 +303,7 @@ fun OnboardingScreen(
         darkTheme = isDark,
         dynamicColor = uiState.dynamicColor,
         backgroundGradientEnabled = uiState.backgroundGradient,
-        performanceMode = uiState.performanceMode,
+        performanceMode = uiState.performanceMode || reducedMotion,
         liquidGlassModeEnabled = uiState.liquidGlassEnabled,
     ) {
         val onboardingBackdrop = rememberLayerBackdrop()
@@ -312,16 +337,10 @@ fun OnboardingScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AnimatedVisibility(
+                        OnboardingBackButton(
                             visible = pagerState.currentPage > 0,
-                            enter = scaleIn(ExpressiveSpring) + fadeIn(),
-                            exit = scaleOut() + fadeOut()
-                        ) {
-                            IconButton(onClick = goPrev) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.st_OnboardingScreen_4f2d))
-                            }
-                        }
-                        if (pagerState.currentPage == 0) Spacer(modifier = Modifier.width(48.dp))
+                            onClick = goPrev,
+                        )
 
                         // Step progress: expressive morphing pills
                         Row(
@@ -331,23 +350,38 @@ fun OnboardingScreen(
                             repeat(pageCount) { index ->
                                 val isActive = index == pagerState.currentPage
                                 val isPast = index < pagerState.currentPage
-                                val dotWidth by animateDpAsState(
-                                    targetValue = if (isActive) 28.dp else 8.dp,
-                                    animationSpec = ExpressiveSpringDp,
-                                    label = "dot_width"
+                                // Fixed 28dp slot per dot; only the inner pill
+                                // scales, so the header never reflows.
+                                val dotFraction by animateFloatAsState(
+                                    targetValue = if (isActive) 1f else 8f / 28f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                    label = "dot_fraction"
                                 )
-                                val color = when {
+                                val targetColor = when {
                                     isActive -> MaterialTheme.colorScheme.primary
                                     isPast -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
                                     else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .height(8.dp)
-                                        .width(dotWidth)
-                                        .clip(CircleShape)
-                                        .background(color)
+                                val color by androidx.compose.animation.animateColorAsState(
+                                    targetValue = targetColor,
+                                    animationSpec = tween(200),
+                                    label = "dot_color"
                                 )
+                                Box(
+                                    modifier = Modifier.width(28.dp).height(8.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(dotFraction)
+                                            .height(8.dp)
+                                            .clip(CircleShape)
+                                            .background(color)
+                                    )
+                                }
                             }
                         }
 
@@ -360,14 +394,19 @@ fun OnboardingScreen(
                     HorizontalPager(
                         state = pagerState,
                         modifier = Modifier.weight(1f),
+                        beyondViewportPageCount = 1,
                         userScrollEnabled = false
                     ) { targetPage ->
+                        // Entrances wait for their page to become current, so
+                        // the pre-composed neighbour does not play unseen.
+                        val isActivePage = pagerState.currentPage == targetPage
                         when (targetPage) {
-                            0 -> WelcomeStep(onNext = goNext)
+                            0 -> WelcomeStep(onNext = goNext, started = isActivePage)
                             1 -> UpdateStep(
                                 state = uiState.updateState,
                                 onCheck = viewModel::checkForUpdates,
-                                onNext = goNext
+                                onNext = goNext,
+                                started = isActivePage
                             )
                             2 -> PersonaStep(
                                 name = uiState.name,
@@ -380,31 +419,29 @@ fun OnboardingScreen(
                                 onDynamicColorChange = viewModel::updateDynamicColor,
                                 onGradientChange = viewModel::updateGradient,
                                 onLiquidGlassChange = viewModel::updateLiquidGlass,
-                                onNext = goNext
+                                onNext = goNext,
+                                started = isActivePage
                             )
                             3 -> SystemStep(
                                 specs = uiState.deviceSpecs,
                                 performanceMode = uiState.performanceMode,
                                 onPerformanceModeChange = viewModel::updatePerformanceMode,
-                                onNext = goNext
+                                onNext = goNext,
+                                started = isActivePage
                             )
                             4 -> IntelligenceStep(
                                 apiKey = uiState.groqApiKey,
                                 onApiKeyChange = viewModel::updateGroqKey,
-                                onNext = goNext
+                                onNext = goNext,
+                                started = isActivePage
                             )
                             5 -> AccessStep(
-                                notificationsEnabled = uiState.notificationsEnabled,
-                                backgroundNotificationsEnabled = uiState.backgroundNotificationsEnabled,
                                 vaultEnabled = uiState.vaultEnabled,
-                                whisperNotificationsEnabled = uiState.whisperNotificationsEnabled,
                                 shizukuAuthorized = uiState.shizukuAuthorized,
-                                onNotificationsChange = viewModel::updateNotifications,
-                                onBackgroundNotificationsChange = viewModel::updateBackgroundNotifications,
                                 onVaultChange = viewModel::updateVault,
-                                onWhisperNotificationsChange = viewModel::updateWhisperNotifications,
                                 refreshShizuku = viewModel::refreshShizukuStatus,
-                                onNext = goNext
+                                onNext = goNext,
+                                started = isActivePage
                             )
                             6 -> PreferencesStep(
                                 state = uiState,
@@ -419,11 +456,13 @@ fun OnboardingScreen(
                                 onMusicAiChange = viewModel::updateMusicAi,
                                 onNotificationsChange = viewModel::updateNotifications,
                                 onWhisperNotificationsChange = viewModel::updateWhisperNotifications,
+                                onBackgroundNotificationsChange = viewModel::updateBackgroundNotifications,
                                 onHapticChange = viewModel::updateHapticFeedback,
                                 onToolzPillChange = viewModel::updateShowToolzPill,
                                 onNewsChange = viewModel::updateNewsEnabled,
                                 onNewsNotificationsChange = viewModel::updateNewsNotifications,
-                                onNext = goNext
+                                onNext = goNext,
+                                started = isActivePage
                             )
                             7 -> StyleStep(
                                 state = uiState,
@@ -432,15 +471,18 @@ fun OnboardingScreen(
                                 onIconAdaptChange = viewModel::updateIconAdaptTheme,
                                 onIconFollowChange = viewModel::updateIconFollowDynamic,
                                 onSkinApply = viewModel::applySkinPreset,
-                                onNext = goNext
+                                onNext = goNext,
+                                started = isActivePage
                             )
                             8 -> LanguageStep(
                                 selected = uiState.appLanguage,
                                 onLanguageChange = viewModel::updateAppLanguage,
-                                onNext = goNext
+                                onNext = goNext,
+                                started = isActivePage
                             )
                             9 -> ReadyStep(
                                 state = uiState,
+                                started = isActivePage,
                                 onComplete = {
                                     vibrationManager?.vibrateSuccess()
                                     val iconChanged = uiState.iconPresetId != IconCatalog.DEFAULT_ID ||
@@ -539,11 +581,38 @@ fun OnboardingScreen(
 // AI key, notifications, deep access). Replaces the old plain "skip" icon
 // with something that actually communicates value.
 
+// Fixed 48dp slot: the button fades/scales inside it instead of the header
+// gaining or losing a child (and jumping) mid-animation.
+@Composable
+private fun OnboardingBackButton(visible: Boolean, onClick: () -> Unit) {
+    Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = scaleIn(
+                initialScale = 0.7f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+            ) + fadeIn(tween(160)),
+            exit = scaleOut(
+                targetScale = 0.7f,
+                animationSpec = tween(160),
+            ) + fadeOut(tween(160))
+        ) {
+            IconButton(onClick = onClick) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.st_OnboardingScreen_4f2d))
+            }
+        }
+    }
+}
+
 @Composable
 private fun SetupScoreBadge(progress: Float, onClick: () -> Unit) {
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
-        animationSpec = ExpressiveSpring,
+        // Bouncy spring overshot past 100% (arc >360°, label reading 104).
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
         label = "setup_score"
     )
     val trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
@@ -575,13 +644,13 @@ private fun SetupScoreBadge(progress: Float, onClick: () -> Unit) {
                     drawArc(
                         color = progressColor,
                         startAngle = -90f,
-                        sweepAngle = 360f * animatedProgress,
+                        sweepAngle = 360f * animatedProgress.coerceIn(0f, 1f),
                         useCenter = false,
                         style = Stroke(width = stroke, cap = StrokeCap.Round)
                     )
                 }
                 Text(
-                    "${(animatedProgress * 100).toInt()}",
+                    "${(animatedProgress.coerceIn(0f, 1f) * 100).toInt()}",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -594,16 +663,15 @@ private fun SetupScoreBadge(progress: Float, onClick: () -> Unit) {
 // ── Step 0: Welcome ──────────────────────────────────────────────────────────
 
 @Composable
-fun WelcomeStep(onNext: () -> Unit) {
+fun WelcomeStep(onNext: () -> Unit, started: Boolean = true) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 28.dp, vertical = 24.dp),
+            .padding(horizontal = 28.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
     ) {
-        StaggeredEntrance(index = 0) {
+        CenteredScrollContent(modifier = Modifier.weight(1f)) {
+        OnboardingEntrance(started = started, index = 0) {
             CurrentToolzMark(
                 modifier = Modifier
                     .size(108.dp)
@@ -613,7 +681,7 @@ fun WelcomeStep(onNext: () -> Unit) {
 
         Spacer(Modifier.height(24.dp))
 
-        StaggeredEntrance(index = 1) {
+        OnboardingEntrance(started = started, index = 1) {
             Text(
                 stringResource(R.string.st_OnboardingScreen_e5f6),
                 style = MaterialTheme.typography.displaySmall,
@@ -624,7 +692,7 @@ fun WelcomeStep(onNext: () -> Unit) {
 
         Spacer(Modifier.height(8.dp))
 
-        StaggeredEntrance(index = 2) {
+        OnboardingEntrance(started = started, index = 2) {
             Text(
                 stringResource(R.string.st_Onboarding_Welcome_Subtitle),
                 style = MaterialTheme.typography.titleMedium,
@@ -635,8 +703,8 @@ fun WelcomeStep(onNext: () -> Unit) {
 
         Spacer(Modifier.height(32.dp))
 
-        StaggeredEntrance(index = 3) {
-            ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+        OnboardingEntrance(started = started, index = 3) {
+            ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -660,19 +728,13 @@ fun WelcomeStep(onNext: () -> Unit) {
             }
         }
 
-        Spacer(Modifier.height(32.dp))
-
-        StaggeredEntrance(index = 4) {
-            ToolzExpressiveButton(
-                onClick = onNext,
-                modifier = Modifier.fillMaxWidth().height(64.dp),
-                shape = ExtraLargeExpressiveShape
-            ) {
-                Text(stringResource(R.string.st_Onboarding_Welcome_Setup), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                Spacer(Modifier.width(10.dp))
-                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, modifier = Modifier.size(20.dp))
-            }
         }
+        Spacer(Modifier.height(20.dp))
+        OnboardingFooterButton(
+            label = stringResource(R.string.st_Onboarding_Welcome_Setup),
+            onClick = onNext,
+            trailingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
+        )
     }
 }
 
@@ -722,7 +784,8 @@ private fun WelcomePillarRow(
 fun UpdateStep(
     state: UpdateCheckResult?,
     onCheck: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    started: Boolean = true
 ) {
     LaunchedEffect(Unit) {
         if (state == null) onCheck()
@@ -731,11 +794,11 @@ fun UpdateStep(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
     ) {
-        StaggeredEntrance(index = 0) {
+        CenteredScrollContent(modifier = Modifier.weight(1f)) {
+        OnboardingEntrance(started = started, index = 0) {
             Text(
                 stringResource(R.string.st_OnboardingScreen_m3n4),
                 style = MaterialTheme.typography.headlineMedium,
@@ -793,8 +856,15 @@ fun UpdateStep(
 
         Spacer(Modifier.height(40.dp))
 
-        StaggeredEntrance(index = 1) {
-            AnimatedContent(targetState = state, label = "text") { updateState ->
+        OnboardingEntrance(started = started, index = 1) {
+            AnimatedContent(
+                targetState = state,
+                transitionSpec = {
+                    (fadeIn(tween(450)) + scaleIn(initialScale = 0.92f, animationSpec = tween(450)))
+                        .togetherWith(fadeOut(tween(300)))
+                },
+                label = "text"
+            ) { updateState ->
                 val title = when (updateState) {
                     null -> stringResource(R.string.st_OnboardingScreen_o5p6)
                     is UpdateCheckResult.NewUpdate -> stringResource(R.string.st_OnboardingScreen_q7r8)
@@ -829,27 +899,19 @@ fun UpdateStep(
             }
         }
 
-        Spacer(Modifier.height(56.dp))
-
-        StaggeredEntrance(index = 2) {
-            ToolzExpressiveButton(
-                onClick = onNext,
-                modifier = Modifier.fillMaxWidth().height(60.dp),
-                shape = ExtraLargeExpressiveShape,
-                enabled = state != null
-            ) {
-                Text(
-                    stringResource(
-                        if (state is UpdateCheckResult.NewUpdate) {
-                            R.string.st_Update_OnboardingUpdate
-                        } else {
-                            R.string.st_Update_OnboardingContinue
-                        },
-                    ),
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
         }
+        Spacer(Modifier.height(20.dp))
+        OnboardingFooterButton(
+            label = stringResource(
+                if (state is UpdateCheckResult.NewUpdate) {
+                    R.string.st_Update_OnboardingUpdate
+                } else {
+                    R.string.st_Update_OnboardingContinue
+                },
+            ),
+            onClick = onNext,
+            enabled = state != null,
+        )
     }
 }
 
@@ -867,7 +929,8 @@ fun PersonaStep(
     onDynamicColorChange: (Boolean) -> Unit,
     onGradientChange: (Boolean) -> Unit,
     onLiquidGlassChange: (Boolean) -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    started: Boolean = true
 ) {
     val themeOptions = listOf("LIGHT", "SYSTEM", "DARK")
     val themeLabels = listOf(
@@ -884,11 +947,10 @@ fun PersonaStep(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp)
-            .verticalScroll(scrollState),
-        verticalArrangement = Arrangement.Center
+            .imePadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
-        StaggeredEntrance(index = 0) {
+        OnboardingEntrance(started = started, index = 0) {
             SectionHeader(
                 eyebrow = stringResource(R.string.st_Onboarding_Step2_Eyebrow),
                 title = stringResource(R.string.st_Onboarding_Persona_Title)
@@ -897,8 +959,15 @@ fun PersonaStep(
 
         Spacer(Modifier.height(24.dp))
 
-        StaggeredEntrance(index = 1) {
-            ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scrollState)
+                .fadingEdges(scrollState, top = 12.dp, bottom = 20.dp),
+        ) {
+        OnboardingEntrance(started = started, index = 1) {
+            ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(24.dp)) {
                     CardEyebrow(stringResource(R.string.st_Onboarding_Persona_NameEyebrow))
                     Spacer(Modifier.height(12.dp))
@@ -964,18 +1033,13 @@ fun PersonaStep(
             }
         }
 
-        Spacer(Modifier.height(32.dp))
-
-        StaggeredEntrance(index = 2) {
-            ToolzExpressiveButton(
-                onClick = onNext,
-                modifier = Modifier.fillMaxWidth().height(60.dp),
-                enabled = name.isNotBlank(),
-                shape = ExtraLargeExpressiveShape
-            ) {
-                Text(stringResource(R.string.st_Onboarding_Continue), fontWeight = FontWeight.SemiBold)
-            }
         }
+        Spacer(Modifier.height(16.dp))
+        OnboardingFooterButton(
+            label = stringResource(R.string.st_Onboarding_Continue),
+            onClick = onNext,
+            enabled = name.isNotBlank(),
+        )
         if (name.isBlank()) {
             Spacer(Modifier.height(10.dp))
             Text(
@@ -996,15 +1060,15 @@ fun SystemStep(
     specs: com.frerox.toolz.util.DeviceSpecHelper.DeviceSpecs?,
     performanceMode: Boolean,
     onPerformanceModeChange: (Boolean) -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    started: Boolean = true
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center
+            .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
-        StaggeredEntrance(index = 0) {
+        OnboardingEntrance(started = started, index = 0) {
             SectionHeader(
                 eyebrow = stringResource(R.string.st_Onboarding_Step3_Eyebrow),
                 title = stringResource(R.string.st_Onboarding_System_Title)
@@ -1013,8 +1077,9 @@ fun SystemStep(
 
         Spacer(Modifier.height(28.dp))
 
-        StaggeredEntrance(index = 1) {
-            ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+        CenteredScrollContent(modifier = Modifier.weight(1f)) {
+        OnboardingEntrance(started = started, index = 1) {
+            ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(24.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
@@ -1059,8 +1124,12 @@ fun SystemStep(
 
                     AnimatedVisibility(
                         visible = specs?.recommendPerformanceMode == true && !performanceMode,
-                        enter = expandVertically(ExpressiveSpringIntSize) + fadeIn(),
-                        exit = shrinkVertically() + fadeOut()
+                        enter = expandVertically(
+                            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                        ) + fadeIn(),
+                        exit = shrinkVertically(
+                            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                        ) + fadeOut()
                     ) {
                         Column {
                             Spacer(Modifier.height(14.dp))
@@ -1085,17 +1154,12 @@ fun SystemStep(
             }
         }
 
-        Spacer(Modifier.height(40.dp))
-
-        StaggeredEntrance(index = 2) {
-            ToolzExpressiveButton(
-                onClick = onNext,
-                modifier = Modifier.fillMaxWidth().height(60.dp),
-                shape = ExtraLargeExpressiveShape
-            ) {
-                Text(stringResource(R.string.st_Onboarding_Continue), fontWeight = FontWeight.SemiBold)
-            }
         }
+        Spacer(Modifier.height(20.dp))
+        OnboardingFooterButton(
+            label = stringResource(R.string.st_Onboarding_Continue),
+            onClick = onNext,
+        )
     }
 }
 
@@ -1103,7 +1167,7 @@ fun SystemStep(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: () -> Unit) {
+fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: () -> Unit, started: Boolean = true) {
     var showGuide by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
@@ -1112,10 +1176,10 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center
+            .imePadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
-        StaggeredEntrance(index = 0) {
+        OnboardingEntrance(started = started, index = 0) {
             SectionHeader(
                 eyebrow = stringResource(R.string.st_Onboarding_Step4_Eyebrow),
                 title = stringResource(R.string.st_Onboarding_Intelligence_Title)
@@ -1124,8 +1188,9 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
 
         Spacer(Modifier.height(28.dp))
 
-        StaggeredEntrance(index = 1) {
-            ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+        CenteredScrollContent(modifier = Modifier.weight(1f)) {
+        OnboardingEntrance(started = started, index = 1) {
+            ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(24.dp)) {
                     CardEyebrow(stringResource(R.string.st_Onboarding_Intelligence_KeyEyebrow))
                     Spacer(Modifier.height(12.dp))
@@ -1193,23 +1258,15 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
             }
         }
 
-        Spacer(Modifier.height(40.dp))
-
-        StaggeredEntrance(index = 2) {
-            ToolzExpressiveButton(
-                onClick = onNext,
-                modifier = Modifier.fillMaxWidth().height(60.dp),
-                shape = ExtraLargeExpressiveShape
-            ) {
-                Text(
-                    stringResource(
-                        if (apiKey.isBlank()) R.string.st_Onboarding_SkipForNow
-                        else R.string.st_Onboarding_Continue
-                    ),
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
         }
+        Spacer(Modifier.height(20.dp))
+        OnboardingFooterButton(
+            label = stringResource(
+                if (apiKey.isBlank()) R.string.st_Onboarding_SkipForNow
+                else R.string.st_Onboarding_Continue
+            ),
+            onClick = onNext,
+        )
     }
 
     if (showGuide) {
@@ -1218,7 +1275,14 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
             sheetState = sheetState,
             shape = ExtraLargeExpressiveShape
         ) {
-            Column(Modifier.padding(28.dp).navigationBarsPadding()) {
+            val sheetScroll = rememberScrollState()
+            Column(
+                Modifier
+                    .padding(28.dp)
+                    .navigationBarsPadding()
+                    .verticalScroll(sheetScroll)
+                    .fadingEdges(sheetScroll, top = 12.dp, bottom = 20.dp)
+            ) {
                 Text(stringResource(R.string.st_Onboarding_Intelligence_GuideTitle), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(20.dp))
                 val steps = AiSettingsHelper.tutorials["Groq"] ?: emptyList()
@@ -1256,28 +1320,46 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
 
 @Composable
 fun AccessStep(
-    notificationsEnabled: Boolean,
-    backgroundNotificationsEnabled: Boolean,
     vaultEnabled: Boolean,
-    whisperNotificationsEnabled: Boolean,
     shizukuAuthorized: Boolean,
-    onNotificationsChange: (Boolean) -> Unit,
-    onBackgroundNotificationsChange: (Boolean) -> Unit,
     onVaultChange: (Boolean) -> Unit,
-    onWhisperNotificationsChange: (Boolean) -> Unit,
     refreshShizuku: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    started: Boolean = true
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var permVersion by remember { mutableStateOf(0) }
+    val listState = rememberLazyListState()
     var showAdvancedSpecials by remember { mutableStateOf(false) }
     var showShizukuSetup by remember { mutableStateOf(false) }
+    // Set after a denial with no rationale left: the system dialog will not
+    // show again, so the row falls back to opening app settings.
+    var notifBlocked by remember { mutableStateOf(false) }
+    val shizukuFlowAuthorized by com.frerox.toolz.util.shizuku.ShizukuHelper.authorizedState
+        .collectAsStateWithLifecycle()
+
+    fun findActivity(): android.app.Activity? {
+        var ctx: android.content.Context? = context
+        while (ctx is android.content.ContextWrapper) {
+            if (ctx is android.app.Activity) return ctx
+            ctx = ctx.baseContext
+        }
+        return ctx as? android.app.Activity
+    }
 
     val singleGroupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         permVersion++
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val grantedNow = androidx.core.content.ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val activity = findActivity()
+            notifBlocked = !grantedNow && activity != null &&
+                !activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -1338,7 +1420,10 @@ fun AccessStep(
             }
         }.toTypedArray()
     }
-    val locationGranted = remember(permVersion) { locationPerms.all { isGranted(it) } }
+    // The location bundle mixes location with sensors nearby devices need
+    // (step counter, Bluetooth scan, Wi-Fi). Any one granted counts: requiring
+    // all of them left this row permanently unchecked after a partial grant.
+    val locationGranted = remember(permVersion) { locationPerms.any { isGranted(it) } }
 
     val overlayGranted = remember(permVersion) { canDrawOverlays(context) }
     val exactAlarmGranted = remember(permVersion) { canScheduleExactAlarms(context) }
@@ -1356,17 +1441,16 @@ fun AccessStep(
             .fillMaxSize()
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
-        StaggeredEntrance(index = 0) {
+        OnboardingEntrance(started = started, index = 0) {
             SectionHeader(
                 eyebrow = stringResource(R.string.st_Onboarding_Step5_Eyebrow),
-                title = stringResource(R.string.st_Onboarding_Access_Title),
-                trailing = stringResource(R.string.st_Onboarding_Access_CoreCount, coreGrantedCount)
+                title = stringResource(R.string.st_Onboarding_Access_Title)
             )
         }
 
         Spacer(Modifier.height(8.dp))
 
-        StaggeredEntrance(index = 1) {
+        OnboardingEntrance(started = started, index = 1) {
             Text(
                 stringResource(R.string.st_Onboarding_Access_Body),
                 style = MaterialTheme.typography.bodyMedium,
@@ -1377,54 +1461,71 @@ fun AccessStep(
         Spacer(Modifier.height(16.dp))
 
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth().fadingEdges(listState, top = 16.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(bottom = 8.dp),
         ) {
             item {
-                ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+                ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         CardEyebrow(stringResource(R.string.st_Onboarding_Access_CoreEyebrow))
                         Spacer(Modifier.height(4.dp))
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            ProtocolRow(
+                            AccessRow(
                                 title = stringResource(R.string.st_Onboarding_Access_Notifications_Title),
                                 desc = stringResource(R.string.st_Onboarding_Access_Notifications_Desc),
                                 icon = Icons.Rounded.NotificationsActive,
                                 granted = notifGranted,
-                            ) {
-                                singleGroupLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
-                            }
+                                actionLabel = stringResource(
+                                    if (notifBlocked) R.string.st_Whisper_DailyUp_OpenSettings
+                                    else R.string.st_PurgeShot_Permissions_Grant
+                                ),
+                                onClick = {
+                                    if (notifBlocked) {
+                                        openAppNotificationSettings(context)
+                                    } else {
+                                        singleGroupLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                                    }
+                                },
+                            )
                         }
-                        ProtocolRow(
+                        AccessRow(
                             title = stringResource(R.string.st_Onboarding_Access_Camera_Title),
                             desc = stringResource(R.string.st_Onboarding_Access_Camera_Desc),
                             icon = Icons.Rounded.Mic,
                             granted = cameraMicGranted,
-                        ) {
-                            singleGroupLauncher.launch(cameraMicPerms)
-                        }
-                        ProtocolRow(
+                            onClick = {
+                                val missing = cameraMicPerms.filter { !isGranted(it) }.toTypedArray()
+                                if (missing.isNotEmpty()) singleGroupLauncher.launch(missing)
+                            },
+                        )
+                        AccessRow(
                             title = stringResource(R.string.st_Onboarding_Access_Media_Title),
                             desc = stringResource(R.string.st_Onboarding_Access_Media_Desc),
                             icon = Icons.Rounded.Storage,
                             granted = mediaGranted,
-                        ) {
-                            singleGroupLauncher.launch(mediaPerms)
-                        }
-                        ProtocolRow(
+                            onClick = {
+                                val missing = mediaPerms.filter { !isGranted(it) }.toTypedArray()
+                                if (missing.isNotEmpty()) singleGroupLauncher.launch(missing)
+                            },
+                        )
+                        AccessRow(
                             title = stringResource(R.string.st_Onboarding_Access_Location_Title),
                             desc = stringResource(R.string.st_Onboarding_Access_Location_Desc),
                             icon = Icons.Rounded.LocationOn,
                             granted = locationGranted,
-                        ) {
-                            singleGroupLauncher.launch(locationPerms)
-                        }
+                            onClick = {
+                                val missing = locationPerms.filter { !isGranted(it) }.toTypedArray()
+                                if (missing.isNotEmpty()) singleGroupLauncher.launch(missing)
+                            },
+                        )
                     }
                 }
             }
 
             item {
-                ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+                ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1439,56 +1540,79 @@ fun AccessStep(
                                 ))
                             }
                         }
-                        ProtocolRow(
+                        AccessRow(
                             title = stringResource(R.string.st_Onboarding_Access_Overlay_Title),
                             desc = stringResource(R.string.st_Onboarding_Access_Overlay_Desc),
                             icon = Icons.Rounded.Layers,
                             granted = overlayGranted,
-                        ) { openOverlaySettings(context) }
+                            onClick = { openOverlaySettings(context) },
+                        )
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            ProtocolRow(
+                            AccessRow(
                                 title = stringResource(R.string.st_Onboarding_Access_Alarms_Title),
                                 desc = stringResource(R.string.st_Onboarding_Access_Alarms_Desc),
                                 icon = Icons.Rounded.Alarm,
                                 granted = exactAlarmGranted,
-                            ) { openExactAlarmSettings(context) }
+                                onClick = { openExactAlarmSettings(context) },
+                            )
                         }
-                        ProtocolRow(
+                        // The vault toggle only works once the listener
+                        // permission exists, so the permission stays visible
+                        // here: grant first, then the switch takes over.
+                        AccessRow(
+                            title = stringResource(R.string.st_Onboarding_Vault_Title),
+                            desc = stringResource(R.string.st_Onboarding_Access_Vault_Desc),
+                            icon = Icons.Rounded.Security,
+                            granted = notificationListenerGranted,
+                            trailing = if (notificationListenerGranted) {
+                                { ExpressiveSwitch(vaultEnabled, onVaultChange) }
+                            } else null,
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                                }
+                            },
+                        )
+                        AccessRow(
                             title = stringResource(R.string.st_Onboarding_Access_Shizuku_Title),
                             desc = stringResource(R.string.st_Onboarding_Access_Shizuku_Desc),
                             icon = Icons.Rounded.Shield,
-                            granted = shizukuAuthorized,
-                        ) {
-                            if (!com.frerox.toolz.util.shizuku.ShizukuHelper.isAuthorized()) {
+                            granted = shizukuAuthorized || shizukuFlowAuthorized,
+                            actionLabel = stringResource(
+                                if (com.frerox.toolz.util.shizuku.ShizukuHelper.isAvailable())
+                                    R.string.st_PurgeShot_Permissions_Authorize
+                                else
+                                    R.string.st_PurgeShot_Permissions_Setup
+                            ),
+                            onClick = {
                                 if (com.frerox.toolz.util.shizuku.ShizukuHelper.isAvailable()) {
-                                    com.frerox.toolz.util.shizuku.ShizukuHelper.requestPermission(1001)
+                                    com.frerox.toolz.util.shizuku.ShizukuHelper.requestAuthorization { permVersion++ }
                                 } else {
                                     showShizukuSetup = true
                                 }
-                            }
-                        }
+                            },
+                        )
                         AnimatedVisibility(visible = showAdvancedSpecials) {
                             Column {
-                                ProtocolRow(stringResource(R.string.st_Onboarding_Access_Usage_Title), stringResource(R.string.st_Onboarding_Access_Usage_Desc), Icons.Rounded.Analytics, usageStatsGranted) {
-                                    context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                                AccessRow(stringResource(R.string.st_Onboarding_Access_Usage_Title), stringResource(R.string.st_Onboarding_Access_Usage_Desc), Icons.Rounded.Analytics, usageStatsGranted) {
+                                    runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
                                 }
-                                ProtocolRow(stringResource(R.string.st_Onboarding_Access_Vault_Title), stringResource(R.string.st_Onboarding_Access_Vault_Desc), Icons.Rounded.Security, notificationListenerGranted) {
-                                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                                }
-                                ProtocolRow(stringResource(R.string.st_Onboarding_Access_Accessibility_Title), stringResource(R.string.st_Onboarding_Access_Accessibility_Desc), Icons.Rounded.Hub, accessibilityGranted) {
-                                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                AccessRow(stringResource(R.string.st_Onboarding_Access_Accessibility_Title), stringResource(R.string.st_Onboarding_Access_Accessibility_Desc), Icons.Rounded.Hub, accessibilityGranted) {
+                                    runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                                 }
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                    ProtocolRow(stringResource(R.string.st_Onboarding_Access_AllFiles_Title), stringResource(R.string.st_Onboarding_Access_AllFiles_Desc), Icons.Rounded.FolderOpen, allFilesGranted) {
-                                        context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                                    AccessRow(stringResource(R.string.st_Onboarding_Access_AllFiles_Title), stringResource(R.string.st_Onboarding_Access_AllFiles_Desc), Icons.Rounded.FolderOpen, allFilesGranted) {
+                                        runCatching {
+                                            context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                                        }
                                     }
                                 }
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                    ProtocolRow(stringResource(R.string.st_Onboarding_Access_Install_Title), stringResource(R.string.st_Onboarding_Access_Install_Desc), Icons.Rounded.SystemUpdate, installPackagesGranted) {
+                                    AccessRow(stringResource(R.string.st_Onboarding_Access_Install_Title), stringResource(R.string.st_Onboarding_Access_Install_Desc), Icons.Rounded.SystemUpdate, installPackagesGranted) {
                                         openInstallUnknownSettings(context)
                                     }
                                 }
-                                ProtocolRow(stringResource(R.string.st_Onboarding_Access_SystemSettings_Title), stringResource(R.string.st_Onboarding_Access_SystemSettings_Desc), Icons.Rounded.Settings, writeSettingsGranted) {
+                                AccessRow(stringResource(R.string.st_Onboarding_Access_SystemSettings_Title), stringResource(R.string.st_Onboarding_Access_SystemSettings_Desc), Icons.Rounded.Settings, writeSettingsGranted) {
                                     openWriteSettings(context)
                                 }
                             }
@@ -1497,27 +1621,29 @@ fun AccessStep(
                 }
             }
 
-            item {
-                ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CardEyebrow(stringResource(R.string.st_Onboarding_Access_NotifPrefsEyebrow))
-                        OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_PushNotifications_Title), stringResource(R.string.st_Onboarding_PushNotifications_Desc), Icons.Rounded.NotificationsActive, notificationsEnabled, onNotificationsChange)
-                        OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_BackgroundStatus_Title), stringResource(R.string.st_Onboarding_BackgroundStatus_Desc), Icons.Rounded.NotificationsOff, backgroundNotificationsEnabled, onBackgroundNotificationsChange)
-                        OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_WhisperMessages_Title), stringResource(R.string.st_Onboarding_WhisperMessages_AccessDesc), Icons.Rounded.NotificationsActive, whisperNotificationsEnabled, onWhisperNotificationsChange)
-                        OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_Vault_Title), stringResource(R.string.st_Onboarding_Vault_Desc), Icons.Rounded.VpnKey, vaultEnabled, onVaultChange)
-                    }
-                }
-            }
         }
 
         Spacer(Modifier.height(16.dp))
 
-        ToolzExpressiveButton(
+        // Notification preferences (push, background status, Whisper) live on
+        // the next step only — repeating them here made the same decision
+        // twice and implied the first one had not stuck.
+        OnboardingFooterButton(
+            label = stringResource(
+                if (coreGrantedCount == 0) R.string.st_Onboarding_SkipForNow
+                else R.string.st_Onboarding_Continue
+            ),
             onClick = onNext,
-            modifier = Modifier.fillMaxWidth().height(60.dp),
-            shape = ExtraLargeExpressiveShape
-        ) {
-            Text(stringResource(R.string.st_Onboarding_Continue), fontWeight = FontWeight.SemiBold)
+        )
+        if (coreGrantedCount == 0) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.st_Onboarding_Skip_BodyNone),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 
@@ -1547,28 +1673,28 @@ fun PreferencesStep(
     onMusicAiChange: (Boolean) -> Unit,
     onNotificationsChange: (Boolean) -> Unit,
     onWhisperNotificationsChange: (Boolean) -> Unit,
+    onBackgroundNotificationsChange: (Boolean) -> Unit,
     onHapticChange: (Boolean) -> Unit,
     onToolzPillChange: (Boolean) -> Unit,
     onNewsChange: (Boolean) -> Unit,
     onNewsNotificationsChange: (Boolean) -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    started: Boolean = true
 ) {
     val scrollState = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp)
-            .verticalScroll(scrollState),
-        verticalArrangement = Arrangement.Center
+            .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
-        StaggeredEntrance(index = 0) {
+        OnboardingEntrance(started = started, index = 0) {
             SectionHeader(
                 eyebrow = stringResource(R.string.st_Onboarding_Step6_Eyebrow),
                 title = stringResource(R.string.st_Onboarding_Preferences_Title)
             )
         }
         Spacer(Modifier.height(12.dp))
-        StaggeredEntrance(index = 1) {
+        OnboardingEntrance(started = started, index = 1) {
             Text(
                 stringResource(R.string.st_Onboarding_Preferences_Body),
                 style = MaterialTheme.typography.bodyMedium,
@@ -1576,8 +1702,15 @@ fun PreferencesStep(
             )
         }
         Spacer(Modifier.height(20.dp))
-        StaggeredEntrance(index = 2) {
-            ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scrollState)
+                .fadingEdges(scrollState, top = 12.dp, bottom = 20.dp),
+        ) {
+        OnboardingEntrance(started = started, index = 2) {
+            ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CardEyebrow(stringResource(R.string.st_Onboarding_Preferences_OfflineEyebrow))
                     OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_OfflineMode_Title), stringResource(R.string.st_Onboarding_OfflineMode_Desc), Icons.Rounded.CloudOff, state.offlineMode, onOfflineModeChange)
@@ -1595,6 +1728,7 @@ fun PreferencesStep(
                     CardEyebrow(stringResource(R.string.st_Onboarding_Preferences_NotificationsEyebrow))
                     OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_PushNotifications_Title), stringResource(R.string.st_Onboarding_PushNotifications_Desc), Icons.Rounded.NotificationsActive, state.notificationsEnabled, onNotificationsChange)
                     OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_WhisperMessages_Title), stringResource(R.string.st_Onboarding_WhisperMessages_PrefsDesc), Icons.Rounded.NotificationsActive, state.whisperNotificationsEnabled, onWhisperNotificationsChange)
+                    OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_BackgroundStatus_Title), stringResource(R.string.st_Onboarding_BackgroundStatus_Desc), Icons.Rounded.NotificationsOff, state.backgroundNotificationsEnabled, onBackgroundNotificationsChange)
                     Spacer(Modifier.height(8.dp))
                     CardEyebrow(stringResource(R.string.st_Onboarding_Preferences_InterfaceEyebrow))
                     OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_Haptic_Title), stringResource(R.string.st_Onboarding_Haptic_Desc), Icons.Rounded.Vibration, state.hapticFeedback, onHapticChange)
@@ -1606,16 +1740,12 @@ fun PreferencesStep(
                 }
             }
         }
-        Spacer(Modifier.height(32.dp))
-        StaggeredEntrance(index = 3) {
-            ToolzExpressiveButton(
-                onClick = onNext,
-                modifier = Modifier.fillMaxWidth().height(60.dp),
-                shape = ExtraLargeExpressiveShape
-            ) {
-                Text(stringResource(R.string.st_Onboarding_Continue), fontWeight = FontWeight.SemiBold)
-            }
         }
+        Spacer(Modifier.height(16.dp))
+        OnboardingFooterButton(
+            label = stringResource(R.string.st_Onboarding_Continue),
+            onClick = onNext,
+        )
     }
 }
 
@@ -1626,23 +1756,26 @@ fun PreferencesStep(
 fun LanguageStep(
     selected: String,
     onLanguageChange: (String) -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    started: Boolean = true
 ) {
     val activeLabel = stringResource(R.string.st_Settings_Language_Active)
+    // The list scrolls in the space the header leaves it and Continue is
+    // pinned below it. The previous layout centred a non-scrollable column
+    // taller than the screen, which pushed the button off the bottom.
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center
+            .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
-        StaggeredEntrance(index = 0) {
+        OnboardingEntrance(started = started, index = 0) {
             SectionHeader(
                 eyebrow = stringResource(R.string.st_Onboarding_Language_Eyebrow),
                 title = stringResource(R.string.st_Onboarding_Language_Title)
             )
         }
         Spacer(Modifier.height(12.dp))
-        StaggeredEntrance(index = 1) {
+        OnboardingEntrance(started = started, index = 1) {
             Text(
                 stringResource(R.string.st_Onboarding_Language_Body),
                 style = MaterialTheme.typography.bodyMedium,
@@ -1650,75 +1783,69 @@ fun LanguageStep(
             )
         }
         Spacer(Modifier.height(20.dp))
-        StaggeredEntrance(index = 2) {
-            ExpressiveCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AppLanguages.all.forEach { language ->
-                        val isSelected = selected == language.code
+        val listState = rememberLazyListState()
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth().fadingEdges(listState, top = 16.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(bottom = 8.dp),
+        ) {
+            items(AppLanguages.all, key = { it.code }) { language ->
+                val isSelected = selected == language.code
+                Surface(
+                    onClick = {
+                        // Store only: the locale is applied once onboarding finishes,
+                        // so the activity is not recreated mid-flow (which reset the pager).
+                        onLanguageChange(language.code)
+                    },
+                    shape = MediumExpressiveShape,
+                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)) else null,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Surface(
-                            onClick = {
-                                // Store only: the locale is applied once onboarding finishes,
-                                // so the activity is not recreated mid-flow (which reset the pager).
-                                onLanguageChange(language.code)
-                            },
-                            shape = MediumExpressiveShape,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)) else null,
-                            modifier = Modifier.fillMaxWidth()
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f)
+                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                            modifier = Modifier.size(40.dp)
                         ) {
-                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f)
-                                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            language.flag,
-                                            fontSize = 20.sp,
-                                            modifier = Modifier.clearAndSetSemantics {}
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.width(14.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(language.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge,
-                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
-                                    Text(
-                                        if (isSelected) activeLabel
-                                            else stringResource(R.string.st_Settings_Language_Switch, language.name),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = (if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.75f)
-                                    )
-                                }
-                                if (isSelected) {
-                                    Icon(Icons.Rounded.CheckCircle, activeLabel,
-                                        tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
-                                }
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    language.flag,
+                                    fontSize = 20.sp,
+                                    modifier = Modifier.clearAndSetSemantics {}
+                                )
                             }
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            language.name,
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (isSelected) {
+                            Icon(Icons.Rounded.CheckCircle, activeLabel,
+                                tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
                         }
                     }
                 }
             }
         }
-        Spacer(Modifier.height(32.dp))
-        StaggeredEntrance(index = 3) {
-            ToolzExpressiveButton(
-                onClick = onNext,
-                modifier = Modifier.fillMaxWidth().height(60.dp),
-                shape = ExtraLargeExpressiveShape
-            ) {
-                Text(stringResource(R.string.st_Onboarding_Continue), fontWeight = FontWeight.SemiBold)
-            }
-        }
+        Spacer(Modifier.height(20.dp))
+        OnboardingFooterButton(
+            label = stringResource(R.string.st_Onboarding_Continue),
+            onClick = onNext,
+        )
     }
 }
 
 // ── Step 8: Ready ────────────────────────────────────────────────────────────
 
 @Composable
-fun ReadyStep(state: OnboardingViewModel.OnboardingState, onComplete: () -> Unit) {
+fun ReadyStep(state: OnboardingViewModel.OnboardingState, onComplete: () -> Unit, started: Boolean = true) {
     val themeLabel = stringResource(
         when (state.themeMode) {
             "LIGHT" -> R.string.st_Onboarding_Theme_Light
@@ -1734,13 +1861,12 @@ fun ReadyStep(state: OnboardingViewModel.OnboardingState, onComplete: () -> Unit
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(28.dp)
+            .padding(horizontal = 28.dp, vertical = 16.dp)
             .zIndex(10f),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
     ) {
-        StaggeredEntrance(index = 0) {
+        CenteredScrollContent(modifier = Modifier.weight(1f)) {
+        OnboardingEntrance(started = started, index = 0) {
             CurrentToolzMark(
                 modifier = Modifier
                     .size(112.dp)
@@ -1750,7 +1876,7 @@ fun ReadyStep(state: OnboardingViewModel.OnboardingState, onComplete: () -> Unit
 
         Spacer(Modifier.height(28.dp))
 
-        StaggeredEntrance(index = 1) {
+        OnboardingEntrance(started = started, index = 1) {
             Text(
                 stringResource(R.string.st_Onboarding_Ready_Title),
                 style = MaterialTheme.typography.displaySmall,
@@ -1761,7 +1887,7 @@ fun ReadyStep(state: OnboardingViewModel.OnboardingState, onComplete: () -> Unit
 
         Spacer(Modifier.height(10.dp))
 
-        StaggeredEntrance(index = 2) {
+        OnboardingEntrance(started = started, index = 2) {
             Text(
                 stringResource(
                     R.string.st_Onboarding_Ready_Welcome,
@@ -1776,23 +1902,111 @@ fun ReadyStep(state: OnboardingViewModel.OnboardingState, onComplete: () -> Unit
             )
         }
 
-        Spacer(Modifier.height(48.dp))
-
-        StaggeredEntrance(index = 3) {
-            ToolzExpressiveButton(
-                onClick = onComplete,
-                modifier = Modifier.fillMaxWidth().height(64.dp),
-                shape = ExtraLargeExpressiveShape
-            ) {
-                Text(stringResource(R.string.st_Onboarding_Ready_Launch), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                Spacer(Modifier.width(10.dp))
-                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, modifier = Modifier.size(20.dp))
-            }
         }
+        Spacer(Modifier.height(20.dp))
+        OnboardingFooterButton(
+            label = stringResource(R.string.st_Onboarding_Ready_Launch),
+            onClick = onComplete,
+            trailingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
+        )
     }
 }
 
 // ── Shared ───────────────────────────────────────────────────────────────────
+
+// Onboarding's entrance: the shared StaggeredEntrance defaults (32px slide,
+// 0.92 scale, low-bounce springs, all items at once) read busy next to the
+// pager slide. Onboarding pages instead settle in with a short stagger, a
+// smaller rise, and bounceless springs — quiet, sequential, done.
+@Composable
+internal fun OnboardingEntrance(index: Int, started: Boolean = true, content: @Composable () -> Unit) {
+    StaggeredEntrance(
+        index = index,
+        started = started,
+        spatialOffset = IntOffset(0, 20),
+        delayMillis = (index * 60).toLong(),
+        enter = fadeIn(
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+                visibilityThreshold = 0.01f,
+            ),
+        ) + slideInVertically(
+            initialOffsetY = { 20 },
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+        ) + scaleIn(
+            initialScale = 0.97f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+        ),
+        exit = fadeOut(
+            animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        ) + scaleOut(
+            targetScale = 0.98f,
+            animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        ),
+        content = content,
+    )
+}
+
+// Every step ends the same way: one full-width button pinned to the bottom
+// of the page, clear of the navigation bar, never inside a scroll area.
+@Composable
+internal fun OnboardingFooterButton(
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    trailingIcon: ImageVector? = null,
+) {
+    ToolzExpressiveButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding().height(60.dp),
+        shape = ExtraLargeExpressiveShape,
+        enabled = enabled,
+    ) {
+        Text(label, fontWeight = FontWeight.SemiBold)
+        if (trailingIcon != null) {
+            Spacer(Modifier.width(10.dp))
+            Icon(trailingIcon, null, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+// Vertically centred scrollable body for the short display steps. The
+// min-height is the viewport height, so Arrangement.Center centres when the
+// content fits and simply starts at the top (no clipping) when it does not.
+// Edges fade only toward content that is actually scrollable.
+@Composable
+internal fun CenteredScrollContent(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val scrollState = rememberScrollState()
+    BoxWithConstraints(modifier = modifier) {
+        val viewportHeight = maxHeight
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .fadingEdges(scrollState, top = 16.dp, bottom = 24.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = viewportHeight)
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                content = content,
+            )
+        }
+    }
+}
 
 @Composable
 internal fun SectionHeader(eyebrow: String, title: String, trailing: String? = null) {
@@ -1893,32 +2107,66 @@ fun OnboardingToggleExpressive(
 }
 
 @Composable
-private fun ProtocolRow(title: String, desc: String, icon: ImageVector, granted: Boolean, onClick: () -> Unit) {
+private fun AccessRow(
+    title: String,
+    desc: String,
+    icon: ImageVector,
+    granted: Boolean,
+    actionLabel: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    val clickable = !granted && onClick != null
+    val rowModifier = Modifier
+        .fillMaxWidth()
+        .clip(SmallExpressiveShape)
+        .then(if (clickable) Modifier.clickable { onClick.invoke() } else Modifier)
     Surface(
-        onClick = onClick,
         shape = SmallExpressiveShape,
         color = Color.Transparent,
-        modifier = Modifier.fillMaxWidth()
+        modifier = rowModifier
     ) {
         Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier.size(40.dp).clip(CircleShape).background(if (granted) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(if (granted) Icons.Rounded.CheckCircle else icon, null, tint = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                Icon(icon, null, tint = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                Text(desc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f))
+                Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (!granted) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                )
+            Spacer(Modifier.width(8.dp))
+            if (granted && trailing != null) {
+                trailing()
+            } else if (granted) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)) {
+                    Row(
+                        Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(14.dp))
+                        Text(
+                            stringResource(R.string.st_PurgeShot_Permissions_Granted),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+            } else {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                    Text(
+                        actionLabel ?: stringResource(R.string.st_PurgeShot_Permissions_Grant),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
             }
         }
     }
@@ -2057,15 +2305,9 @@ fun IntelligenceStepPreview() {
 fun AccessStepPreview() {
     ToolzTheme(performanceMode = true) {
         AccessStep(
-            notificationsEnabled = true,
-            backgroundNotificationsEnabled = true,
             vaultEnabled = true,
-            whisperNotificationsEnabled = true,
             shizukuAuthorized = false,
-            onNotificationsChange = {},
-            onBackgroundNotificationsChange = {},
             onVaultChange = {},
-            onWhisperNotificationsChange = {},
             refreshShizuku = {},
             onNext = {}
         )
@@ -2089,6 +2331,7 @@ fun PreferencesStepPreview() {
             onMusicAiChange = {},
             onNotificationsChange = {},
             onWhisperNotificationsChange = {},
+            onBackgroundNotificationsChange = {},
             onHapticChange = {},
             onToolzPillChange = {},
             onNewsChange = {},
