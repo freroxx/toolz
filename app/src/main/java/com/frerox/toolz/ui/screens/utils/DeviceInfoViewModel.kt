@@ -299,14 +299,16 @@ class DeviceInfoViewModel @Inject constructor(
     // Local collection + own-device specs
     // ------------------------------------------------------------------
 
-    private suspend fun collectLocal(): LocalDeviceInfo? {
+    private suspend fun collectLocal(finishLoading: Boolean = true): LocalDeviceInfo? {
         _uiState.update { it.copy(isLocalLoading = true) }
         val info = try {
             localCollector.collect()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            _uiState.update { if (it.isSandboxed) it else it.copy(isLocalLoading = false) }
+            if (finishLoading) {
+                _uiState.update { if (it.isSandboxed) it else it.copy(isLocalLoading = false) }
+            }
             return lastRealLocal
         }
         lastRealLocal = info
@@ -314,7 +316,9 @@ class DeviceInfoViewModel @Inject constructor(
             emitSpoof()
             return info
         }
-        _uiState.update { it.copy(local = info, isLocalLoading = false) }
+        _uiState.update {
+            it.copy(local = info, isLocalLoading = if (finishLoading) false else true)
+        }
         return info
     }
 
@@ -368,8 +372,12 @@ class DeviceInfoViewModel @Inject constructor(
                 } else {
                     _uiState.update { it.copy(isLocalLoading = true) }
                     viewModelScope.launch {
-                        collectLocal()
-                        if (!isSandboxedNow()) loadOwnSpecs(force = true)
+                        collectLocal(finishLoading = false)
+                        if (!isSandboxedNow()) {
+                            loadOwnSpecs(force = true)
+                            ownSpecsJob?.join()
+                        }
+                        _uiState.update { it.copy(isLocalLoading = false) }
                     }
                 }
             }

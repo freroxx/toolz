@@ -17,25 +17,29 @@
 
 package com.frerox.toolz.ui.screens.utils
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +56,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -86,6 +91,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,6 +101,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -104,11 +112,14 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -132,6 +143,7 @@ import com.frerox.toolz.ui.components.ToolzLoadingIndicator
 import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
 import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.components.horizontalFadingEdges
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import kotlinx.coroutines.delay
@@ -155,22 +167,6 @@ internal fun localizedNotListed(value: String): String =
 @Composable
 internal fun localizedValue(value: String): String = localizedNotListed(value)
 
-@Composable
-internal fun skeletonAlpha(): Float {
-    val performanceMode = LocalPerformanceMode.current
-    val inf = rememberInfiniteTransition(label = "skeleton")
-    val alpha by inf.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1100, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "skeletonAlpha",
-    )
-    return if (performanceMode) 1f else alpha
-}
-
 /**
  * Device render with the GSMArena referer the old screen used. The placeholder
  * box is painted underneath, so a failed or blank load still shows a phone tile.
@@ -182,12 +178,17 @@ internal fun DeviceImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Fit,
     placeholderIconSize: Dp = 28.dp,
+    shape: Shape = RoundedCornerShape(16.dp),
+    wellColor: Color = Color.White,
+    showBorder: Boolean = true,
     onImageSettled: ((Boolean) -> Unit)? = null,
+    crossfadeMs: Int = 120,
 ) {
     val context = LocalContext.current
+    val performanceMode = LocalPerformanceMode.current
     val safeUrl = url.orEmpty()
-    val request = remember(safeUrl) {
-        ImageRequest.Builder(context)
+    val request = remember(safeUrl, performanceMode, crossfadeMs) {
+        val builder = ImageRequest.Builder(context)
             .data(safeUrl)
             .httpHeaders(
                 NetworkHeaders.Builder()
@@ -199,18 +200,35 @@ internal fun DeviceImage(
                     )
                     .build(),
             )
-            .crossfade(true)
-            .build()
+        if (performanceMode) {
+            builder.crossfade(false)
+        } else {
+            builder.crossfade(crossfadeMs)
+        }
+        builder.build()
     }
     Box(
-        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainer),
+        modifier = modifier
+            .clip(shape)
+            .background(wellColor)
+            .then(
+                if (showBorder) {
+                    Modifier.border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                        shape,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = Icons.Rounded.PhoneAndroid,
             contentDescription = null,
             modifier = Modifier.size(placeholderIconSize),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
         )
         if (safeUrl.isNotBlank()) {
             AsyncImage(
@@ -312,10 +330,9 @@ internal fun EnrichedRowCard(
         ) {
             DeviceImage(
                 url = payloadImageUrl(payload),
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(MaterialTheme.shapes.medium),
+                modifier = Modifier.size(64.dp),
                 contentScale = ContentScale.Fit,
+                crossfadeMs = 80,
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -419,29 +436,12 @@ internal fun IndexRowCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (entry.image.isNotBlank()) {
-                DeviceImage(
-                    url = DeviceSpecMapper.sanitizeImageUrl(entry.image),
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(MaterialTheme.shapes.medium),
-                    contentScale = ContentScale.Fit,
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.tertiaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    )
-                }
-            }
+            DeviceImage(
+                url = DeviceSpecMapper.sanitizeImageUrl(entry.image),
+                modifier = Modifier.size(64.dp),
+                contentScale = ContentScale.Fit,
+                crossfadeMs = 80,
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -501,13 +501,13 @@ internal fun IndexRowCard(
 }
 
 @Composable
-internal fun CatalogSkeletonRow(modifier: Modifier = Modifier) {
+internal fun CatalogSkeletonRow(modifier: Modifier = Modifier, alpha: Float = 1f) {
     val loadingLabel = stringResource(R.string.st_Device2_LoadingCatalog)
-    val alpha = skeletonAlpha()
-    val skeletonColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = alpha)
+    val skeletonColor = MaterialTheme.colorScheme.surfaceContainerHighest
     ExpressiveCard(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer { this.alpha = alpha }
             .semantics { contentDescription = loadingLabel },
         shape = MaterialTheme.shapes.large,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -594,12 +594,12 @@ internal fun DetailView(
 
     LaunchedEffect(currentSection) {
         if (categories.isNotEmpty()) {
-            chipsState.animateScrollToItem(currentSection)
+            chipsState.scrollToItem(currentSection)
         }
     }
     LaunchedEffect(highlightedSection) {
         if (highlightedSection != null) {
-            delay(900)
+            delay(1600)
             onHighlightSection(null)
         }
     }
@@ -615,17 +615,7 @@ internal fun DetailView(
     }
 
     val heroUrl = payloadImageUrl(payload)
-    var heroSettled by remember(heroUrl) { mutableStateOf(false) }
-    var heroLoaded by remember(heroUrl) { mutableStateOf(false) }
-    val heroHeight by animateDpAsState(
-        targetValue = if (heroUrl.isBlank() || (heroSettled && !heroLoaded)) 120.dp else 220.dp,
-        animationSpec = if (performanceMode) {
-            tween(90)
-        } else {
-            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
-        },
-        label = "detailHeroHeight",
-    )
+    val heroHeight = remember(payload) { if (payloadImageUrl(payload).isBlank()) 120.dp else 220.dp }
 
     Column(modifier = modifier.fillMaxSize()) {
         if (categories.size > 2) {
@@ -651,7 +641,13 @@ internal fun DetailView(
                         selected = index == currentSection,
                         onClick = {
                             onHighlightSection(category.name)
-                            scope.launch { listState.animateScrollToItem(1 + index) }
+                            scope.launch {
+                                if (performanceMode) {
+                                    listState.scrollToItem(1 + index)
+                                } else {
+                                    listState.animateScrollToItem(1 + index)
+                                }
+                            }
                         },
                         label = { Text(category.name) },
                     )
@@ -681,19 +677,16 @@ internal fun DetailView(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(heroHeight)
-                                .background(MaterialTheme.colorScheme.surfaceContainer),
+                                .background(Color.White),
                         ) {
                             DeviceImage(
                                 url = heroUrl,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(16.dp),
+                                modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Fit,
                                 placeholderIconSize = 56.dp,
-                                onImageSettled = { success ->
-                                    heroLoaded = success
-                                    heroSettled = true
-                                },
+                                shape = RectangleShape,
+                                showBorder = false,
+                                crossfadeMs = 200,
                             )
                         }
                         Column(
@@ -752,10 +745,7 @@ internal fun DetailView(
                     animationSpec = if (performanceMode) {
                         tween(90)
                     } else {
-                        spring(
-                            dampingRatio = 0.8f,
-                            stiffness = Spring.StiffnessMediumLow,
-                        )
+                        tween(200, easing = FastOutSlowInEasing)
                     },
                     label = "detailSectionBg",
                 )
@@ -878,7 +868,7 @@ internal fun CompareTray(
     modifier: Modifier = Modifier,
 ) {
     val performanceMode = LocalPerformanceMode.current
-    val removeDescription = stringResource(R.string.st_Device2_RemoveFromCompare)
+    val chipsScroll = rememberScrollState()
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
@@ -886,27 +876,17 @@ internal fun CompareTray(
             fadeIn(tween(90))
         } else {
             slideInVertically(
-                animationSpec = spring(
-                    dampingRatio = 0.8f,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
-                initialOffsetY = { it / 2 },
-            ) + fadeIn(
-                spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
-            )
+                animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium),
+                initialOffsetY = { it / 3 },
+            ) + fadeIn(spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium))
         },
         exit = if (performanceMode) {
             fadeOut(tween(90))
         } else {
             slideOutVertically(
-                animationSpec = spring(
-                    dampingRatio = 0.8f,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
-                targetOffsetY = { it / 2 },
-            ) + fadeOut(
-                spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
-            )
+                animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium),
+                targetOffsetY = { it / 3 },
+            ) + fadeOut(spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium))
         },
     ) {
         Box(
@@ -930,24 +910,43 @@ internal fun CompareTray(
                     modifier = Modifier.padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val chipsScroll = rememberScrollState()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
-                            .horizontalScroll(chipsScroll)
                             .then(
                                 if (performanceMode) {
                                     Modifier
                                 } else {
-                                    Modifier.horizontalFadingEdges(chipsScroll, 12.dp, 12.dp)
+                                    Modifier.horizontalFadingEdges(chipsScroll, left = 16.dp, right = 16.dp)
                                 },
-                            ),
+                            )
+                            .horizontalScroll(chipsScroll),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         compare.forEach { payload ->
                             val payloadName = payloadDisplayName(payload)
+                            val payloadIdentity = deviceIdentity(payload)
+                            var chipVisible by remember(payloadIdentity) { mutableStateOf(false) }
+                            LaunchedEffect(payloadIdentity) { chipVisible = true }
+                            AnimatedVisibility(
+                                visible = chipVisible,
+                                enter = if (performanceMode) {
+                                    fadeIn(tween(90))
+                                } else {
+                                    fadeIn(tween(150, easing = FastOutSlowInEasing)) +
+                                        scaleIn(
+                                            initialScale = 0.9f,
+                                            animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium),
+                                        )
+                                },
+                                exit = if (performanceMode) {
+                                    fadeOut(tween(90))
+                                } else {
+                                    fadeOut(tween(120)) + shrinkHorizontally(tween(120))
+                                },
+                            ) {
                             Surface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -958,11 +957,11 @@ internal fun CompareTray(
                                 ) {
                                     DeviceImage(
                                         url = payloadImageUrl(payload),
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(CircleShape),
+                                        modifier = Modifier.size(32.dp),
                                         contentScale = ContentScale.Fit,
                                         placeholderIconSize = 16.dp,
+                                        shape = RoundedCornerShape(10.dp),
+                                        crossfadeMs = 80,
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
@@ -970,23 +969,30 @@ internal fun CompareTray(
                                         style = MaterialTheme.typography.labelMedium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.widthIn(max = 72.dp),
+                                        modifier = Modifier.widthIn(max = 80.dp),
+                                    )
+                                    val removeDescription = stringResource(
+                                        R.string.st_Device2_RemoveFromCompareNamed,
+                                        payloadName,
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .size(40.dp)
+                                            .size(48.dp)
                                             .bouncyClick { onRemove(payload) }
-                                            .semantics { contentDescription = removeDescription },
+                                            .semantics {
+                                                contentDescription = removeDescription
+                                            },
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
                                             contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
+                                            modifier = Modifier.size(18.dp),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                 }
+                            }
                             }
                         }
                     }
@@ -994,10 +1000,17 @@ internal fun CompareTray(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val compareCountDescription = stringResource(
+                            R.string.st_Device2_CompareCountA11y,
+                            compare.size,
+                        )
                         Text(
                             text = "${compare.size}/3",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                contentDescription = compareCountDescription
+                            },
                         )
                         Spacer(Modifier.weight(1f))
                         ToolzExpressiveTextButton(onClick = onClear) {
@@ -1025,6 +1038,7 @@ internal fun CompareTray(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 internal fun CompareView(
     payloads: List<DeviceSpecResponse>,
     differencesOnly: Boolean,
@@ -1041,6 +1055,7 @@ internal fun CompareView(
     modifier: Modifier = Modifier,
 ) {
     val performanceMode = LocalPerformanceMode.current
+    val haptic = rememberToolzHapticFeedback()
     val sections = remember(payloads) { DeviceSpecMapper.buildCompareRows(payloads) }
     val differCount = sections.sumOf { section -> section.rows.count { it.differs } }
     val visibleSections = remember(sections, differencesOnly) {
@@ -1062,43 +1077,91 @@ internal fun CompareView(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        Column(
+        Row(
             modifier = Modifier.padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.st_Device2_SpecsDiffer, differCount),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                )
+            Box(modifier = Modifier.weight(1f)) {
+                AnimatedContent(
+                    targetState = differCount,
+                    transitionSpec = {
+                        fadeIn(tween(150)) togetherWith fadeOut(tween(150))
+                    },
+                    label = "differCount",
+                ) { count ->
+                    Text(
+                        text = stringResource(R.string.st_Device2_SpecsDiffer, count),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics {
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                    )
+                }
+            }
+            if (payloads.isNotEmpty()) {
                 ToolzExpressiveTextButton(onClick = onClear) {
                     Text(stringResource(R.string.st_Device2_Clear))
                 }
             }
+        }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExpressiveFilterChip(
-                    selected = !differencesOnly,
-                    onClick = { onDifferencesOnlyChange(false) },
-                    label = { Text(stringResource(R.string.st_Device2_AllSpecs)) },
-                )
-                ExpressiveFilterChip(
-                    selected = differencesOnly,
-                    onClick = { onDifferencesOnlyChange(true) },
-                    label = { Text(stringResource(R.string.st_Device2_DifferencesOnly)) },
-                )
-            }
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ExpressiveFilterChip(
+                selected = !differencesOnly,
+                onClick = { onDifferencesOnlyChange(false) },
+                label = { Text(stringResource(R.string.st_Device2_AllSpecs)) },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+            ExpressiveFilterChip(
+                selected = differencesOnly,
+                onClick = { onDifferencesOnlyChange(true) },
+                label = { Text(stringResource(R.string.st_Device2_DifferencesOnly)) },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+        }
 
-            if (payloads.size < 3) {
-                if (!searchExpanded) {
-                    ToolzExpressiveTextButton(onClick = { onSearchExpandedChange(true) }) {
+        if (payloads.size < 3) {
+            val addDeviceDescription = stringResource(
+                if (payloads.size == 2) {
+                    R.string.st_Device2_AddDeviceOneSlot
+                } else {
+                    R.string.st_Device2_AddDevice
+                },
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp),
+            ) {
+                AnimatedContent(
+                    targetState = searchExpanded,
+                    transitionSpec = {
+                        if (performanceMode) {
+                            (fadeIn(tween(90)) togetherWith fadeOut(tween(90)))
+                                .using(SizeTransform(clip = false))
+                        } else {
+                            ((fadeIn(tween(180, easing = FastOutSlowInEasing)) + expandVertically(
+                                tween(180, easing = FastOutSlowInEasing),
+                            )) togetherWith (fadeOut(tween(150, easing = FastOutSlowInEasing)) + shrinkVertically(
+                                tween(150, easing = FastOutSlowInEasing),
+                            ))).using(SizeTransform(clip = false))
+                        }
+                    },
+                    label = "compareAddDevice",
+                ) { expanded ->
+                    if (!expanded) {
+                    ToolzExpressiveTextButton(
+                        onClick = { onSearchExpandedChange(true) },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .semantics { contentDescription = addDeviceDescription },
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.AddCircle,
                             contentDescription = null,
@@ -1107,125 +1170,388 @@ internal fun CompareView(
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.st_Device2_AddDevice))
                     }
-                } else {
-                    AnimatedVisibility(
-                        visible = searchExpanded,
-                        enter = if (performanceMode) {
-                            fadeIn(tween(90))
-                        } else {
-                            expandVertically(
-                                spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
-                            ) + fadeIn(
-                                spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
-                            )
-                        },
-                        exit = if (performanceMode) {
-                            fadeOut(tween(90))
-                        } else {
-                            shrinkVertically(
-                                spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
-                            ) + fadeOut(
-                                spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
-                            )
-                        },
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ExpressiveSearchField(
-                                query = compareQuery,
-                                onQueryChange = onCompareQueryChange,
-                                modifier = Modifier.fillMaxWidth(),
-                                placeholder = {
-                                    Text(stringResource(R.string.st_Device2_AddDeviceSearch))
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Search, contentDescription = null)
-                                },
-                                trailingIcon = {
-                                    if (compareQuery.isNotEmpty()) {
-                                        IconButton(onClick = { onCompareQueryChange("") }) {
-                                            Icon(
-                                                Icons.Rounded.Close,
-                                                contentDescription = stringResource(
-                                                    R.string.st_Device2_ClearSearch,
-                                                ),
-                                            )
-                                        }
+                    } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ExpressiveSearchField(
+                            query = compareQuery,
+                            onQueryChange = onCompareQueryChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = {
+                                Text(stringResource(R.string.st_Device2_AddDeviceSearch))
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Search, contentDescription = null)
+                            },
+                            trailingIcon = {
+                                if (compareQuery.isNotEmpty()) {
+                                    IconButton(onClick = {
+                                        haptic.tick()
+                                        onCompareQueryChange("")
+                                    }) {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = stringResource(
+                                                R.string.st_Device2_ClearSearch,
+                                            ),
+                                        )
                                     }
-                                },
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .heightIn(max = 280.dp)
-                                    .fillMaxWidth(),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                when {
-                                    isCompareSearching -> ToolzLoadingIndicator(
+                                }
+                            },
+                        )
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp, max = 240.dp)
+                                .fillMaxWidth(),
+                        ) {
+                            when {
+                                isCompareSearching -> Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    ToolzLoadingIndicator(
                                         modifier = Modifier.size(24.dp),
                                     )
+                                }
 
-                                    compareQuery.isBlank() -> Spacer(Modifier.size(1.dp))
+                                compareQuery.isBlank() -> Spacer(Modifier.height(48.dp))
 
-                                    visibleResults.isEmpty() -> Text(
-                                        text = stringResource(R.string.st_Device2_NoResults),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(8.dp),
-                                    )
+                                visibleResults.isEmpty() -> Text(
+                                    text = stringResource(R.string.st_Device2_NoResults),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(8.dp),
+                                )
 
-                                    else -> LazyColumn(
-                                        modifier = Modifier.fillMaxSize(),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        items(
-                                            items = visibleResults,
-                                            key = { it.sourceUrl + it.matchedDevice },
-                                        ) { result ->
-                                            val resultName = payloadDisplayName(result)
-                                            val subtitle = remember(result) {
-                                                listOfNotNull(
-                                                    DeviceSpecMapper.brandOf(resultName),
-                                                    DeviceSpecMapper.keyFacts(result.specifications)
-                                                        .firstOrNull()?.value,
-                                                ).joinToString(" · ")
-                                            }
-                                            Surface(
-                                                shape = MaterialTheme.shapes.medium,
-                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable {
-                                                        onAdd(result)
-                                                        onSearchExpandedChange(false)
+                                else -> LazyColumn(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 240.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    items(
+                                        items = visibleResults,
+                                        key = { deviceIdentity(it) },
+                                    ) { result ->
+                                        val resultName = payloadDisplayName(result)
+                                        val subtitle = remember(result) {
+                                            listOfNotNull(
+                                                DeviceSpecMapper.brandOf(resultName),
+                                                DeviceSpecMapper.keyFacts(result.specifications)
+                                                    .firstOrNull()?.value,
+                                            ).joinToString(" · ")
+                                        }
+                                        ExpressiveCard(
+                                            onClick = {
+                                                onAdd(result)
+                                                onSearchExpandedChange(false)
+                                            },
+                                            modifier = Modifier
+                                                .animateItem(
+                                                    fadeInSpec = null,
+                                                    fadeOutSpec = if (performanceMode) null else tween(90, easing = FastOutSlowInEasing),
+                                                    placementSpec = if (performanceMode) {
+                                                        null
+                                                    } else {
+                                                        spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
                                                     },
+                                                )
+                                                .fillMaxWidth(),
+                                            shape = MaterialTheme.shapes.medium,
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            compactGlass = true,
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             ) {
-                                                Row(
-                                                    modifier = Modifier.padding(12.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                                ) {
-                                                    DeviceImage(
-                                                        url = payloadImageUrl(result),
-                                                        modifier = Modifier
-                                                            .size(44.dp)
-                                                            .clip(MaterialTheme.shapes.medium),
-                                                        contentScale = ContentScale.Fit,
-                                                        placeholderIconSize = 22.dp,
+                                                DeviceImage(
+                                                    url = payloadImageUrl(result),
+                                                    modifier = Modifier.size(44.dp),
+                                                    contentScale = ContentScale.Fit,
+                                                    placeholderIconSize = 22.dp,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    crossfadeMs = 80,
+                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = resultName,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
                                                     )
-                                                    Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = subtitle,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                }
+            }
+        }
+
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = 0.dp,
+            modifier = Modifier
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp)
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            when {
+                payloads.size < 2 -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .heightIn(min = 240.dp)
+                            .padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.size(72.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AddCircle,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(32.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.st_Device2_AddDeviceToCompare),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+
+                differencesOnly && differCount == 0 -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .heightIn(min = 240.dp)
+                            .padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.size(72.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(32.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.st_Device2_NoDifferences),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        ToolzExpressiveButton(
+                            onClick = { onDifferencesOnlyChange(false) },
+                        ) {
+                            Text(stringResource(R.string.st_Device2_AllSpecs))
+                        }
+                    }
+                }
+
+                else -> {
+                    val density = LocalDensity.current
+                    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+                    val hOffsetPx = remember(payloads.size) { mutableFloatStateOf(0f) }
+                    val maxOffsetPx = remember(payloads.size, screenWidthDp) {
+                        derivedStateOf {
+                            val viewportWidthDp = (screenWidthDp - 144).coerceAtLeast(0).toFloat()
+                            val totalWidthDp = payloads.size * 156f
+                            (totalWidthDp - viewportWidthDp).coerceAtLeast(0f) * density.density
+                        }
+                    }
+                    val canScrollLeft by remember(hOffsetPx) {
+                        derivedStateOf { hOffsetPx.value > 4f }
+                    }
+                    val canScrollRight by remember(hOffsetPx, maxOffsetPx) {
+                        derivedStateOf { hOffsetPx.value < maxOffsetPx.value - 4f }
+                    }
+                    val leftFadeDp by animateDpAsState(
+                        targetValue = if (canScrollLeft) 16.dp else 0.dp,
+                        animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
+                        label = "compareLeftFade",
+                    )
+                    val rightFadeDp by animateDpAsState(
+                        targetValue = if (canScrollRight) 16.dp else 0.dp,
+                        animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
+                        label = "compareRightFade",
+                    )
+                    val scope = rememberCoroutineScope()
+                    val stepPx = with(density) { 156.dp.toPx() }
+                    fun scrollValuesBy(deltaPx: Float): Boolean {
+                        val from = hOffsetPx.value
+                        val to = (from + deltaPx).coerceIn(0f, maxOffsetPx.value)
+                        if (to == from) return false
+                        scope.launch {
+                            val anim = Animatable(from)
+                            anim.animateTo(to, tween(220, easing = FastOutSlowInEasing)) { hOffsetPx.value = value }
+                        }
+                        return true
+                    }
+                    LaunchedEffect(payloads.size) {
+                        if (payloads.size == 3) {
+                            scrollValuesBy(maxOffsetPx.value - hOffsetPx.value)
+                        }
+                    }
+                    val comparedValuesDescription =
+                        stringResource(R.string.st_Device2_ComparedValues)
+                    val scrollLeftLabel = stringResource(R.string.st_Device2_ScrollDevicesLeft)
+                    val scrollRightLabel = stringResource(R.string.st_Device2_ScrollDevicesRight)
+                    val valuesDifferDescription = stringResource(R.string.st_Device2_ValuesDiffer)
+                    val scrollLeftEnabled = canScrollLeft
+                    val scrollRightEnabled = canScrollRight
+                    val valuesActions = buildList {
+                        if (scrollLeftEnabled) {
+                            add(CustomAccessibilityAction(scrollLeftLabel) {
+                                scrollValuesBy(-stepPx)
+                            })
+                        }
+                        if (scrollRightEnabled) {
+                            add(CustomAccessibilityAction(scrollRightLabel) {
+                                scrollValuesBy(stepPx)
+                            })
+                        }
+                    }
+                    val valuesViewportSemantics = Modifier.semantics {
+                        contentDescription = comparedValuesDescription
+                        if (valuesActions.isNotEmpty()) {
+                            customActions = valuesActions
+                        }
+                    }
+                    val dragModifier = Modifier.pointerInput(maxOffsetPx) {
+                        detectHorizontalDragGestures { change, dragAmount ->
+                            val max = maxOffsetPx.value
+                            hOffsetPx.value = (hOffsetPx.value - dragAmount).coerceIn(0f, max)
+                            change.consume()
+                        }
+                    }
+                    val translateModifier = Modifier.wrapContentWidth(unbounded = true, align = Alignment.Start).graphicsLayer {
+                        translationX = -hOffsetPx.value.coerceIn(0f, maxOffsetPx.value)
+                    }
+                    val fadeModifier = if (performanceMode) {
+                        Modifier
+                    } else {
+                        Modifier.horizontalFadingEdges(leftFadeDp, rightFadeDp)
+                    }
+
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Box(modifier = Modifier.width(112.dp))
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clipToBounds()
+                                    .then(fadeModifier)
+                                    .then(dragModifier),
+                            ) {
+                                Row(modifier = translateModifier) {
+                                    payloads.forEach { payload ->
+                                        val payloadName = payloadDisplayName(payload)
+                                        key(deviceIdentity(payload)) {
+                                            var cellVisible by remember { mutableStateOf(false) }
+                                            LaunchedEffect(Unit) { cellVisible = true }
+                                            AnimatedVisibility(
+                                                visible = cellVisible,
+                                                enter = if (performanceMode) {
+                                                    fadeIn(tween(90))
+                                                } else {
+                                                    fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                                                        slideInHorizontally(
+                                                            animationSpec = tween(200, easing = FastOutSlowInEasing),
+                                                        ) { it / 3 }
+                                                },
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(156.dp)
+                                                        .height(182.dp)
+                                                        .padding(8.dp),
+                                                ) {
+                                                    val removeDescription = stringResource(
+                                                        R.string.st_Device2_RemoveFromCompareNamed,
+                                                        payloadName,
+                                                    )
+                                                    Column {
+                                                        DeviceImage(
+                                                            url = payloadImageUrl(payload),
+                                                            modifier = Modifier.size(56.dp),
+                                                            contentScale = ContentScale.Fit,
+                                                            placeholderIconSize = 24.dp,
+                                                            shape = RoundedCornerShape(14.dp),
+                                                            crossfadeMs = 80,
+                                                        )
+                                                        Spacer(Modifier.height(4.dp))
                                                         Text(
-                                                            text = resultName,
+                                                            text = payloadName,
                                                             style = MaterialTheme.typography.titleSmall,
                                                             color = MaterialTheme.colorScheme.onSurface,
-                                                            maxLines = 1,
+                                                            modifier = Modifier.heightIn(min = 40.dp),
+                                                            maxLines = 2,
                                                             overflow = TextOverflow.Ellipsis,
                                                         )
-                                                        Text(
-                                                            text = subtitle,
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
+                                                        Spacer(Modifier.height(2.dp))
+                                                        Box(modifier = Modifier.height(16.dp)) {
+                                                            DeviceSpecMapper.brandOf(payloadName)
+                                                                ?.let { brand ->
+                                                                    Text(
+                                                                        text = brand,
+                                                                        style = MaterialTheme.typography.bodySmall,
+                                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis,
+                                                                    )
+                                                                }
+                                                        }
+                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .align(Alignment.BottomStart)
+                                                            .size(48.dp)
+                                                            .bouncyClick { onRemove(payload) }
+                                                            .semantics {
+                                                                contentDescription = removeDescription
+                                                            },
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Close,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(18.dp),
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         )
                                                     }
                                                 }
@@ -1235,243 +1561,115 @@ internal fun CompareView(
                                 }
                             }
                         }
-                    }
-                }
-            }
-        }
 
-        when {
-            payloads.size < 2 -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.size(72.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.AddCircle,
-                                contentDescription = null,
-                                modifier = Modifier.size(32.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.st_Device2_AddDeviceToCompare),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
 
-            differencesOnly && differCount == 0 -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.size(72.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                modifier = Modifier.size(32.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.st_Device2_NoDifferences),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-
-            else -> {
-                val density = LocalDensity.current
-                val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
-                val valuesViewportWidthDp = (screenWidthDp - 112.dp).coerceAtLeast(0.dp)
-                val maxOffsetPx = with(density) {
-                    (144.dp * payloads.size - valuesViewportWidthDp).coerceAtLeast(0.dp).toPx()
-                }
-                var hOffsetPx by remember(payloads.size) { mutableFloatStateOf(0f) }
-                val clampedOffsetPx = hOffsetPx.coerceIn(0f, maxOffsetPx)
-                val hDrag = Modifier.pointerInput(maxOffsetPx) {
-                    detectHorizontalDragGestures { change, dragAmount ->
-                        hOffsetPx = (hOffsetPx - dragAmount).coerceIn(0f, maxOffsetPx)
-                        change.consume()
-                    }
-                }
-                val compareListState = rememberLazyListState()
-                val removeDeviceDescription = stringResource(R.string.st_Device2_RemoveDevice)
-
-                Column(modifier = Modifier.weight(1f).padding(top = 8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Box(modifier = Modifier.width(112.dp))
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clipToBounds()
-                                .then(hDrag),
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(bottom = 16.dp),
                         ) {
-                        Row(
-                            modifier = Modifier.graphicsLayer { translationX = -clampedOffsetPx },
-                        ) {
-                            payloads.forEach { payload ->
-                                val payloadName = payloadDisplayName(payload)
-                                Column(
-                                    modifier = Modifier
-                                        .width(144.dp)
-                                        .padding(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    DeviceImage(
-                                        url = payloadImageUrl(payload),
-                                        modifier = Modifier
-                                            .size(56.dp)
-                                            .clip(MaterialTheme.shapes.medium),
-                                        contentScale = ContentScale.Fit,
-                                        placeholderIconSize = 24.dp,
-                                    )
+                            visibleSections.forEach { section ->
+                                stickyHeader(key = "sec:" + section.name) {
                                     Text(
-                                        text = payloadName,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = DeviceSpecMapper.brandOf(payloadName) ?: "",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Box(
+                                        text = section.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier
-                                            .size(48.dp)
-                                            .bouncyClick { onRemove(payload) }
-                                            .semantics {
-                                                contentDescription = removeDeviceDescription
-                                            },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
+                                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                            .fillMaxWidth()
+                                            .padding(start = 16.dp, top = 14.dp, bottom = 6.dp),
+                                    )
                                 }
-                            }
-                        }
-                        }
-                    }
-
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                    )
-
-                    LazyColumn(
-                        state = compareListState,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(bottom = 32.dp),
-                    ) {
-                        visibleSections.forEach { section ->
-                            item(key = "sec:" + section.name) {
-                                Text(
-                                    text = section.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(
-                                        start = 16.dp,
-                                        top = 20.dp,
-                                        bottom = 8.dp,
-                                    ),
-                                )
-                            }
-                            items(
-                                items = section.rows,
-                                key = { row -> section.name + ":" + row.key },
-                            ) { row ->
-                                Column(modifier = Modifier.animateItem()) {
-                                    Row(verticalAlignment = Alignment.Top) {
-                                        Text(
-                                            text = row.key,
-                                            modifier = Modifier
-                                                .width(112.dp)
-                                                .padding(8.dp),
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 3,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clipToBounds()
-                                                .then(hDrag),
-                                        ) {
-                                        Row(
-                                            modifier = Modifier.graphicsLayer {
-                                                translationX = -clampedOffsetPx
+                                items(
+                                    items = section.rows,
+                                    key = { row -> section.name + ":" + row.key },
+                                ) { row ->
+                                    Column(
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = null,
+                                            fadeOutSpec = if (performanceMode) null else tween(90, easing = FastOutSlowInEasing),
+                                            placementSpec = if (performanceMode) {
+                                                null
+                                            } else {
+                                                spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
                                             },
+                                        ),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(
+                                                    if (row.differs) {
+                                                        MaterialTheme.colorScheme.primaryContainer
+                                                            .copy(alpha = 0.20f)
+                                                    } else {
+                                                        Color.Transparent
+                                                    },
+                                                )
+                                                .semantics(mergeDescendants = true) {
+                                                    if (row.differs) {
+                                                        stateDescription = valuesDifferDescription
+                                                    }
+                                                },
                                         ) {
-                                            row.values.forEach { value ->
-                                                Box(
-                                                    modifier = Modifier
-                                                        .width(144.dp)
-                                                        .background(
-                                                            if (row.differs) {
-                                                                MaterialTheme.colorScheme.primaryContainer
-                                                                    .copy(alpha = 0.45f)
-                                                            } else {
-                                                                Color.Transparent
-                                                            },
-                                                            MaterialTheme.shapes.small,
-                                                        )
-                                                        .padding(8.dp),
-                                                ) {
-                                                    Text(
-                                                        text = localizedNotListed(value),
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        fontWeight = if (row.differs) {
-                                                            FontWeight.SemiBold
-                                                        } else {
-                                                            FontWeight.Normal
-                                                        },
-                                                        color = MaterialTheme.colorScheme.onSurface,
-                                                        maxLines = 4,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
+                                            Text(
+                                                text = row.key,
+                                                modifier = Modifier
+                                                    .width(112.dp)
+                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 3,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clipToBounds()
+                                                    .then(fadeModifier)
+                                                    .then(dragModifier)
+                                                    .then(valuesViewportSemantics),
+                                            ) {
+                                                Row(modifier = translateModifier) {
+                                                    row.values.forEach { value ->
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .width(156.dp)
+                                                                .padding(
+                                                                    horizontal = 12.dp,
+                                                                    vertical = 8.dp,
+                                                                ),
+                                                        ) {
+                                                            Text(
+                                                                text = localizedValue(value),
+                                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                                    fontWeight = if (row.differs) {
+                                                                        FontWeight.SemiBold
+                                                                    } else {
+                                                                        FontWeight.Normal
+                                                                    },
+                                                                ),
+                                                                color = if (value == "Not listed") {
+                                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                                } else {
+                                                                    MaterialTheme.colorScheme.onSurface
+                                                                },
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
-                                        }
+                                        HorizontalDivider(
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                                            modifier = Modifier.padding(start = 16.dp),
+                                        )
                                     }
-                                    HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                                        modifier = Modifier.padding(start = 16.dp),
-                                    )
                                 }
                             }
                         }

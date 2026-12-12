@@ -24,8 +24,18 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -49,6 +59,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -85,9 +96,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -102,10 +110,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -119,6 +129,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -130,12 +142,13 @@ import com.frerox.toolz.data.device.DeviceSpecMapper
 import com.frerox.toolz.data.device.LocalDeviceInfo
 import com.frerox.toolz.data.device.SPEC_BRANDS
 import com.frerox.toolz.data.device.brandOf
+import com.frerox.toolz.ui.components.ExpressiveCard
+import com.frerox.toolz.ui.components.ExpressiveContainedRefreshIndicator
 import com.frerox.toolz.ui.components.ExpressiveFilterChip
-import com.frerox.toolz.ui.components.ExpressiveRefreshIndicator
 import com.frerox.toolz.ui.components.ExpressiveSearchField
 import com.frerox.toolz.ui.components.ExpressiveStatePill
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
-import com.frerox.toolz.ui.components.StaggeredEntrance
+import com.frerox.toolz.ui.components.ToolzConnectedButtonGroup
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzExpressiveIconButton
 import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
@@ -147,9 +160,11 @@ import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.toolzBackground
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Locale
+import kotlin.math.abs
 
-private enum class Dest { Tabs, Detail, Enriching, Compare }
+private enum class Dest { Tabs, Enriching, Detail, Compare }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -160,7 +175,6 @@ fun DeviceInfoScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val haptic = rememberToolzHapticFeedback()
     val performanceMode = LocalPerformanceMode.current
 
     val tabsBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
@@ -176,6 +190,19 @@ fun DeviceInfoScreen(
         state.detailEntry != null -> Dest.Enriching
         else -> Dest.Tabs
     }
+
+    val trayActive = state.compare.isNotEmpty() && !state.showCompare &&
+        state.detailPayload == null && state.detailEntry == null
+
+    val animatedBottom by animateDpAsState(
+        targetValue = if (trayActive) 128.dp else 32.dp,
+        animationSpec = if (performanceMode) {
+            tween(90)
+        } else {
+            spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
+        },
+        label = "deviceBottomInset",
+    )
 
     val defaultTitle = stringResource(R.string.st_Tool_DeviceInfo)
     val title = when (dest) {
@@ -243,27 +270,18 @@ fun DeviceInfoScreen(
                 targetState = dest,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 transitionSpec = {
+                    val fwd = targetState.ordinal > initialState.ordinal
                     if (performanceMode) {
-                        fadeIn(tween(90)) togetherWith fadeOut(tween(90))
+                        (fadeIn(tween(90)) togetherWith fadeOut(tween(90)))
+                            .using(SizeTransform(clip = false))
                     } else {
-                        (fadeIn(
-                            spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow,
-                            ),
-                        ) + slideInVertically(
-                            initialOffsetY = { it / 12 },
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow,
-                            ),
-                        )) togetherWith (fadeOut() + slideOutVertically(
-                            targetOffsetY = { -it / 12 },
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow,
-                            ),
-                        )) using SizeTransform(clip = false)
+                        ((fadeIn(tween(260, easing = FastOutSlowInEasing)) + slideInVertically(
+                            initialOffsetY = { if (fwd) it / 12 else -it / 12 },
+                            animationSpec = tween(260, easing = FastOutSlowInEasing),
+                        )) togetherWith (fadeOut(tween(180, easing = FastOutSlowInEasing)) + slideOutVertically(
+                            targetOffsetY = { if (fwd) -it / 12 else it / 12 },
+                            animationSpec = tween(180, easing = FastOutSlowInEasing),
+                        ))).using(SizeTransform(clip = false))
                     }
                 },
                 label = "deviceDest",
@@ -272,37 +290,26 @@ fun DeviceInfoScreen(
                     Dest.Tabs -> Column(modifier = Modifier.fillMaxSize()) {
                         DeviceTabs(
                             selected = state.tab,
-                            onSelect = { tab ->
-                                haptic.tick()
-                                viewModel.setTab(tab)
-                            },
+                            onSelect = { tab -> viewModel.setTab(tab) },
                         )
                         AnimatedContent(
                             targetState = state.tab,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             transitionSpec = {
                                 if (performanceMode) {
-                                    fadeIn(tween(90)) togetherWith fadeOut(tween(90))
+                                    (fadeIn(tween(90)) togetherWith fadeOut(tween(90)))
+                                        .using(SizeTransform(clip = false))
                                 } else {
                                     val toCatalog = targetState == DeviceInfoTab.CATALOG
-                                    (slideInHorizontally(
-                                        initialOffsetX = { w -> if (toCatalog) w / 4 else -w / 4 },
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioNoBouncy,
-                                            stiffness = Spring.StiffnessMediumLow,
-                                        ),
-                                    ) + fadeIn(
-                                        spring(
-                                            dampingRatio = Spring.DampingRatioNoBouncy,
-                                            stiffness = Spring.StiffnessMediumLow,
-                                        ),
-                                    )) togetherWith (slideOutHorizontally(
-                                        targetOffsetX = { w -> if (toCatalog) -w / 4 else w / 4 },
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioNoBouncy,
-                                            stiffness = Spring.StiffnessMediumLow,
-                                        ),
-                                    ) + fadeOut())
+                                    ((fadeIn(
+                                        tween(220, easing = FastOutSlowInEasing),
+                                    ) + slideInHorizontally(
+                                        initialOffsetX = { w -> if (toCatalog) w / 16 else -w / 16 },
+                                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                    )) togetherWith (fadeOut(tween(160, easing = FastOutSlowInEasing)) + slideOutHorizontally(
+                                        targetOffsetX = { w -> if (toCatalog) -w / 16 else w / 16 },
+                                        animationSpec = tween(160, easing = FastOutSlowInEasing),
+                                    ))).using(SizeTransform(clip = false))
                                 }
                             },
                             label = "deviceTabs",
@@ -314,12 +321,14 @@ fun DeviceInfoScreen(
                                     listState = myDeviceListState,
                                     scrollBehavior = tabsBehavior,
                                     onOpenBatteryInfo = onOpenBatteryInfo,
+                                    bottomPadding = animatedBottom,
                                 )
                                 DeviceInfoTab.CATALOG -> CatalogTab(
                                     state = state,
                                     viewModel = viewModel,
                                     listState = catalogListState,
                                     scrollBehavior = tabsBehavior,
+                                    bottomPadding = animatedBottom,
                                 )
                             }
                         }
@@ -387,11 +396,7 @@ fun DeviceInfoScreen(
         }
 
         CompareTray(
-            visible = state.compare.isNotEmpty() &&
-                state.tab == DeviceInfoTab.CATALOG &&
-                state.detailPayload == null &&
-                state.detailEntry == null &&
-                !state.showCompare,
+            visible = trayActive,
             compare = state.compare,
             onRemove = viewModel::removeFromCompare,
             onClear = viewModel::clearCompare,
@@ -404,54 +409,23 @@ fun DeviceInfoScreen(
 private fun isGsmarenaUrl(url: String): Boolean =
     url.startsWith("https://") && url.contains("gsmarena.com")
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DeviceTabs(
     selected: DeviceInfoTab,
     onSelect: (DeviceInfoTab) -> Unit,
 ) {
-    SingleChoiceSegmentedButtonRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        SegmentedButton(
-            selected = selected == DeviceInfoTab.MY_DEVICE,
-            onClick = { onSelect(DeviceInfoTab.MY_DEVICE) },
-            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-            icon = {
-                Icon(
-                    Icons.Rounded.PhoneAndroid,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            },
-            label = {
-                Text(
-                    text = stringResource(R.string.st_Device2_TabMyDevice),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                )
-            },
-        )
-        SegmentedButton(
-            selected = selected == DeviceInfoTab.CATALOG,
-            onClick = { onSelect(DeviceInfoTab.CATALOG) },
-            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-            icon = {
-                Icon(
-                    Icons.Rounded.Apps,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            },
-            label = {
-                Text(
-                    text = stringResource(R.string.st_Device2_TabCatalog),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                )
-            },
-        )
-    }
+    val icons = listOf(Icons.Rounded.PhoneAndroid, Icons.Rounded.Apps)
+    ToolzConnectedButtonGroup(
+        selectedIndex = if (selected == DeviceInfoTab.CATALOG) 1 else 0,
+        options = listOf(
+            stringResource(R.string.st_Device2_TabMyDevice),
+            stringResource(R.string.st_Device2_TabCatalog),
+        ),
+        unCheckedIcons = icons,
+        checkedIcons = icons,
+        onOptionSelected = { onSelect(if (it == 1) DeviceInfoTab.CATALOG else DeviceInfoTab.MY_DEVICE) },
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -480,11 +454,11 @@ private fun EnrichingDetailPlaceholder(
                 )
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(state.detailSuggestions, key = { it.sourceUrl + it.name }) { suggestion ->
-                        Surface(
+                        ExpressiveCard(
                             onClick = { onSuggestionClick(suggestion) },
-                            shape = MaterialTheme.shapes.large,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth(),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            compactGlass = true,
                         ) {
                             Row(
                                 modifier = Modifier.padding(12.dp),
@@ -493,10 +467,10 @@ private fun EnrichingDetailPlaceholder(
                             ) {
                                 DeviceImage(
                                     url = DeviceSpecMapper.sanitizeImageUrl(suggestion.image),
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(MaterialTheme.shapes.medium),
+                                    modifier = Modifier.size(56.dp),
                                     contentScale = ContentScale.Fit,
+                                    shape = RoundedCornerShape(14.dp),
+                                    crossfadeMs = 80,
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -602,7 +576,7 @@ private fun EnrichingDetailPlaceholder(
 // My device tab
 // ---------------------------------------------------------------------------
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun MyDeviceTab(
     state: DeviceInfoUiState,
@@ -610,16 +584,42 @@ private fun MyDeviceTab(
     listState: LazyListState,
     scrollBehavior: TopAppBarScrollBehavior,
     onOpenBatteryInfo: () -> Unit,
+    bottomPadding: Dp = 32.dp,
 ) {
     val pullState = rememberPullToRefreshState()
     val performanceMode = LocalPerformanceMode.current
+    val haptic = rememberToolzHapticFeedback()
+    val infiniteTransition = if (performanceMode) null else rememberInfiniteTransition(label = "skeletonPulse")
+    val skeletonAlpha = infiniteTransition?.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "skeletonAlpha",
+    )?.value ?: 1f
+    val isScrolling by remember(listState) {
+        derivedStateOf { listState.isScrollInProgress }
+    }
+    val itemFadeInSpec: TweenSpec<Float>? = if (performanceMode) null else tween(180, easing = FastOutSlowInEasing)
+    val itemFadeOutSpec: TweenSpec<Float>? = if (performanceMode) null else tween(120, easing = FastOutSlowInEasing)
+    val itemPlacementSpec: FiniteAnimationSpec<IntOffset>? = if (performanceMode || isScrolling) {
+        null
+    } else {
+        spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
+    }
+    LaunchedEffect(pullState) {
+        snapshotFlow { pullState.distanceFraction >= 1f }.distinctUntilChanged().collect { if (it) haptic.tick() }
+    }
 
     PullToRefreshBox(
         isRefreshing = state.isLocalLoading,
         onRefresh = viewModel::refresh,
         state = pullState,
+        threshold = 80.dp,
         indicator = {
-            ExpressiveRefreshIndicator(
+            ExpressiveContainedRefreshIndicator(
                 state = pullState,
                 isRefreshing = state.isLocalLoading,
                 modifier = Modifier.align(Alignment.TopCenter),
@@ -640,55 +640,135 @@ private fun MyDeviceTab(
         LazyColumn(
             state = listState,
             modifier = listModifier,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (state.local == null && state.isLocalLoading) {
                 item(key = "hero-skeleton") {
-                    HeroSkeleton()
+                    Box(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = itemFadeInSpec,
+                            fadeOutSpec = itemFadeOutSpec,
+                            placementSpec = itemPlacementSpec,
+                        ),
+                    ) {
+                        HeroSkeleton(alpha = skeletonAlpha)
+                    }
                 }
                 item(key = "skeleton-sheet-1") {
-                    SkeletonSheet()
+                    Box(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = itemFadeInSpec,
+                            fadeOutSpec = itemFadeOutSpec,
+                            placementSpec = itemPlacementSpec,
+                        ),
+                    ) {
+                        SkeletonSheet(alpha = skeletonAlpha)
+                    }
                 }
                 item(key = "skeleton-sheet-2") {
-                    SkeletonSheet()
+                    Box(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = itemFadeInSpec,
+                            fadeOutSpec = itemFadeOutSpec,
+                            placementSpec = itemPlacementSpec,
+                        ),
+                    ) {
+                        SkeletonSheet(alpha = skeletonAlpha)
+                    }
                 }
             } else {
                 item(key = "hero") {
-                    StaggeredEntrance(index = 0, delayMillis = 0) {
-                        MyDeviceHero(state = state, viewModel = viewModel)
+                    Box(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = itemFadeInSpec,
+                            fadeOutSpec = itemFadeOutSpec,
+                            placementSpec = itemPlacementSpec,
+                        ),
+                    ) {
+                        MyDeviceHero(state = state, viewModel = viewModel, skeletonAlpha = skeletonAlpha)
                     }
                 }
 
                 state.local?.let { info ->
                     item(key = "battery") {
-                        StaggeredEntrance(index = 1, delayMillis = 60) {
+                        Box(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = itemFadeInSpec,
+                                fadeOutSpec = itemFadeOutSpec,
+                                placementSpec = itemPlacementSpec,
+                            ),
+                        ) {
                             BatterySection(info = info, onOpenBatteryInfo = onOpenBatteryInfo)
                         }
                     }
                     item(key = "performance") {
-                        StaggeredEntrance(index = 2, delayMillis = 120) {
+                        Box(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = itemFadeInSpec,
+                                fadeOutSpec = itemFadeOutSpec,
+                                placementSpec = itemPlacementSpec,
+                            ),
+                        ) {
                             PerformanceSection(info)
                         }
                     }
                     item(key = "memory") {
-                        StaggeredEntrance(index = 3, delayMillis = 180) {
+                        Box(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = itemFadeInSpec,
+                                fadeOutSpec = itemFadeOutSpec,
+                                placementSpec = itemPlacementSpec,
+                            ),
+                        ) {
                             MemorySection(info)
                         }
                     }
                     item(key = "display") {
-                        DisplaySection(info)
+                        Box(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = itemFadeInSpec,
+                                fadeOutSpec = itemFadeOutSpec,
+                                placementSpec = itemPlacementSpec,
+                            ),
+                        ) {
+                            DisplaySection(info)
+                        }
                     }
                     if (info.cameras.isNotEmpty()) {
                         item(key = "cameras") {
-                            CamerasSection(info)
+                            Box(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    fadeOutSpec = itemFadeOutSpec,
+                                    placementSpec = itemPlacementSpec,
+                                ),
+                            ) {
+                                CamerasSection(info)
+                            }
                         }
                     }
                     item(key = "sensors") {
-                        SensorsSection(info = info, state = state, viewModel = viewModel)
+                        Box(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = itemFadeInSpec,
+                                fadeOutSpec = itemFadeOutSpec,
+                                placementSpec = itemPlacementSpec,
+                            ),
+                        ) {
+                            SensorsSection(info = info, state = state, viewModel = viewModel)
+                        }
                     }
                     item(key = "system") {
-                        SystemSection(info)
+                        Box(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = itemFadeInSpec,
+                                fadeOutSpec = itemFadeOutSpec,
+                                placementSpec = itemPlacementSpec,
+                            ),
+                        ) {
+                            SystemSection(info)
+                        }
                     }
                 }
             }
@@ -697,7 +777,12 @@ private fun MyDeviceTab(
 }
 
 @Composable
-private fun MyDeviceHero(state: DeviceInfoUiState, viewModel: DeviceInfoViewModel) {
+private fun MyDeviceHero(
+    state: DeviceInfoUiState,
+    viewModel: DeviceInfoViewModel,
+    skeletonAlpha: Float = 1f,
+) {
+    val performanceMode = LocalPerformanceMode.current
     val ownSpec = state.ownSpec
     val local = state.local
     Surface(
@@ -707,27 +792,32 @@ private fun MyDeviceHero(state: DeviceInfoUiState, viewModel: DeviceInfoViewMode
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column {
+            val heroUrl = ownSpec?.image.orEmpty()
+            val heroHeight by animateDpAsState(
+                targetValue = if (heroUrl.isBlank()) 96.dp else 168.dp,
+                animationSpec = if (performanceMode) {
+                    tween(90)
+                } else {
+                    spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
+                },
+                label = "heroHeight",
+            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(168.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
+                    .height(heroHeight)
+                    .background(Color.White),
                 contentAlignment = Alignment.Center,
             ) {
-                if (!ownSpec?.image.isNullOrBlank()) {
-                    DeviceImage(
-                        url = ownSpec.image,
-                        modifier = Modifier.fillMaxSize().padding(16.dp),
-                        contentScale = ContentScale.Fit,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.PhoneAndroid,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    )
-                }
+                DeviceImage(
+                    url = heroUrl,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                    placeholderIconSize = 48.dp,
+                    shape = RectangleShape,
+                    showBorder = false,
+                    crossfadeMs = 200,
+                )
             }
             Column(
                 modifier = Modifier.padding(20.dp),
@@ -761,42 +851,56 @@ private fun MyDeviceHero(state: DeviceInfoUiState, viewModel: DeviceInfoViewMode
                     )
                 }
 
-                if (ownSpec != null) {
-                    val facts = listOf("Display", "Chipset", "Battery").mapNotNull { target ->
-                        ownSpec.quickSpecs.firstOrNull { it.name == target }?.let { it.name to it.value }
+                val heroFacts = ownSpec?.let { spec ->
+                    listOf("Display", "Chipset", "Battery").mapNotNull { target ->
+                        spec.quickSpecs.firstOrNull { it.name == target }?.let { it.name to it.value }
                     }
-                    if (facts.isNotEmpty()) {
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        HeroFactsStrip(facts = facts)
-                    }
-                } else if (state.ownSpecLoading) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        repeat(3) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(14.dp)
-                                        .clip(MaterialTheme.shapes.small)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                } ?: emptyList()
+                AnimatedContent(
+                    targetState = ownSpec != null,
+                    transitionSpec = {
+                        if (performanceMode) {
+                            (fadeIn(tween(90)) togetherWith fadeOut(tween(90)))
+                                .using(SizeTransform(clip = false))
+                        } else {
+                            (fadeIn(tween(180, easing = FastOutSlowInEasing)) togetherWith
+                                fadeOut(tween(150, easing = FastOutSlowInEasing)))
+                                .using(SizeTransform(clip = false))
+                        }
+                    },
+                    label = "heroFacts",
+                ) { hasSpec ->
+                    if (hasSpec) {
+                        if (heroFacts.isNotEmpty()) {
+                            Column {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.7f)
-                                        .height(10.dp)
-                                        .clip(MaterialTheme.shapes.small)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                                )
+                                Spacer(Modifier.height(12.dp))
+                                HeroFactsStrip(facts = heroFacts)
+                            }
+                        }
+                    } else if (state.ownSpecLoading) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            repeat(3) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    SkeletonBox(
+                                        modifier = Modifier.fillMaxWidth().height(14.dp),
+                                        alpha = skeletonAlpha,
+                                    )
+                                    SkeletonBox(
+                                        modifier = Modifier.fillMaxWidth(0.7f).height(10.dp),
+                                        alpha = skeletonAlpha,
+                                    )
+                                }
                             }
                         }
                     }
-                } else if (state.ownSpecError != null) {
+                }
+                if (ownSpec == null && !state.ownSpecLoading && state.ownSpecError != null) {
                     Text(
                         text = state.ownSpecError ?: "",
                         style = MaterialTheme.typography.bodySmall,
@@ -810,7 +914,19 @@ private fun MyDeviceHero(state: DeviceInfoUiState, viewModel: DeviceInfoViewMode
                 val showCachedPill = ownSpec?.isFromCache == true
                 val showLoadingPill = state.ownSpecLoading
                 val showFullSpecs = state.ownSpecResponse != null
-                if (showCachedPill || showLoadingPill || showFullSpecs) {
+                AnimatedVisibility(
+                    visible = showCachedPill || showLoadingPill || showFullSpecs,
+                    enter = if (performanceMode) {
+                        fadeIn(tween(90))
+                    } else {
+                        fadeIn(tween(180, easing = FastOutSlowInEasing)) + expandVertically(tween(180, easing = FastOutSlowInEasing))
+                    },
+                    exit = if (performanceMode) {
+                        fadeOut(tween(90))
+                    } else {
+                        fadeOut(tween(120, easing = FastOutSlowInEasing)) + shrinkVertically(tween(120, easing = FastOutSlowInEasing))
+                    },
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -852,7 +968,7 @@ private fun MyDeviceHero(state: DeviceInfoUiState, viewModel: DeviceInfoViewMode
 }
 
 @Composable
-private fun HeroSkeleton() {
+private fun HeroSkeleton(alpha: Float = 1f) {
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -870,16 +986,16 @@ private fun HeroSkeleton() {
                 modifier = Modifier.padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                SkeletonBox(Modifier.fillMaxWidth(0.4f).height(14.dp))
-                SkeletonBox(Modifier.fillMaxWidth(0.6f).height(14.dp))
-                SkeletonBox(Modifier.fillMaxWidth(0.5f).height(10.dp))
+                SkeletonBox(Modifier.fillMaxWidth(0.4f).height(14.dp), alpha = alpha)
+                SkeletonBox(Modifier.fillMaxWidth(0.6f).height(14.dp), alpha = alpha)
+                SkeletonBox(Modifier.fillMaxWidth(0.5f).height(10.dp), alpha = alpha)
             }
         }
     }
 }
 
 @Composable
-private fun SkeletonSheet() {
+private fun SkeletonSheet(alpha: Float = 1f) {
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -890,20 +1006,21 @@ private fun SkeletonSheet() {
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SkeletonBox(Modifier.fillMaxWidth(0.4f).height(16.dp))
-            SkeletonBox(Modifier.fillMaxWidth().height(12.dp))
-            SkeletonBox(Modifier.fillMaxWidth(0.8f).height(12.dp))
-            SkeletonBox(Modifier.fillMaxWidth(0.6f).height(12.dp))
+            SkeletonBox(Modifier.fillMaxWidth(0.4f).height(16.dp), alpha = alpha)
+            SkeletonBox(Modifier.fillMaxWidth().height(12.dp), alpha = alpha)
+            SkeletonBox(Modifier.fillMaxWidth(0.8f).height(12.dp), alpha = alpha)
+            SkeletonBox(Modifier.fillMaxWidth(0.6f).height(12.dp), alpha = alpha)
         }
     }
 }
 
 @Composable
-private fun SkeletonBox(modifier: Modifier = Modifier) {
+private fun SkeletonBox(modifier: Modifier = Modifier, alpha: Float = 1f) {
     Box(
         modifier = modifier
             .clip(MaterialTheme.shapes.small)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .graphicsLayer { this.alpha = alpha },
     )
 }
 
@@ -980,8 +1097,20 @@ private fun PlainProgressBar(
     progress: () -> Float,
     modifier: Modifier = Modifier,
 ) {
+    val performanceMode = LocalPerformanceMode.current
+    val anim = remember { Animatable(progress()) }
+    LaunchedEffect(progress()) {
+        val target = progress()
+        val delta = abs(target - anim.value)
+        val spec: AnimationSpec<Float> = when {
+            performanceMode || delta <= 0.01f -> tween(90)
+            delta <= 0.10f -> tween(250, easing = FastOutSlowInEasing)
+            else -> tween(450, easing = FastOutSlowInEasing)
+        }
+        anim.animateTo(target, animationSpec = spec)
+    }
     LinearProgressIndicator(
-        progress = progress,
+        progress = { anim.value },
         modifier = modifier
             .height(6.dp)
             .clip(RoundedCornerShape(3.dp)),
@@ -1233,6 +1362,7 @@ private fun SensorsSection(
 ) {
     val expanded = state.sensorsExpanded
     val performanceMode = LocalPerformanceMode.current
+    val haptic = rememberToolzHapticFeedback()
     var showAll by remember { mutableStateOf(false) }
     LaunchedEffect(expanded) {
         if (!expanded) showAll = false
@@ -1242,7 +1372,7 @@ private fun SensorsSection(
         animationSpec = if (performanceMode) {
             tween(90)
         } else {
-            spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
+            spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)
         },
         label = "sensorsChevron",
     )
@@ -1258,7 +1388,11 @@ private fun SensorsSection(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .bouncyClick { viewModel.setSensorsExpanded(!expanded) }
+                    .heightIn(min = 48.dp)
+                    .bouncyClick(scaleDown = 0.97f, haptic = false) {
+                        haptic.tick()
+                        viewModel.setSensorsExpanded(!expanded)
+                    }
                     .semantics {
                         stateDescription = if (expanded) "Expanded" else "Collapsed"
                     },
@@ -1285,49 +1419,68 @@ private fun SensorsSection(
             }
             Spacer(Modifier.height(8.dp))
 
-            if (!expanded) {
-                DeviceInfoRow(
-                    label = stringResource(R.string.st_DeviceInfoScreen_k7l8),
-                    value = stringResource(
-                        R.string.st_DeviceInfoScreen_detected_sensors,
-                        info.sensors.size,
-                    ),
-                    dividerBelow = false,
-                )
-            }
-
-            AnimatedVisibility(
-                visible = expanded,
-                enter = if (performanceMode) {
-                    fadeIn(tween(90))
-                } else {
-                    expandVertically(
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow,
-                        ),
-                    ) + fadeIn()
+            AnimatedContent(
+                targetState = expanded,
+                transitionSpec = {
+                    if (performanceMode) {
+                        (fadeIn(tween(90)) togetherWith fadeOut(tween(90)))
+                            .using(SizeTransform(clip = false))
+                    } else {
+                        (fadeIn(tween(150, easing = FastOutSlowInEasing)) togetherWith
+                            fadeOut(tween(150, easing = FastOutSlowInEasing)))
+                            .using(SizeTransform(clip = false) { _, _ ->
+                                spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)
+                            })
+                    }
                 },
-                exit = if (performanceMode) {
-                    fadeOut(tween(90))
-                } else {
-                    shrinkVertically(
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow,
+                label = "sensorsContent",
+            ) { isExpanded ->
+                if (!isExpanded) {
+                    DeviceInfoRow(
+                        label = stringResource(R.string.st_DeviceInfoScreen_k7l8),
+                        value = stringResource(
+                            R.string.st_DeviceInfoScreen_detected_sensors,
+                            info.sensors.size,
                         ),
-                    ) + fadeOut()
-                },
-            ) {
+                        dividerBelow = false,
+                    )
+                } else {
                 Column {
-                    val visibleSensors = if (showAll) info.sensors else info.sensors.take(8)
-                    visibleSensors.forEachIndexed { index, sensor ->
+                    val firstSensors = info.sensors.take(8)
+                    firstSensors.forEachIndexed { index, sensor ->
                         DeviceInfoRow(
                             label = sensor.name,
                             value = sensor.vendor,
-                            dividerBelow = index != visibleSensors.lastIndex,
+                            dividerBelow = index != firstSensors.lastIndex || info.sensors.size > 8,
                             maxLabelLines = 1,
                         )
+                    }
+                    AnimatedVisibility(
+                        visible = showAll,
+                        enter = if (performanceMode) {
+                            fadeIn(tween(90))
+                        } else {
+                            expandVertically(tween(180, easing = FastOutSlowInEasing)) +
+                                fadeIn(tween(180, easing = FastOutSlowInEasing))
+                        },
+                        exit = if (performanceMode) {
+                            fadeOut(tween(90))
+                        } else {
+                            shrinkVertically(tween(180, easing = FastOutSlowInEasing)) +
+                                fadeOut(tween(180, easing = FastOutSlowInEasing))
+                        },
+                    ) {
+                        Column {
+                            val restSensors = info.sensors.drop(8)
+                            restSensors.forEachIndexed { index, sensor ->
+                                DeviceInfoRow(
+                                    label = sensor.name,
+                                    value = sensor.vendor,
+                                    dividerBelow = index != restSensors.lastIndex,
+                                    maxLabelLines = 1,
+                                )
+                            }
+                        }
                     }
                     if (info.sensors.size > 8) {
                         ToolzExpressiveTextButton(onClick = { showAll = !showAll }) {
@@ -1342,6 +1495,7 @@ private fun SensorsSection(
                             )
                         }
                     }
+                }
                 }
             }
         }
@@ -1448,15 +1602,34 @@ private fun CatalogTab(
     viewModel: DeviceInfoViewModel,
     listState: LazyListState,
     scrollBehavior: TopAppBarScrollBehavior,
+    bottomPadding: Dp = 32.dp,
 ) {
     val pullState = rememberPullToRefreshState()
     val brandsState = rememberLazyListState()
     val performanceMode = LocalPerformanceMode.current
-
-    val trayVisible = state.compare.isNotEmpty() &&
-        state.detailPayload == null &&
-        state.detailEntry == null &&
-        !state.showCompare
+    val haptic = rememberToolzHapticFeedback()
+    val isScrolling by remember(listState) {
+        derivedStateOf { listState.isScrollInProgress }
+    }
+    LaunchedEffect(pullState) {
+        snapshotFlow { pullState.distanceFraction >= 1f }.distinctUntilChanged().collect { if (it) haptic.tick() }
+    }
+    var firstBrandRun by remember { mutableStateOf(true) }
+    val skeletonAlpha = if (!performanceMode && state.isCatalogLoading && state.rows.isEmpty()) {
+        val tr = rememberInfiniteTransition(label = "catalogSkeleton")
+        val a by tr.animateFloat(
+            initialValue = 0.55f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "a",
+        )
+        a
+    } else {
+        1f
+    }
 
     val shouldLoadMore by remember(state.rows.size, state.isLoadingMore, state.endReached) {
         derivedStateOf {
@@ -1470,6 +1643,20 @@ private fun CatalogTab(
         }
     }
 
+    PullToRefreshBox(
+        isRefreshing = state.isCatalogLoading && !state.isLoadingMore,
+        onRefresh = viewModel::retryCatalog,
+        state = pullState,
+        threshold = 80.dp,
+        indicator = {
+            ExpressiveContainedRefreshIndicator(
+                state = pullState,
+                isRefreshing = state.isCatalogLoading && !state.isLoadingMore,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -1491,7 +1678,10 @@ private fun CatalogTab(
                 },
                 trailingIcon = {
                     if (state.query.isNotEmpty()) {
-                        IconButton(onClick = viewModel::clearQuery) {
+                        IconButton(onClick = {
+                            haptic.tick()
+                            viewModel.clearQuery()
+                        }) {
                             Icon(
                                 Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.st_Device2_ClearSearch),
@@ -1523,7 +1713,14 @@ private fun CatalogTab(
             LaunchedEffect(state.brand) {
                 val index = SPEC_BRANDS.indexOf(state.brand)
                 if (index >= 0) {
-                    brandsState.animateScrollToItem(index)
+                    if (firstBrandRun) {
+                        brandsState.scrollToItem(index)
+                        firstBrandRun = false
+                    } else if (performanceMode) {
+                        brandsState.scrollToItem(index)
+                    } else {
+                        brandsState.animateScrollToItem(index)
+                    }
                 }
             }
             Box(modifier = Modifier.height(20.dp)) {
@@ -1551,6 +1748,16 @@ private fun CatalogTab(
             AnimatedVisibility(
                 visible = state.isCatalogLoading && state.rows.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth().height(4.dp),
+                enter = if (performanceMode) {
+                    fadeIn(tween(90))
+                } else {
+                    fadeIn(tween(150, easing = FastOutSlowInEasing))
+                },
+                exit = if (performanceMode) {
+                    fadeOut(tween(90))
+                } else {
+                    fadeOut(tween(100))
+                },
             ) {
                 ToolzWavyLinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth().height(4.dp),
@@ -1558,21 +1765,9 @@ private fun CatalogTab(
             }
         }
 
-        PullToRefreshBox(
-            isRefreshing = state.isCatalogLoading,
-            onRefresh = viewModel::retryCatalog,
-            state = pullState,
-            indicator = {
-                ExpressiveRefreshIndicator(
-                    state = pullState,
-                    isRefreshing = state.isCatalogLoading,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-            },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-        ) {
             val listModifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .then(
                     if (performanceMode) {
@@ -1588,7 +1783,7 @@ private fun CatalogTab(
                     start = 16.dp,
                     end = 16.dp,
                     top = 8.dp,
-                    bottom = if (trayVisible) 128.dp else 32.dp,
+                    bottom = bottomPadding,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -1620,7 +1815,7 @@ private fun CatalogTab(
                         5,
                         key = { "skeleton-$it" },
                     ) {
-                        CatalogSkeletonRow()
+                        CatalogSkeletonRow(alpha = skeletonAlpha)
                     }
                     !state.isCatalogLoading && state.rows.isEmpty() -> item(key = "empty") {
                         DiscState(
@@ -1645,14 +1840,13 @@ private fun CatalogTab(
                 ) { row ->
                     Box(
                         modifier = Modifier.animateItem(
-                            fadeInSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow,
-                            ),
-                            fadeOutSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow,
-                            ),
+                            fadeInSpec = null,
+                            fadeOutSpec = if (performanceMode) null else tween(90, easing = FastOutSlowInEasing),
+                            placementSpec = if (performanceMode || isScrolling) {
+                                null
+                            } else {
+                                spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
+                            },
                         ),
                     ) {
                         when (row) {
