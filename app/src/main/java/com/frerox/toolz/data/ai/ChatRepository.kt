@@ -39,12 +39,18 @@ interface ChatRepository {
         image: Bitmap? = null,
         modelOverride: String? = null,
         providerOverride: String? = null,
-        systemPromptOverride: String? = null
+        systemPromptOverride: String? = null,
+        /** Internal callers (tool matching over notes/tasks context) pass false so private context never reaches search engines. */
+        allowWebSearch: Boolean = true
     ): Flow<Result<ChatResponseChunk>>
 
     data class ChatResponseChunk(
         val text: String,
-        val sources: String? = null
+        val sources: String? = null,
+        /** True when live search was attempted and failed or came back empty; the UI must surface this, never answer silently. */
+        val searchFailed: Boolean = false,
+        val searchQuery: String? = null,
+        val searchFailureReason: String? = null
     )
 
     /**

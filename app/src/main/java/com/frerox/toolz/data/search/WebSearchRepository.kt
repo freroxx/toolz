@@ -31,6 +31,8 @@ import com.frerox.toolz.data.search.http.SearchHttpClient
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -61,6 +63,53 @@ data class SearchResult(
 )
 
 /**
+ * Typed outcome for AI-dedicated search. The old contract returned a bare
+ * list where empty meant rate-limited, offline, timed out, and genuinely no
+ * matches all at once, so the assistant silently answered from training data
+ * on every failure. Callers now branch on the variant instead.
+ */
+sealed interface AiSearchOutcome {
+    data class Success(val results: List<SearchResult>) : AiSearchOutcome
+    data object Empty : AiSearchOutcome
+    data class Failed(val reason: AiSearchFailure) : AiSearchOutcome
+}
+
+enum class AiSearchFailure { RATE_LIMITED, TIMEOUT, NETWORK, NO_ENGINE_AVAILABLE }
+
+/**
+ * Small TTL cache for AI search results. Repeated or near-identical prompts
+ * within the window reuse one fan-out instead of re-querying four engines
+ * (plus helper LLM calls) per message. Only non-empty successes are stored.
+ */
+internal class AiSearchResultCache(
+    private val ttlMs: Long = 10 * 60_000L,
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+) {
+    private data class Entry(val atMs: Long, val results: List<SearchResult>)
+
+    private val entries = mutableMapOf<String, Entry>()
+
+    @Synchronized
+    fun get(key: String): List<SearchResult>? {
+        val entry = entries[key] ?: return null
+        if (nowMs() - entry.atMs > ttlMs) {
+            entries.remove(key)
+            return null
+        }
+        return entry.results
+    }
+
+    @Synchronized
+    fun put(key: String, results: List<SearchResult>) {
+        if (results.isNotEmpty()) entries[key] = Entry(nowMs(), results)
+    }
+}
+
+internal enum class EngineAttemptKind { RESULTS, RATE_LIMITED, TIMEOUT, FAILURE, NO_RESULTS, UNAVAILABLE }
+
+internal data class EngineAttempt(val results: List<SearchResult>, val kind: EngineAttemptKind)
+
+/**
  * Orchestrates web search across engines: resolves the user's engine/category/safe-search
  * settings, fans a query out to the right [EngineParser](s) via [SearchHttpClient], and
  * merges results — directly for a single engine, via [MetaMerger] for META.
@@ -85,6 +134,9 @@ class WebSearchRepository @Inject constructor(
     val history = searchDao.getRecentHistory()
     val bookmarks = searchDao.getBookmarks()
     val quickLinks = searchDao.getQuickLinks()
+
+    private val aiSearchCache = AiSearchResultCache()
+    private val aiInFlight = mutableMapOf<String, CompletableDeferred<AiSearchOutcome>>()
 
     // ─── Engine health (UI status indicator) ───────────────────────────────────
 
@@ -157,25 +209,87 @@ class WebSearchRepository @Inject constructor(
     suspend fun searchForAi(
         query: String,
         maxResults: Int = 8,
-    ): List<SearchResult> = withContext(Dispatchers.IO) {
-        if (query.isBlank()) return@withContext emptyList()
+    ): List<SearchResult> =
+        (searchForAiTyped(query, maxResults) as? AiSearchOutcome.Success)?.results ?: emptyList()
+
+    /**
+     * AI-dedicated search with a typed outcome, TTL cache, and in-flight
+     * deduplication: concurrent identical queries share one engine fan-out.
+     */
+    suspend fun searchForAiTyped(
+        query: String,
+        maxResults: Int = 8,
+    ): AiSearchOutcome = withContext(Dispatchers.IO) {
+        if (query.isBlank()) return@withContext AiSearchOutcome.Empty
+        val cap = maxResults.coerceIn(1, 12)
+        val cacheKey = query.trim().lowercase() + "|" + cap
+        aiSearchCache.get(cacheKey)?.let { return@withContext AiSearchOutcome.Success(it) }
+
+        val (deferred, leader) = synchronized(aiInFlight) {
+            val existing = aiInFlight[cacheKey]
+            if (existing != null) {
+                existing to false
+            } else {
+                val created = CompletableDeferred<AiSearchOutcome>()
+                aiInFlight[cacheKey] = created
+                created to true
+            }
+        }
+        if (!leader) return@withContext deferred.await()
+
+        try {
+            val outcome = computeAiSearch(query, cap)
+            if (outcome is AiSearchOutcome.Success) aiSearchCache.put(cacheKey, outcome.results)
+            deferred.complete(outcome)
+            outcome
+        } catch (e: CancellationException) {
+            deferred.complete(AiSearchOutcome.Failed(AiSearchFailure.NETWORK))
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.e("WebSearchRepository", "AI search failed for '$query'", e)
+            val outcome = AiSearchOutcome.Failed(AiSearchFailure.NETWORK)
+            deferred.complete(outcome)
+            outcome
+        } finally {
+            synchronized(aiInFlight) {
+                if (aiInFlight[cacheKey] === deferred) aiInFlight.remove(cacheKey)
+            }
+        }
+    }
+
+    private suspend fun computeAiSearch(query: String, cap: Int): AiSearchOutcome {
         val adBlockEnabled = try { settingsRepository.searchAdBlockEnabled.first() } catch (_: Exception) { true }
         val safeSearch = try { settingsRepository.searchSafeSearch.first() } catch (_: Exception) { true }
         val encodedQuery = URLEncoder.encode(query, StandardCharsets.UTF_8.name())
-        val queryEngines = EngineId.AI_META_MEMBERS
-        val resultsByEngine = coroutineScope {
-            queryEngines.map { eng ->
+        val attempts = coroutineScope {
+            EngineId.AI_META_MEMBERS.map { eng ->
                 async {
-                    eng to fetchFromEngine(
+                    eng to fetchFromEngineOutcome(
                         eng, encodedQuery, 0,
                         SearchCategory.ALL, safeSearch, adBlockEnabled
                     )
                 }
-            }.awaitAll().filter { (_, results) -> results.isNotEmpty() }.toMap()
+            }.awaitAll()
         }
-        if (resultsByEngine.isEmpty()) return@withContext emptyList()
-        // MetaMerger.merge already dedupes by canonical URL + merges richest fields.
-        metaMerger.merge(resultsByEngine).take(maxResults.coerceIn(1, 12))
+        val resultsByEngine = attempts
+            .filter { (_, attempt) -> attempt.results.isNotEmpty() }
+            .associate { (eng, attempt) -> eng to attempt.results }
+        if (resultsByEngine.isNotEmpty()) {
+            // MetaMerger.merge already dedupes by canonical URL + merges richest fields.
+            return AiSearchOutcome.Success(metaMerger.merge(resultsByEngine).take(cap))
+        }
+        val kinds = attempts.map { it.second.kind }.toSet()
+        return when {
+            EngineAttemptKind.RATE_LIMITED in kinds ->
+                AiSearchOutcome.Failed(AiSearchFailure.RATE_LIMITED)
+            EngineAttemptKind.TIMEOUT in kinds ->
+                AiSearchOutcome.Failed(AiSearchFailure.TIMEOUT)
+            EngineAttemptKind.FAILURE in kinds ->
+                AiSearchOutcome.Failed(AiSearchFailure.NETWORK)
+            kinds.isNotEmpty() && kinds.all { it == EngineAttemptKind.UNAVAILABLE } ->
+                AiSearchOutcome.Failed(AiSearchFailure.NO_ENGINE_AVAILABLE)
+            else -> AiSearchOutcome.Empty
+        }
     }
 
     /** Images/videos never use META consensus merging — fan out, fall back across engines, dedupe by URL. */
@@ -275,34 +389,54 @@ class WebSearchRepository @Inject constructor(
         category: SearchCategory,
         safeSearch: Boolean,
         adBlockEnabled: Boolean,
-    ): List<SearchResult> {
-        if (!healthTracker.isAvailable(engine)) return emptyList()
-            val parser = parsers[engine] ?: return emptyList()
+    ): List<SearchResult> = fetchFromEngineOutcome(
+        engine, encodedQuery, offset, category, safeSearch, adBlockEnabled
+    ).results
 
-            for (url in parser.buildRequestUrls(encodedQuery, offset, category, safeSearch)) {
-                val outcome = tryFetchAndParse(parser, engine, url, encodedQuery, offset, category, safeSearch, adBlockEnabled)
-                when (outcome) {
-                    EngineFetchOutcome.RateLimited -> {
-                        healthTracker.recordRateLimited(engine)
-                        break // this engine is cooling down — trying its other candidate URLs won't help
-                    }
-                    is EngineFetchOutcome.Results -> {
-                        if (outcome.results.isNotEmpty()) {
-                            healthTracker.recordSuccess(engine, outcome.results.size)
-                            return outcome.results
-                        }
-                        // Empty parse — try the next candidate URL, if any.
-                    }
-                    EngineFetchOutcome.NoResults -> Unit // try next URL
+    private suspend fun fetchFromEngineOutcome(
+        engine: EngineId,
+        encodedQuery: String,
+        offset: Int,
+        category: SearchCategory,
+        safeSearch: Boolean,
+        adBlockEnabled: Boolean,
+    ): EngineAttempt {
+        if (!healthTracker.isAvailable(engine)) {
+            return EngineAttempt(emptyList(), EngineAttemptKind.UNAVAILABLE)
+        }
+        val parser = parsers[engine]
+            ?: return EngineAttempt(emptyList(), EngineAttemptKind.UNAVAILABLE)
+
+        var lastKind = EngineAttemptKind.NO_RESULTS
+        for (url in parser.buildRequestUrls(encodedQuery, offset, category, safeSearch)) {
+            val outcome = tryFetchAndParse(parser, engine, url, encodedQuery, offset, category, safeSearch, adBlockEnabled)
+            when (outcome) {
+                EngineFetchOutcome.RateLimited -> {
+                    healthTracker.recordRateLimited(engine)
+                    // This engine is cooling down; its other candidate URLs will not help.
+                    return EngineAttempt(emptyList(), EngineAttemptKind.RATE_LIMITED)
                 }
+                is EngineFetchOutcome.Results -> {
+                    if (outcome.results.isNotEmpty()) {
+                        healthTracker.recordSuccess(engine, outcome.results.size)
+                        return EngineAttempt(outcome.results, EngineAttemptKind.RESULTS)
+                    }
+                    lastKind = EngineAttemptKind.NO_RESULTS
+                }
+                EngineFetchOutcome.Timeout -> lastKind = EngineAttemptKind.TIMEOUT
+                is EngineFetchOutcome.Failure -> lastKind = EngineAttemptKind.FAILURE
+                EngineFetchOutcome.NoResults -> lastKind = EngineAttemptKind.NO_RESULTS
             }
-            android.util.Log.w("WebSearchRepository", "[$engine] all candidate URLs exhausted with 0 results")
-            return emptyList()
+        }
+        android.util.Log.w("WebSearchRepository", "[$engine] all candidate URLs exhausted with 0 results ($lastKind)")
+        return EngineAttempt(emptyList(), lastKind)
     }
 
     private sealed interface EngineFetchOutcome {
         data object RateLimited : EngineFetchOutcome
         data object NoResults : EngineFetchOutcome
+        data object Timeout : EngineFetchOutcome
+        data class Failure(val cause: Exception?) : EngineFetchOutcome
         data class Results(val results: List<SearchResult>) : EngineFetchOutcome
     }
 
@@ -334,11 +468,11 @@ class WebSearchRepository @Inject constructor(
             }
             FetchResult.Timeout -> {
                 android.util.Log.w("WebSearchRepository", "[$engine] timeout fetching $url")
-                return EngineFetchOutcome.NoResults
+                return EngineFetchOutcome.Timeout
             }
             is FetchResult.Failure -> {
                 android.util.Log.w("WebSearchRepository", "[$engine] error fetching $url", fetch.cause)
-                return EngineFetchOutcome.NoResults
+                return EngineFetchOutcome.Failure(fetch.cause)
             }
         }
 
@@ -358,6 +492,22 @@ class WebSearchRepository @Inject constructor(
     }
 
     // ─── Page content ───────────────────────────────────────────────────────────
+
+    /** Typed page fetch for Deep Dive: null on empty or failed fetch, no sentinel strings. */
+    suspend fun fetchWebsiteContentOrNull(url: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val html = httpClient.fetchRaw(url) ?: return@withContext null
+            val doc = Jsoup.parse(html, url)
+            doc.select("script,style,nav,footer,header,aside,.ads,.sidebar,#cookie-banner").remove()
+            val text = (doc.select("article,main,.content,.post-content,#content,.article-body").firstOrNull()
+                ?: doc.body()).text()
+            if (text.isBlank()) null
+            else if (text.length > 4_000) text.take(4_000) + "… [truncated]" else text
+        } catch (e: Exception) {
+            android.util.Log.w("WebSearchRepository", "Page fetch failed for $url", e)
+            null
+        }
+    }
 
     suspend fun fetchWebsiteContent(url: String): String = withContext(Dispatchers.IO) {
         try {

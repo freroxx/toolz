@@ -6,7 +6,11 @@ package com.frerox.toolz.data.search.http
 
 import com.frerox.toolz.data.search.dns.DohClientFactory
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -113,12 +117,40 @@ class SearchHttpClient @Inject constructor(
             okhttp3.FormBody.Builder().apply { fields.forEach { (k, v) -> addEncoded(k, v) } }.build()
         }
         val request = buildRequest(url, formBody)
-        val response = try {
-            withTimeoutOrNull(timeoutMs) { client.newCall(request).execute() } ?: return FetchResult.Timeout
+        // Async enqueue + real Call cancellation. The previous
+        // withTimeoutOrNull around blocking execute() could not interrupt the
+        // socket: the thread ran on to the read timeout after the caller had
+        // already given up. Cancellation now cancels the OkHttp call itself.
+        val call = client.newCall(request)
+        return try {
+            withTimeoutOrNull(timeoutMs) {
+                suspendCancellableCoroutine<FetchResult> { cont ->
+                    cont.invokeOnCancellation { runCatching { call.cancel() } }
+                    call.enqueue(object : Callback {
+                        override fun onFailure(call: Call, e: java.io.IOException) {
+                            if (cont.isActive) {
+                                cont.resume(
+                                    if (call.isCanceled()) FetchResult.Timeout
+                                    else FetchResult.Failure(e)
+                                )
+                            }
+                        }
+
+                        override fun onResponse(call: Call, response: Response) {
+                            if (!cont.isActive) {
+                                response.close()
+                                return
+                            }
+                            val result = runCatching { response.use { classifyResponse(it) } }
+                                .getOrElse { FetchResult.Failure(it as? Exception ?: java.io.IOException(it)) }
+                            if (cont.isActive) cont.resume(result)
+                        }
+                    })
+                }
+            } ?: FetchResult.Timeout
         } catch (e: Exception) {
-            return FetchResult.Failure(e)
+            FetchResult.Failure(e)
         }
-        return response.use { classifyResponse(it) }
     }
 
     private fun classifyResponse(response: Response): FetchResult {
@@ -145,7 +177,6 @@ class SearchHttpClient @Inject constructor(
             .header("User-Agent", userAgents.random())
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,application/json,image/avif,image/webp,*/*;q=0.8")
             .header("Accept-Language", "en-US,en;q=0.9")
-            .header("Referer", "https://www.google.com/")
         if (formBody != null) builder.post(formBody)
         return builder.build()
     }

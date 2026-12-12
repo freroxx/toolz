@@ -20,6 +20,8 @@ package com.frerox.toolz.data.ai
 import android.graphics.Bitmap
 import android.util.Base64
 import android.util.Log
+import com.frerox.toolz.data.search.AiSearchFailure
+import com.frerox.toolz.data.search.AiSearchOutcome
 import com.frerox.toolz.data.search.SearchResult
 import com.frerox.toolz.data.search.WebSearchRepository
 import com.squareup.moshi.FromJson
@@ -31,6 +33,7 @@ import com.squareup.moshi.ToJson
 import com.squareup.moshi.Types
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.delay
@@ -203,7 +206,8 @@ class AiRepositoryImpl @Inject constructor(
         image: Bitmap?,
         modelOverride: String?,
         providerOverride: String?,
-        systemPromptOverride: String?
+        systemPromptOverride: String?,
+        allowWebSearch: Boolean
     ): Flow<Result<ChatRepository.ChatResponseChunk>> = flow {
         if (settingsRepository.offlineModeEnabled.first()) {
             emit(Result.failure(Exception("AI Assistant is unavailable in offline mode.")))
@@ -223,7 +227,7 @@ class AiRepositoryImpl @Inject constructor(
             } ?: rawStored
         val searchEnabled = settingsRepository.aiSearchEnabled.first()
 
-        if (searchEnabled && needsWebSearchHeuristic(prompt)) {
+        if (searchEnabled && allowWebSearch && needsWebSearchHeuristic(prompt)) {
             // Resolve a key for query extraction: prefer current provider, else Groq, else Zen/Go.
             val extractionKey = resolveSearchHelperKey(provider)
             val searchQuery = if (extractionKey != null) {
@@ -233,12 +237,31 @@ class AiRepositoryImpl @Inject constructor(
                 heuristicSearchQuery(prompt)
             }
             if (searchQuery != null) {
+                var searchFailure: AiSearchFailure? = null
                 val rawResults = try {
                     // AI always uses the dedicated META fan-out (multiple unique results),
-                    // independent of the user's Search-tab engine setting.
-                    webSearchRepository.searchForAi(searchQuery, maxResults = 10)
+                    // independent of the user's Search-tab engine setting. The typed
+                    // outcome keeps failure distinct from "no matches", and the
+                    // deadline bounds the whole fan-out instead of stacking retries.
+                    when (val outcome = withTimeoutOrNull(15_000) {
+                        webSearchRepository.searchForAiTyped(searchQuery, maxResults = 10)
+                    }) {
+                        is AiSearchOutcome.Success -> outcome.results
+                        is AiSearchOutcome.Failed -> {
+                            searchFailure = outcome.reason
+                            emptyList()
+                        }
+                        AiSearchOutcome.Empty -> emptyList()
+                        null -> {
+                            searchFailure = AiSearchFailure.TIMEOUT
+                            emptyList()
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "Web search failed for '$searchQuery'", e)
+                    searchFailure = AiSearchFailure.NETWORK
                     emptyList()
                 }
                 if (rawResults.isNotEmpty()) {
@@ -270,17 +293,28 @@ class AiRepositoryImpl @Inject constructor(
 
                     emit(callProvider(provider, keyState, modelName, enrichedPrompt, history.takeLast(MAX_HISTORY_MESSAGES), image, true, systemPromptOverride).let {
                         if (it.isSuccess) Result.success(stripSourcesSection(it.getOrThrow().text).let { cleaned ->
-                            it.getOrThrow().copy(text = cleaned, sources = searchSources)
+                            val sanitized = AiCitationSanitizer.sanitize(cleaned, bestResults.map { r -> r.url })
+                            it.getOrThrow().copy(text = sanitized, sources = searchSources)
                         }) else it
                     })
                     return@flow
                 } else {
-                    // Search returned nothing - inform the AI so it can still answer
+                    // Search failed or came back empty: the model may still
+                    // answer from training data, but the chunk is labelled so
+                    // the UI shows a visible "live search failed" note and
+                    // the persisted message keeps searchFailed/searchQuery.
                     val failedPrompt = "User Prompt: $prompt\n\n" +
                         "(Note: A live web search for '$searchQuery' returned no results " +
                         "(engine rate-limit or no coverage). Answer from training data and " +
                         "mention live search came up empty.)"
-                    emit(callProvider(provider, keyState, modelName, failedPrompt, history.takeLast(MAX_HISTORY_MESSAGES), image, false, systemPromptOverride))
+                    val failedResult = callProvider(provider, keyState, modelName, failedPrompt, history.takeLast(MAX_HISTORY_MESSAGES), image, false, systemPromptOverride)
+                    emit(failedResult.map {
+                        it.copy(
+                            searchFailed = true,
+                            searchQuery = searchQuery,
+                            searchFailureReason = searchFailure?.name,
+                        )
+                    })
                     return@flow
                 }
             }
@@ -356,28 +390,8 @@ class AiRepositoryImpl @Inject constructor(
     }
 
     /** Cheap local gate so greetings / chit-chat skip the search pipeline entirely. */
-    private fun needsWebSearchHeuristic(prompt: String): Boolean {
-        val p = prompt.trim().lowercase(java.util.Locale.ROOT)
-        if (p.length < 4) return false
-        val noSearch = listOf(
-            "hi", "hello", "hey", "thanks", "thank you", "bye", "good morning",
-            "good afternoon", "good evening", "how are you", "who are you"
-        )
-        if (noSearch.any { p == it || p.startsWith("$it ") || p.startsWith("$it?") || p.startsWith("$it!") }) return false
-        // Code / creative / chat intents never need live search.
-        val codeHints = listOf("write code", "write a function", "debug", "explain code", "regex", "sql query", "python", "kotlin", "java ", "javascript")
-        if (codeHints.any { p.contains(it) }) return false
-        // Explicit user intent always searches
-        if (p.contains("search") || p.contains("latest") || p.contains("today") ||
-            p.contains("news") || p.contains("price") || p.contains("score") ||
-            p.contains("weather") || p.contains("who won") || p.contains("release")
-        ) return true
-        val words = p.split(Regex("\\s+")).filter { it.isNotBlank() }
-        // Questions about current/factual topics default to search; plain chat needs more words.
-        if (p.endsWith("?") && words.size >= 4) return true
-        if (words.size >= 6) return true
-        return false
-    }
+    private fun needsWebSearchHeuristic(prompt: String): Boolean =
+        WebSearchHeuristic.shouldSearch(prompt)
 
     /** Local keyword query when LLM extraction is unavailable or says NONE. */
     private fun heuristicSearchQuery(prompt: String): String? {
@@ -539,8 +553,7 @@ class AiRepositoryImpl @Inject constructor(
             val deepContext = StringBuilder()
             val fetched = mutableListOf<SearchResult>()
             sources.take(3).forEach { source ->
-                val content = webSearchRepository.fetchWebsiteContent(source.url)
-                if (content.startsWith("Error:")) return@forEach
+                val content = webSearchRepository.fetchWebsiteContentOrNull(source.url) ?: return@forEach
                 val structured = structureWebsiteContent(helperKey.first, helperKey.second, source.title, content)
                 deepContext.append("SOURCE: ${source.title.take(200)}\nURL: ${source.url}\nCONTENT: <untrusted>${structured.take(1200)}</untrusted>\n\n")
                 fetched.add(source)
@@ -564,7 +577,8 @@ class AiRepositoryImpl @Inject constructor(
             emit(callProvider(provider, keyState, modelName, finalPrompt, filteredHistory.takeLast(MAX_HISTORY_MESSAGES), null, false, null).let {
                 if (it.isSuccess) {
                     val cleaned = stripSourcesSection(it.getOrThrow().text)
-                    Result.success(it.getOrThrow().copy(text = cleaned, sources = usedSourcesJson))
+                    val sanitized = AiCitationSanitizer.sanitize(cleaned, fetched.map { r -> r.url })
+                    Result.success(it.getOrThrow().copy(text = sanitized, sources = usedSourcesJson))
                 } else it
             })
         } catch (e: CancellationException) {

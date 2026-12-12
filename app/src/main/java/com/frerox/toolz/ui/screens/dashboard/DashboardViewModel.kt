@@ -495,7 +495,9 @@ class DashboardViewModel @Inject constructor(
                 """.trimIndent()
 
                 var fullResponse = ""
-                aiRepository.getChatResponse(prompt, emptyList(), null).collect { result ->
+                // Internal tool-matching prompt carries notes/tasks context:
+                // web search must never see it.
+                aiRepository.getChatResponse(prompt, emptyList(), null, allowWebSearch = false).collect { result ->
                     result.onSuccess { chunk ->
                         fullResponse += chunk.text
                     }.onFailure {

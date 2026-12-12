@@ -432,6 +432,9 @@ fun AiAssistantScreen(
                                 ChatMessageList(
                                     messages        = uiState.messages,
                                     streamingText   = uiState.streamingText,
+                                    streamingSources = uiState.streamingSources,
+                                    streamingSearchFailed = uiState.streamingSearchFailed,
+                                    streamingSearchQuery = uiState.streamingSearchQuery,
                                     isLoading       = uiState.isLoading,
                                     error           = uiState.error,
                                     listState       = listState,
@@ -802,6 +805,9 @@ private fun AiInputBar(
 fun ChatMessageList(
     messages: List<AiMessage>,
     streamingText: String,
+    streamingSources: String? = null,
+    streamingSearchFailed: Boolean = false,
+    streamingSearchQuery: String? = null,
     isLoading: Boolean,
     error: String?,
     listState: LazyListState,
@@ -856,6 +862,16 @@ fun ChatMessageList(
                         isLoading = isLoading, loadingPhaseText = loadingPhaseText ?: "",
                         streamingText = streamingText, currentConfig = currentConfig,
                         performanceMode = performanceMode, onLinkClick = onLinkClick,
+                        streamingSources = streamingSources,
+                        searchFailed = streamingSearchFailed,
+                        searchQuery = streamingSearchQuery,
+                        onShowStreamingSources = {
+                            streamingSources?.let { src ->
+                                onShowSources(
+                                    AiMessage(chatId = 0, text = "", isUser = false, searchSources = src)
+                                )
+                            }
+                        },
                     )
                 }
             }
@@ -907,6 +923,10 @@ fun ActiveAiBubble(
     currentConfig: AiConfig?,
     performanceMode: Boolean,
     onLinkClick: (String) -> Unit,
+    streamingSources: String? = null,
+    searchFailed: Boolean = false,
+    searchQuery: String? = null,
+    onShowStreamingSources: (() -> Unit)? = null,
 ) {
     val isTypingOnly = isLoading && streamingText.isEmpty()
 
@@ -945,11 +965,50 @@ fun ActiveAiBubble(
                     }
                 } else {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        parseMarkdownToSegments(streamingText).forEach { seg ->
+                        parseMarkdownToSegments(streamingText, MaterialTheme.colorScheme.primary).forEach { seg ->
                             MarkdownSegment(
                                 seg = seg, baseFontSize = 15.sp,
                                 modifier = Modifier.padding(vertical = 3.dp).animateContentSize(),
                                 textColor = AiDesign.textColor(), onLinkClick = onLinkClick,
+                            )
+                        }
+                        if (searchFailed) {
+                            Row(
+                                Modifier.padding(top = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.CloudOff, null,
+                                    Modifier.size(14.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    if (searchQuery.isNullOrBlank()) "Live search failed. This answer may be outdated."
+                                    else "Live search failed for \"${searchQuery}\". This answer may be outdated.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        val parsedStreamingSources = remember(streamingSources) {
+                            if (streamingSources.isNullOrBlank()) emptyList<SearchResult>()
+                            else runCatching {
+                                val moshi = Moshi.Builder()
+                                    .add(com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory()).build()
+                                val type = Types.newParameterizedType(List::class.java, SearchResult::class.java)
+                                moshi.adapter<List<SearchResult>>(type).fromJson(streamingSources) ?: emptyList()
+                            }.getOrElse { emptyList() }
+                        }
+                        if (parsedStreamingSources.isNotEmpty() && onShowStreamingSources != null) {
+                            HorizontalDivider(
+                                Modifier.padding(vertical = 10.dp), 0.5.dp,
+                                AiDesign.textColor().copy(alpha = 0.12f),
+                            )
+                            com.frerox.toolz.ui.components.SourcesPill(
+                                sources = parsedStreamingSources,
+                                isUser = false,
+                                onClick = onShowStreamingSources,
                             )
                         }
                         if (isLoading) {

@@ -97,7 +97,7 @@ fun SharedChatBubble(
     onDismissDeepDive: ((AiMessage) -> Unit)? = null,
 ) {
     val isUser   = message.isUser
-    val segments = parseMarkdownToSegments(message.text)
+    val segments = parseMarkdownToSegments(message.text, MaterialTheme.colorScheme.primary)
 
     val sources = remember(message.searchSources) {
         if (message.searchSources.isNullOrBlank()) emptyList<SearchResult>()
@@ -179,6 +179,29 @@ fun SharedChatBubble(
                                 (if (isUser) MaterialTheme.colorScheme.onPrimary else AiDesign.textColor()).copy(alpha = 0.12f),
                             )
                             SourcesPill(sources = sources, isUser = isUser, onClick = { onShowSources(message) })
+                        }
+
+                        // Honesty label: this reply was produced after live
+                        // search failed or returned nothing. Persisted on the
+                        // message so it survives reloads.
+                        if (!isUser && message.searchFailed) {
+                            Row(
+                                Modifier.padding(top = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.CloudOff, null,
+                                    Modifier.size(14.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    if (message.searchQuery.isNullOrBlank()) "Live search failed. This answer may be outdated."
+                                    else "Live search failed for \"${message.searchQuery}\". This answer may be outdated.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         // Timestamp footer — subtle, helps scan long chats
                         Text(
@@ -539,9 +562,13 @@ fun SourcesPill(sources: List<SearchResult>, isUser: Boolean, onClick: () -> Uni
 
 @Composable
 fun SourceFavicon(url: String, size: Dp) {
-    val domain = runCatching { java.net.URI(url).host?.removePrefix("www.") ?: "" }.getOrElse { "" }
+    // Local/direct favicon loading (same component the Search tab uses).
+    // The previous Google s2 favicons URL leaked every source domain to
+    // Google on each render.
     Surface(modifier = Modifier.size(size), shape = CircleShape, color = Color.White, border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f))) {
-        AsyncImage(model = "https://www.google.com/s2/favicons?sz=64&domain=$domain", contentDescription = null, modifier = Modifier.fillMaxSize().padding(2.dp), contentScale = ContentScale.Fit)
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            com.frerox.toolz.ui.screens.search.components.PrivacyFaviconImage(url = url, size = size * 0.75f)
+        }
     }
 }
 

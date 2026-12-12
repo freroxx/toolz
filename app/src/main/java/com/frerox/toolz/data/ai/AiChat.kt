@@ -64,6 +64,10 @@ data class AiMessage(
     val modelName: String? = null,
     /** Wall-clock inference time in ms (null for user msgs / legacy rows). */
     val responseTimeMs: Long? = null,
+    /** Live search was attempted for this reply but failed or returned nothing. */
+    val searchFailed: Boolean = false,
+    /** The exact query that was searched, kept so the failure note stays verifiable after reload. */
+    val searchQuery: String? = null,
 )
 
 @Dao

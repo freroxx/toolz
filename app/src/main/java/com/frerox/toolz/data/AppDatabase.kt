@@ -204,7 +204,10 @@ import com.frerox.toolz.data.dashboard.ToolUsageEventEntity
     // Battery history (78): adds battery_samples (see MIGRATION_77_78).
     // Purely additive — periodic level/status/current readings for drain
     // rate, ETAs and the Battery screen history chart.
-    version = 78,
+    // AI search honesty (79): ai_messages gains searchFailed/searchQuery so a
+    // reply produced after a failed live search stays labelled after reload
+    // (see MIGRATION_78_79). Purely additive with safe defaults.
+    version = 79,
     // H-10 FIX (reviewwhisper.md): schemas are now exported to app/schemas (see
     // build.gradle.kts room.schemaLocation). Every future bump MUST ship a Migration —
     // the DatabaseModule comment documents this contract too.

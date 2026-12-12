@@ -55,6 +55,9 @@ data class AiAssistantUiState(
     val pendingConfig     : AiConfig?        = null,
     val selectedImage     : Bitmap?          = null,
     val streamingText     : String           = "",
+    val streamingSources  : String?          = null,
+    val streamingSearchFailed: Boolean       = false,
+    val streamingSearchQuery: String?        = null,
     val chatSummary       : String?          = null,
     val isSummarizing     : Boolean          = false,
     val isGeneratingTitle : Boolean          = false,
@@ -167,6 +170,7 @@ class AiAssistantViewModel @Inject constructor(
 
     private var messagesJob        : Job? = null
     private var activeInferenceJob : Job? = null
+    private var deepDiveJob        : Job? = null
     private var loadingPhaseJob    : Job? = null
 
     init {
@@ -492,26 +496,44 @@ class AiAssistantViewModel @Inject constructor(
         val chatId = message.chatId
         val sources = message.searchSources ?: return
         val userPrompt = _uiState.value.messages.findLast { it.isUser }?.text ?: return
-        
-        viewModelScope.launch {
-            // Update state to COMPLETED (to hide buttons immediately)
-            aiDao.updateMessage(message.copy(deepDiveState = DeepDiveState.COMPLETED))
-            
-            _uiState.update { it.copy(isLoading = true, loadingPhaseText = "Deep diving into websites...") }
-            
+
+        // Tracked job: cancelRequest() must be able to stop a Deep Dive too,
+        // and failure restores PENDING so the user can retry (the old code
+        // marked COMPLETED up front, making both impossible).
+        deepDiveJob?.cancel()
+        deepDiveJob = viewModelScope.launch {
+            aiDao.updateMessage(message.copy(deepDiveState = DeepDiveState.IN_PROGRESS))
+            _uiState.update { it.copy(isLoading = true, loadingPhaseText = "Deep diving into websites...", streamingSources = null, streamingSearchFailed = false, streamingSearchQuery = null) }
+
             val accumulated = StringBuilder()
             var deepSources: String? = null
-            chatRepository.performDeepDive(userPrompt, sources, _uiState.value.messages).collect { r ->
-                r.onSuccess { chunk ->
-                    accumulated.append(chunk.text)
-                    if (chunk.sources != null) deepSources = chunk.sources
-                    _uiState.update { it.copy(streamingText = accumulated.toString()) }
-                }.onFailure { e ->
-                    _uiState.update { it.copy(isLoading = false, error = "Deep dive failed: ${e.message}") }
+            var failed = false
+            try {
+                chatRepository.performDeepDive(userPrompt, sources, _uiState.value.messages).collect { r ->
+                    r.onSuccess { chunk ->
+                        accumulated.append(chunk.text)
+                        if (chunk.sources != null) deepSources = chunk.sources
+                        _uiState.update {
+                            it.copy(
+                                streamingText = accumulated.toString(),
+                                streamingSources = deepSources,
+                                streamingSearchFailed = chunk.searchFailed,
+                                streamingSearchQuery = chunk.searchQuery,
+                            )
+                        }
+                    }.onFailure { e ->
+                        failed = true
+                        _uiState.update { it.copy(isLoading = false, error = "Deep dive failed: ${e.message}") }
+                    }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                aiDao.updateMessage(message.copy(deepDiveState = DeepDiveState.PENDING))
+                _uiState.update { it.copy(isLoading = false, streamingText = "", streamingSources = null, streamingSearchFailed = false, streamingSearchQuery = null, loadingPhaseText = "") }
+                throw e
             }
 
-            if (accumulated.isNotEmpty()) {
+            if (accumulated.isNotEmpty() && !failed) {
+                aiDao.updateMessage(message.copy(deepDiveState = DeepDiveState.COMPLETED))
                 aiDao.insertMessage(AiMessage(
                     chatId = chatId,
                     text = accumulated.toString(),
@@ -520,8 +542,11 @@ class AiAssistantViewModel @Inject constructor(
                     canDeepDive = (deepSources != null),
                     deepDiveState = if (deepSources != null) DeepDiveState.PENDING else DeepDiveState.NONE,
                 ))
+                _uiState.update { it.copy(isLoading = false, streamingText = "", streamingSources = null, streamingSearchFailed = false, streamingSearchQuery = null, loadingPhaseText = "") }
+            } else {
+                aiDao.updateMessage(message.copy(deepDiveState = DeepDiveState.PENDING))
+                _uiState.update { it.copy(isLoading = false, streamingText = "", streamingSources = null, streamingSearchFailed = false, streamingSearchQuery = null, loadingPhaseText = "") }
             }
-            _uiState.update { it.copy(isLoading = false, streamingText = "", loadingPhaseText = "") }
         }
     }
 
@@ -798,8 +823,9 @@ class AiAssistantViewModel @Inject constructor(
 
     fun cancelRequest() {
         activeInferenceJob?.cancel(); activeInferenceJob = null
+        deepDiveJob?.cancel(); deepDiveJob = null
         loadingPhaseJob?.cancel(); loadingPhaseJob = null
-        _uiState.update { it.copy(isLoading = false, streamingText = "", loadingPhaseText = "") }
+        _uiState.update { it.copy(isLoading = false, streamingText = "", streamingSources = null, streamingSearchFailed = false, streamingSearchQuery = null, loadingPhaseText = "") }
     }
 
     // ── Send message ───────────────────────────────────────────────────────
@@ -861,6 +887,8 @@ class AiAssistantViewModel @Inject constructor(
 
             val accumulated = StringBuilder()
             var lastSources: String? = null
+            var lastSearchFailed = false
+            var lastSearchQuery: String? = null
             val requestStartMs = android.os.SystemClock.elapsedRealtime()
 
             val systemPrompt = if (_uiState.value.isCoachMode) {
@@ -889,7 +917,16 @@ class AiAssistantViewModel @Inject constructor(
                     if (chunk.sources != null) {
                         lastSources = chunk.sources
                     }
-                    _uiState.update { it.copy(streamingText = accumulated.toString()) }
+                    if (chunk.searchFailed) lastSearchFailed = true
+                    if (chunk.searchQuery != null) lastSearchQuery = chunk.searchQuery
+                    _uiState.update {
+                        it.copy(
+                            streamingText = accumulated.toString(),
+                            streamingSources = lastSources,
+                            streamingSearchFailed = lastSearchFailed,
+                            streamingSearchQuery = lastSearchQuery,
+                        )
+                    }
                 }.onFailure { e ->
                     val msg     = e.message ?: "Unknown error"
                     val lower = msg.lowercase()
@@ -902,7 +939,7 @@ class AiAssistantViewModel @Inject constructor(
                         isAuth -> "Invalid API key for $provider. Open Settings to fix it."
                         else -> "Error: $msg"
                     }
-                    _uiState.update { it.copy(isLoading = false, streamingText = "", error = display, quotaExceeded = isQuota, suggestedProvider = if (isQuota) nextProvider(provider) else null) }
+                    _uiState.update { it.copy(isLoading = false, streamingText = "", streamingSources = null, streamingSearchFailed = false, streamingSearchQuery = null, error = display, quotaExceeded = isQuota, suggestedProvider = if (isQuota) nextProvider(provider) else null) }
                 }
             }
 
@@ -920,6 +957,8 @@ class AiAssistantViewModel @Inject constructor(
                     searchSources = lastSources,
                     canDeepDive = (lastSources != null),
                     deepDiveState = if (lastSources != null) DeepDiveState.PENDING else DeepDiveState.NONE,
+                    searchFailed = lastSearchFailed,
+                    searchQuery = lastSearchQuery,
                     modelName = effectiveModel,
                     responseTimeMs = elapsedMs
                 ))
@@ -930,7 +969,7 @@ class AiAssistantViewModel @Inject constructor(
             }
 
             loadingPhaseJob?.cancel()
-            _uiState.update { it.copy(isLoading = false, streamingText = "", loadingPhaseText = "") }
+            _uiState.update { it.copy(isLoading = false, streamingText = "", streamingSources = null, streamingSearchFailed = false, streamingSearchQuery = null, loadingPhaseText = "") }
         }
     }
 
