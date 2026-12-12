@@ -19,7 +19,6 @@ package com.frerox.toolz.ui.screens.dashboard
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -66,22 +65,22 @@ object DashSpace {
 
 object DashMotion {
     fun <T> spatial(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+        spring(dampingRatio = 0.92f, stiffness = 220f)
 
     fun <T> fastSpatial(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 0.65f, stiffness = 800f)
+        spring(dampingRatio = 0.95f, stiffness = 420f)
 
     fun <T> settled(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 1f, stiffness = 380f)
+        spring(dampingRatio = 1f, stiffness = 240f)
 
     fun <T> effects(durationMs: Int = 220): FiniteAnimationSpec<T> =
         tween(durationMs, easing = FastOutSlowInEasing)
 
     fun <T> effectsSpring(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 1f, stiffness = 1600f)
+        spring(dampingRatio = 1f, stiffness = 180f)
 
-    val expandIn = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(200))
-    val shrinkOut = shrinkVertically(spring(stiffness = Spring.StiffnessMedium)) + fadeOut(tween(150))
+    val expandIn = expandVertically(spatial()) + fadeIn(tween(220))
+    val shrinkOut = shrinkVertically(spatial()) + fadeOut(tween(160))
 }
 
 /**

@@ -263,7 +263,11 @@ fun DashboardControlBar(
                     modifier = Modifier.size(48.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (isEditMode) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = isEditMode,
+                        enter = fadeIn(tween(if (performanceMode) 0 else 180)),
+                        exit = fadeOut(tween(if (performanceMode) 0 else 140)),
+                    ) {
                         IconButton(
                             onClick = {
                                 vibrationManager?.vibrateTick()
@@ -333,7 +337,7 @@ private fun ControlBarButton(
     val pressed by interactionSource.collectIsPressedAsState()
 
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.90f else 1f,
+        targetValue = if (pressed && !perf) 0.90f else 1f,
         animationSpec = if (perf) tween(0) else spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium,

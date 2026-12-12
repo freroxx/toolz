@@ -30,6 +30,7 @@ import kotlin.math.absoluteValue
 import kotlinx.coroutines.flow.drop
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
@@ -50,11 +51,13 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -147,6 +150,7 @@ import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.liquidglass.GlassCard
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.navigation.Screen
 import com.frerox.toolz.ui.screens.media.MusicPlayerViewModel
 import com.frerox.toolz.ui.screens.media.MusicUiState
@@ -1058,6 +1062,19 @@ fun HomeDragOverlay(
     val ghostAnim = remember(ghostItemId, coordinator.dragSession) {
         Animatable(coordinator.tileCenter, Offset.VectorConverter, Offset.VisibilityThreshold)
     }
+    // Pickup fade-in: keyed by drag session and started at 0 on pickup, so
+    // the held tile fades/scales in instead of being composed already at 1
+    // (animateFloatAsState starts at its target on first composition).
+    // Separate from ghostAnim: the 0.9/1000 position spring and its velocity
+    // continuity are untouched.
+    val ghostPresentAnim = remember(coordinator.dragSession) { Animatable(0f) }
+    LaunchedEffect(coordinator.dragSession, coordinator.dropping) {
+        if (coordinator.dropping) {
+            ghostPresentAnim.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
+        } else if (coordinator.item != null) {
+            ghostPresentAnim.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
+        }
+    }
     val ghostScope = rememberCoroutineScope()
     LaunchedEffect(ghostItemId, coordinator.dragSession, performanceMode) {
         val spec: AnimationSpec<Offset> = if (performanceMode) {
@@ -1114,11 +1131,7 @@ fun HomeDragOverlay(
         val ghost = coordinator.ghost
         val held = coordinator.item
         if (ghost != null && (held != null || coordinator.dropping)) {
-            val present by animateFloatAsState(
-                targetValue = if (held != null) 1f else 0f,
-                animationSpec = tween(220, easing = FastOutSlowInEasing),
-                label = "ghostPresent",
-            )
+            val present = ghostPresentAnim.value
             val edgeActive = coordinator.edge != 0 && coordinator.canSwitch(coordinator.edge)
             val lifted by animateFloatAsState(
                 targetValue = if (edgeActive) 0.94f else 1.04f,
@@ -1440,23 +1453,26 @@ fun DashboardSectionHeader(
                 animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
                 label = "sectionTitleAlpha",
             )
-            val titleBrush = remember(cs.onSurface, cs.primary, cs.secondary, cs.onSurfaceVariant, isEnabled, titleAlpha) {
+            // Brush keyed without the animating alpha (recreating a Brush per
+            // alpha tick was waste); overall alpha is applied in the draw
+            // phase via graphicsLayer below.
+            val titleBrush = remember(cs.onSurface, cs.primary, cs.secondary, cs.onSurfaceVariant, isEnabled) {
                 if (isEnabled) {
                     val c0 = androidx.compose.ui.graphics.lerp(cs.onSurface, cs.primary, 0.72f)
                     val c1 = androidx.compose.ui.graphics.lerp(cs.onSurface, cs.secondary, 0.55f)
                     val c2 = cs.secondary
                     Brush.horizontalGradient(
                         colors = listOf(
-                            c0.copy(alpha = titleAlpha),
-                            c1.copy(alpha = titleAlpha * 0.85f),
-                            c2.copy(alpha = titleAlpha * 0.36f),
+                            c0,
+                            c1.copy(alpha = 0.85f),
+                            c2.copy(alpha = 0.36f),
                         ),
                     )
                 } else {
                     Brush.horizontalGradient(
                         colors = listOf(
-                            cs.onSurfaceVariant.copy(alpha = titleAlpha),
-                            cs.onSurfaceVariant.copy(alpha = titleAlpha * 0.45f),
+                            cs.onSurfaceVariant,
+                            cs.onSurfaceVariant.copy(alpha = 0.45f),
                         ),
                     )
                 }
@@ -1469,21 +1485,54 @@ fun DashboardSectionHeader(
                     letterSpacing = 1.4.sp,
                     brush = titleBrush,
                 ),
+                modifier = Modifier.graphicsLayer { alpha = titleAlpha },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!isEnabled && isEditMode) {
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.st_Grid_Hidden),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = cs.error.copy(alpha = 0.85f),
-                )
+            AnimatedVisibility(
+                visible = !isEnabled && isEditMode,
+                enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                    expandHorizontally(tween(220, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(180)) +
+                    shrinkHorizontally(tween(180, easing = FastOutSlowInEasing)),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.st_Grid_Hidden),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.error.copy(alpha = 0.85f),
+                    )
+                }
             }
         }
 
-        if (isEditMode) {
+        // Fixed 30dp trailing slot: chevron (non-edit) and edit controls
+        // crossfade inside it, so the header row height never jumps when
+        // edit mode toggles. Rotation hoisted so it survives the crossfade.
+        val chevronRotation by animateFloatAsState(
+            targetValue = if (isCollapsed) -90f else 0f,
+            animationSpec = DashMotion.spatial(),
+            label = "secChevron",
+        )
+        Box(
+            modifier = Modifier.height(30.dp),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Crossfade(
+                targetState = isEditMode,
+                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                label = "sectionHeaderChrome",
+            ) { edit ->
+                if (edit) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = true,
+                        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                            expandHorizontally(tween(220, easing = FastOutSlowInEasing)),
+                        exit = fadeOut(tween(180)) +
+                            shrinkHorizontally(tween(180, easing = FastOutSlowInEasing)),
+                    ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onMoveUp != null) {
                     IconButton(onClick = onMoveUp, modifier = Modifier.size(30.dp)) {
@@ -1536,18 +1585,16 @@ fun DashboardSectionHeader(
                     }
                 }
             }
-        } else if (onToggleCollapse != null) {
-            val rotation by animateFloatAsState(
-                targetValue = if (isCollapsed) -90f else 0f,
-                animationSpec = DashMotion.spatial(),
-                label = "secChevron",
-            )
-            Icon(
-                imageVector = Icons.Rounded.ExpandMore,
-                contentDescription = stringResource(if (isCollapsed) R.string.st_TodoScreen_y5z6 else R.string.st_TodoScreen_w3x4),
-                tint = cs.onSurfaceVariant.copy(alpha = 0.65f),
-                modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = rotation },
-            )
+                    }
+                } else if (onToggleCollapse != null) {
+                    Icon(
+                        imageVector = Icons.Rounded.ExpandMore,
+                        contentDescription = stringResource(if (isCollapsed) R.string.st_TodoScreen_y5z6 else R.string.st_TodoScreen_w3x4),
+                        tint = cs.onSurfaceVariant.copy(alpha = 0.65f),
+                        modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = chevronRotation },
+                    )
+                }
+            }
         }
     }
 }
@@ -1584,7 +1631,7 @@ private fun RemoveBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 private fun LiveDot(color: Color, modifier: Modifier = Modifier) {
     val performanceMode = LocalPerformanceMode.current
-    val alpha = if (performanceMode) {
+    val alpha = if (performanceMode || rememberReducedMotionEnabled()) {
         1f
     } else {
         val transition = rememberInfiniteTransition(label = "liveDot")
@@ -1671,23 +1718,31 @@ fun HomeEditTopBar(
     visible: Boolean = true,
 ) {
     val glassEnabled = LocalLiquidGlassEnabled.current
+    val performanceMode = LocalPerformanceMode.current
+    val reducedMotion = rememberReducedMotionEnabled()
     val progress = remember { Animatable(0f) }
+    // Exit completion tracked as state (flips once) so composition never
+    // reads progress.value outside graphicsLayer/layout.
+    var gone by remember { mutableStateOf(false) }
     LaunchedEffect(visible) {
+        if (visible) gone = false
         progress.animateTo(
             targetValue = if (visible) 1f else 0f,
-            animationSpec = spring(dampingRatio = 1f, stiffness = 190f),
+            animationSpec = if (performanceMode || reducedMotion) snap()
+            else spring(dampingRatio = 1f, stiffness = 240f),
         )
+        if (!visible) gone = true
     }
-    if (!visible && progress.value <= 0.001f) return
+    if (gone) return
 
     val content: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer { alpha = ((progress.value - 0.4f) / 0.45f).coerceIn(0f, 1f) }
-                // Row alpha is 0 until progress passes 0.4: keep the invisible
-                // buttons out of hit-testing and the semantics tree meanwhile.
-                .then(if (progress.value <= 0.4f) Modifier.clearAndSetSemantics { } else Modifier)
+                // Semantics gated on the visible flag (not progress reads in
+                // composition); progress is read in graphicsLayer/layout only.
+                .then(if (!visible) Modifier.clearAndSetSemantics { } else Modifier)
                 .padding(start = 18.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1707,19 +1762,19 @@ fun HomeEditTopBar(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            FilledTonalIconButton(onClick = onAddClick, enabled = progress.value > 0.4f) {
+            FilledTonalIconButton(onClick = onAddClick, enabled = visible) {
                 Icon(Icons.Rounded.Add, stringResource(R.string.st_Grid_AddToHome), modifier = Modifier.size(20.dp))
             }
-            IconButton(onClick = onManageHomesClick, enabled = progress.value > 0.4f) {
+            IconButton(onClick = onManageHomesClick, enabled = visible) {
                 Icon(Icons.Rounded.ViewCarousel, stringResource(R.string.st_Grid_ManageHomes), modifier = Modifier.size(20.dp))
             }
-            IconButton(onClick = onActionsClick, enabled = progress.value > 0.4f) {
+            IconButton(onClick = onActionsClick, enabled = visible) {
                 Icon(Icons.Rounded.Tune, stringResource(R.string.st_Grid_CustomizeControlBar), modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(4.dp))
             Button(
                 onClick = onDoneClick,
-                enabled = progress.value > 0.4f,
+                enabled = visible,
                 shape = CircleShape,
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
             ) {
@@ -1843,6 +1898,7 @@ fun HomeGridPage(
     onPinActionToHome: ((String) -> Unit)? = null,
 ) {
     val performanceMode = LocalPerformanceMode.current
+    val glassEnabled = LocalLiquidGlassEnabled.current
     val vibrationManager = LocalVibrationManager.current
     val density = LocalDensity.current
     val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
@@ -2090,7 +2146,12 @@ fun HomeGridPage(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(
+                modifier = Modifier.animateContentSize(
+                    if (performanceMode) snap() else settledSpring()
+                ),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
                 val renderGroups: List<Pair<com.frerox.toolz.data.dashboard.DashboardSectionEntity?, List<DashboardGridItemEntity>>> =
                     if (orderedSections.isEmpty()) {
                         listOf(null to items)
@@ -2117,7 +2178,11 @@ fun HomeGridPage(
                         secItems.isEmpty() && !isEditMode && orderedSections.size > 1 -> false
                         else -> true
                     }
-                    if (shouldRenderSection) {
+                    AnimatedVisibility(
+                        visible = shouldRenderSection,
+                        enter = expandVertically(animationSpec = settledSpring()) + fadeIn(tween(220)),
+                        exit = shrinkVertically(animationSpec = settledSpring()) + fadeOut(tween(160)),
+                    ) {
                         // Highlight only drops finish() would honour as a
                         // section move (same rule, via isValidSectionDrop):
                         // a sticky foreign/unknown section must not light
@@ -2212,16 +2277,10 @@ fun HomeGridPage(
                         AnimatedVisibility(
                             visible = showBody,
                             enter = if (performanceMode) fadeIn(tween(80)) else expandVertically(
-                                animationSpec = spring(
-                                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                    stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
-                                ),
+                                animationSpec = settledSpring(),
                             ) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
                             exit = if (performanceMode) fadeOut(tween(60)) else shrinkVertically(
-                                animationSpec = spring(
-                                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                    stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
-                                ),
+                                animationSpec = settledSpring(),
                             ) + fadeOut(tween(160, easing = FastOutSlowInEasing)),
                         ) {
                         if (visibleSecItems.isEmpty() && isEditMode && section != null) {
@@ -2254,6 +2313,13 @@ fun HomeGridPage(
                                 }
                             }
                         } else if (visibleSecItems.isNotEmpty()) {
+                            // Force solid tiles while editing (glass re-render per
+                            // frame is the costliest part of edit-mode jiggle/drag);
+                            // glassEnabled && !isEditMode never turns glass ON
+                            // where the scene root had it off.
+                            CompositionLocalProvider(
+                                LocalLiquidGlassEnabled provides (glassEnabled && !isEditMode)
+                            ) {
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier.graphicsLayer { alpha = bodyAlpha },
@@ -2341,6 +2407,7 @@ fun HomeGridPage(
                                         )
                                     }
                                 }
+                            }
                             }
                         }
                         }
@@ -2509,7 +2576,7 @@ private fun CustomHomeHeader(
         AnimatedVisibility(
             visible = !isEditMode,
             enter = scaleIn(fastSpatialSpring()) + fadeIn(tween(280)),
-            exit = scaleOut(tween(220)) + fadeOut(tween(220)),
+            exit = scaleOut(fastSpatialSpring()) + fadeOut(tween(220)),
         ) {
             IconButton(onClick = onCustomize) {
                 Icon(Icons.Rounded.Tune, stringResource(R.string.st_Grid_CustomizeHome))
@@ -2589,6 +2656,7 @@ private fun FullWidthBandItem(
     onEnterEditMode: () -> Unit = {},
 ) {
     val vibrationManager = LocalVibrationManager.current
+    val performanceMode = LocalPerformanceMode.current
     val scope = rememberCoroutineScope()
     val currentOnRemove by rememberUpdatedState(onRemoveItem)
     val isWidget = item.itemType == GridItemType.WIDGET
@@ -2667,8 +2735,10 @@ private fun FullWidthBandItem(
 
         AnimatedVisibility(
             visible = isEditMode && !removing,
-            enter = scaleIn(fastSpatialSpring()) + fadeIn(tween(260)),
-            exit = scaleOut(tween(200)) + fadeOut(tween(200)),
+            enter = if (performanceMode) scaleIn(tween(0)) + fadeIn(tween(0))
+            else scaleIn(fastSpatialSpring()) + fadeIn(tween(260)),
+            exit = if (performanceMode) scaleOut(tween(0)) + fadeOut(tween(0))
+            else scaleOut(fastSpatialSpring()) + fadeOut(tween(200)),
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(2.dp),
@@ -2766,6 +2836,7 @@ private fun ControlCenter2DGrid(
 
     val guideColor = MaterialTheme.colorScheme.onSurface
     val performanceMode = LocalPerformanceMode.current
+    val reducedMotion = performanceMode || rememberReducedMotionEnabled()
     // Amplitude ramps in/out with edit mode (read in each tile's draw phase),
     // so neither entering nor exiting teleports the wobble angle.
     val jiggleProgress: State<Float> = animateFloatAsState(
@@ -2777,7 +2848,7 @@ private fun ControlCenter2DGrid(
     // forever outside edit mode). Outside edit the phase is frozen at its
     // last editing value, so exit rotation = sin(frozen) * ramp decays
     // monotonically to 0 as jiggleProgress -> 0 instead of teleporting.
-    val idleEdit = isEditMode && !performanceMode
+    val idleEdit = isEditMode && !reducedMotion
     val frozenJigglePhase = remember { mutableFloatStateOf(0f) }
     val jigglePhase: State<Float> = if (idleEdit) {
         rememberInfiniteTransition(label = "gridJiggle").animateFloat(
@@ -2800,6 +2871,13 @@ private fun ControlCenter2DGrid(
         targetValue = if (isEditMode) 1f else 0f,
         animationSpec = effectsSpring(),
         label = "gridGuides",
+    )
+    // Landing-slot fade-in on pickup (alpha 0 -> 0.14). Drawn only while a
+    // drag is active, so release still clears the slot instantly as before.
+    val slotAlpha by animateFloatAsState(
+        targetValue = if (gestures.draggingId != null) 1f else 0f,
+        animationSpec = if (reducedMotion) snap() else tween(120, easing = FastOutSlowInEasing),
+        label = "dragSlotFade",
     )
 
     // Edge auto-scroll, driven by the FINGER (not the tile centre): while it is held near the top or
@@ -2935,10 +3013,10 @@ private fun ControlCenter2DGrid(
                     // Home the origin slot would falsely suggest the tile
                     // will land back here, so it hides while crossed.
                     val dragId = gestures.draggingId
-                    if (dragId != null && coordinator?.isOverOtherHome != true) {
+                    if (dragId != null && coordinator?.isOverOtherHome != true && slotAlpha > 0.01f) {
                         placement.placed.firstOrNull { it.item.id == dragId }?.let { p ->
                             drawRoundRect(
-                                color = slotColor.copy(alpha = 0.14f),
+                                color = slotColor.copy(alpha = 0.14f * slotAlpha),
                                 topLeft = Offset(p.gridX * step, p.gridY * step),
                                 size = Size(geometry.spanPx(p.spanX), geometry.spanPx(p.spanY)),
                                 cornerRadius = corner,
@@ -2979,13 +3057,16 @@ private fun ControlCenter2DGrid(
                         onInspectItem = onInspectItem,
                         onCreateActionFromTool = onCreateActionFromTool,
                         onPinActionToHome = onPinActionToHome,
+                        reducedMotion = reducedMotion,
                     )
                 }
             }
             AnimatedVisibility(
                 visible = isEditMode,
-                enter = fadeIn(tween(200)) + scaleIn(fastSpatialSpring()),
-                exit = fadeOut(tween(160)) + scaleOut(tween(160)),
+                enter = if (performanceMode) fadeIn(tween(0)) + scaleIn(tween(0))
+                else fadeIn(tween(200)) + scaleIn(fastSpatialSpring()),
+                exit = if (performanceMode) fadeOut(tween(0)) + scaleOut(tween(0))
+                else fadeOut(tween(160)) + scaleOut(fastSpatialSpring()),
             ) {
                 val ghostRow = placement.totalRows
                 val strokeWidth = 1.5.dp
@@ -3051,10 +3132,12 @@ private fun BoxScope.GridCell(
     onInspectItem: (DashboardGridItemEntity) -> Unit,
     onCreateActionFromTool: ((String) -> Unit)? = null,
     onPinActionToHome: ((String) -> Unit)? = null,
+    reducedMotion: Boolean = false,
 ) {
     val item = placed.item
     val vibrationManager = LocalVibrationManager.current
     val performanceMode = LocalPerformanceMode.current
+    val perfOrReduced = performanceMode || reducedMotion
     val scope = rememberCoroutineScope()
     // Latest layout coordinates of the cell box (attached outside the
     // graphicsLayer), used to anchor drag positions in window space.
@@ -3099,13 +3182,14 @@ private fun BoxScope.GridCell(
     // landing tracks the logical order sooner.
     val positionSpec: AnimationSpec<IntOffset> = when {
         isDragging || isResizing -> snap()
+        perfOrReduced -> snap()
         gestures.draggingId != null -> fastSpatialSpring()
         else -> spatialSpring()
     }
     val animOffset by animateIntOffsetAsState(targetOffset, positionSpec, label = "cellOffset")
     val animSize by animateIntSizeAsState(
         targetSize,
-        if (isDragging || isResizing) snap() else settledSpring(),
+        if (isDragging || isResizing || perfOrReduced) snap() else settledSpring(),
         label = "cellSize",
     )
 
@@ -3115,25 +3199,25 @@ private fun BoxScope.GridCell(
             isEditMode -> 0.96f
             else -> 1f
         },
-        animationSpec = spatialSpring(),
+        animationSpec = if (perfOrReduced) snap() else spatialSpring(),
         label = "cellScale",
     )
     val othersDragging = gestures.draggingId != null && !isDragging
     val dim by animateFloatAsState(
         targetValue = if (othersDragging) 0.65f else 1f,
-        animationSpec = effectsSpring(),
+        animationSpec = if (perfOrReduced) snap() else effectsSpring(),
         label = "cellDim",
     )
     val lift by animateDpAsState(
         targetValue = if (isDragging) 18.dp else 0.dp,
-        animationSpec = effectsSpring(),
+        animationSpec = if (perfOrReduced) snap() else effectsSpring(),
         label = "cellLift",
     )
 
     val settle = remember { Animatable(0f) }
     var releaseFrom by remember { mutableStateOf(Offset.Zero) }
 
-    val appear = remember { Animatable(if (performanceMode) 1f else 0f) }
+    val appear = remember { Animatable(if (perfOrReduced) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (appear.value < 1f) {
             delay((staggerIndex * 28L).coerceAtMost(240L))
@@ -3637,7 +3721,7 @@ private fun BoxScope.GridCell(
                     // tiles outside edit mode pay no draw invalidation.
                     val jiggleAmp = jiggleProgress.value
                     val idleEdit = gestures.draggingId == null &&
-                        gestures.resizingId == null && !performanceMode && jiggleAmp > 0.001f
+                        gestures.resizingId == null && !perfOrReduced && jiggleAmp > 0.001f
                     val wobble = if (idleEdit) {
                         sin(jigglePhase.value + jiggleIndex * 0.85f) * jiggleAmp
                     } else {
@@ -3695,8 +3779,10 @@ private fun BoxScope.GridCell(
             // Edit mode: top-left remove badge
             AnimatedVisibility(
                 visible = isEditMode && !isDragging && !removing,
-                enter = scaleIn(fastSpatialSpring()) + fadeIn(tween(260)),
-                exit = scaleOut(tween(200)) + fadeOut(tween(200)),
+                enter = if (performanceMode || reducedMotion) scaleIn(tween(0)) + fadeIn(tween(0))
+                else scaleIn(fastSpatialSpring()) + fadeIn(tween(260)),
+                exit = if (performanceMode || reducedMotion) scaleOut(tween(0)) + fadeOut(tween(0))
+                else scaleOut(fastSpatialSpring()) + fadeOut(tween(200)),
                 modifier = Modifier.align(Alignment.TopStart),
             ) {
                 RemoveBadge(onClick = {
@@ -3712,8 +3798,10 @@ private fun BoxScope.GridCell(
             val canResize = capabilities.canResize && (item.maxSpanX > item.minSpanX || item.maxSpanY > item.minSpanY)
             AnimatedVisibility(
                 visible = isEditMode && canResize && !isDragging && !removing,
-                enter = scaleIn(fastSpatialSpring()) + fadeIn(tween(260)),
-                exit = scaleOut(tween(200)) + fadeOut(tween(200)),
+                enter = if (performanceMode || reducedMotion) scaleIn(tween(0)) + fadeIn(tween(0))
+                else scaleIn(fastSpatialSpring()) + fadeIn(tween(260)),
+                exit = if (performanceMode || reducedMotion) scaleOut(tween(0)) + fadeOut(tween(0))
+                else scaleOut(fastSpatialSpring()) + fadeOut(tween(200)),
                 modifier = Modifier.align(Alignment.BottomEnd),
             ) {
                 val gripColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
@@ -3925,26 +4013,37 @@ private fun GridTileContent(
     onInspectItem: (DashboardGridItemEntity) -> Unit,
 ) {
     val vibrationManager = LocalVibrationManager.current
+    val perfOrReduced = LocalPerformanceMode.current || rememberReducedMotionEnabled()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    // Corner morph kept as a param through TileSurface (see note below):
+    // gating to a fixed corner in perf/reduced avoids per-frame shape
+    // recomposition there. The interactionSource only feeds TOOL/ACTION
+    // tiles (and the orphan placeholder), so WIDGET/SECTION_HEADER never
+    // pressed it — the outer scale layer is applied only where it can move.
     val cornerDp by animateFloatAsState(
-        targetValue = if (isPressed) TilePressedCorner.value else TileCorner.value,
-        animationSpec = fastSpatialSpring(),
+        targetValue = if (isPressed && !perfOrReduced) TilePressedCorner.value else TileCorner.value,
+        animationSpec = if (perfOrReduced) snap() else fastSpatialSpring(),
         label = "morphCorner",
     )
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1f,
-        animationSpec = fastSpatialSpring(),
+        targetValue = if (isPressed && !perfOrReduced) 0.95f else 1f,
+        animationSpec = if (perfOrReduced) snap() else fastSpatialSpring(),
         label = "morphScale",
     )
+    val pressable = item.itemType == GridItemType.TOOL ||
+        item.itemType == GridItemType.ACTION_BUTTON ||
+        item.itemType == GridItemType.ACTION_WIDGET
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
+            .then(
+                if (pressable) Modifier.graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                } else Modifier
+            )
     ) {
         when (item.itemType) {
             GridItemType.SECTION_HEADER -> {
@@ -4029,7 +4128,11 @@ private fun GridTileContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(RoundedCornerShape(cornerDp.dp))
-                            .clickable { onInspectItem(item) }
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = ripple(),
+                                onClick = { onInspectItem(item) },
+                            )
                             .semantics { contentDescription = missingActionCd },
                     ) {
                         Column(
@@ -5030,10 +5133,13 @@ private data class WidgetOption(
 
 @Composable
 private fun AddedBadge(count: Int, color: Color, modifier: Modifier = Modifier) {
+    val performanceMode = LocalPerformanceMode.current
     AnimatedVisibility(
         visible = count > 0,
-        enter = scaleIn(fastSpatialSpring()) + fadeIn(tween(240)),
-        exit = scaleOut(tween(200)) + fadeOut(tween(200)),
+        enter = if (performanceMode) scaleIn(tween(0)) + fadeIn(tween(0))
+        else scaleIn(fastSpatialSpring()) + fadeIn(tween(240)),
+        exit = if (performanceMode) scaleOut(tween(0)) + fadeOut(tween(0))
+        else scaleOut(fastSpatialSpring()) + fadeOut(tween(200)),
         modifier = modifier,
     ) {
         Surface(

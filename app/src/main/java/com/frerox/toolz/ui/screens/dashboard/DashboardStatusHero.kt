@@ -25,9 +25,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -41,6 +42,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,6 +93,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -108,6 +112,7 @@ import com.frerox.toolz.data.dashboard.StatusCandidate
 import com.frerox.toolz.data.dashboard.StatusEvidenceContext
 import com.frerox.toolz.data.dashboard.StatusIconKey
 import com.frerox.toolz.data.dashboard.StatusTier
+import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import kotlinx.coroutines.delay
@@ -127,7 +132,9 @@ fun DashboardStatusHero(
     if (!visible && !isEditMode) return
 
     val cs = MaterialTheme.colorScheme
-    val performanceMode = LocalPerformanceMode.current
+    // Self-contained: caller may pass performanceMode only, so reduced
+    // motion is OR-ed in here for every perf branch below.
+    val performanceMode = LocalPerformanceMode.current || rememberReducedMotionEnabled()
     val vibrationManager = LocalVibrationManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -142,54 +149,6 @@ fun DashboardStatusHero(
                 rotationStep++
             }
         }
-    }
-
-    if (!visible && isEditMode) {
-        Surface(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = DashSpace.Xl, vertical = DashSpace.Xs),
-            shape = DashShape.Tile,
-            color = cs.surfaceContainerLow,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
-            onClick = {
-                vibrationManager?.vibrateTick()
-                onShowStatus()
-            },
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = DashSpace.L, vertical = DashSpace.M),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(
-                        imageVector = Icons.Rounded.VisibilityOff,
-                        contentDescription = null,
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(DashSpace.M))
-                    Text(
-                        text = stringResource(R.string.st_StatusHero_Hidden),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Rounded.Visibility,
-                    contentDescription = stringResource(R.string.st_StatusHero_Show),
-                    tint = cs.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        return
     }
 
     // Refresh wall-clock fields at pick time: the caller may cache its
@@ -279,19 +238,86 @@ fun DashboardStatusHero(
         label = "statusBadgeContent",
     )
 
-    // No animateContentSize: height is reserved stable (see
-    // reservedTextHeight), so there is no size change left to animate and
-    // nothing to bounce — in performance mode or otherwise.
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .animateContentSize(
+                if (performanceMode) snap() else DashMotion.settled()
+            )
             .padding(horizontal = DashSpace.Xl, vertical = DashSpace.Xs),
     ) {
+        // Hidden-in-edit placeholder crossfades with the hero inside this
+        // one container; the placeholder reserves the same text height as
+        // the visible hero (reservedTextHeight) so toggling never jumps.
+        Crossfade(
+            targetState = !visible && isEditMode,
+            animationSpec = tween(
+                durationMillis = if (performanceMode) 0 else 180,
+                easing = FastOutSlowInEasing,
+            ),
+            label = "statusHeroHiddenPlaceholder",
+        ) { showPlaceholder ->
+            if (showPlaceholder) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = DashShape.Tile,
+                    color = cs.surfaceContainerLow,
+                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+                    onClick = {
+                        vibrationManager?.vibrateTick()
+                        onShowStatus()
+                    },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = reservedTextHeight)
+                            .padding(horizontal = DashSpace.L, vertical = DashSpace.Xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(
+                                imageVector = Icons.Rounded.VisibilityOff,
+                                contentDescription = null,
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(DashSpace.M))
+                            Text(
+                                text = stringResource(R.string.st_StatusHero_Hidden),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Visibility,
+                            contentDescription = stringResource(R.string.st_StatusHero_Show),
+                            tint = cs.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            } else {
+                val heroInteractionSource = remember { MutableInteractionSource() }
+                val heroPressed by heroInteractionSource.collectIsPressedAsState()
+                val heroPressScale by animateFloatAsState(
+                    targetValue = if (heroPressed && !performanceMode) 0.98f else 1f,
+                    animationSpec = DashMotion.spatial(),
+                    label = "statusHeroPressScale",
+                )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = heroPressScale
+                    scaleY = heroPressScale
+                }
                 .clip(DashShape.Tile)
                 .combinedClickable(
+                    interactionSource = heroInteractionSource,
                     onClickLabel = stringResource(
                         if (candidate.id == "privileged_setup") R.string.st_StatusHero_OpenPrivileged
                         else R.string.st_StatusHero_ShowNext
@@ -381,6 +407,8 @@ fun DashboardStatusHero(
             // disappear as a sibling, or the text column width would jump
             // between candidates (the old greeting_primary case).
         }
+            }
+        }
 
         DropdownMenu(
             expanded = menuExpanded,
@@ -456,29 +484,29 @@ private fun StatusHeroUnit(
         contentKey = { state ->
             // Live clocks (timer, pomodoro, stopwatch) tick every second: keep key stable
             // so digits update smoothly in-place with tabular numerals instead of re-popping.
+            // Non-clock candidates mirror that: keyed on id+tier only, so a
+            // headline-only change (e.g. battery % ticking) updates in place
+            // and the full transition runs only on id/tier change.
             if (state.id == "timer_running" || state.id == "pomodoro" || state.id == "stopwatch" || state.id == "recording") {
                 "${state.id}:${state.eyebrow}"
             } else {
-                "${state.id}:${state.eyebrow}:${state.headline}"
+                "${state.id}:${state.tier}"
             }
         },
         transitionSpec = {
             (slideInVertically(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
+                animationSpec = DashMotion.spatial(),
                 initialOffsetY = { it / 4 },
-            ) + fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+            ) + fadeIn(tween(220, easing = FastOutSlowInEasing)) +
                 scaleIn(
-                    animationSpec = tween(240, easing = FastOutSlowInEasing),
+                    animationSpec = DashMotion.spatial(),
                     initialScale = 0.97f,
                 )) togetherWith (slideOutVertically(
-                animationSpec = tween(160, easing = FastOutSlowInEasing),
+                animationSpec = DashMotion.spatial(),
                 targetOffsetY = { -it / 4 },
-            ) + fadeOut(tween(140)) +
+            ) + fadeOut(tween(160)) +
                 scaleOut(
-                    animationSpec = tween(140),
+                    animationSpec = DashMotion.spatial(),
                     targetScale = 0.97f,
                 )) using SizeTransform(clip = false)
         },
