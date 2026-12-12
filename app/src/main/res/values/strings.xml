@@ -832,10 +832,18 @@
     <string name="st_About_Discord">DISCORD</string>
 
     <!-- Haptic Tuner -->
-    <string name="st_Haptic_Intensity">INTENSITY</string>
-    <string name="st_Haptic_Soft">SOFT</string>
-    <string name="st_Haptic_Crisp">CRISP</string>
-    <string name="st_Haptic_Strong">STRONG</string>
+    <string name="st_Haptic_Intensity">Intensity</string>
+    <string name="st_Haptic_Soft">Soft</string>
+    <string name="st_Haptic_Crisp">Crisp</string>
+    <string name="st_Haptic_Strong">Strong</string>
+    <string name="st_Haptic_PreviewPad">Tap to feel this intensity</string>
+    <string name="st_Haptic_Preview_Tick">Tick</string>
+    <string name="st_Haptic_Preview_Long">Long press</string>
+    <string name="st_Haptic_Preview_Success">Success</string>
+    <string name="st_Haptic_Preview_Error">Error</string>
+    <string name="st_Haptic_NoVibrator">This device has no vibration motor, so previews stay silent.</string>
+    <string name="st_Haptic_WidgetTaps">Widget taps</string>
+    <string name="st_Haptic_WidgetTaps_Desc">Buzz when a home-screen widget button is tapped</string>
 
     <!-- Pill Tweaks -->
     <string name="st_PillTweaks_Title">PILL TWEAKS</string>
@@ -3805,6 +3813,23 @@
     <string name="st_Battery2_LoadingSpecs">Loading device specifications…</string>
     <string name="st_Battery2_SpecsUnavailable">Device specifications unavailable</string>
     <string name="st_Battery2_OpenDeviceInfo">Open in Device Info</string>
+    <string name="st_Battery2_DetailsTitle">Details</string>
+    <string name="st_Battery2_DeviceSpecsTitle">Device specs</string>
+    <string name="st_Battery2_DeviceSpecsSubtitle">Battery &amp; device information</string>
+    <string name="st_Battery2_SpecsUnavailableTitle">Specs unavailable</string>
+    <string name="st_Battery2_LiveCurrent">Current</string>
+    <string name="st_Battery2_LiveTemp">Temp</string>
+    <string name="st_Battery2_Now">Now</string>
+    <string name="st_Battery2_SamplesCount">%1$d samples</string>
+    <string name="st_Battery2_HistoryDescriptionFull">Battery ranged from %1$d to %2$d percent, now %3$d percent over the selected period</string>
+    <string name="st_Battery2_SessionRange">Session %1$d%% → %2$d%% · %3$s</string>
+    <string name="st_Battery2_HistoryEmptyTitle">No history yet</string>
+    <string name="st_Battery2_HistoryEmptyBody">Battery levels are recorded automatically while you use your phone. Check back after a few hours — or pull to refresh to record a sample now.</string>
+    <string name="st_Battery2_HistoryIn7d">Data available in the 7 days view.</string>
+    <string name="st_Battery2_ReadFailedBody">Battery data is unavailable right now.</string>
+    <string name="st_Battery2_LabelHealth">Health</string>
+    <string name="st_Battery2_LabelSource">Power source</string>
+    <string name="st_Battery2_LabelTechnology">Technology</string>
 
     <!-- ColorPickerScreen -->
     <string name="st_ColorPickerScreen_a1b2">Color Picker</string>
@@ -3920,6 +3945,7 @@
     <string name="st_Device2_LabelRefreshRate">Refresh rate</string>
     <string name="st_Device2_LabelGlEs">OpenGL ES</string>
     <string name="st_Device2_LabelLevel">Level</string>
+    <string name="st_Device2_LabelStatus">Status</string>
     <string name="st_Device2_LabelHealth">Health</string>
     <string name="st_Device2_LabelTechnology">Technology</string>
     <string name="st_Device2_LabelVoltage">Voltage</string>
@@ -3929,6 +3955,10 @@
     <string name="st_Device2_LabelCodename">Device codename</string>
     <string name="st_Device2_LabelHardware">Hardware</string>
     <string name="st_Device2_LabelRooted">Rooted</string>
+    <string name="st_Device2_AddOneMoreCompare">Add one more</string>
+    <string name="st_Device2_AddDevice">Add device</string>
+    <string name="st_Device2_CompareFullCount">Compare full · 3/3</string>
+    <string name="st_Device2_AddDeviceToCompare">Add a device to compare</string>
 
 
     <!-- FlipCoinScreen -->

@@ -781,10 +781,18 @@
     <string name="st_About_Discord">DISCORDE</string>
 
     <!-- Haptic Tuner -->
-    <string name="st_Haptic_Intensity">INTENSITÉ</string>
-    <string name="st_Haptic_Soft">DOUX</string>
-    <string name="st_Haptic_Crisp">NET</string>
-    <string name="st_Haptic_Strong">FORT</string>
+    <string name="st_Haptic_Intensity">Intensité</string>
+    <string name="st_Haptic_Soft">Doux</string>
+    <string name="st_Haptic_Crisp">Net</string>
+    <string name="st_Haptic_Strong">Fort</string>
+    <string name="st_Haptic_PreviewPad">Touchez pour ressentir cette intensité</string>
+    <string name="st_Haptic_Preview_Tick">Tic</string>
+    <string name="st_Haptic_Preview_Long">Appui long</string>
+    <string name="st_Haptic_Preview_Success">Réussite</string>
+    <string name="st_Haptic_Preview_Error">Erreur</string>
+    <string name="st_Haptic_NoVibrator">Cet appareil n\'a pas de moteur de vibration, les aperçus sont donc silencieux.</string>
+    <string name="st_Haptic_WidgetTaps">Appuis sur les widgets</string>
+    <string name="st_Haptic_WidgetTaps_Desc">Vibrez au toucher d\'un bouton de widget sur l\'écran d\'accueil</string>
 
     <!-- Pill Tweaks -->
     <string name="st_PillTweaks_Title">RÉGLAGES PILL</string>

@@ -833,10 +833,18 @@
     <string name="st_About_Discord">DISCORDIA</string>
 
     <!-- Haptic Tuner -->
-    <string name="st_Haptic_Intensity">INTENSITÀ</string>
-    <string name="st_Haptic_Soft">MORBIDO</string>
-    <string name="st_Haptic_Crisp">CROCCANTE</string>
-    <string name="st_Haptic_Strong">FORTE</string>
+    <string name="st_Haptic_Intensity">Intensità</string>
+    <string name="st_Haptic_Soft">Morbido</string>
+    <string name="st_Haptic_Crisp">Nitido</string>
+    <string name="st_Haptic_Strong">Forte</string>
+    <string name="st_Haptic_PreviewPad">Tocca per sentire questa intensità</string>
+    <string name="st_Haptic_Preview_Tick">Tic</string>
+    <string name="st_Haptic_Preview_Long">Pressione prolungata</string>
+    <string name="st_Haptic_Preview_Success">Riuscito</string>
+    <string name="st_Haptic_Preview_Error">Errore</string>
+    <string name="st_Haptic_NoVibrator">Questo dispositivo non ha un motore di vibrazione, quindi le anteprime sono silenziose.</string>
+    <string name="st_Haptic_WidgetTaps">Tocchi dei widget</string>
+    <string name="st_Haptic_WidgetTaps_Desc">Vibra quando tocchi un pulsante di un widget nella schermata iniziale</string>
 
     <!-- Pill Tweaks -->
     <string name="st_PillTweaks_Title">MODIFICHE ALLA PILLOLA</string>

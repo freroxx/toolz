@@ -734,11 +734,11 @@
     <string name="st_SettingsScreen_s7t9">오버레이 확장 구성</string>
     <string name="st_SettingsScreen_u9v1">Dashboard 통계</string>
     <string name="st_SettingsScreen_w1x3">배터리 및 저장 정보 카드</string>
-    <string name="st_SettingsScreen_y3z5">Haptic 의견</string>
-    <string name="st_SettingsScreen_a5b7">상호 작용에 대한 Tactile 응답</string>
+    <string name="st_SettingsScreen_y3z5">햅틱 피드백</string>
+    <string name="st_SettingsScreen_a5b7">상호작용 시 촉각 반응</string>
     <string name="st_SettingsScreen_top_bar_desc_title">탑 바 Descriptions</string>
     <string name="st_SettingsScreen_top_bar_desc_subtitle">expressive top bar의 자막 표시</string>
-    <string name="st_SettingsScreen_c7d9">Haptic 튜너</string>
+    <string name="st_SettingsScreen_c7d9">햅틱 튜너</string>
     <string name="st_SettingsScreen_m7n9">미디어 및 오디오</string>
     <string name="st_SettingsScreen_o9p1">연락처</string>
     <string name="st_SettingsScreen_q1r3">다음 트랙의 Shake 전화</string>
@@ -834,9 +834,17 @@
 
     <!-- Haptic Tuner -->
     <string name="st_Haptic_Intensity">강도</string>
-    <string name="st_Haptic_Soft">소프트웨어</string>
-    <string name="st_Haptic_Crisp">크리프</string>
-    <string name="st_Haptic_Strong">사이트맵</string>
+    <string name="st_Haptic_Soft">부드럽게</string>
+    <string name="st_Haptic_Crisp">또렷하게</string>
+    <string name="st_Haptic_Strong">강하게</string>
+    <string name="st_Haptic_PreviewPad">이 강도를 느껴 보세요</string>
+    <string name="st_Haptic_Preview_Tick">틱</string>
+    <string name="st_Haptic_Preview_Long">길게 누르기</string>
+    <string name="st_Haptic_Preview_Success">성공</string>
+    <string name="st_Haptic_Preview_Error">오류</string>
+    <string name="st_Haptic_NoVibrator">이 기기에는 진동 모터가 없어 미리보기가 조용합니다.</string>
+    <string name="st_Haptic_WidgetTaps">위젯 탭</string>
+    <string name="st_Haptic_WidgetTaps_Desc">홈 화면 위젯 버튼을 탭할 때 진동합니다</string>
 
     <!-- Pill Tweaks -->
     <string name="st_PillTweaks_Title">공지사항</string>
@@ -948,8 +956,8 @@
     <string name="st_Settings_Sections_Desc">도구 제거하지 않고 섹션을 표시하거나 숨기십시오.</string>
     <string name="st_Settings_OfflinePopup_Title">오프라인 / 온라인 팝업</string>
     <string name="st_Settings_OfflinePopup_Desc">연결 변경 시 전환 배너 표시</string>
-    <string name="st_Settings_Haptics_Group">Haptics &amp; 의견</string>
-    <string name="st_Settings_VibrationTuner_Desc">정밀한 튠 진동 힘 &amp; 느낌</string>
+    <string name="st_Settings_Haptics_Group">햅틱 및 피드백</string>
+    <string name="st_Settings_VibrationTuner_Desc">진동 세기와 느낌 미세 조정</string>
     <string name="st_Settings_ShakeIntensity_Desc">강렬: %1$d%%</string>
     <string name="st_Settings_StepGoal_Desc">대상: %1$d 단계</string>
     <string name="st_Settings_AppWidgets_Title">앱 위젯</string>
@@ -979,7 +987,7 @@
     <string name="st_Settings_AdvancedTheme_Primary">기본 색상</string>
     <string name="st_Settings_AdvancedTheme_Secondary">두 번째 색상</string>
     <string name="st_Settings_AdvancedTheme_Apply">적용</string>
-    <string name="st_Settings_HapticTuner_NoAmplitude">이 장치만 지원 및 진동 차단, 그래서 미리보기는 힘 대신 내구를 사용합니다.</string>
+    <string name="st_Settings_HapticTuner_NoAmplitude">이 기기는 진동을 켜고 끄는 것만 지원하므로 미리보기는 세기 대신 지속 시간을 사용합니다.</string>
     <string name="st_Settings_Preview_AppSkin">앱 스킨</string>
     <string name="st_Settings_Preview_PerformanceMode">성능 모드</string>
     <string name="st_Settings_Preview_PerformanceMode_Desc">blur 및 고주파 애니메이션 비활성화</string>
