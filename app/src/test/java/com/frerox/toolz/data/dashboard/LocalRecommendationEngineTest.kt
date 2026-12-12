@@ -3,6 +3,7 @@ package com.frerox.toolz.data.dashboard
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.ui.graphics.Color
+import com.frerox.toolz.R
 import com.frerox.toolz.ui.navigation.Screen
 import com.frerox.toolz.ui.screens.dashboard.DashboardViewModel
 import com.frerox.toolz.ui.screens.dashboard.ToolItem
@@ -112,9 +113,10 @@ class LocalRecommendationEngineTest {
             ranked.map { it.tool.route },
         )
         assertEquals(ranked.map { it.tool.route }, shuffled.map { it.tool.route })
-        assertEquals("This is a sensible pick for the morning.", ranked.first().reason)
+        assertEquals(R.string.st_ForYouReason_SensibleMorning, ranked.first().reason.resId)
+        assertEquals(0, ranked.first().reason.pluralResId)
         assertFalse(ranked.any { it.isExploration })
-        assertTrue(ranked.all { it.reason.endsWith(".") })
+        assertTrue(ranked.all { it.reason.resId != 0 || it.reason.pluralResId != 0 })
     }
 
     @Test
@@ -127,7 +129,7 @@ class LocalRecommendationEngineTest {
 
         assertEquals(listOf("alpha", "mid", "zeta"), forward.map { it.tool.route })
         assertEquals(forward.map { it.tool.route }, reverse.map { it.tool.route })
-        assertEquals("This tool works without an internet connection.", forward.first().reason)
+        assertEquals(R.string.st_ForYouReason_WorksWithoutInternet, forward.first().reason.resId)
     }
 
     @Test
@@ -189,10 +191,11 @@ class LocalRecommendationEngineTest {
         val expCount = useCounts[exploration.single().tool.route] ?: 0
         assertTrue("exploration pick was used $expCount times", expCount <= 1)
         assertEquals(
-            if (expCount == 0) "You have not tried this tool yet."
-            else "You have only opened this tool once before.",
-            exploration.single().reason,
+            if (expCount == 0) R.string.st_ForYouReason_NotTriedYet
+            else R.string.st_ForYouReason_ExplorationOpenedOnce,
+            exploration.single().reason.resId,
         )
+        assertEquals(0, exploration.single().reason.pluralResId)
 
         val two = engine.rankTools(
             allTools = tools,
@@ -251,10 +254,6 @@ class LocalRecommendationEngineTest {
 
     @Test
     fun `every suggestion carries a plain sentence reason in all contexts`() {
-        val banned = setOf(
-            "Picked for you", "Rediscover", "Low battery", "Often next",
-            "Used together", "Morning staple", "Frequent go-to", "Handy right now",
-        )
         val scenarios = listOf(
             engine.rankTools(
                 allTools = listOf(tool(Screen.Todo.route), tool(Screen.Timer.route), tool(Screen.Calculator.route)),
@@ -311,14 +310,17 @@ class LocalRecommendationEngineTest {
         )
 
         scenarios.flatten().forEach { suggestion ->
-            assertTrue("blank reason for ${suggestion.tool.route}", suggestion.reason.isNotBlank())
-            assertTrue("not a sentence for ${suggestion.tool.route}: '${suggestion.reason}'", suggestion.reason.endsWith("."))
-            assertFalse("banned reason '${suggestion.reason}'", suggestion.reason in banned)
+            assertTrue(
+                "missing reason res for ${suggestion.tool.route}",
+                suggestion.reason.resId != 0 || suggestion.reason.pluralResId != 0,
+            )
         }
-        assertEquals("Your battery is at 12%.", scenarios[1].first().reason)
-        assertEquals("You usually use this in the morning.", scenarios[2].first().reason)
-        assertEquals("Your storage is 87% full.", scenarios[3].first().reason)
-        assertTrue(scenarios[4].any { it.reason == "This tool works offline." })
+        assertEquals(R.string.st_ForYouReason_BatteryLow, scenarios[1].first().reason.resId)
+        assertEquals(listOf(12), scenarios[1].first().reason.args)
+        assertEquals(R.string.st_ForYouReason_UsuallyMorning, scenarios[2].first().reason.resId)
+        assertEquals(R.string.st_ForYouReason_StorageFull, scenarios[3].first().reason.resId)
+        assertEquals(listOf(87), scenarios[3].first().reason.args)
+        assertTrue(scenarios[4].any { it.reason.resId == R.string.st_ForYouReason_WorksOffline })
     }
 
     @Test

@@ -17,6 +17,9 @@
 
 package com.frerox.toolz.data.dashboard
 
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
+import com.frerox.toolz.R
 import com.frerox.toolz.ui.navigation.Screen
 import com.frerox.toolz.ui.screens.dashboard.ToolItem
 import java.util.Calendar
@@ -46,10 +49,23 @@ data class RecommendationContext(
         get() = dayOfWeek == Calendar.SATURDAY || dayOfWeek == Calendar.SUNDAY
 }
 
+/**
+ * Localisable "why this tool" text, resolved by the display layer
+ * (stringResource/pluralStringResource). When [pluralResId] != 0 the
+ * plural resource is used with [pluralCount] and [args]; otherwise
+ * [resId] is used with [args]. Plural reasons carry resId 0.
+ */
+data class ReasonText(
+    @StringRes val resId: Int,
+    val args: List<Any> = emptyList(),
+    @PluralsRes val pluralResId: Int = 0,
+    val pluralCount: Int = 0,
+)
+
 data class FeaturedSuggestion(
     val tool: ToolItem,
     val score: Float,
-    val reason: String,
+    val reason: ReasonText,
     val isExploration: Boolean = false,
 )
 
@@ -375,34 +391,44 @@ class LocalRecommendationEngine @Inject constructor(
         "purge_shot" to "system",
     )
 
-    private fun computeContextSignal(route: String, ctx: RecommendationContext): Pair<Float, String?> {
+    private fun computeContextSignal(route: String, ctx: RecommendationContext): Pair<Float, ReasonText?> {
         if (!ctx.isCharging && ctx.batteryLevel in 1..20 && route == Screen.BatteryInfo.route) {
-            return 4.5f to "Your battery is at ${ctx.batteryLevel}%."
+            return 4.5f to ReasonText(
+                resId = R.string.st_ForYouReason_BatteryLow,
+                args = listOf(ctx.batteryLevel),
+            )
         }
         if (ctx.storageUsedPct >= 0.80f && (route == Screen.FileCleaner.route || route == Screen.PurgeShot.route)) {
-            return 3.4f to "Your storage is ${(ctx.storageUsedPct * 100).toInt()}% full."
+            return 3.4f to ReasonText(
+                resId = R.string.st_ForYouReason_StorageFull,
+                args = listOf((ctx.storageUsedPct * 100).toInt()),
+            )
         }
         if (ctx.activeTaskCount > 0 && (route == Screen.Todo.route || route == Screen.FocusFlow.route)) {
-            val noun = if (ctx.activeTaskCount == 1) "task" else "tasks"
-            return 1.8f to "You have ${ctx.activeTaskCount} pending $noun."
+            return 1.8f to ReasonText(
+                resId = 0,
+                args = listOf(ctx.activeTaskCount),
+                pluralResId = R.plurals.st_ForYouReason_PendingTasks,
+                pluralCount = ctx.activeTaskCount,
+            )
         }
         if (ctx.recentNoteCount > 0 && route == Screen.Notepad.route) {
-            val reason = if (ctx.recentNoteCount == 1) {
-                "You added a note in the past week."
-            } else {
-                "You added ${ctx.recentNoteCount} notes in the past week."
-            }
-            return 0.9f to reason
+            return 0.9f to ReasonText(
+                resId = 0,
+                args = listOf(ctx.recentNoteCount),
+                pluralResId = R.plurals.st_ForYouReason_RecentNotes,
+                pluralCount = ctx.recentNoteCount,
+            )
         }
         if (ctx.isCharging && (ctx.hourOfDay >= 21 || ctx.hourOfDay <= 5) &&
             (route == Screen.ScreenLight.route || route == Screen.Caffeinate.route)
         ) {
-            return 1.1f to "You are charging your phone at night."
+            return 1.1f to ReasonText(resId = R.string.st_ForYouReason_ChargingAtNight)
         }
         if (ctx.isOffline && (route == Screen.Notepad.route || route == Screen.Calculator.route ||
                 route == Screen.UnitConverter.route || route == Screen.PdfReader.route || route == Screen.Flashlight.route)
         ) {
-            return 1.0f to "This tool works offline."
+            return 1.0f to ReasonText(resId = R.string.st_ForYouReason_WorksOffline)
         }
         return 0f to null
     }
@@ -469,10 +495,15 @@ class LocalRecommendationEngine @Inject constructor(
         else -> "night"
     }
 
-    private fun explorationReason(useCount: Int): String = when (useCount) {
-        0 -> "You have not tried this tool yet."
-        1 -> "You have only opened this tool once before."
-        else -> "You have opened this tool $useCount times before."
+    private fun explorationReason(useCount: Int): ReasonText = when (useCount) {
+        0 -> ReasonText(resId = R.string.st_ForYouReason_NotTriedYet)
+        1 -> ReasonText(resId = R.string.st_ForYouReason_ExplorationOpenedOnce)
+        else -> ReasonText(
+            resId = 0,
+            args = listOf(useCount),
+            pluralResId = R.plurals.st_ForYouReason_ExplorationOpenedTimes,
+            pluralCount = useCount,
+        )
     }
 
     /**
@@ -487,57 +518,74 @@ class LocalRecommendationEngine @Inject constructor(
         transitionCount: Int,
         sessionCount: Int,
         contextScore: Float,
-        contextReason: String?,
+        contextReason: ReasonText?,
         priorScore: Float,
         hourOfDay: Int,
         isWeekend: Boolean,
         requiresNetwork: Boolean,
-    ): String {
+    ): ReasonText {
         if (contextReason != null && contextScore >= 1.5f) return contextReason
         if (transitionCount >= 2) {
-            return "You have opened this $transitionCount times after your most recent tool."
+            return ReasonText(
+                resId = 0,
+                args = listOf(transitionCount),
+                pluralResId = R.plurals.st_ForYouReason_AfterRecentTool,
+                pluralCount = transitionCount,
+            )
         }
         if (sessionCount >= 2) {
-            return "You used this within 30 minutes of your most recent tool $sessionCount times."
+            return ReasonText(
+                resId = 0,
+                args = listOf(sessionCount),
+                pluralResId = R.plurals.st_ForYouReason_Within30MinOfRecent,
+                pluralCount = sessionCount,
+            )
         }
         if (toolEvents.size >= 3) {
             val band = timeBandName(hourOfDay)
             val inBand = toolEvents.count { timeBandName(it.hourOfDay) == band }
             if (inBand >= 3 && inBand * 2 >= toolEvents.size) {
                 return when (band) {
-                    "morning" -> "You usually use this in the morning."
-                    "afternoon" -> "You usually use this in the afternoon."
-                    "evening" -> "You usually use this in the evening."
-                    else -> "You usually use this at night."
+                    "morning" -> ReasonText(resId = R.string.st_ForYouReason_UsuallyMorning)
+                    "afternoon" -> ReasonText(resId = R.string.st_ForYouReason_UsuallyAfternoon)
+                    "evening" -> ReasonText(resId = R.string.st_ForYouReason_UsuallyEvening)
+                    else -> ReasonText(resId = R.string.st_ForYouReason_UsuallyAtNight)
                 }
             }
             val weekendCount = toolEvents.count {
                 it.dayOfWeek == Calendar.SATURDAY || it.dayOfWeek == Calendar.SUNDAY
             }
             if (isWeekend && weekendCount >= 3 && weekendCount * 2 >= toolEvents.size) {
-                return "You usually use this at weekends."
+                return ReasonText(resId = R.string.st_ForYouReason_UsuallyWeekends)
             }
             if (!isWeekend && toolEvents.size - weekendCount >= 3 &&
                 (toolEvents.size - weekendCount) * 2 >= toolEvents.size
             ) {
-                return "You usually use this on weekdays."
+                return ReasonText(resId = R.string.st_ForYouReason_UsuallyWeekdays)
             }
         }
-        if (toolEvents.size == 1) return "You have opened this once before."
-        if (toolEvents.size >= 2) return "You have opened this ${toolEvents.size} times."
+        if (toolEvents.size == 1) return ReasonText(resId = R.string.st_ForYouReason_OpenedOnce)
+        if (toolEvents.size >= 2) {
+            return ReasonText(
+                resId = 0,
+                args = listOf(toolEvents.size),
+                pluralResId = R.plurals.st_ForYouReason_OpenedTimes,
+                pluralCount = toolEvents.size,
+            )
+        }
         if (contextReason != null) return contextReason
         if (priorScore >= 1.0f) {
             return when (timeBandName(hourOfDay)) {
-                "morning" -> "This is a sensible pick for the morning."
-                "afternoon" -> "This is a sensible pick for the afternoon."
-                "evening" -> "This is a sensible pick for the evening."
-                else -> "This is a sensible pick for the night."
+                "morning" -> ReasonText(resId = R.string.st_ForYouReason_SensibleMorning)
+                "afternoon" -> ReasonText(resId = R.string.st_ForYouReason_SensibleAfternoon)
+                "evening" -> ReasonText(resId = R.string.st_ForYouReason_SensibleEvening)
+                else -> ReasonText(resId = R.string.st_ForYouReason_SensibleNight)
             }
         }
         return if (requiresNetwork) {
-            "This is a standard tool in the catalog."
+            ReasonText(resId = R.string.st_ForYouReason_StandardTool)
         } else {
-            "This tool works without an internet connection."
+            ReasonText(resId = R.string.st_ForYouReason_WorksWithoutInternet)
         }
     }
 }

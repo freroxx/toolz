@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -53,11 +54,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.frerox.toolz.R
 import com.frerox.toolz.data.dashboard.FeaturedSuggestion
+import com.frerox.toolz.data.dashboard.ReasonText
 import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.liquidglass.GlassCard
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.screens.developer.components.SpoofSandboxStar
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
+
+/** Resolves an engine reason at the display layer; plural reasons carry their count in [ReasonText.args]. */
+@Composable
+internal fun ReasonText.resolve(): String =
+    if (pluralResId != 0) {
+        pluralStringResource(pluralResId, pluralCount, *args.toTypedArray())
+    } else {
+        stringResource(resId, *args.toTypedArray())
+    }
 
 /**
  * "For you" — one primary pick, then the rest as quiet list rows.
@@ -85,7 +96,7 @@ fun FeaturedForYouSection(
         val primary = items.first()
         ForYouPrimaryCard(
             tool = primary.tool,
-            reason = primary.reason,
+            reason = primary.reason.resolve(),
             showReason = showReasons,
             compact = true,
             onNavigate = onNavigate,
@@ -104,7 +115,7 @@ fun FeaturedForYouSection(
             val primary = items.first()
             ForYouPrimaryCard(
                 tool = primary.tool,
-                reason = primary.reason,
+                reason = primary.reason.resolve(),
                 showReason = showReasons,
                 compact = false,
                 onNavigate = onNavigate,
@@ -158,7 +169,7 @@ fun ForYouSpotlight(
     Column(modifier = modifier.fillMaxWidth().padding(bottom = DashSpace.Xxl)) {
         if (showHeader) {
             Text(
-                text = stringResource(R.string.st_Dashboard_ForYou).forYouHeadingText(),
+                text = stringResource(R.string.st_Dashboard_ForYouTitle),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -195,12 +206,13 @@ private fun ForYouPrimaryCard(
     val title = stringResource(tool.titleRes)
     val body = if (showReason) reason?.takeIf { it.isNotBlank() } else null
     val sandboxed = isRouteSandboxed(tool.route)
+    val cardLabel = forYouLabel(title, body, sandboxed)
 
     val cardModifier = Modifier
         .fillMaxWidth()
         .then(if (compact) Modifier.heightIn(min = 76.dp) else Modifier)
         .semantics(mergeDescendants = true) {
-            contentDescription = forYouLabel(title, body, sandboxed)
+            contentDescription = cardLabel
         }
         .bouncyClick(
             scaleDown = if (compact) 0.98f else 0.97f,
@@ -289,15 +301,17 @@ private fun ForYouSecondaryRow(
     val tool = suggestion.tool
     val accent = if (tool.color.isSpecified) tool.color else cs.primary
     val title = stringResource(tool.titleRes)
-    val body = if (showReasons) suggestion.reason.takeIf { it.isNotBlank() } else null
+    val resolvedReason = suggestion.reason.resolve()
+    val body = if (showReasons) resolvedReason.takeIf { it.isNotBlank() } else null
     val sandboxed = isRouteSandboxed(tool.route)
+    val rowLabel = forYouLabel(title, body, sandboxed)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = forYouLabel(title, body, sandboxed)
+                contentDescription = rowLabel
             }
             .bouncyClick(scaleDown = 0.98f) { onNavigate(tool.route) }
             .padding(horizontal = DashSpace.S, vertical = DashSpace.M),
@@ -370,18 +384,20 @@ private fun ForYouIconWell(
     }
 }
 
-private fun forYouLabel(title: String, reason: String?, sandboxed: Boolean): String =
-    buildString {
-        append(title)
-        if (!reason.isNullOrBlank()) append(". ").append(reason)
-        if (sandboxed) append(". Sandbox active")
+@Composable
+private fun forYouLabel(title: String, reason: String?, sandboxed: Boolean): String {
+    val base = if (!reason.isNullOrBlank()) {
+        stringResource(R.string.st_Grid_TitleSubtitleCd, title, reason)
+    } else {
+        title
     }
-
-// R.string.st_Dashboard_ForYou is stored in capitals ("FOR YOU") for the
-// old all-caps section header. This heading is sentence case, so normalise
-// here until the resource itself is fixed.
-private fun String.forYouHeadingText(): String {
-    val lower = lowercase()
-    if (lower.isEmpty()) return lower
-    return lower[0].uppercaseChar().toString() + lower.substring(1)
+    return if (sandboxed) {
+        stringResource(
+            R.string.st_Grid_TitleSubtitleCd,
+            base,
+            stringResource(R.string.st_Grid_ForYouSandboxSuffix),
+        )
+    } else {
+        base
+    }
 }

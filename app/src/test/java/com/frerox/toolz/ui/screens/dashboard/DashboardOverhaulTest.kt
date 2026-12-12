@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Timer
+import com.frerox.toolz.R
 import com.frerox.toolz.data.dashboard.ActionParamsPayload
 import com.frerox.toolz.data.dashboard.DashboardDao
 import com.frerox.toolz.data.dashboard.DashboardGridItemEntity
@@ -86,7 +87,8 @@ class DashboardOverhaulTest {
 
         assertFalse(ranked.any { it.tool.route == Screen.Search.homeRoute })
         assertEquals(Screen.BatteryInfo.route, ranked.first().tool.route)
-        assertEquals("Your battery is at 12%.", ranked.first().reason)
+        assertEquals(R.string.st_ForYouReason_BatteryLow, ranked.first().reason.resId)
+        assertEquals(listOf(12), ranked.first().reason.args)
     }
 
     @Test
