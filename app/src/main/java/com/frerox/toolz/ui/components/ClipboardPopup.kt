@@ -372,7 +372,6 @@ fun ClipboardPopup(
 
                 ToolzExpressiveButton(
                     onClick = {
-                        haptic.click()
                         awaitingPaste = true
                         viewModel.pasteCurrent()
                     },
@@ -398,7 +397,6 @@ fun ClipboardPopup(
 
                 ToolzOutlinedExpressiveButton(
                     onClick = {
-                        haptic.click()
                         openHistory(context)
                         onManageHistory()
                     },

@@ -67,8 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -995,7 +994,7 @@ fun CollectionTrackRow(
     onRemove: (() -> Unit)? = null,
     removeDescription: String = "Remove",
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberToolzHapticFeedback()
     val isOnline = track.path == null && track.sourceUrl != null
     val artist = track.artist?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Unknown artist"
 
@@ -1084,7 +1083,7 @@ fun CollectionTrackRow(
             ) {
                 ToolzExpressiveIconButton(
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptic.longClick()
                         onToggleFavorite(track)
                     },
                     modifier = Modifier.size(36.dp),

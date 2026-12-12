@@ -53,7 +53,9 @@ import com.frerox.toolz.R
 import com.frerox.toolz.data.password.PasswordDao
 import com.frerox.toolz.data.password.PasswordEntity
 import com.frerox.toolz.data.password.escapeLike
+import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.ui.theme.ToolzTheme
+import com.frerox.toolz.util.VibrationManager
 import com.frerox.toolz.util.security.BiometricPromptUtils
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
@@ -67,6 +69,12 @@ class AutofillActivity : AppCompatActivity() {
 
     @Inject
     lateinit var passwordDao: PasswordDao
+
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
+
+    @Inject
+    lateinit var vibrationManager: VibrationManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,7 +92,11 @@ class AutofillActivity : AppCompatActivity() {
             activity = this,
             onSuccess = {
                 setContent {
-                    ToolzTheme {
+                    val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
+                    ToolzTheme(
+                        hapticEnabled = hapticEnabled,
+                        vibrationManager = vibrationManager
+                    ) {
                         AutofillSelectionScreen(
                             domain = domain,
                             packageName = targetPackage,

@@ -417,7 +417,6 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
             val backgroundGradientEnabled by settingsRepository.backgroundGradientEnabled.collectAsState(initial = true)
             val performanceMode by settingsRepository.performanceMode.collectAsState(initial = false)
             val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
-            val hapticIntensity by settingsRepository.hapticIntensity.collectAsState(initial = 0.5f)
             val showTopAppBarDescriptions by settingsRepository.showTopAppBarDescriptions.collectAsState(initial = false)
             val liquidGlassModeEnabled by settingsRepository.liquidGlassModeEnabled.collectAsState(initial = false)
             val liquidGlassBlurRadius by settingsRepository.liquidGlassBlurRadius.collectAsState(initial = 8f)
@@ -549,7 +548,6 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
                 backgroundGradientEnabled = backgroundGradientEnabled,
                 performanceMode = performanceMode,
                 hapticEnabled = hapticEnabled,
-                hapticIntensity = hapticIntensity,
                 showTopAppBarDescriptions = showTopAppBarDescriptions,
                 vibrationManager = vibrationManager,
                 liquidGlassModeEnabled = liquidGlassModeEnabled

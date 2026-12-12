@@ -900,16 +900,6 @@ class MusicPlayerViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            settingsRepository.hapticFeedback.collect { enabled ->
-                _uiState.update { it.copy(hapticEnabled = enabled) }
-            }
-        }
-        viewModelScope.launch {
-            settingsRepository.hapticIntensity.collect { intensity ->
-                _uiState.update { it.copy(hapticIntensity = intensity) }
-            }
-        }
-        viewModelScope.launch {
             settingsRepository.karaokeEnabled.collect { enabled ->
                 _uiState.update { it.copy(karaokeEnabled = enabled) }
             }

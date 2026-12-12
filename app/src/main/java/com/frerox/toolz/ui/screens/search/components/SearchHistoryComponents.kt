@@ -37,8 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -207,7 +206,7 @@ fun RecentSearchChip(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberToolzHapticFeedback()
 
     Surface(
         onClick = onClick,
@@ -233,7 +232,7 @@ fun RecentSearchChip(
                     .size(18.dp)
                     .clip(CircleShape)
                     .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptic.longClick()
                         onDelete()
                     },
                 contentAlignment = Alignment.Center,

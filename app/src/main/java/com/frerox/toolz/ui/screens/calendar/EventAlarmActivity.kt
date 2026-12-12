@@ -50,8 +50,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.ui.theme.ToolzTheme
+import com.frerox.toolz.util.VibrationManager
+import dagger.hilt.android.AndroidEntryPoint
 import java.text.SimpleDateFormat
+import javax.inject.Inject
 import java.util.*
 
 // ─────────────────────────────────────────────────────────────
@@ -70,7 +74,11 @@ object AlarmIntentKeys {
 /** Snooze durations available to the user (minutes). */
 private val SNOOZE_OPTIONS = listOf(5, 10, 15, 30)
 
+@AndroidEntryPoint
 class EventAlarmActivity : ComponentActivity() {
+
+    @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var vibrationManager: VibrationManager
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var ringtone: android.media.Ringtone? = null
@@ -138,7 +146,11 @@ class EventAlarmActivity : ComponentActivity() {
         })
 
         setContent {
-            ToolzTheme {
+            val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
+            ToolzTheme(
+                hapticEnabled = hapticEnabled,
+                vibrationManager = vibrationManager
+            ) {
                 AlarmScreen(
                     eventTitle = eventTitle,
                     eventTime  = eventTime,

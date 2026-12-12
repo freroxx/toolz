@@ -72,11 +72,12 @@ class ToolzHapticFeedback internal constructor(
         localFeedback: Int,
         vibration: (VibrationManager) -> Unit,
     ) {
-        if (!enabled) return
         val manager = vibrationManager
         if (manager != null) {
             vibration(manager)
-        } else {
+            return
+        }
+        if (enabled) {
             view.performHapticFeedback(localFeedback)
         }
     }

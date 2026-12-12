@@ -67,8 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -493,7 +492,7 @@ fun TrackItem(
 ) {
     var showMenu by remember { mutableStateOf(false) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberToolzHapticFeedback()
 
     // Small, restrained bounce on the favorite toggle — mirrors the full
     // player's treatment but scaled down for a repeating list row. Skips
@@ -682,7 +681,7 @@ fun TrackItem(
 
                     IconButton(
                         onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            haptics.longClick()
                             onToggleFavorite()
                         },
                         modifier = Modifier.size(38.dp)

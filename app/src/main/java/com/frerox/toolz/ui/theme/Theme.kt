@@ -44,7 +44,6 @@ import kotlin.math.sin
 
 val LocalPerformanceMode = staticCompositionLocalOf { false }
 val LocalHapticEnabled = staticCompositionLocalOf { true }
-val LocalHapticIntensity = staticCompositionLocalOf { 0.5f }
 val LocalBackgroundGradientEnabled = staticCompositionLocalOf { true }
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
 val LocalVibrationManager = staticCompositionLocalOf<VibrationManager?> { null }
@@ -295,7 +294,6 @@ fun ToolzTheme(
     backgroundGradientEnabled: Boolean = true,
     performanceMode: Boolean = false,
     hapticEnabled: Boolean = true,
-    hapticIntensity: Float = 0.5f,
     showTopAppBarDescriptions: Boolean = false,
     vibrationManager: VibrationManager? = null,
     liquidGlassModeEnabled: Boolean = false,
@@ -376,7 +374,6 @@ fun ToolzTheme(
     CompositionLocalProvider(
         LocalPerformanceMode provides performanceMode,
         LocalHapticEnabled provides hapticEnabled,
-        LocalHapticIntensity provides hapticIntensity,
         LocalBackgroundGradientEnabled provides backgroundGradientEnabled,
         LocalIsDarkTheme provides darkTheme,
         LocalVibrationManager provides vibrationManager,

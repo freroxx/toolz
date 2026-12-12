@@ -23,6 +23,8 @@ import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.frerox.toolz.data.clipboard.ClipboardCaptureProcessor
@@ -34,6 +36,7 @@ import com.frerox.toolz.data.clipboard.readSystemClipboardPayload
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.ui.components.ClipboardPopup
 import com.frerox.toolz.ui.theme.ToolzTheme
+import com.frerox.toolz.util.VibrationManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -52,6 +55,7 @@ class ClipboardPopupActivity : AppCompatActivity() {
 
     @Inject lateinit var clipboardCaptureProcessor: ClipboardCaptureProcessor
     @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var vibrationManager: VibrationManager
 
     private var clipboardFocusJob: Job? = null
 
@@ -109,7 +113,11 @@ class ClipboardPopupActivity : AppCompatActivity() {
         window.setDimAmount(0f)
 
         setContent {
-            ToolzTheme {
+            val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
+            ToolzTheme(
+                hapticEnabled = hapticEnabled,
+                vibrationManager = vibrationManager
+            ) {
                 ClipboardPopup(
                     onDismiss = { finish() },
                     onManageHistory = { finish() },

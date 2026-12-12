@@ -26,12 +26,18 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
+import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.ui.components.QuickToolzBottomSheet
 import com.frerox.toolz.ui.theme.ToolzTheme
+import com.frerox.toolz.util.VibrationManager
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class QuickToolzActivity : ComponentActivity() {
+
+    @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var vibrationManager: VibrationManager
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,7 +47,11 @@ class QuickToolzActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
         setContent {
-            ToolzTheme {
+            val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
+            ToolzTheme(
+                hapticEnabled = hapticEnabled,
+                vibrationManager = vibrationManager
+            ) {
                 var showSheet by remember { mutableStateOf(true) }
                 
                 if (showSheet) {

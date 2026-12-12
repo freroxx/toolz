@@ -239,7 +239,7 @@ fun OnboardingScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val vibrationManager = LocalVibrationManager.current
+    val outerHaptics = LocalVibrationManager.current
     val pageCount = 10
     val pagerState = rememberPagerState(pageCount = { pageCount })
     var showSkipDialog by remember { mutableStateOf(false) }
@@ -274,7 +274,7 @@ fun OnboardingScreen(
     }
 
     BackHandler(enabled = pagerState.currentPage > 0 && !isFinishing) {
-        vibrationManager?.vibrateClick()
+        outerHaptics?.vibrateClick()
         goPrev()
     }
 
@@ -304,6 +304,8 @@ fun OnboardingScreen(
         dynamicColor = uiState.dynamicColor,
         backgroundGradientEnabled = uiState.backgroundGradient,
         performanceMode = uiState.performanceMode || reducedMotion,
+        hapticEnabled = uiState.hapticFeedback,
+        vibrationManager = outerHaptics,
         liquidGlassModeEnabled = uiState.liquidGlassEnabled,
     ) {
         val onboardingBackdrop = rememberLayerBackdrop()
@@ -484,7 +486,7 @@ fun OnboardingScreen(
                                 state = uiState,
                                 started = isActivePage,
                                 onComplete = {
-                                    vibrationManager?.vibrateSuccess()
+                                    outerHaptics?.vibrateSuccess()
                                     val iconChanged = uiState.iconPresetId != IconCatalog.DEFAULT_ID ||
                                         IconShape.parse(uiState.iconShape) != IconShape.OCTAGON ||
                                         uiState.liquidGlassEnabled

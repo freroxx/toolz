@@ -31,6 +31,7 @@ import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.ui.components.PurgeShotPopup
 import com.frerox.toolz.ui.screens.purgeshot.PurgeShotViewModel
 import com.frerox.toolz.ui.theme.ToolzTheme
+import com.frerox.toolz.util.VibrationManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -54,6 +55,7 @@ class PurgeShotPopupActivity : ComponentActivity() {
     }
 
     @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var vibrationManager: VibrationManager
 
     /** Mirrors the DataStore setting so back-press handling can read it synchronously. */
     @Volatile private var strictModeEnabled = true
@@ -157,7 +159,7 @@ class PurgeShotPopupActivity : ComponentActivity() {
                 backgroundGradientEnabled = snapshot.backgroundGradientEnabled,
                 performanceMode = snapshot.performanceMode,
                 hapticEnabled = snapshot.hapticEnabled,
-                hapticIntensity = snapshot.hapticIntensity,
+                vibrationManager = vibrationManager,
                 showTopAppBarDescriptions = snapshot.showTopAppBarDescriptions,
                 liquidGlassModeEnabled = snapshot.liquidGlassModeEnabled,
             ) {

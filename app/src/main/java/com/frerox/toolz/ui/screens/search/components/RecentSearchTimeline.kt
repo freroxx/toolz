@@ -32,8 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -123,7 +122,7 @@ private fun groupByRecency(history: List<SearchHistoryEntry>): List<Pair<String,
 
 @Composable
 private fun RecentTimelineRow(query: String, onClick: () -> Unit, onDelete: () -> Unit) {
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberToolzHapticFeedback()
     Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Rounded.History, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
@@ -133,7 +132,7 @@ private fun RecentTimelineRow(query: String, onClick: () -> Unit, onDelete: () -
                     .size(22.dp)
                     .clip(CircleShape)
                     .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptic.longClick()
                         onDelete()
                     },
                 contentAlignment = Alignment.Center,

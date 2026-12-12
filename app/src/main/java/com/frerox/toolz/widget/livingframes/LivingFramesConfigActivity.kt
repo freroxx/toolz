@@ -77,6 +77,7 @@ import com.frerox.toolz.R
 import com.frerox.toolz.data.livingframes.LivingFrame
 import com.frerox.toolz.data.livingframes.LivingFrameType
 import com.frerox.toolz.data.livingframes.LivingFramesRepository
+import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.ui.liquidglass.LiquidGlassConfig
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig
@@ -87,20 +88,27 @@ import com.frerox.toolz.ui.components.SquircleShape
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.theme.ToolzTheme
 import com.frerox.toolz.ui.theme.toolzBackground
+import com.frerox.toolz.util.VibrationManager
 import com.frerox.toolz.worker.LivingFramesRenderWorker
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import javax.inject.Inject
 
 /**
  * Required by android:configure. Binding the exact appWidgetId here is what
  * makes "pin set A to this home-screen slot" deterministic; the old flow
  * scanned for any unbound widget and could attach the newest set instead.
  */
+@AndroidEntryPoint
 class LivingFramesConfigActivity : ComponentActivity() {
+
+    @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var vibrationManager: VibrationManager
+    @Inject lateinit var livingFramesRepository: LivingFramesRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,17 +141,7 @@ class LivingFramesConfigActivity : ComponentActivity() {
         }
         setResult(Activity.RESULT_CANCELED)
 
-        val entryPoint = try {
-            EntryPointAccessors.fromApplication(
-                applicationContext,
-                LivingFramesEntryPoint::class.java
-            )
-        } catch (e: Exception) {
-            finish()
-            return
-        }
-        val repo = entryPoint.livingFramesRepository()
-        val settingsRepository = entryPoint.settingsRepository()
+        val repo = livingFramesRepository
         // Captured outside composition: inside the Box scope below, `this`
         // would resolve to BoxScope instead of this activity.
         val hostActivity = this
@@ -158,7 +156,6 @@ class LivingFramesConfigActivity : ComponentActivity() {
             val backgroundGradientEnabled by settingsRepository.backgroundGradientEnabled.collectAsState(initial = true)
             val performanceMode by settingsRepository.performanceMode.collectAsState(initial = false)
             val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
-            val hapticIntensity by settingsRepository.hapticIntensity.collectAsState(initial = 0.5f)
             val showTopAppBarDescriptions by settingsRepository.showTopAppBarDescriptions.collectAsState(initial = false)
             val liquidGlassModeEnabled by settingsRepository.liquidGlassModeEnabled.collectAsState(initial = false)
             val liquidGlassBlurRadius by settingsRepository.liquidGlassBlurRadius.collectAsState(initial = 8f)
@@ -187,7 +184,7 @@ class LivingFramesConfigActivity : ComponentActivity() {
                 backgroundGradientEnabled = backgroundGradientEnabled,
                 performanceMode = performanceMode,
                 hapticEnabled = hapticEnabled,
-                hapticIntensity = hapticIntensity,
+                vibrationManager = vibrationManager,
                 showTopAppBarDescriptions = showTopAppBarDescriptions,
                 liquidGlassModeEnabled = liquidGlassModeEnabled
             ) {

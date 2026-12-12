@@ -33,9 +33,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
@@ -67,6 +64,9 @@ class ToolService : Service() {
 
     @Inject
     lateinit var widgetUpdateManager: WidgetUpdateManager
+
+    @Inject
+    lateinit var vibrationManager: com.frerox.toolz.util.VibrationManager
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     
@@ -2522,19 +2522,7 @@ class ToolService : Service() {
     // ── Vibration ─────────────────────────────────────────────────────────
 
     private fun vibrateFinish() {
-        try {
-            val pattern = longArrayOf(0, 300, 100, 300, 100, 600)
-            if (Build.VERSION.SDK_INT >= 31) {
-                val vm = getSystemService(VibratorManager::class.java)
-                vm?.defaultVibrator?.vibrate(
-                    VibrationEffect.createWaveform(pattern, -1)
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                val vib = getSystemService(Vibrator::class.java)
-                vib?.vibrate(VibrationEffect.createWaveform(pattern, -1))
-            }
-        } catch (_: Exception) {}
+        vibrationManager.play(com.frerox.toolz.util.haptics.HapticKind.FINISH)
     }
 
     companion object {

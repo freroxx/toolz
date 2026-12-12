@@ -42,9 +42,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.frerox.toolz.MainActivity
+import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.ui.components.*
 import com.frerox.toolz.ui.theme.ToolzTheme
+import com.frerox.toolz.util.VibrationManager
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlin.math.roundToLong
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -57,11 +60,18 @@ import kotlin.math.roundToLong
 @AndroidEntryPoint
 class FlashlightQuickControlActivity : ComponentActivity() {
 
+    @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var vibrationManager: VibrationManager
+
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            ToolzTheme {
+            val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
+            ToolzTheme(
+                hapticEnabled = hapticEnabled,
+                vibrationManager = vibrationManager
+            ) {
                 val vm: FlashlightViewModel = viewModel()
                 val state by vm.uiState.collectAsState()
 

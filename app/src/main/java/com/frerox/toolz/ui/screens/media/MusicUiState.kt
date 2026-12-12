@@ -57,8 +57,6 @@ data class MusicUiState(
     val showVisualizer          : Boolean                   = false,
     val artShape                : String                    = "CIRCLE",
     val rotationEnabled         : Boolean                   = true,
-    val hapticEnabled           : Boolean                   = true,
-    val hapticIntensity         : Float                     = 0.5f,
     val pipEnabled              : Boolean                   = false,
     val sleepTimerActive        : Boolean                   = false,
     val sleepTimerRemaining     : Long?                     = null,

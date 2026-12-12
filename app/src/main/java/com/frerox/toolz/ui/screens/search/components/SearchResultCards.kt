@@ -57,9 +57,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -132,7 +131,7 @@ fun SearchResultCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberToolzHapticFeedback()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val accentColor = sourceAccentColor(result.source)
@@ -152,7 +151,7 @@ fun SearchResultCard(
                 indication = null,
                 onClick = onClick,
                 onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    haptic.longClick()
                     onLongClick()
                 },
             ),
@@ -358,7 +357,7 @@ fun NativeImageCard(
     onDownload: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberToolzHapticFeedback()
     val accent = sourceAccentColor(result.source)
     // DEV-SPOOF: fixture image results must not trigger Coil fetches.
     val sandboxed = com.frerox.toolz.ui.screens.developer.components.rememberSandboxActive(
@@ -370,7 +369,7 @@ fun NativeImageCard(
                 onClick = onClick,
                 onLongClick = onLongClick?.let { lc ->
                     {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptic.longClick()
                         lc()
                     }
                 },

@@ -47,9 +47,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.frerox.toolz.ui.components.ToolzHapticFeedback
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,7 +82,7 @@ fun FloatingSearchDock(
     modifier: Modifier = Modifier,
 ) {
     val isWebViewMode = onSearchClick != null && currentUrl != null
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberToolzHapticFeedback()
 
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
     val pulseAlpha by infiniteTransition.animateFloat(
@@ -116,7 +116,7 @@ fun FloatingSearchDock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            NewTabButton(onNewTab = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onNewTab() })
+            NewTabButton(onNewTab = { haptic.longClick(); onNewTab() })
 
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 if (isWebViewMode) {
@@ -124,18 +124,18 @@ fun FloatingSearchDock(
                         currentUrl = currentUrl,
                         pulseAlpha = pulseAlpha,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptic.tick()
                             onSearchClick.invoke()
                         },
                     )
                 } else {
-                    TabStrip(tabs = tabs, activeTabId = activeTabId, onTabClick = onTabClick, haptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) })
+                    TabStrip(tabs = tabs, activeTabId = activeTabId, onTabClick = onTabClick, haptic = haptic)
                 }
             }
 
             TabManagerButton(
                 tabCount = tabCount,
-                onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onManageTabs() },
+                onClick = { haptic.longClick(); onManageTabs() },
             )
         }
     }
@@ -191,7 +191,7 @@ private fun TabStrip(
     tabs: List<TabEntry>,
     activeTabId: String?,
     onTabClick: ((TabEntry) -> Unit)?,
-    haptic: () -> Unit,
+    haptic: ToolzHapticFeedback,
 ) {
     if (tabs.isEmpty()) {
         // No tabs yet — subtle drag handle in place of the strip.
@@ -230,7 +230,7 @@ private fun TabStrip(
                         shape = CircleShape,
                     )
                     .clickable {
-                        haptic()
+                        haptic.longClick()
                         onTabClick?.invoke(tab)
                     },
             ) {

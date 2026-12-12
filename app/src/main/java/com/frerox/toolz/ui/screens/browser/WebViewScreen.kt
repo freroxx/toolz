@@ -70,10 +70,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -130,7 +129,7 @@ fun WebViewScreen(
     val activity    = LocalContext.current as AppCompatActivity
     val context     = LocalContext.current
     val scope       = rememberCoroutineScope()
-    val haptic      = LocalHapticFeedback.current
+    val haptic      = rememberToolzHapticFeedback()
 
     // WebView state
     var webView: WebView? by remember { mutableStateOf(null) }
@@ -402,7 +401,7 @@ fun WebViewScreen(
                 onReload         = { if (!searchSandboxActive) webView?.reload() },
                 onStop           = { webView?.stopLoading() },
                 onBookmarkToggle = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    haptic.longClick()
                     viewModel.toggleBookmark(pageTitle, currentUrl)
                 },
                 isSavedForLater = isSavedForLater,
@@ -1024,7 +1023,7 @@ fun WebViewScreen(
             ) {
                 Surface(
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptic.longClick()
                         isDockVisible = true
                     },
                     shape = CircleShape,
@@ -1112,7 +1111,7 @@ fun WebViewScreen(
                                 onClick = {
                                     val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                     cm?.setPrimaryClip(ClipData.newPlainText("URL", currentUrl))
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    haptic.longClick()
                                 },
                                 label = { Text("Copy URL") },
                                 leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp)) },
@@ -2100,7 +2099,7 @@ private fun BrowserNavigationBar(
     onHome: () -> Unit,
     onSwipeDown: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberToolzHapticFeedback()
     Surface(
         modifier = Modifier
             .padding(horizontal = 16.dp, vertical = 18.dp)
@@ -2132,7 +2131,7 @@ private fun BrowserNavigationBar(
                 }
             }
             IconButton(onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                haptic.longClick()
                 onHome()
             }) { Icon(Icons.Rounded.Home, "Home") }
         }

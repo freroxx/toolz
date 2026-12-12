@@ -43,9 +43,8 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import coil3.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
@@ -112,7 +111,7 @@ fun QueueSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberToolzHapticFeedback()
     val dynamicColors = rememberDynamicColors(currentTrack.thumbnailUri, LocalIsDarkTheme.current)
     var showClearQueueDialog by remember { mutableStateOf(false) }
 
@@ -241,7 +240,7 @@ fun QueueSheet(
                         ) {
                             FilledTonalIconButton(
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    haptic.longClick()
                                     showClearQueueDialog = true
                                 },
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(

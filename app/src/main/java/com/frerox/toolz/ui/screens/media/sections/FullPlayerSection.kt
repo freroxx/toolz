@@ -101,8 +101,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -226,7 +225,7 @@ fun FullPlayerView(
     onSetMutedByAi: (Boolean) -> Unit,
     equalizerPresets: List<String>
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberToolzHapticFeedback()
     val playbackPosition by playbackPositionFlow.collectAsStateWithLifecycle()
     val track = state.currentTrack ?: return
     val configuration = LocalConfiguration.current
@@ -639,7 +638,7 @@ fun FullPlayerView(
                                                 text = { Text(stringResource(R.string.st_MusicPlayerScreen_se66), color = MaterialTheme.colorScheme.error) },
                                                 onClick = {
                                                     showOverflowMenu = false
-                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    haptics.longClick()
                                                     requestStopAndExit()
                                                 },
                                                 leadingIcon = { Icon(Icons.Rounded.Stop, null, tint = MaterialTheme.colorScheme.error) }
@@ -758,7 +757,7 @@ fun FullPlayerView(
                                                 val committingNext = offset < 0f
                                                 coroutineScope.launch {
                                                     if (committed) {
-                                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        haptics.longClick()
                                                         // dragging right (offset > 0) reveals the prev disk from
                                                         // the left, so a positive offset commit means "prev"
                                                         dragOffsetPx.animateTo(
@@ -786,7 +785,7 @@ fun FullPlayerView(
                                                     (prevOffset > commitThresholdPx && next <= commitThresholdPx) ||
                                                     (prevOffset < -commitThresholdPx && next >= -commitThresholdPx)
                                                 ) {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    haptics.tick()
                                                 }
                                             }
                                         )
@@ -1059,7 +1058,7 @@ fun FullPlayerView(
                                 }
                                 ToolzExpressiveIconButton(
                                     onClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        haptics.longClick()
                                         onToggleFavorite(track)
                                     },
                                     modifier = Modifier.size(44.dp),
@@ -1136,7 +1135,7 @@ fun FullPlayerView(
                             ) {
                                 ToolzExpressiveIconButton(
                                     onClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        haptics.tick()
                                         animatedSkip(false)
                                     },
                                     modifier = Modifier.size(if (isCompactPlayer) 54.dp else 58.dp),
@@ -1155,7 +1154,7 @@ fun FullPlayerView(
                                 val playOnColor = if (dynamicColors.primary.luminance() > 0.5f) Color(0xFF1A1A1A) else Color.White
                                 ToolzExpressiveButton(
                                     onClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        haptics.longClick()
                                         onTogglePlay()
                                     },
                                     modifier = Modifier
@@ -1181,7 +1180,7 @@ fun FullPlayerView(
 
                                 ToolzExpressiveIconButton(
                                     onClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        haptics.tick()
                                         animatedSkip(true)
                                     },
                                     modifier = Modifier.size(if (isCompactPlayer) 54.dp else 58.dp),

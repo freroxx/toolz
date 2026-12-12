@@ -113,9 +113,6 @@ class TimerViewModel @Inject constructor(
 
     fun consumeMessage() { _userMessage.value = null }
 
-    val hapticEnabled: StateFlow<Boolean> = settingsRepository.hapticFeedback
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
-
     private val _timerHistory = MutableStateFlow<List<Triple<Int, Int, Int>>>(emptyList())
     val timerHistory: StateFlow<List<Triple<Int, Int, Int>>> = _timerHistory.asStateFlow()
 
@@ -937,12 +934,6 @@ class TimerViewModel @Inject constructor(
                     settingsRepository.setRingtoneUri("")
                 }
             } catch (_: Exception) {}
-        }
-    }
-
-    fun toggleHaptic() {
-        viewModelScope.launch {
-            try { settingsRepository.setHapticFeedback(!hapticEnabled.value) } catch (_: Exception) {}
         }
     }
 

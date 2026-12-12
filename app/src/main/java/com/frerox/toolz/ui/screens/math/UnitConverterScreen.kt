@@ -53,10 +53,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -94,7 +93,7 @@ fun UnitConverterScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val units = state.availableUnits
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberToolzHapticFeedback()
     val clipboard = LocalClipboardManager.current
     var compact by rememberSaveable { mutableStateOf(false) }
 
@@ -118,7 +117,7 @@ fun UnitConverterScreen(
                     IconButton(
                         onClick = {
                             compact = !compact
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.tick()
                         },
                         modifier = Modifier
                             .padding(end = 4.dp)
@@ -154,7 +153,7 @@ fun UnitConverterScreen(
                 CategoryChipRow(
                     selected = state.type,
                     onSelect = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.tick()
                         viewModel.onTypeChange(it)
                     }
                 )
@@ -169,13 +168,13 @@ fun UnitConverterScreen(
                     onFromUnitChange = viewModel::onFromUnitChange,
                     onToUnitChange = viewModel::onToUnitChange,
                     onSwap = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptics.longClick()
                         viewModel.swapUnits()
                     },
                     onTogglePin = { unit -> viewModel.togglePinned(state.type, unit) },
                     isFavorite = viewModel.isCurrentFavorite(),
                     onToggleFavorite = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptics.longClick()
                         viewModel.toggleFavorite()
                     }
                 )
@@ -189,7 +188,7 @@ fun UnitConverterScreen(
                         state = state,
                         onCopy = {
                             clipboard.setText(AnnotatedString("${state.inputValue} ${state.fromUnit} = ${state.outputValue} ${state.toUnit}"))
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.tick()
                         }
                     )
 
@@ -200,7 +199,7 @@ fun UnitConverterScreen(
                             favorites = favoritesForType,
                             history = state.history,
                             onSelect = { entry ->
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.tick()
                                 viewModel.applyHistory(entry)
                             }
                         )
@@ -500,7 +499,7 @@ private fun ScrubSlider(value: String, onValueChange: (String) -> Unit) {
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "scrubOffset"
     )
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberToolzHapticFeedback()
 
     Box(
         modifier = Modifier
@@ -526,7 +525,7 @@ private fun ScrubSlider(value: String, onValueChange: (String) -> Unit) {
                         val formatted = if (next % 1.0 == 0.0) next.toLong().toString()
                         else String.format("%.3f", next).trimEnd('0').trimEnd('.')
                         onValueChange(formatted)
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.tick()
                     }
                 }
             }
@@ -647,7 +646,7 @@ private fun UnitSelector(
     pinnedUnits: Set<String> = emptySet()
 ) {
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberToolzHapticFeedback()
     val height = if (compact) 48.dp else 64.dp
 
     val pillScale by animateFloatAsState(
@@ -658,7 +657,7 @@ private fun UnitSelector(
 
     Surface(
         onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            haptics.tick()
             sheetOpen = true
         },
         modifier = Modifier
@@ -815,7 +814,7 @@ private fun UnitTile(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberToolzHapticFeedback()
     val scale by animateFloatAsState(
         targetValue = if (isSelected) 1.03f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
@@ -846,7 +845,7 @@ private fun UnitTile(
                 indication = null,
                 onClick = onClick,
                 onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    haptics.longClick()
                     onLongClick()
                 }
             ),

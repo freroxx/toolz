@@ -20,10 +20,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
@@ -45,7 +44,7 @@ fun TabManagementScreen(
 ) {
     val tabs        by viewModel.tabs.collectAsState(initial = emptyList())
     val activeTabId by viewModel.activeTabId.collectAsState(initial = null)
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberToolzHapticFeedback()
 
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     var showPrivateTabs by remember { mutableStateOf(false) }
@@ -317,11 +316,11 @@ fun TabManagementScreen(
                             }
                         },
                         onLongClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            haptic.longClick()
                             if (!isMultiSelect) selectedIds = setOf(tab.id)
                         },
                         onClose = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptic.tick()
                             viewModel.closeTab(tab.id)
                         }
                     )

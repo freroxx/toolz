@@ -30,11 +30,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -131,7 +128,7 @@ class DragDropState(
     private fun visibleItemInfoOf(index: Int): LazyListItemInfo? =
         state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
 
-    fun onDragStart(offset: Offset, haptic: HapticFeedback? = null) {
+    fun onDragStart(offset: Offset, haptic: ToolzHapticFeedback? = null) {
         // A release animation from a previous drag could still be running;
         // a fresh pickup always wins and starts from a clean slate.
         releaseJob?.cancel()
@@ -145,10 +142,10 @@ class DragDropState(
         anchorOffset = hit.offset
         anchorSize = hit.size
         draggedOffset = 0f
-        haptic?.performHapticFeedback(HapticFeedbackType.LongPress)
+        haptic?.longClick()
     }
 
-    fun onDrag(dragAmount: Offset, haptic: HapticFeedback? = null) {
+    fun onDrag(dragAmount: Offset, haptic: ToolzHapticFeedback? = null) {
         val currentIndex = draggingItemIndex ?: return
         draggedOffset += dragAmount.y
 
@@ -185,7 +182,7 @@ class DragDropState(
                     // Note: newer Compose UI (1.8+) adds a dedicated SegmentTick
                     // haptic that reads better here. Swap this in once the
                     // project's Compose UI version guarantees it's available.
-                    haptic?.performHapticFeedback(HapticFeedbackType.LongPress)
+                    haptic?.longClick()
                 }
             }
         }
@@ -296,7 +293,7 @@ fun Modifier.dragDropItem(
 /** Installs the long-press-to-drag gesture recognizer on a reorderable column. */
 fun Modifier.dragDropColumn(
     dragDropState: DragDropState,
-    haptic: HapticFeedback? = null
+    haptic: ToolzHapticFeedback? = null
 ): Modifier = this.then(
     Modifier.pointerInput(dragDropState) {
         detectDragGesturesAfterLongPress(

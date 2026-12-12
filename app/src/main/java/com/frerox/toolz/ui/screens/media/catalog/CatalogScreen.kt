@@ -20,7 +20,6 @@ package com.frerox.toolz.ui.screens.media.catalog
 import android.graphics.Shader
 import android.net.Uri
 import android.os.Build
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -171,7 +170,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -196,7 +194,6 @@ import com.frerox.toolz.ui.components.AlbumArtImage
 import com.frerox.toolz.ui.screens.media.rememberDynamicColors
 import com.frerox.toolz.ui.components.ToolzExpressiveIconButton
 import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
-import com.frerox.toolz.ui.theme.LocalHapticEnabled
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.LocalVibrationManager
@@ -220,8 +217,6 @@ fun CatalogContent(
 ) {
     val state by catalogViewModel.uiState.collectAsState()
     val hasSeenOnboarding by catalogViewModel.hasSeenOnboarding.collectAsState()
-    val view = LocalView.current
-    val hapticEnabled = LocalHapticEnabled.current
     val vibrationManager = LocalVibrationManager.current
     val performanceMode = LocalPerformanceMode.current
     val configuration = LocalConfiguration.current
@@ -316,7 +311,6 @@ fun CatalogContent(
             showShockwave = !performanceMode
             isReturning.value = false
             vibrationManager?.vibrateClick()
-                ?: view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             
             catalogViewModel.resolveAndPlay(track) { uri, title, artist, thumbUrl, sourceUrl ->
                 onPlayTrack(uri, title, artist, thumbUrl, sourceUrl)
@@ -553,10 +547,7 @@ fun CatalogContent(
                                         onResolveAndPlay(track, coords, 20.dp, LayoutMode.FEATURED)
                                     },
                                     onLongClick = { track ->
-                                        if (hapticEnabled) {
-                                            vibrationManager?.vibrateLongClick()
-                                                ?: view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                        }
+                                        vibrationManager?.vibrateLongClick()
                                         trackForAction = track
                                     }
                                 )
@@ -581,10 +572,7 @@ fun CatalogContent(
                             },
                             onTrackDownload = { selectedTrackForDownload = it },
                             onTrackLongPress = { track ->
-                                if (hapticEnabled) {
-                                    vibrationManager?.vibrateLongClick()
-                                        ?: view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                }
+                                vibrationManager?.vibrateLongClick()
                                 trackForAction = track
                             }
                         )
@@ -612,10 +600,7 @@ fun CatalogContent(
                                 },
                                 onTrackDownload = { selectedTrackForDownload = it },
                                 onTrackLongPress = { track ->
-                                    if (hapticEnabled) {
-                                        vibrationManager?.vibrateLongClick()
-                                            ?: view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                    }
+                                    vibrationManager?.vibrateLongClick()
                                     trackForAction = track
                                 }
                             )
@@ -677,10 +662,7 @@ fun CatalogContent(
                             },
                             onTrackDownload = { selectedTrackForDownload = it },
                             onTrackLongPress = { track ->
-                                if (hapticEnabled) {
-                                    vibrationManager?.vibrateLongClick()
-                                        ?: view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                }
+                                vibrationManager?.vibrateLongClick()
                                 trackForAction = track
                             }
                         )
