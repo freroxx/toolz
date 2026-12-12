@@ -83,6 +83,8 @@ import com.frerox.toolz.data.dashboard.DashboardGridItemEntity
 import com.frerox.toolz.data.dashboard.DashboardHomeEntity
 import com.frerox.toolz.data.dashboard.DashboardSectionEntity
 import com.frerox.toolz.data.dashboard.ToolRecommendationFeedbackEntity
+import com.frerox.toolz.data.battery.BatterySampleEntity
+import com.frerox.toolz.data.battery.BatterySampleDao
 import com.frerox.toolz.data.dashboard.ToolUsageEventEntity
 
 @Database(
@@ -124,7 +126,8 @@ import com.frerox.toolz.data.dashboard.ToolUsageEventEntity
         DashboardGridItemEntity::class,
         CustomActionEntity::class,
         ToolUsageEventEntity::class,
-        ToolRecommendationFeedbackEntity::class
+        ToolRecommendationFeedbackEntity::class,
+        BatterySampleEntity::class
     ],
     // V3-FIX: 49 adds passwords.isToken (nullable Boolean, DEFAULT NULL) so Whisper
     // account type (anon token vs password) is stored metadata instead of a vault
@@ -198,7 +201,10 @@ import com.frerox.toolz.data.dashboard.ToolUsageEventEntity
     // Music anchoring (77): music_tracks gains fingerprint/sizeBytes/lastSeenMs/
     // deletedAtMs (tombstones) so scan re-indexes and backup restores re-anchor
     // by content instead of the mutable content:// URI (see MIGRATION_76_77).
-    version = 77,
+    // Battery history (78): adds battery_samples (see MIGRATION_77_78).
+    // Purely additive — periodic level/status/current readings for drain
+    // rate, ETAs and the Battery screen history chart.
+    version = 78,
     // H-10 FIX (reviewwhisper.md): schemas are now exported to app/schemas (see
     // build.gradle.kts room.schemaLocation). Every future bump MUST ship a Migration —
     // the DatabaseModule comment documents this contract too.
@@ -231,4 +237,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun cleanerTrashDao(): CleanerTrashDao
     abstract fun webAppProjectDao(): WebAppProjectDao
     abstract fun dashboardDao(): DashboardDao
+    abstract fun batterySampleDao(): BatterySampleDao
 }

@@ -122,6 +122,7 @@ class ToolzApplication : Application(), Configuration.Provider {
         // screen teardown without ever double-subscribing the inbox channel.
         whisperNotificationMonitor.start()
         schedulePurgeShotReschedule()
+        scheduleBatterySamples()
         runCatching { com.frerox.toolz.worker.LivingFramesWatchdogWorker.scheduleReconcile(this) }
         com.frerox.toolz.worker.ClipboardCleanupWorker.schedule(this)
         // Keep ShizukuHelper.masterEnabled synced with Settings → Shizuku, Sui & Root.
@@ -305,6 +306,17 @@ class ToolzApplication : Application(), Configuration.Provider {
             "PurgeShotDetect",
             ExistingPeriodicWorkPolicy.UPDATE,
             detect,
+        )
+    }
+
+    private fun scheduleBatterySamples() {
+        val request = PeriodicWorkRequestBuilder<com.frerox.toolz.worker.BatterySampleWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(false).build())
+            .build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "BatterySamples",
+            ExistingPeriodicWorkPolicy.UPDATE,
+            request,
         )
     }
 
