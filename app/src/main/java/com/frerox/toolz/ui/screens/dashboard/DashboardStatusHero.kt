@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.ui.screens.dashboard
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.frerox.toolz.R
 
@@ -111,11 +112,31 @@ import com.frerox.toolz.data.dashboard.StatusAccent
 import com.frerox.toolz.data.dashboard.StatusCandidate
 import com.frerox.toolz.data.dashboard.StatusEvidenceContext
 import com.frerox.toolz.data.dashboard.StatusIconKey
+import com.frerox.toolz.data.dashboard.StatusText
 import com.frerox.toolz.data.dashboard.StatusTier
 import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import kotlinx.coroutines.delay
+
+/**
+ * Resolves engine copy at the UI layer. Literals (user data) render as-is;
+ * plurals pass [StatusText.pluralCount] as the first format arg (ahead of
+ * any extra [StatusText.args]) so base plurals use %1$d for the count;
+ * everything else goes through stringResource with its args.
+ */
+@Composable
+internal fun resolveStatusText(text: StatusText): String = when {
+    text.literal != null -> text.literal
+    text.pluralResId != 0 -> pluralStringResource(
+        text.pluralResId,
+        text.pluralCount,
+        text.pluralCount,
+        *text.args.toTypedArray(),
+    )
+    text.resId != 0 -> stringResource(text.resId, *text.args.toTypedArray())
+    else -> ""
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -482,16 +503,13 @@ private fun StatusHeroUnit(
     AnimatedContent(
         targetState = target,
         contentKey = { state ->
-            // Live clocks (timer, pomodoro, stopwatch) tick every second: keep key stable
-            // so digits update smoothly in-place with tabular numerals instead of re-popping.
-            // Non-clock candidates mirror that: keyed on id+tier only, so a
-            // headline-only change (e.g. battery % ticking) updates in place
-            // and the full transition runs only on id/tier change.
-            if (state.id == "timer_running" || state.id == "pomodoro" || state.id == "stopwatch" || state.id == "recording") {
-                "${state.id}:${state.eyebrow}"
-            } else {
-                "${state.id}:${state.tier}"
-            }
+            // Keyed on candidate id+tier only, never on rendered text: live
+            // clocks (timer, pomodoro, stopwatch, recording) tick every
+            // second, so digits — and a pomodoro phase eyebrow — update
+            // smoothly in place instead of re-popping, and a headline-only
+            // change (e.g. battery % ticking) likewise updates in place.
+            // The full transition runs only on id/tier change.
+            "${state.id}:${state.tier}"
         },
         transitionSpec = {
             (slideInVertically(
@@ -531,7 +549,7 @@ private fun StatusHeroUnit(
 @Composable
 private fun StatusHeroUnitContent(
     state: StatusCandidate,
-    freshHeadline: String,
+    freshHeadline: StatusText,
     eyebrowColor: Color,
     headlineColor: Color,
     badgeContainer: Color,
@@ -557,14 +575,14 @@ private fun StatusHeroUnitContent(
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                text = state.eyebrow,
+                text = resolveStatusText(state.eyebrow),
                 style = MaterialTheme.typography.labelLarge,
                 color = eyebrowColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = freshHeadline,
+                text = resolveStatusText(freshHeadline),
                 style = headlineStyle,
                 color = headlineColor,
                 maxLines = 2,

@@ -17,6 +17,10 @@
 
 package com.frerox.toolz.data.dashboard
 
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
+import com.frerox.toolz.R
+
 enum class StatusAccent {
     PRIMARY,
     SECONDARY,
@@ -159,10 +163,36 @@ data class StatusEvidenceContext(
     }
 }
 
+/**
+ * Localization carrier for candidate copy. The engine stays pure and
+ * deterministic: it emits resource ids plus format args (or a literal for
+ * user data / already-formatted clock strings) and the UI resolves them
+ * via stringResource / pluralStringResource. [resId] == 0 with a non-null
+ * [literal] means "render [literal] verbatim". For plurals, [pluralCount]
+ * is passed as %1$... by the resolver, ahead of [args].
+ */
+data class StatusText(
+    @StringRes val resId: Int = 0,
+    val args: List<Any> = emptyList(),
+    @PluralsRes val pluralResId: Int = 0,
+    val pluralCount: Int = 0,
+    val literal: String? = null,
+) {
+    companion object {
+        fun literal(text: String): StatusText = StatusText(literal = text)
+
+        fun of(@StringRes resId: Int, vararg args: Any): StatusText =
+            StatusText(resId = resId, args = args.toList())
+
+        fun plural(@PluralsRes pluralResId: Int, count: Int, vararg args: Any): StatusText =
+            StatusText(pluralResId = pluralResId, pluralCount = count, args = args.toList())
+    }
+}
+
 data class StatusCandidate(
     val id: String,
-    val eyebrow: String,
-    val headline: String,
+    val eyebrow: StatusText,
+    val headline: StatusText,
     val icon: StatusIconKey,
     val accent: StatusAccent,
     val tier: StatusTier,
@@ -176,16 +206,21 @@ data class StatusCandidate(
  */
 object DashboardStatusEngine {
 
-    fun greetingForHour(hourOfDay: Int): String = when (hourOfDay) {
-        in 0..4 -> "Late night"
-        in 5..11 -> "Good morning"
-        in 12..16 -> "Good afternoon"
-        in 17..20 -> "Good evening"
-        else -> "Good night"
+    fun greetingForHour(hourOfDay: Int): StatusText = when (hourOfDay) {
+        in 0..4 -> StatusText.of(R.string.st_StatusHero_GreetingLateNight)
+        in 5..11 -> StatusText.of(R.string.st_SearchScreen_greeting_morning)
+        in 12..16 -> StatusText.of(R.string.st_SearchScreen_greeting_afternoon)
+        in 17..20 -> StatusText.of(R.string.st_SearchScreen_greeting_evening)
+        else -> StatusText.of(R.string.st_SearchScreen_greeting_night)
     }
 
     fun candidates(ctx: StatusEvidenceContext): List<StatusCandidate> {
-        val displayName = ctx.userName.trim().ifBlank { "Welcome back" }
+        val trimmedName = ctx.userName.trim()
+        val displayName = if (trimmedName.isBlank()) {
+            StatusText.of(R.string.st_StatusHero_WelcomeBack)
+        } else {
+            StatusText.literal(trimmedName)
+        }
         val greeting = greetingForHour(ctx.hourOfDay)
         val result = mutableListOf<StatusCandidate>()
 
@@ -196,8 +231,8 @@ object DashboardStatusEngine {
         if (ctx.isTimerRinging) {
             urgent += StatusCandidate(
                 id = "timer_ringing",
-                eyebrow = "Timer finished",
-                headline = "Time's up",
+                eyebrow = StatusText.of(R.string.st_StatusHero_TimerFinished),
+                headline = StatusText.of(R.string.st_Dashboard_TimerTimesUp),
                 icon = StatusIconKey.TIMER,
                 accent = StatusAccent.ERROR,
                 tier = StatusTier.URGENT,
@@ -208,8 +243,8 @@ object DashboardStatusEngine {
         if (ctx.batteryLevel in 1..15 && !ctx.isBatteryCharging) {
             urgent += StatusCandidate(
                 id = "battery_low",
-                eyebrow = "Battery ${ctx.batteryLevel}%",
-                headline = "Plug in soon",
+                eyebrow = StatusText.of(R.string.st_StatusHero_BatteryPercent, ctx.batteryLevel),
+                headline = StatusText.of(R.string.st_StatusHero_PlugInSoon),
                 icon = StatusIconKey.BATTERY,
                 accent = StatusAccent.ERROR,
                 tier = StatusTier.URGENT,
@@ -218,11 +253,10 @@ object DashboardStatusEngine {
             )
         }
         if (ctx.storageUsedPct >= 0.92f) {
-            val avail = String.format(java.util.Locale.US, "%.1f GB free", ctx.storageAvailableGb)
             urgent += StatusCandidate(
                 id = "storage_critical",
-                eyebrow = "Storage low",
-                headline = avail,
+                eyebrow = StatusText.of(R.string.st_StatusHero_StorageLow),
+                headline = StatusText.of(R.string.st_StatusHero_StorageFree, ctx.storageAvailableGb),
                 icon = StatusIconKey.STORAGE,
                 accent = StatusAccent.ERROR,
                 tier = StatusTier.URGENT,
@@ -236,11 +270,10 @@ object DashboardStatusEngine {
         if (batteryTempC != null &&
             batteryTempC >= StatusEvidenceContext.HOT_BATTERY_THRESHOLD_C
         ) {
-            val temp = String.format(java.util.Locale.US, "%.1f", batteryTempC)
             urgent += StatusCandidate(
                 id = "battery_hot",
-                eyebrow = "Battery hot",
-                headline = "$temp°C battery temperature",
+                eyebrow = StatusText.of(R.string.st_StatusHero_BatteryHot),
+                headline = StatusText.of(R.string.st_StatusHero_BatteryTemperature, batteryTempC),
                 icon = StatusIconKey.BATTERY,
                 accent = StatusAccent.ERROR,
                 tier = StatusTier.URGENT,
@@ -257,15 +290,15 @@ object DashboardStatusEngine {
         if (ctx.isRecording) {
             val headline = when {
                 ctx.isRecordingPaused && ctx.recordingDurationMs > 0L ->
-                    "Recording paused at ${formatMmSs(ctx.recordingDurationMs)}"
-                ctx.isRecordingPaused -> "Recording paused"
+                    StatusText.of(R.string.st_StatusHero_RecordingPausedAt, formatMmSs(ctx.recordingDurationMs))
+                ctx.isRecordingPaused -> StatusText.of(R.string.st_Exec_RecordingPaused)
                 ctx.recordingDurationMs > 0L ->
-                    "${formatMmSs(ctx.recordingDurationMs)} elapsed"
-                else -> "Recording in progress"
+                    StatusText.of(R.string.st_StatusHero_Elapsed, formatMmSs(ctx.recordingDurationMs))
+                else -> StatusText.of(R.string.st_StatusHero_RecordingInProgress)
             }
             activities += StatusCandidate(
                 id = "recording",
-                eyebrow = "Voice memo",
+                eyebrow = StatusText.of(R.string.st_StatusHero_VoiceMemo),
                 headline = headline,
                 icon = StatusIconKey.MIC,
                 accent = StatusAccent.ERROR,
@@ -281,8 +314,8 @@ object DashboardStatusEngine {
             val phase = ctx.pomodoroPhase?.takeIf { it.isNotBlank() } ?: "Pomodoro"
             activities += StatusCandidate(
                 id = "pomodoro",
-                eyebrow = phase,
-                headline = "${formatMmSs(ctx.pomodoroRemainingMs)} left",
+                eyebrow = StatusText.of(R.string.st_StatusHero_PomodoroPhase, phase),
+                headline = StatusText.of(R.string.st_Update_TimeLeft, formatMmSs(ctx.pomodoroRemainingMs)),
                 icon = StatusIconKey.POMODORO,
                 accent = StatusAccent.TERTIARY,
                 tier = StatusTier.ACTIVITY,
@@ -293,8 +326,8 @@ object DashboardStatusEngine {
         if (ctx.isTimerRunning && ctx.timerRemainingMs > 0L) {
             activities += StatusCandidate(
                 id = "timer_running",
-                eyebrow = "Timer",
-                headline = "${formatMmSs(ctx.timerRemainingMs)} remaining",
+                eyebrow = StatusText.of(R.string.st_Tool_Timer),
+                headline = StatusText.of(R.string.st_StatusHero_Remaining, formatMmSs(ctx.timerRemainingMs)),
                 icon = StatusIconKey.TIMER,
                 accent = StatusAccent.PRIMARY,
                 tier = StatusTier.ACTIVITY,
@@ -302,12 +335,14 @@ object DashboardStatusEngine {
                 evidence = "timer=${ctx.timerRemainingMs}",
             )
         }
-        if (ctx.isMusicPlaying && !ctx.musicTitle.isNullOrBlank()) {
+        val musicTitle = ctx.musicTitle?.takeIf { it.isNotBlank() }
+        if (ctx.isMusicPlaying && musicTitle != null) {
             val artist = ctx.musicArtist?.takeIf { it.isNotBlank() }
             activities += StatusCandidate(
                 id = "music_playing",
-                eyebrow = artist?.let { "Listening to $it" } ?: "Now playing",
-                headline = ctx.musicTitle,
+                eyebrow = artist?.let { StatusText.of(R.string.st_StatusHero_ListeningTo, it) }
+                    ?: StatusText.of(R.string.st_StatusHero_NowPlaying),
+                headline = StatusText.literal(musicTitle),
                 icon = StatusIconKey.MUSIC,
                 accent = StatusAccent.SECONDARY,
                 tier = StatusTier.ACTIVITY,
@@ -321,11 +356,10 @@ object DashboardStatusEngine {
         // never leave free. [dueTasksCount] still includes it, so the
         // ambient due-today count subtracts it to avoid double-counting.
         if (ctx.overdueTasksCount > 0) {
-            val taskWord = if (ctx.overdueTasksCount == 1) "task" else "tasks"
             activities += StatusCandidate(
                 id = "overdue_tasks",
-                eyebrow = "Overdue tasks",
-                headline = "${ctx.overdueTasksCount} $taskWord overdue",
+                eyebrow = StatusText.of(R.string.st_StatusHero_OverdueTasks),
+                headline = StatusText.plural(R.plurals.st_StatusHero_OverdueTasksCount, ctx.overdueTasksCount),
                 icon = StatusIconKey.TASKS,
                 accent = StatusAccent.ERROR,
                 tier = StatusTier.ACTIVITY,
@@ -336,8 +370,8 @@ object DashboardStatusEngine {
         if (ctx.isStopwatchRunning) {
             activities += StatusCandidate(
                 id = "stopwatch",
-                eyebrow = "Stopwatch",
-                headline = "${formatMmSs(ctx.stopwatchElapsedMs)} elapsed",
+                eyebrow = StatusText.of(R.string.st_Tool_Stopwatch),
+                headline = StatusText.of(R.string.st_StatusHero_Elapsed, formatMmSs(ctx.stopwatchElapsedMs)),
                 icon = StatusIconKey.STOPWATCH,
                 accent = StatusAccent.PRIMARY,
                 tier = StatusTier.ACTIVITY,
@@ -368,11 +402,10 @@ object DashboardStatusEngine {
         // overdue candidate only, never a negative count.
         val dueTodayCount = (ctx.dueTasksCount - ctx.overdueTasksCount).coerceAtLeast(0)
         if (dueTodayCount > 0) {
-            val taskWord = if (dueTodayCount == 1) "task" else "tasks"
             ambient += StatusCandidate(
                 id = "due_tasks",
                 eyebrow = greeting,
-                headline = "$dueTodayCount $taskWord ready today",
+                headline = StatusText.plural(R.plurals.st_StatusHero_DueTasksCount, dueTodayCount),
                 icon = StatusIconKey.TASKS,
                 accent = StatusAccent.PRIMARY,
                 tier = StatusTier.AMBIENT,
@@ -388,8 +421,12 @@ object DashboardStatusEngine {
             val level = ctx.batteryLevel.coerceIn(0, 100)
             ambient += StatusCandidate(
                 id = "battery_charging",
-                eyebrow = "Charging",
-                headline = if (level >= 100) "Battery fully charged" else "Battery at $level%",
+                eyebrow = StatusText.of(R.string.st_BatteryInfoScreen_status_charging),
+                headline = if (level >= 100) {
+                    StatusText.of(R.string.st_StatusHero_BatteryFullyCharged)
+                } else {
+                    StatusText.of(R.string.st_StatusHero_BatteryAt, level)
+                },
                 icon = StatusIconKey.BATTERY,
                 accent = StatusAccent.SUCCESS,
                 tier = StatusTier.AMBIENT,
@@ -404,8 +441,12 @@ object DashboardStatusEngine {
         if (ctx.isOffline || ctx.manualOffline) {
             ambient += StatusCandidate(
                 id = "offline",
-                eyebrow = if (ctx.manualOffline) "Offline mode" else "No connection",
-                headline = "Local tools ready",
+                eyebrow = if (ctx.manualOffline) {
+                    StatusText.of(R.string.st_StatusHero_OfflineMode)
+                } else {
+                    StatusText.of(R.string.st_StatusHero_NoConnection)
+                },
+                headline = StatusText.of(R.string.st_StatusHero_LocalToolsReady),
                 icon = StatusIconKey.OFFLINE,
                 accent = StatusAccent.SECONDARY,
                 tier = StatusTier.AMBIENT,
@@ -417,8 +458,8 @@ object DashboardStatusEngine {
         if (ctx.updateAvailable) {
             ambient += StatusCandidate(
                 id = "update_available",
-                eyebrow = "Update ready",
-                headline = "A newer Toolz build is available",
+                eyebrow = StatusText.of(R.string.st_StatusHero_UpdateReady),
+                headline = StatusText.of(R.string.st_StatusHero_UpdateAvailable),
                 icon = StatusIconKey.UPDATE,
                 accent = StatusAccent.TERTIARY,
                 tier = StatusTier.AMBIENT,
@@ -428,11 +469,10 @@ object DashboardStatusEngine {
         }
 
         if (ctx.unreadNewsCount > 0) {
-            val itemWord = if (ctx.unreadNewsCount == 1) "story" else "stories"
             ambient += StatusCandidate(
                 id = "unread_news",
-                eyebrow = "Briefing",
-                headline = "${ctx.unreadNewsCount} unread $itemWord",
+                eyebrow = StatusText.of(R.string.st_StatusHero_Briefing),
+                headline = StatusText.plural(R.plurals.st_StatusHero_UnreadNewsCount, ctx.unreadNewsCount),
                 icon = StatusIconKey.NEWS,
                 accent = StatusAccent.SECONDARY,
                 tier = StatusTier.AMBIENT,
@@ -446,14 +486,18 @@ object DashboardStatusEngine {
             // non-positive goal keeps the legacy steps-only headline.
             val headline = when {
                 ctx.stepsGoal > 0 && ctx.stepsToday >= ctx.stepsGoal ->
-                    "${ctx.stepsToday} steps today, goal reached"
+                    StatusText.plural(R.plurals.st_StatusHero_StepsTodayGoalReached, ctx.stepsToday)
                 ctx.stepsGoal > 0 ->
-                    "${ctx.stepsToday} steps today, ${ctx.stepsGoal - ctx.stepsToday} to goal"
-                else -> "${ctx.stepsToday} steps today"
+                    StatusText.plural(
+                        R.plurals.st_StatusHero_StepsTodayToGoal,
+                        ctx.stepsToday,
+                        ctx.stepsGoal - ctx.stepsToday,
+                    )
+                else -> StatusText.plural(R.plurals.st_StatusHero_StepsTodayCount, ctx.stepsToday)
             }
             ambient += StatusCandidate(
                 id = "steps_today",
-                eyebrow = "Movement",
+                eyebrow = StatusText.of(R.string.st_StatusHero_Movement),
                 headline = headline,
                 icon = StatusIconKey.STEPS,
                 accent = StatusAccent.SUCCESS,
@@ -465,11 +509,12 @@ object DashboardStatusEngine {
 
         privilegedSetupCandidate(ctx)?.let { ambient += it }
 
-        if (!ctx.recentToolTitle.isNullOrBlank()) {
+        val recentToolTitle = ctx.recentToolTitle?.takeIf { it.isNotBlank() }
+        if (recentToolTitle != null) {
             ambient += StatusCandidate(
                 id = "recent_tool",
-                eyebrow = "Jump back in",
-                headline = ctx.recentToolTitle,
+                eyebrow = StatusText.of(R.string.st_StatusHero_JumpBackIn),
+                headline = StatusText.literal(recentToolTitle),
                 icon = StatusIconKey.SPARK,
                 accent = StatusAccent.PRIMARY,
                 tier = StatusTier.AMBIENT,
@@ -495,21 +540,28 @@ object DashboardStatusEngine {
         if (ctx.privilegedMasterEnabled && ctx.shizukuAuthorized) return null
         val (eyebrow, headline) = when {
             !ctx.privilegedMasterEnabled ->
-                "Privileged access" to "Master switch is off"
+                StatusText.of(R.string.st_Privileged_Screen_Title) to
+                    StatusText.of(R.string.st_StatusHero_PrivMasterOff)
             ctx.isSui && ctx.shizukuRunning ->
-                "Setup needed" to "Sui runs, but Toolz is not allowed"
+                StatusText.of(R.string.st_StatusHero_SetupNeeded) to
+                    StatusText.of(R.string.st_StatusHero_PrivSuiNotAllowed)
             ctx.shizukuInstalled && !ctx.shizukuRunning ->
-                "Setup needed" to "Shizuku is installed, not running"
+                StatusText.of(R.string.st_StatusHero_SetupNeeded) to
+                    StatusText.of(R.string.st_StatusHero_PrivShizukuNotRunning)
             ctx.isSui ->
                 // Sui detected but the branch above missed it: it is not
-                // running, so the else-branch "no Sui detected" would lie.
-                "Setup needed" to "Sui is installed, not running"
+                // running, so the else-branch headline would lie.
+                StatusText.of(R.string.st_StatusHero_SetupNeeded) to
+                    StatusText.of(R.string.st_StatusHero_PrivSuiNotRunning)
             ctx.shizukuRunning ->
-                "Setup needed" to "Allow Toolz in the Shizuku app"
+                StatusText.of(R.string.st_StatusHero_SetupNeeded) to
+                    StatusText.of(R.string.st_StatusHero_PrivAllowInShizuku)
             ctx.rootSuAvailable ->
-                "Setup needed" to "Root found, Shizuku still missing"
+                StatusText.of(R.string.st_StatusHero_SetupNeeded) to
+                    StatusText.of(R.string.st_StatusHero_PrivRootNoShizuku)
             else ->
-                "Setup needed" to "No Shizuku, Sui or root detected"
+                StatusText.of(R.string.st_StatusHero_SetupNeeded) to
+                    StatusText.of(R.string.st_StatusHero_PrivNoneDetected)
         }
         return StatusCandidate(
             id = "privileged_setup",

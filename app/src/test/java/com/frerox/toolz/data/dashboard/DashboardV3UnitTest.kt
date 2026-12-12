@@ -1,5 +1,6 @@
 package com.frerox.toolz.data.dashboard
 
+import com.frerox.toolz.R
 import com.frerox.toolz.data.settings.SettingsRepository
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -16,7 +17,7 @@ class DashboardV3UnitTest {
             hourOfDay = 9,
         )
         val candidates = DashboardStatusEngine.candidates(ctx)
-        assertTrue(candidates.any { it.id == "greeting_primary" && it.eyebrow == "Good morning" && it.headline == "Alex" })
+        assertTrue(candidates.any { it.id == "greeting_primary" && it.eyebrow == StatusText.of(R.string.st_SearchScreen_greeting_morning) && it.headline == StatusText.literal("Alex") })
         assertFalse(candidates.any { it.id == "music_playing" || it.id == "timer_running" || it.id == "recording" })
     }
 
@@ -26,26 +27,26 @@ class DashboardV3UnitTest {
 
         // Nothing set up at all.
         assertEquals(
-            "No Shizuku, Sui or root detected",
+            StatusText.of(R.string.st_StatusHero_PrivNoneDetected),
             DashboardStatusEngine.privilegedSetupCandidate(base)?.headline,
         )
         // Installed but not running.
         assertEquals(
-            "Shizuku is installed, not running",
+            StatusText.of(R.string.st_StatusHero_PrivShizukuNotRunning),
             DashboardStatusEngine.privilegedSetupCandidate(
                 base.copy(shizukuInstalled = true),
             )?.headline,
         )
         // Running but not authorized.
         assertEquals(
-            "Allow Toolz in the Shizuku app",
+            StatusText.of(R.string.st_StatusHero_PrivAllowInShizuku),
             DashboardStatusEngine.privilegedSetupCandidate(
                 base.copy(shizukuInstalled = true, shizukuRunning = true),
             )?.headline,
         )
         // Sui variant of the same state.
         assertEquals(
-            "Sui runs, but Toolz is not allowed",
+            StatusText.of(R.string.st_StatusHero_PrivSuiNotAllowed),
             DashboardStatusEngine.privilegedSetupCandidate(
                 base.copy(shizukuRunning = true, isSui = true),
             )?.headline,
@@ -53,21 +54,21 @@ class DashboardV3UnitTest {
         // Sui detected but not running must not fall through to the
         // "No Shizuku, Sui or root detected" claim.
         assertEquals(
-            "Sui is installed, not running",
+            StatusText.of(R.string.st_StatusHero_PrivSuiNotRunning),
             DashboardStatusEngine.privilegedSetupCandidate(
                 base.copy(isSui = true),
             )?.headline,
         )
         // Root alone does not clear the warning.
         assertEquals(
-            "Root found, Shizuku still missing",
+            StatusText.of(R.string.st_StatusHero_PrivRootNoShizuku),
             DashboardStatusEngine.privilegedSetupCandidate(
                 base.copy(rootSuAvailable = true),
             )?.headline,
         )
         // Master switch off is its own message.
         assertEquals(
-            "Master switch is off",
+            StatusText.of(R.string.st_StatusHero_PrivMasterOff),
             DashboardStatusEngine.privilegedSetupCandidate(
                 base.copy(privilegedMasterEnabled = false, shizukuAuthorized = true),
             )?.headline,
@@ -99,7 +100,7 @@ class DashboardV3UnitTest {
         // evidence: all three stay in the pool, timer first by weight.
         assertEquals(3, candidates.count { it.tier == StatusTier.URGENT })
         assertEquals("timer_ringing", candidates.first { it.tier == StatusTier.URGENT }.id)
-        assertTrue(candidates.any { it.id == "music_playing" && it.headline == "Midnight City" })
+        assertTrue(candidates.any { it.id == "music_playing" && it.headline == StatusText.literal("Midnight City") })
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.frerox.toolz.data.dashboard
 
+import com.frerox.toolz.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -27,18 +28,18 @@ class DashboardStatusEngineQaTest {
 
     @Test
     fun `greeting boundaries follow the documented day parts`() {
-        assertEquals("Late night", DashboardStatusEngine.greetingForHour(0))
-        assertEquals("Late night", DashboardStatusEngine.greetingForHour(4))
-        assertEquals("Good morning", DashboardStatusEngine.greetingForHour(5))
-        assertEquals("Good morning", DashboardStatusEngine.greetingForHour(11))
-        assertEquals("Good afternoon", DashboardStatusEngine.greetingForHour(12))
-        assertEquals("Good afternoon", DashboardStatusEngine.greetingForHour(16))
-        assertEquals("Good evening", DashboardStatusEngine.greetingForHour(17))
-        assertEquals("Good evening", DashboardStatusEngine.greetingForHour(20))
-        assertEquals("Good night", DashboardStatusEngine.greetingForHour(21))
-        assertEquals("Good night", DashboardStatusEngine.greetingForHour(23))
-        assertEquals("Good night", DashboardStatusEngine.greetingForHour(24))
-        assertEquals("Good night", DashboardStatusEngine.greetingForHour(-1))
+        assertEquals(StatusText.of(R.string.st_StatusHero_GreetingLateNight), DashboardStatusEngine.greetingForHour(0))
+        assertEquals(StatusText.of(R.string.st_StatusHero_GreetingLateNight), DashboardStatusEngine.greetingForHour(4))
+        assertEquals(StatusText.of(R.string.st_SearchScreen_greeting_morning), DashboardStatusEngine.greetingForHour(5))
+        assertEquals(StatusText.of(R.string.st_SearchScreen_greeting_morning), DashboardStatusEngine.greetingForHour(11))
+        assertEquals(StatusText.of(R.string.st_SearchScreen_greeting_afternoon), DashboardStatusEngine.greetingForHour(12))
+        assertEquals(StatusText.of(R.string.st_SearchScreen_greeting_afternoon), DashboardStatusEngine.greetingForHour(16))
+        assertEquals(StatusText.of(R.string.st_SearchScreen_greeting_evening), DashboardStatusEngine.greetingForHour(17))
+        assertEquals(StatusText.of(R.string.st_SearchScreen_greeting_evening), DashboardStatusEngine.greetingForHour(20))
+        assertEquals(StatusText.of(R.string.st_SearchScreen_greeting_night), DashboardStatusEngine.greetingForHour(21))
+        assertEquals(StatusText.of(R.string.st_SearchScreen_greeting_night), DashboardStatusEngine.greetingForHour(23))
+        assertEquals(StatusText.of(R.string.st_SearchScreen_greeting_night), DashboardStatusEngine.greetingForHour(24))
+        assertEquals(StatusText.of(R.string.st_SearchScreen_greeting_night), DashboardStatusEngine.greetingForHour(-1))
     }
 
     @Test
@@ -56,7 +57,7 @@ class DashboardStatusEngineQaTest {
     @Test
     fun `blank user name falls back to welcome back and greeting is always present`() {
         val blank = DashboardStatusEngine.candidates(ready(userName = "   "))
-        assertEquals("Welcome back", blank.single { it.id == "greeting_primary" }.headline)
+        assertEquals(StatusText.of(R.string.st_StatusHero_WelcomeBack), blank.single { it.id == "greeting_primary" }.headline)
         assertTrue(blank.any { it.id == "greeting_primary" })
 
         val ringing = DashboardStatusEngine.candidates(ready().copy(isTimerRinging = true))
@@ -97,7 +98,7 @@ class DashboardStatusEngineQaTest {
         val playing = DashboardStatusEngine.candidates(
             ready().copy(isMusicPlaying = true, musicTitle = "Track"),
         )
-        assertEquals("Now playing", playing.single { it.id == "music_playing" }.eyebrow)
+        assertEquals(StatusText.of(R.string.st_StatusHero_NowPlaying), playing.single { it.id == "music_playing" }.eyebrow)
     }
 
     @Test
@@ -131,18 +132,18 @@ class DashboardStatusEngineQaTest {
         val timer = DashboardStatusEngine.candidates(
             ready().copy(isTimerRunning = true, timerRemainingMs = 65_000L),
         ).single { it.id == "timer_running" }
-        assertEquals("1:05 remaining", timer.headline)
+        assertEquals(StatusText.of(R.string.st_StatusHero_Remaining, "1:05"), timer.headline)
 
         val stopwatch = DashboardStatusEngine.candidates(
             ready().copy(isStopwatchRunning = true, stopwatchElapsedMs = 0L),
         ).single { it.id == "stopwatch" }
-        assertEquals("0:00 elapsed", stopwatch.headline)
+        assertEquals(StatusText.of(R.string.st_StatusHero_Elapsed, "0:00"), stopwatch.headline)
 
         val pomodoro = DashboardStatusEngine.candidates(
             ready().copy(isPomodoroRunning = true, pomodoroRemainingMs = 600_000L),
         ).single { it.id == "pomodoro" }
-        assertEquals("10:00 left", pomodoro.headline)
-        assertEquals("Pomodoro", pomodoro.eyebrow)
+        assertEquals(StatusText.of(R.string.st_Update_TimeLeft, "10:00"), pomodoro.headline)
+        assertEquals(StatusText.of(R.string.st_StatusHero_PomodoroPhase, "Pomodoro"), pomodoro.eyebrow)
     }
 
     @Test
@@ -150,12 +151,12 @@ class DashboardStatusEngineQaTest {
         val onBreak = DashboardStatusEngine.candidates(
             ready().copy(isPomodoroRunning = true, pomodoroRemainingMs = 60_000L, pomodoroPhase = "Break"),
         ).single { it.id == "pomodoro" }
-        assertEquals("Break", onBreak.eyebrow)
+        assertEquals(StatusText.of(R.string.st_StatusHero_PomodoroPhase, "Break"), onBreak.eyebrow)
 
         val blank = DashboardStatusEngine.candidates(
             ready().copy(isPomodoroRunning = true, pomodoroRemainingMs = 60_000L, pomodoroPhase = "  "),
         ).single { it.id == "pomodoro" }
-        assertEquals("Pomodoro", blank.eyebrow)
+        assertEquals(StatusText.of(R.string.st_StatusHero_PomodoroPhase, "Pomodoro"), blank.eyebrow)
     }
 
     @Test
@@ -163,14 +164,14 @@ class DashboardStatusEngineQaTest {
         val one = DashboardStatusEngine.candidates(
             ready().copy(dueTasksCount = 1, unreadNewsCount = 1),
         )
-        assertEquals("1 task ready today", one.single { it.id == "due_tasks" }.headline)
-        assertEquals("1 unread story", one.single { it.id == "unread_news" }.headline)
+        assertEquals(StatusText.plural(R.plurals.st_StatusHero_DueTasksCount, 1), one.single { it.id == "due_tasks" }.headline)
+        assertEquals(StatusText.plural(R.plurals.st_StatusHero_UnreadNewsCount, 1), one.single { it.id == "unread_news" }.headline)
 
         val many = DashboardStatusEngine.candidates(
             ready().copy(dueTasksCount = 2, unreadNewsCount = 7),
         )
-        assertEquals("2 tasks ready today", many.single { it.id == "due_tasks" }.headline)
-        assertEquals("7 unread stories", many.single { it.id == "unread_news" }.headline)
+        assertEquals(StatusText.plural(R.plurals.st_StatusHero_DueTasksCount, 2), many.single { it.id == "due_tasks" }.headline)
+        assertEquals(StatusText.plural(R.plurals.st_StatusHero_UnreadNewsCount, 7), many.single { it.id == "unread_news" }.headline)
 
         assertFalse(ids(ready()).contains("due_tasks"))
         assertFalse(ids(ready()).contains("unread_news"))
@@ -180,7 +181,7 @@ class DashboardStatusEngineQaTest {
     fun `steps candidate fires at 1000 steps`() {
         assertFalse(ids(ready().copy(stepsToday = 999)).contains("steps_today"))
         val at = DashboardStatusEngine.candidates(ready().copy(stepsToday = 1000))
-        assertEquals("1000 steps today", at.single { it.id == "steps_today" }.headline)
+        assertEquals(StatusText.plural(R.plurals.st_StatusHero_StepsTodayCount, 1000), at.single { it.id == "steps_today" }.headline)
     }
 
     @Test
@@ -188,19 +189,19 @@ class DashboardStatusEngineQaTest {
         val charging = DashboardStatusEngine.candidates(
             ready().copy(isBatteryCharging = true, batteryLevel = 85),
         ).single { it.id == "battery_charging" }
-        assertEquals("Battery at 85%", charging.headline)
+        assertEquals(StatusText.of(R.string.st_StatusHero_BatteryAt, 85), charging.headline)
 
         // Out-of-range levels clamp into the percent range before the
         // full check, so 140 reads as fully charged, never "140%".
         val full = DashboardStatusEngine.candidates(
             ready().copy(isBatteryCharging = true, batteryLevel = 140),
         ).single { it.id == "battery_charging" }
-        assertEquals("Battery fully charged", full.headline)
+        assertEquals(StatusText.of(R.string.st_StatusHero_BatteryFullyCharged), full.headline)
 
         val at99 = DashboardStatusEngine.candidates(
             ready().copy(isBatteryCharging = true, batteryLevel = 99),
         ).single { it.id == "battery_charging" }
-        assertEquals("Battery at 99%", at99.headline)
+        assertEquals(StatusText.of(R.string.st_StatusHero_BatteryAt, 99), at99.headline)
     }
 
     @Test
@@ -208,19 +209,19 @@ class DashboardStatusEngineQaTest {
         val manual = DashboardStatusEngine.candidates(
             ready().copy(isOffline = true, manualOffline = true),
         ).single { it.id == "offline" }
-        assertEquals("Offline mode", manual.eyebrow)
+        assertEquals(StatusText.of(R.string.st_StatusHero_OfflineMode), manual.eyebrow)
 
         val auto = DashboardStatusEngine.candidates(
             ready().copy(isOffline = true, manualOffline = false),
         ).single { it.id == "offline" }
-        assertEquals("No connection", auto.eyebrow)
+        assertEquals(StatusText.of(R.string.st_StatusHero_NoConnection), auto.eyebrow)
     }
 
     @Test
     fun `sui installed but not running gets its own setup headline`() {
         val ctx = StatusEvidenceContext(userName = "Alex", isSui = true)
         assertEquals(
-            "Sui is installed, not running",
+            StatusText.of(R.string.st_StatusHero_PrivSuiNotRunning),
             DashboardStatusEngine.privilegedSetupCandidate(ctx)?.headline,
         )
     }
@@ -353,22 +354,22 @@ class DashboardStatusEngineQaTest {
 
         val started = DashboardStatusEngine.candidates(ready().copy(isRecording = true))
             .single { it.id == "recording" }
-        assertEquals("Recording in progress", started.headline)
+        assertEquals(StatusText.of(R.string.st_StatusHero_RecordingInProgress), started.headline)
 
         val active = DashboardStatusEngine.candidates(
             ready().copy(isRecording = true, recordingDurationMs = 65_000L),
         ).single { it.id == "recording" }
-        assertEquals("1:05 elapsed", active.headline)
+        assertEquals(StatusText.of(R.string.st_StatusHero_Elapsed, "1:05"), active.headline)
 
         val paused = DashboardStatusEngine.candidates(
             ready().copy(isRecording = true, isRecordingPaused = true, recordingDurationMs = 65_000L),
         ).single { it.id == "recording" }
-        assertEquals("Recording paused at 1:05", paused.headline)
+        assertEquals(StatusText.of(R.string.st_StatusHero_RecordingPausedAt, "1:05"), paused.headline)
 
         val pausedNoClock = DashboardStatusEngine.candidates(
             ready().copy(isRecording = true, isRecordingPaused = true),
         ).single { it.id == "recording" }
-        assertEquals("Recording paused", pausedNoClock.headline)
+        assertEquals(StatusText.of(R.string.st_Exec_RecordingPaused), pausedNoClock.headline)
     }
 
     @Test
@@ -378,15 +379,15 @@ class DashboardStatusEngineQaTest {
         )
         val overdue = split.single { it.id == "overdue_tasks" }
         assertEquals(StatusTier.ACTIVITY, overdue.tier)
-        assertEquals("Overdue tasks", overdue.eyebrow)
-        assertEquals("2 tasks overdue", overdue.headline)
-        assertEquals("3 tasks ready today", split.single { it.id == "due_tasks" }.headline)
+        assertEquals(StatusText.of(R.string.st_StatusHero_OverdueTasks), overdue.eyebrow)
+        assertEquals(StatusText.plural(R.plurals.st_StatusHero_OverdueTasksCount, 2), overdue.headline)
+        assertEquals(StatusText.plural(R.plurals.st_StatusHero_DueTasksCount, 3), split.single { it.id == "due_tasks" }.headline)
 
         val singular = DashboardStatusEngine.candidates(
             ready().copy(dueTasksCount = 2, overdueTasksCount = 1),
         )
-        assertEquals("1 task overdue", singular.single { it.id == "overdue_tasks" }.headline)
-        assertEquals("1 task ready today", singular.single { it.id == "due_tasks" }.headline)
+        assertEquals(StatusText.plural(R.plurals.st_StatusHero_OverdueTasksCount, 1), singular.single { it.id == "overdue_tasks" }.headline)
+        assertEquals(StatusText.plural(R.plurals.st_StatusHero_DueTasksCount, 1), singular.single { it.id == "due_tasks" }.headline)
 
         // Overdue evidence alone still reports; due-today never goes negative.
         val overdueOnly = ready().copy(dueTasksCount = 1, overdueTasksCount = 3)
@@ -397,14 +398,14 @@ class DashboardStatusEngineQaTest {
 
     @Test
     fun `steps headline uses the goal only when a goal is in evidence`() {
-        fun stepsHeadline(steps: Int, goal: Int): String =
+        fun stepsHeadline(steps: Int, goal: Int): StatusText =
             DashboardStatusEngine.candidates(ready().copy(stepsToday = steps, stepsGoal = goal))
                 .single { it.id == "steps_today" }.headline
 
-        assertEquals("8000 steps today, 2000 to goal", stepsHeadline(8_000, 10_000))
-        assertEquals("10000 steps today, goal reached", stepsHeadline(10_000, 10_000))
-        assertEquals("12000 steps today, goal reached", stepsHeadline(12_000, 10_000))
-        assertEquals("5000 steps today", stepsHeadline(5_000, 0))
+        assertEquals(StatusText.plural(R.plurals.st_StatusHero_StepsTodayToGoal, 8_000, 2_000), stepsHeadline(8_000, 10_000))
+        assertEquals(StatusText.plural(R.plurals.st_StatusHero_StepsTodayGoalReached, 10_000), stepsHeadline(10_000, 10_000))
+        assertEquals(StatusText.plural(R.plurals.st_StatusHero_StepsTodayGoalReached, 12_000), stepsHeadline(12_000, 10_000))
+        assertEquals(StatusText.plural(R.plurals.st_StatusHero_StepsTodayCount, 5_000), stepsHeadline(5_000, 0))
         assertFalse(ids(ready().copy(stepsToday = 999, stepsGoal = 10_000)).contains("steps_today"))
     }
 
@@ -416,8 +417,8 @@ class DashboardStatusEngineQaTest {
         val hot = ready().copy(batteryTemperatureC = 45f)
         val candidate = DashboardStatusEngine.candidates(hot).single { it.id == "battery_hot" }
         assertEquals(StatusTier.URGENT, candidate.tier)
-        assertEquals("Battery hot", candidate.eyebrow)
-        assertEquals("45.0°C battery temperature", candidate.headline)
+        assertEquals(StatusText.of(R.string.st_StatusHero_BatteryHot), candidate.eyebrow)
+        assertEquals(StatusText.of(R.string.st_StatusHero_BatteryTemperature, 45f), candidate.headline)
 
         // Sole urgent pins even over a live activity, on every step.
         val hotAndPlaying = hot.copy(isMusicPlaying = true, musicTitle = "Track")
@@ -431,7 +432,7 @@ class DashboardStatusEngineQaTest {
         assertFalse(ids(ready()).contains("offline"))
         val manual = DashboardStatusEngine.candidates(ready().copy(manualOffline = true))
             .single { it.id == "offline" }
-        assertEquals("Offline mode", manual.eyebrow)
+        assertEquals(StatusText.of(R.string.st_StatusHero_OfflineMode), manual.eyebrow)
     }
 
     @Test
