@@ -4,16 +4,16 @@
  */
 package com.frerox.toolz.ui.screens.search.components
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -46,11 +46,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.frerox.toolz.ui.components.expressivePillBorder
+import com.frerox.toolz.ui.screens.dashboard.DashMotion
+import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import kotlinx.coroutines.delay
 
 /**
@@ -73,8 +77,10 @@ fun SearchPill(
     onBackClick: () -> Unit,
     onSettingsClick: () -> Unit,
     isIncognito: Boolean = false,
+    performanceMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val perfMode = performanceMode || LocalPerformanceMode.current
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -89,38 +95,66 @@ fun SearchPill(
         }
     }
 
+    val cs = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
-        targetValue = if (active) {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        animationSpec = tween(200),
+        targetValue = lerp(
+            cs.surfaceContainerHigh,
+            cs.primary,
+            if (active) 0.09f else 0.02f,
+        ).copy(alpha = 0.96f),
+        animationSpec = tween(durationMillis = if (perfMode) 0 else 350, easing = FastOutSlowInEasing),
         label = "pillBg",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (isIncognito) {
+            cs.tertiary
+        } else {
+            cs.onSurfaceVariant.copy(alpha = if (active) 0.9f else 0.5f)
+        },
+        animationSpec = DashMotion.effects(),
+        label = "pillLeadTint",
     )
 
     Surface(
-        modifier = modifier.height(56.dp),
+        modifier = modifier
+            .height(56.dp)
+            .expressivePillBorder(
+                shape = RoundedCornerShape(28.dp),
+                accentColors = listOf(
+                    cs.primary,
+                    cs.secondary,
+                    cs.tertiary,
+                    lerp(cs.primary, cs.tertiary, 0.5f),
+                ),
+                isActive = active,
+                isPaused = false,
+                performanceMode = perfMode,
+            ),
         shape = RoundedCornerShape(28.dp),
         color = containerColor,
-        border = if (active) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) else null,
-        tonalElevation = if (active) 0.dp else 2.dp,
+        tonalElevation = 6.dp,
+        shadowElevation = 12.dp,
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(
-                imageVector = if (isIncognito) Icons.Rounded.VisibilityOff else Icons.Rounded.Search,
-                contentDescription = null,
-                modifier = Modifier.size(if (isIncognito) 17.dp else 18.dp),
-                tint = if (isIncognito) {
-                    MaterialTheme.colorScheme.tertiary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.9f else 0.5f)
+            AnimatedContent(
+                targetState = isIncognito,
+                transitionSpec = {
+                    (scaleIn(DashMotion.spatial()) + fadeIn(DashMotion.effects())) togetherWith
+                        (scaleOut(DashMotion.spatial()) + fadeOut(DashMotion.effects()))
                 },
-            )
+                label = "pillLeadIcon",
+            ) { incognito ->
+                Icon(
+                    imageVector = if (incognito) Icons.Rounded.VisibilityOff else Icons.Rounded.Search,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = iconTint,
+                )
+            }
 
             BasicTextField(
                 value = query,
@@ -148,18 +182,22 @@ fun SearchPill(
                 interactionSource = interactionSource,
             )
 
-            AnimatedVisibility(
-                visible = query.isNotEmpty(),
-                enter = scaleIn(spring(Spring.DampingRatioMediumBouncy)) + fadeIn(),
-                exit = scaleOut() + fadeOut(),
-            ) {
-                IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(30.dp)) {
-                    Icon(
-                        Icons.Rounded.Cancel,
-                        contentDescription = stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_search_clear),
-                        modifier = Modifier.size(17.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    )
+            Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                Crossfade(
+                    targetState = query.isNotEmpty(),
+                    animationSpec = DashMotion.spatial(),
+                    label = "pillClear",
+                ) { visible ->
+                    if (visible) {
+                        IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(30.dp)) {
+                            Icon(
+                                Icons.Rounded.Cancel,
+                                contentDescription = stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_search_clear),
+                                modifier = Modifier.size(17.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -180,5 +218,6 @@ fun SearchPill(
     val isFocused by interactionSource.collectIsFocusedAsState()
     LaunchedEffect(isFocused) {
         if (isFocused && !active) onActiveChange(true)
+        else if (!isFocused && active) onActiveChange(false)
     }
 }

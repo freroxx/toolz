@@ -301,7 +301,9 @@ fun ExpressiveSearchField(
     enabled: Boolean = true,
     colors: TextFieldColors = TextFieldDefaults.colors(),
     onSearch: (String) -> Unit = {},
+    interactionSource: MutableInteractionSource? = null,
 ) {
+    val defaultSource = remember { MutableInteractionSource() }
     var expanded by remember { mutableStateOf(false) }
     val currentOnSearch by rememberUpdatedState(onSearch)
     val haptic = rememberToolzHapticFeedback()
@@ -338,6 +340,7 @@ fun ExpressiveSearchField(
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
         colors = effectiveColors,
+        interactionSource = interactionSource ?: defaultSource,
     )
 }
 

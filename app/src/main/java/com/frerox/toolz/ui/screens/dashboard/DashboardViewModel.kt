@@ -140,6 +140,9 @@ class DashboardViewModel @Inject constructor(
     private val _aiSuggestedRoutes = MutableStateFlow<List<String>>(emptyList())
     val aiSuggestedRoutes = _aiSuggestedRoutes.asStateFlow()
 
+    val aiSearchChatEnabled: StateFlow<Boolean> = settingsRepository.aiSearchChatEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     // ── Navigation & Dynamic Homes ───────────────────────────────────────────
     private val _selectedTab = MutableStateFlow(DashboardTab.HOME)
     val selectedTab = _selectedTab.asStateFlow()
