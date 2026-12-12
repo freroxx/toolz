@@ -21,21 +21,15 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -56,13 +51,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.R
 import com.frerox.toolz.data.battery.BatteryHealth
@@ -135,33 +130,33 @@ fun formatDuration(minutes: Int): String {
 @Composable
 fun BatteryGauge(
     level: Int?,
+    ringSize: Dp = 160.dp,
+    isLow: Boolean = false,
     statusLabel: String,
-    isLow: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val performanceMode = LocalPerformanceMode.current
     val colorScheme = MaterialTheme.colorScheme
+    var lastLevel by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(level) { lastLevel = level }
+    val gaugeAnimationSpec = remember(level, performanceMode) {
+        when {
+            performanceMode -> tween<Float>(90)
+            level == null || lastLevel == null -> tween<Float>(90)
+            abs(level - lastLevel!!) <= 1 -> tween<Float>(90)
+            abs(level - lastLevel!!) <= 10 -> tween<Float>(250, easing = FastOutSlowInEasing)
+            else -> tween<Float>(450, easing = FastOutSlowInEasing)
+        }
+    }
     val animatedFraction by animateFloatAsState(
         targetValue = ((level ?: 0) / 100f).coerceIn(0f, 1f),
-        animationSpec = if (performanceMode) {
-            tween<Float>(90)
-        } else {
-            tween<Float>(650, easing = FastOutSlowInEasing)
-        },
-        label = "batteryGaugeFraction",
+        animationSpec = gaugeAnimationSpec,
+        label = "gaugeFraction",
     )
-    val animatedInt by animateIntAsState(
-        targetValue = level ?: 0,
-        animationSpec = if (performanceMode) {
-            tween<Int>(90)
-        } else {
-            tween<Int>(650, easing = FastOutSlowInEasing)
-        },
-        label = "batteryGaugeLevel",
-    )
+    val displayedInt = (animatedFraction * 100f).roundToInt()
     val animatedColor by animateColorAsState(
         targetValue = if (isLow) colorScheme.error else colorScheme.primary,
-        animationSpec = if (performanceMode) tween(90) else tween(300),
+        animationSpec = if (performanceMode) tween(90) else tween(250, easing = FastOutSlowInEasing),
         label = "batteryGaugeColor",
     )
     val unavailableLabel = stringResource(R.string.st_Battery2_LevelUnavailable)
@@ -173,7 +168,7 @@ fun BatteryGauge(
 
     Box(
         modifier = modifier
-            .size(260.dp)
+            .size(ringSize)
             .semantics(mergeDescendants = true) {
                 contentDescription = description
                 progressBarRangeInfo = ProgressBarRangeInfo(level?.toFloat() ?: 0f, 0f..100f)
@@ -183,9 +178,9 @@ fun BatteryGauge(
         Canvas(
             modifier = Modifier
                 .align(Alignment.Center)
-                .size(240.dp),
+                .size(ringSize),
         ) {
-            val strokeWidth = 14.dp.toPx()
+            val strokeWidth = 10.dp.toPx()
             val inset = strokeWidth / 2f
             val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
             drawArc(
@@ -207,26 +202,10 @@ fun BatteryGauge(
                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
             )
         }
-        Text(
-            text = "0",
-            style = MaterialTheme.typography.labelSmall,
-            color = colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 24.dp, bottom = 28.dp),
-        )
-        Text(
-            text = "100",
-            style = MaterialTheme.typography.labelSmall,
-            color = colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 28.dp),
-        )
         if (level != null) {
             Text(
-                text = "$animatedInt%",
-                style = MaterialTheme.typography.displayLarge.copy(
+                text = "$displayedInt%",
+                style = MaterialTheme.typography.displaySmall.copy(
                     fontFeatureSettings = "tnum",
                 ),
                 color = colorScheme.onSurface,
@@ -236,7 +215,7 @@ fun BatteryGauge(
         } else {
             Text(
                 text = "—",
-                style = MaterialTheme.typography.displayMedium,
+                style = MaterialTheme.typography.displaySmall,
                 color = colorScheme.onSurfaceVariant,
             )
         }
@@ -245,18 +224,12 @@ fun BatteryGauge(
 
 @Composable
 fun BatteryInfoRow(
-    icon: ImageVector,
     label: String,
     value: String,
     modifier: Modifier = Modifier,
-    valueColor: Color = Color.Unspecified,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
     demoted: Boolean = false,
 ) {
-    val resolvedValueColor = if (valueColor == Color.Unspecified) {
-        MaterialTheme.colorScheme.onSurface
-    } else {
-        valueColor
-    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -264,20 +237,6 @@ fun BatteryInfoRow(
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Spacer(Modifier.width(12.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
@@ -291,7 +250,7 @@ fun BatteryInfoRow(
             } else {
                 MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum")
             },
-            color = resolvedValueColor,
+            color = valueColor,
             textAlign = TextAlign.End,
         )
     }
@@ -302,28 +261,26 @@ fun BatteryHistoryChart(
     samples: List<BatterySnapshot>,
     description: String,
     range: HistoryRange,
-    startMs: Long,
-    endMs: Long,
+    flatMode: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val points = samples
         .mapNotNull { sample -> sample.level?.let { sample.timestampMs to it } }
-        .filter { it.first >= startMs && it.first <= endMs }
         .sortedBy { it.first }
 
     val primary = MaterialTheme.colorScheme.primary
     val guideColor = MaterialTheme.colorScheme.outlineVariant
-    val dotColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val performanceMode = LocalPerformanceMode.current
 
-    var revealTarget by remember(range, samples.size) { mutableStateOf(0f) }
-    LaunchedEffect(range, samples.size) { revealTarget = 1f }
+    var revealTarget by remember(range) { mutableStateOf(0f) }
+    LaunchedEffect(range) { revealTarget = 1f }
     val reveal by animateFloatAsState(
         targetValue = revealTarget,
         animationSpec = if (performanceMode) {
             tween(90)
         } else {
-            tween(450, easing = FastOutSlowInEasing)
+            tween(350, easing = FastOutSlowInEasing)
         },
         label = "batteryHistoryReveal",
     )
@@ -331,7 +288,7 @@ fun BatteryHistoryChart(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(160.dp)
+            .height(if (flatMode) 44.dp else 112.dp)
             .semantics(mergeDescendants = true) {
                 contentDescription = description
             },
@@ -339,10 +296,14 @@ fun BatteryHistoryChart(
         Canvas(modifier = Modifier.fillMaxSize()) {
             if (points.size < 2) return@Canvas
 
-            val spanMs = (endMs - startMs).coerceAtLeast(1L)
+            val firstSampleTs = points.first().first
+            val lastSampleTs = points.last().first
+            val spanMs = (lastSampleTs - firstSampleTs).coerceAtLeast(1L)
+            val xInset = 6.dp.toPx()
 
             fun xFor(timestampMs: Long): Float =
-                ((timestampMs - startMs).toFloat() / spanMs.toFloat()) * size.width
+                xInset + ((timestampMs - firstSampleTs).toFloat() / spanMs.toFloat()) *
+                    (size.width - xInset * 2f)
 
             // Inset the plot so a flat 0%/100% line (and its end dot) never
             // clips against the chart edges.
@@ -352,20 +313,32 @@ fun BatteryHistoryChart(
                 topInset + (size.height - topInset - bottomInset) *
                     (1f - level.coerceIn(0, 100) / 100f)
 
+            val centreY = size.height / 2f
+
             clipRect(right = size.width * reveal.coerceIn(0f, 1f)) {
-                listOf(0, 50, 100).forEach { guideLevel ->
-                    val y = yFor(guideLevel)
+                if (flatMode) {
                     drawLine(
                         color = guideColor.copy(alpha = 0.7f),
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
+                        start = Offset(0f, centreY),
+                        end = Offset(size.width, centreY),
                         strokeWidth = 1.dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)),
                     )
+                } else {
+                    listOf(0, 50, 100).forEach { guideLevel ->
+                        val y = yFor(guideLevel)
+                        drawLine(
+                            color = guideColor.copy(alpha = 0.7f),
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = 1.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)),
+                        )
+                    }
                 }
 
                 val offsets = points.map { (timestampMs, level) ->
-                    Offset(xFor(timestampMs), yFor(level))
+                    Offset(xFor(timestampMs), if (flatMode) centreY else yFor(level))
                 }
 
                 val linePath = Path().apply {
@@ -386,20 +359,22 @@ fun BatteryHistoryChart(
                     }
                 }
 
-                val fillPath = Path().apply {
-                    addPath(linePath)
-                    lineTo(offsets.last().x, size.height)
-                    lineTo(offsets.first().x, size.height)
-                    close()
+                if (!flatMode) {
+                    val fillPath = Path().apply {
+                        addPath(linePath)
+                        lineTo(offsets.last().x, size.height)
+                        lineTo(offsets.first().x, size.height)
+                        close()
+                    }
+                    drawPath(
+                        path = fillPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(primary.copy(alpha = 0.25f), Color.Transparent),
+                            startY = 0f,
+                            endY = size.height,
+                        ),
+                    )
                 }
-                drawPath(
-                    path = fillPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(primary.copy(alpha = 0.25f), Color.Transparent),
-                        startY = 0f,
-                        endY = size.height,
-                    ),
-                )
 
                 drawPath(
                     path = linePath,
@@ -411,18 +386,29 @@ fun BatteryHistoryChart(
                     ),
                 )
 
-                val minIndex = points.indices.minByOrNull { points[it].second } ?: 0
-                val maxIndex = points.indices.maxByOrNull { points[it].second } ?: 0
-                drawCircle(
-                    color = dotColor,
-                    radius = 3.5.dp.toPx(),
-                    center = offsets[minIndex],
-                )
-                drawCircle(
-                    color = dotColor,
-                    radius = 3.5.dp.toPx(),
-                    center = offsets[maxIndex],
-                )
+                // Flat data sits exactly on the centre guide, so redraw the
+                // guide over the solid line or it is completely hidden.
+                if (flatMode) {
+                    drawLine(
+                        color = guideColor.copy(alpha = 0.7f),
+                        start = Offset(0f, centreY),
+                        end = Offset(size.width, centreY),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)),
+                    )
+                }
+
+                if (!flatMode) {
+                    val paired = points.zip(offsets)
+                    val minOffset = paired.minByOrNull { it.first.second }?.second
+                    val maxOffset = paired.maxByOrNull { it.first.second }?.second
+                    if (minOffset != null) {
+                        drawCircle(color = labelColor, radius = 3.5.dp.toPx(), center = minOffset)
+                    }
+                    if (maxOffset != null) {
+                        drawCircle(color = labelColor, radius = 3.5.dp.toPx(), center = maxOffset)
+                    }
+                }
 
                 val lastPoint = offsets.last()
                 drawCircle(
@@ -437,30 +423,35 @@ fun BatteryHistoryChart(
                 )
             }
         }
-        val labelStyle = MaterialTheme.typography.labelSmall
-        Text(
-            text = "100%",
-            style = labelStyle,
-            color = dotColor,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 4.dp),
-        )
-        Text(
-            text = "50%",
-            style = labelStyle,
-            color = dotColor,
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = 4.dp),
-        )
-        Text(
-            text = "0%",
-            style = labelStyle,
-            color = dotColor,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 4.dp),
-        )
+        if (!flatMode) {
+            val labelStyle = MaterialTheme.typography.bodySmall
+            Text(
+                text = "100%",
+                style = labelStyle,
+                color = labelColor,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 4.dp)
+                    .graphicsLayer { alpha = reveal },
+            )
+            Text(
+                text = "50%",
+                style = labelStyle,
+                color = labelColor,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 4.dp)
+                    .graphicsLayer { alpha = reveal },
+            )
+            Text(
+                text = "0%",
+                style = labelStyle,
+                color = labelColor,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 4.dp)
+                    .graphicsLayer { alpha = reveal },
+            )
+        }
     }
 }

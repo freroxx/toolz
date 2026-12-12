@@ -31,6 +31,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,8 +50,6 @@ data class BatteryUiState(
     val samples7d: List<BatterySnapshot> = emptyList(),
     val historyRange: HistoryRange = HistoryRange.LAST_24H,
     val remoteSpec: DeviceSpecUiModel? = null,
-    val isRemoteLoading: Boolean = false,
-    val remoteError: String? = null,
     val isSandboxed: Boolean = false,
     val isRefreshing: Boolean = false,
     val readFailed: Boolean = false,
@@ -114,8 +113,6 @@ class BatteryInfoViewModel @Inject constructor(
                         samples7d = sorted,
                         isSandboxed = sandboxed,
                         remoteSpec = if (sandboxed) null else current.remoteSpec,
-                        isRemoteLoading = if (sandboxed) false else current.isRemoteLoading,
-                        remoteError = if (sandboxed) null else current.remoteError,
                     )
                 }
             }
@@ -127,6 +124,7 @@ class BatteryInfoViewModel @Inject constructor(
     fun refresh() {
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
+            val t0 = System.currentTimeMillis()
             _uiState.update { it.copy(isRefreshing = true) }
             try {
                 val snap = batteryRepository.snapshotNow()
@@ -138,6 +136,8 @@ class BatteryInfoViewModel @Inject constructor(
             } catch (_: Exception) {
                 // Refresh failures surface through the existing state flows.
             } finally {
+                val elapsed = System.currentTimeMillis() - t0
+                if (elapsed < 400) delay(400 - elapsed)
                 _uiState.update { it.copy(isRefreshing = false) }
             }
         }
@@ -150,9 +150,7 @@ class BatteryInfoViewModel @Inject constructor(
     fun loadRemoteSpecs(forceRefresh: Boolean = false) {
         if (remoteJob?.isActive == true && !forceRefresh) return
         if (batteryRepository.isSandboxed.value || _uiState.value.isSandboxed) {
-            _uiState.update {
-                it.copy(remoteSpec = null, isRemoteLoading = false, remoteError = null)
-            }
+            _uiState.update { it.copy(remoteSpec = null) }
             return
         }
         if (_uiState.value.remoteSpec != null && !forceRefresh) return
@@ -161,12 +159,9 @@ class BatteryInfoViewModel @Inject constructor(
         remoteJob = viewModelScope.launch {
             // Sandbox may have turned on between the check above and launch.
             if (batteryRepository.isSandboxed.value || _uiState.value.isSandboxed) {
-                _uiState.update {
-                    it.copy(remoteSpec = null, isRemoteLoading = false, remoteError = null)
-                }
+                _uiState.update { it.copy(remoteSpec = null) }
                 return@launch
             }
-            _uiState.update { it.copy(isRemoteLoading = true, remoteError = null) }
             try {
                 val query = DeviceModelQuery.bestQuery(
                     Build.BRAND,
@@ -178,28 +173,18 @@ class BatteryInfoViewModel @Inject constructor(
                 }
 
                 if (batteryRepository.isSandboxed.value || _uiState.value.isSandboxed) {
-                    _uiState.update {
-                        it.copy(remoteSpec = null, isRemoteLoading = false, remoteError = null)
-                    }
+                    _uiState.update { it.copy(remoteSpec = null) }
                     return@launch
                 }
 
                 result
                     .map { (response, isCached) -> DeviceSpecMapper.mapResponse(response, isCached) }
                     .onSuccess { specs ->
-                        _uiState.update {
-                            it.copy(remoteSpec = specs, isRemoteLoading = false, remoteError = null)
-                        }
-                    }
-                    .onFailure { error ->
-                        _uiState.update {
-                            it.copy(isRemoteLoading = false, remoteError = error.message)
-                        }
+                        _uiState.update { it.copy(remoteSpec = specs) }
                     }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                _uiState.update { it.copy(isRemoteLoading = false, remoteError = e.message) }
+            } catch (_: Exception) {
             }
         }
     }
