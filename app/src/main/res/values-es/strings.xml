@@ -4867,10 +4867,10 @@
     <string name="lw_name_required">Ponle un nombre a este widget</string>
     <string name="lw_untitled">Sin título</string>
     <string name="lw_duration_ms">%1$d ms</string>
-    <string name="lw_leave_title">¿Detener esta importación?</string>
-    <string name="lw_leave_body">Si sales ahora, se cancelará la importación en curso.</string>
+    <string name="lw_leave_title">¿Mantener esta importación?</string>
+    <string name="lw_leave_body">La importación continúa en segundo plano y terminará aunque salgas de esta pantalla. El conjunto terminado estará en tu biblioteca.</string>
     <string name="lw_leave_keep">Seguir importando</string>
-    <string name="lw_leave_anyway">Salir y cancelar</string>
+    <string name="lw_leave_anyway">Salir de todos modos</string>
     <string name="lw_import_note_animation_truncated">Solo se conservaron los primeros %1$d segundos.</string>
     <plurals name="lw_preview_skipped">
         <item quantity="one">No se pudo cargar %1$d fotograma para la vista previa</item>
@@ -4888,6 +4888,9 @@
     <string name="lw_import_cancelled">Importación cancelada.</string>
     <string name="lw_import_oom">No hay suficiente memoria para importar eso. Prueba un vídeo más corto o una foto más pequeña.</string>
     <string name="lw_import_failed">Error al importar</string>
+    <string name="lw_import_failed_detail">Error al importar. Es posible que este archivo use un formato que este dispositivo no puede decodificar. Prueba con otro clip, una sección más corta o una calidad menor.</string>
+    <string name="lw_import_source_gone">Ese archivo ya no está disponible. Vuelve a seleccionarlo.</string>
+    <string name="lw_library_save_failed">No se pudo guardar la biblioteca de Living Widgets. Libera espacio e inténtalo de nuevo.</string>
     <string name="lw_video_unreadable">No se pudo leer ese vídeo.</string>
     <string name="lw_widget_updated">Widget actualizado</string>
     <string name="lw_widget_update_failed">No se pudo actualizar ese widget. Consulta la nota debajo.</string>

@@ -4844,10 +4844,10 @@ La plupart des optimisations nécessitent Shizuku pour un accès shell privilég
     <string name="lw_name_required">Donnez un nom à ce widget</string>
     <string name="lw_untitled">Sans titre</string>
     <string name="lw_duration_ms">%1$d ms</string>
-    <string name="lw_leave_title">Arrêter cet import ?</string>
-    <string name="lw_leave_body">Si vous partez maintenant, l’importation en cours sera annulée.</string>
+    <string name="lw_leave_title">Continuer l’importation ?</string>
+    <string name="lw_leave_body">L’importation continue en arrière-plan et se terminera même si vous quittez cet écran. Le jeu terminé se trouvera dans votre bibliothèque.</string>
     <string name="lw_leave_keep">Continuer l’importation</string>
-    <string name="lw_leave_anyway">Quitter et annuler</string>
+    <string name="lw_leave_anyway">Quitter quand même</string>
     <string name="lw_import_note_animation_truncated">Seules les %1$d premières secondes ont été conservées.</string>
     <plurals name="lw_preview_skipped">
         <item quantity="one">Impossible de charger %1$d image pour l’aperçu</item>
@@ -4865,6 +4865,9 @@ La plupart des optimisations nécessitent Shizuku pour un accès shell privilég
     <string name="lw_import_cancelled">Importation annulée.</string>
     <string name="lw_import_oom">Mémoire insuffisante pour importer cela. Essayez une vidéo plus courte ou une photo plus petite.</string>
     <string name="lw_import_failed">Échec de l’importation</string>
+    <string name="lw_import_failed_detail">Échec de l’importation. Ce fichier utilise peut-être un format que cet appareil ne peut pas décoder. Essayez un autre clip, une section plus courte ou une qualité inférieure.</string>
+    <string name="lw_import_source_gone">Ce fichier n’est plus disponible. Sélectionnez-le à nouveau.</string>
+    <string name="lw_library_save_failed">Impossible d’enregistrer la bibliothèque Living Widgets. Libérez de l’espace puis réessayez.</string>
     <string name="lw_video_unreadable">Impossible de lire cette vidéo.</string>
     <string name="lw_widget_updated">Widget actualisé</string>
     <string name="lw_widget_update_failed">Impossible d’actualiser ce widget. Consultez la note en dessous.</string>

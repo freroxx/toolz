@@ -5549,10 +5549,10 @@
     <string name="lw_name_required">이 위젯 이름</string>
     <string name="lw_untitled">제목 없음</string>
     <string name="lw_duration_ms">%1$d ms</string>
-    <string name="lw_leave_title">이 수입을 중지?</string>
-    <string name="lw_leave_body">Leaving now cancels 가져 오기 진행 중.</string>
+    <string name="lw_leave_title">이 가져오기를 계속할까요?</string>
+    <string name="lw_leave_body">가져오기는 백그라운드에서 계속 진행되며 이 화면을 떠나도 완료됩니다. 완성된 세트는 라이브러리에서 찾을 수 있습니다.</string>
     <string name="lw_leave_keep">감사합니다.</string>
-    <string name="lw_leave_anyway">자주 묻는 질문</string>
+    <string name="lw_leave_anyway">그래도 떠나기</string>
     <string name="lw_import_note_animation_truncated">첫 번째 %1$d 초만 유지되었습니다.</string>
     <plurals name="lw_preview_skipped">
         <item quantity="one">%1$d 프레임은 미리보기에로드 할 수 없습니다.</item>
@@ -5570,6 +5570,9 @@
     <string name="lw_import_cancelled">수입 취소.</string>
     <string name="lw_import_oom">그것을 가져올 것이다 충분한 기억. 더 짧은 비디오 또는 더 작은 사진을보십시오.</string>
     <string name="lw_import_failed">수입 실패</string>
+    <string name="lw_import_failed_detail">가져오기에 실패했습니다. 이 파일은 이 기기가 디코딩할 수 없는 형식을 사용했을 수 있습니다. 다른 클립, 더 짧은 구간 또는 낮은 품질을 시도해 보세요.</string>
+    <string name="lw_import_source_gone">그 파일을 더 이상 사용할 수 없습니다. 다시 선택하세요.</string>
+    <string name="lw_library_save_failed">Living Widgets 라이브러리를 저장할 수 없습니다. 저장 공간을 확보한 후 다시 시도하세요.</string>
     <string name="lw_video_unreadable">그 비디오를 읽지 못했습니다.</string>
     <string name="lw_widget_updated">업데이트</string>
     <string name="lw_widget_update_failed">그 위젯은 업데이트 할 수 없습니다. 아래 참고를 참조하십시오.</string>

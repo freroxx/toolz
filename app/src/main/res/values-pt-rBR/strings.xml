@@ -4837,10 +4837,10 @@
     <string name="lw_name_required">Dê um nome a este widget</string>
     <string name="lw_untitled">Sem título</string>
     <string name="lw_duration_ms">%1$d ms</string>
-    <string name="lw_leave_title">Parar esta importação?</string>
-    <string name="lw_leave_body">Se sair agora, a importação em andamento será cancelada.</string>
+    <string name="lw_leave_title">Manter esta importação?</string>
+    <string name="lw_leave_body">A importação continua em segundo plano e será concluída mesmo se você sair desta tela. O conjunto pronto estará na sua biblioteca.</string>
     <string name="lw_leave_keep">Continuar importando</string>
-    <string name="lw_leave_anyway">Sair e cancelar</string>
+    <string name="lw_leave_anyway">Sair mesmo assim</string>
     <string name="lw_import_note_animation_truncated">Apenas os primeiros %1$d segundos foram mantidos.</string>
     <plurals name="lw_preview_skipped">
         <item quantity="one">Não foi possível carregar %1$d quadro para a prévia</item>
@@ -4858,6 +4858,9 @@
     <string name="lw_import_cancelled">Importação cancelada.</string>
     <string name="lw_import_oom">Memória insuficiente para importar isso. Tente um vídeo mais curto ou uma foto menor.</string>
     <string name="lw_import_failed">Falha na importação</string>
+    <string name="lw_import_failed_detail">Falha na importação. Este arquivo pode usar um formato que este dispositivo não consegue decodificar. Tente outro clipe, um trecho menor ou qualidade menor.</string>
+    <string name="lw_import_source_gone">Esse arquivo não está mais disponível. Selecione-o novamente.</string>
+    <string name="lw_library_save_failed">Não foi possível salvar a biblioteca de Living Widgets. Libere espaço e tente novamente.</string>
     <string name="lw_video_unreadable">Não foi possível ler esse vídeo.</string>
     <string name="lw_widget_updated">Widget atualizado</string>
     <string name="lw_widget_update_failed">Não foi possível atualizar esse widget. Veja a observação abaixo.</string>

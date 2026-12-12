@@ -932,6 +932,10 @@
     <string name="st_Settings_GridDensity_Desc">Dense: 1×1 app tiles · Mixed: balanced · Large: 2×2 tiles</string>
     <string name="st_Settings_ToolNames_Title">Tool names on small tiles</string>
     <string name="st_Settings_ToolNames_Desc">Show labels under 1×1 tools. Long names scroll.</string>
+    <string name="st_Settings_AdaptiveTextFonts">Adaptive text fonts</string>
+    <string name="st_Settings_AdaptiveTextFonts_Desc">Follow your system font size. Turn off to let Toolz keep its own text sizes.</string>
+    <string name="st_Settings_AiWebSearch_Title">AI web search</string>
+    <string name="st_Settings_AiWebSearch_Desc">Let the AI assistant search the live web and cite sources. Queries and prompt text are sent to search engines when a message triggers a search.</string>
     <string name="st_Settings_RecentRows_Title">Recent tools rows</string>
     <string name="st_Settings_RecentRows_Desc_Single">Display %1$d row in Home &amp; Grid mode</string>
     <string name="st_Settings_RecentRows_Desc_Plural">Display %1$d rows in Home &amp; Grid mode</string>
@@ -5833,10 +5837,10 @@
     <string name="lw_name_required">Give this widget a name</string>
     <string name="lw_untitled">Untitled</string>
     <string name="lw_duration_ms">%1$d ms</string>
-    <string name="lw_leave_title">Stop this import?</string>
-    <string name="lw_leave_body">Leaving now cancels the import in progress.</string>
+    <string name="lw_leave_title">Keep this import running?</string>
+    <string name="lw_leave_body">The import continues in the background and will finish even if you leave this screen. You’ll find the finished set in your library.</string>
     <string name="lw_leave_keep">Keep importing</string>
-    <string name="lw_leave_anyway">Leave and cancel</string>
+    <string name="lw_leave_anyway">Leave anyway</string>
     <string name="lw_import_note_animation_truncated">Only the first %1$d seconds were kept.</string>
     <plurals name="lw_preview_skipped">
         <item quantity="one">%1$d frame couldn’t be loaded for the preview</item>
@@ -5854,6 +5858,9 @@
     <string name="lw_import_cancelled">Import cancelled.</string>
     <string name="lw_import_oom">Not enough memory to import that. Try a shorter video or a smaller photo.</string>
     <string name="lw_import_failed">Import failed</string>
+    <string name="lw_import_failed_detail">Import failed. This file may use a format this device can’t decode. Try another clip, a shorter section, or lower quality.</string>
+    <string name="lw_import_source_gone">That file is no longer available. Pick it again.</string>
+    <string name="lw_library_save_failed">Couldn’t save the Living Widgets library. Free some storage and try again.</string>
     <string name="lw_video_unreadable">Couldn’t read that video.</string>
     <string name="lw_widget_updated">Widget updated</string>
     <string name="lw_widget_update_failed">That widget couldn’t be updated. See the note under it.</string>

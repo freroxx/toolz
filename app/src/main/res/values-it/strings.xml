@@ -5549,10 +5549,10 @@
     <string name="lw_name_required">Dare a questo widget un nome</string>
     <string name="lw_untitled">Senza titolo</string>
     <string name="lw_duration_ms">%1$d ms</string>
-    <string name="lw_leave_title">Smettila di importare?</string>
-    <string name="lw_leave_body">Lasciando ora cancella l\'importazione in corso.</string>
+    <string name="lw_leave_title">Continuare questa importazione?</string>
+    <string name="lw_leave_body">L’importazione continua in background e verrà completata anche se lasci questa schermata. Il set completato sarà nella tua libreria.</string>
     <string name="lw_leave_keep">Continua a importare</string>
-    <string name="lw_leave_anyway">Lasciare e cancellare</string>
+    <string name="lw_leave_anyway">Lascia comunque</string>
     <string name="lw_import_note_animation_truncated">Sono stati mantenuti solo i primi secondi %1$d.</string>
     <plurals name="lw_preview_skipped">
         <item quantity="one">Il telaio %1$d non poteva essere caricato per l\'anteprima</item>
@@ -5570,6 +5570,9 @@
     <string name="lw_import_cancelled">Importazione annullata.</string>
     <string name="lw_import_oom">Non abbastanza memoria per importarlo. Prova un video più breve o una foto più piccola.</string>
     <string name="lw_import_failed">Importazione fallita</string>
+    <string name="lw_import_failed_detail">Importazione fallita. Questo file potrebbe usare un formato che questo dispositivo non riesce a decodificare. Prova un’altra clip, una sezione più breve o una qualità inferiore.</string>
+    <string name="lw_import_source_gone">Quel file non è più disponibile. Selezionalo di nuovo.</string>
+    <string name="lw_library_save_failed">Impossibile salvare la libreria Living Widgets. Libera spazio e riprova.</string>
     <string name="lw_video_unreadable">Non ho potuto leggere quel video.</string>
     <string name="lw_widget_updated">Widget aggiornato</string>
     <string name="lw_widget_update_failed">Quel widget non poteva essere aggiornato. Vedi la nota sotto.</string>
