@@ -20,19 +20,20 @@ package com.frerox.toolz.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
@@ -43,7 +44,7 @@ fun StaggeredEntrance(
     modifier: Modifier = Modifier,
     delayMillis: Long = 0,
     started: Boolean = true,
-    spatialOffset: IntOffset = IntOffset(0, 32),
+    spatialOffset: IntOffset = IntOffset(0, 20),
     enter: EnterTransition = fadeIn(
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -53,47 +54,27 @@ fun StaggeredEntrance(
     ) + slideInVertically(
         initialOffsetY = { spatialOffset.y },
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
+            dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMediumLow,
-        ),
-    ) + scaleIn(
-        initialScale = 0.92f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessLow,
         ),
     ),
     exit: ExitTransition = fadeOut(
-        animationSpec = spring(stiffness = Spring.StiffnessMedium)
-    ) + scaleOut(
-        targetScale = 0.96f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium)
+        animationSpec = tween(120, easing = FastOutSlowInEasing)
     ),
     content: @Composable () -> Unit,
 ) {
     val performanceMode = LocalPerformanceMode.current
-    // Hoisted above the performance branch: toggling performance mode must
-    // not remount this state, or the whole page replays its entrance.
-    val visibleState = remember { MutableTransitionState(false) }
-    if (performanceMode) {
-        LaunchedEffect(started) { if (started) visibleState.targetState = true }
-        Box(modifier = modifier) { content() }
-        return
-    }
-
+    var entered by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(started) {
         if (!started) return@LaunchedEffect
-        // Add a small initial delay for the first item to let the layout settle
-        if (index == 0) kotlinx.coroutines.delay(50)
-        if (delayMillis > 0) kotlinx.coroutines.delay(delayMillis)
-        visibleState.targetState = true
+        if (delayMillis > 0) delay(delayMillis)
+        entered = true
     }
-
     AnimatedVisibility(
-        visibleState = visibleState,
+        visible = performanceMode || (entered && started),
+        enter = if (performanceMode) EnterTransition.None else enter,
+        exit = if (performanceMode) ExitTransition.None else exit,
         modifier = modifier,
-        enter = enter,
-        exit = exit,
     ) {
         content()
     }

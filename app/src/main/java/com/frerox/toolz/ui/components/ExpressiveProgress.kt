@@ -19,6 +19,7 @@ package com.frerox.toolz.ui.components
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColor
 import androidx.compose.animation.animateColorAsState
@@ -39,6 +40,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -515,6 +517,35 @@ fun ExpressiveRefreshIndicator(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun ExpressiveContainedRefreshIndicator(
+    state: PullToRefreshState,
+    isRefreshing: Boolean,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+) {
+    val performanceMode = LocalPerformanceMode.current
+    PullToRefreshDefaults.IndicatorBox(
+        state = state, isRefreshing = isRefreshing,
+        modifier = modifier.size(48.dp),
+        containerColor = Color.Transparent,
+    ) {
+        Crossfade(targetState = isRefreshing, animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium), label = "containedRefresh") { refreshing ->
+            if (refreshing && !performanceMode) {
+                ExpressiveContainedLoadingIndicator(containerColor = containerColor, modifier = Modifier.drawWithContent {
+                    val p = state.distanceFraction
+                    if (p > 1f) rotate(-(p - 1f) * 180f) { this@drawWithContent.drawContent() } else drawContent()
+                })
+            } else if (refreshing) {
+                ExpressiveContainedLoadingIndicator(progress = { 1f }, containerColor = containerColor)
+            } else {
+                ExpressiveContainedLoadingIndicator(progress = { state.distanceFraction }, containerColor = containerColor)
+            }
+        }
+    }
+}
+
 /**
  * Contained loading indicator for modern boxed loading states.
  */
@@ -585,12 +616,12 @@ fun MorphingStatusPill(
     } else color
     val animatedBackground by androidx.compose.animation.animateColorAsState(
         targetValue = backgroundColor,
-        animationSpec = tween(300),
+        animationSpec = tween(260),
         label = "pillBg",
     )
     val animatedContent by androidx.compose.animation.animateColorAsState(
         targetValue = contentColor,
-        animationSpec = tween(300),
+        animationSpec = tween(260),
         label = "pillFg",
     )
 

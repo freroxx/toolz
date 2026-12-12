@@ -598,7 +598,7 @@ fun ExpressiveFilterChip(
         targetValue = when {
             performanceMode -> 1f
             isPressed -> 0.94f
-            selected -> 1.03f
+            selected -> 1.0f
             else -> 1f
         },
         animationSpec = if (performanceMode) tween(durationMillis = 90) else spring(

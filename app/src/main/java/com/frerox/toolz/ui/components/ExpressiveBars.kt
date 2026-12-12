@@ -18,10 +18,6 @@
 package com.frerox.toolz.ui.components
 
 import android.content.res.Configuration
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -128,19 +124,7 @@ fun ExpressiveTopAppBar(
         return
     }
 
-    val scaleTarget = if (performanceMode) {
-        1f
-    } else {
-        1.05f + (1.0f - 1.05f) * collapsedFraction
-    }
-    val titleScale by animateFloatAsState(
-        targetValue = scaleTarget,
-        animationSpec = if (performanceMode) tween(120) else spring(
-            dampingRatio = 0.85f,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "expressiveTopBarScale",
-    )
+    val titleScale = if (performanceMode) 1f else 1.05f - 0.05f * collapsedFraction
 
     val titleContent = @Composable {
         Column(

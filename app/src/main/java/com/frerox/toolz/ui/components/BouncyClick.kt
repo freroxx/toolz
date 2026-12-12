@@ -55,7 +55,7 @@ fun Modifier.bouncyClick(
     val scale by animateFloatAsState(
         targetValue = if (isPressed && enabled && !performanceMode) scaleDown else 1f,
         animationSpec = spring(
-            dampingRatio = 0.55f, // Delivers a clean, responsive overshoot bounce
+            dampingRatio = 0.6f, // Delivers a clean, responsive overshoot bounce
             stiffness = Spring.StiffnessMediumLow
         ),
         label = "M3ExpressiveBouncyScale"
