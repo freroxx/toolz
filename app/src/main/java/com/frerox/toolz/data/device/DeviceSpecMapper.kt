@@ -22,12 +22,26 @@ package com.frerox.toolz.data.device
  */
 object DeviceSpecMapper {
 
+    val SPEC_BRANDS: List<String> = listOf(
+        "All", "Samsung", "Apple", "Google", "Xiaomi", "OnePlus", "Nothing",
+        "Motorola", "Oppo", "Vivo", "Realme", "Honor", "Huawei", "Sony",
+        "Asus", "Infinix", "Tecno",
+    )
+
+    enum class KeyFactKind { DISPLAY, CHIPSET, BATTERY }
+
+    data class KeyFact(val kind: KeyFactKind, val value: String)
+
+    data class CompareRow(val key: String, val values: List<String>, val differs: Boolean)
+
+    data class CompareSection(val name: String, val rows: List<CompareRow>)
+
     /**
      * Cleans a specification label (key).
      */
     fun sanitizeLabel(label: String?): String {
         if (label == null || label.isBlank()) return "Detail"
-        
+
         return label.replace("\u00A0", " ")
             .trim()
             .removeSuffix(":")
@@ -72,23 +86,23 @@ object DeviceSpecMapper {
      */
     fun mapResponse(response: DeviceSpecResponse, isFromCache: Boolean = false): DeviceSpecUiModel {
         val specs = response.specifications
-        
+
         // Extract common quick specs from the map
         val quickSpecs = mutableListOf<QuickSpecItem>()
-        
+
         val display = specs["Display"]
-        display?.get("Size")?.let { quickSpecs.add(QuickSpecItem("Display", it)) }
-        
+        display?.get("Size")?.let { quickSpecs.add(QuickSpecItem("Display", sanitizeValue(it))) }
+
         val platform = specs["Platform"]
-        platform?.get("Chipset")?.let { quickSpecs.add(QuickSpecItem("Chipset", it)) }
-        platform?.get("CPU")?.let { quickSpecs.add(QuickSpecItem("CPU", it)) }
-        platform?.get("GPU")?.let { quickSpecs.add(QuickSpecItem("GPU", it)) }
+        platform?.get("Chipset")?.let { quickSpecs.add(QuickSpecItem("Chipset", sanitizeValue(it))) }
+        platform?.get("CPU")?.let { quickSpecs.add(QuickSpecItem("CPU", sanitizeValue(it))) }
+        platform?.get("GPU")?.let { quickSpecs.add(QuickSpecItem("GPU", sanitizeValue(it))) }
 
         val memory = specs["Memory"]
-        memory?.get("Internal")?.let { quickSpecs.add(QuickSpecItem("Memory", it)) }
+        memory?.get("Internal")?.let { quickSpecs.add(QuickSpecItem("Memory", sanitizeValue(it))) }
 
         val battery = specs["Battery"]
-        battery?.get("Type")?.let { quickSpecs.add(QuickSpecItem("Battery", it)) }
+        battery?.get("Type")?.let { quickSpecs.add(QuickSpecItem("Battery", sanitizeValue(it))) }
 
         // Map all categories
         val categories = specs.map { (catName, items) ->
@@ -116,4 +130,105 @@ object DeviceSpecMapper {
             isFromCache = isFromCache
         )
     }
+
+    fun keyFacts(specifications: Map<String, Map<String, String>>): List<KeyFact> {
+        val facts = mutableListOf<KeyFact>()
+
+        val displayRaw = specifications["Display"]?.get("Size")
+            ?: specifications["Display"]?.get("Type")
+            ?: ""
+        if (displayRaw.isNotBlank()) {
+            val value = displayRaw.split(",").firstOrNull().orEmpty().trim().take(30)
+            if (value.isNotEmpty()) facts.add(KeyFact(KeyFactKind.DISPLAY, value))
+        }
+
+        val chipsetRaw = specifications["Platform"]?.get("Chipset")
+            ?: specifications["Platform"]?.get("CPU")
+            ?: ""
+        if (chipsetRaw.isNotBlank()) {
+            val value = chipsetRaw.split(",").firstOrNull().orEmpty().trim().take(36)
+            if (value.isNotEmpty()) facts.add(KeyFact(KeyFactKind.CHIPSET, value))
+        }
+
+        val batteryRaw = specifications["Battery"]?.get("Type") ?: ""
+        if (batteryRaw.isNotBlank()) {
+            val match = Regex("""(\d[\d\s,]*)\s*mAh""", RegexOption.IGNORE_CASE).find(batteryRaw)
+            val value = if (match != null) {
+                match.groupValues[1].replace(Regex("\\s+"), "") + " mAh"
+            } else {
+                batteryRaw.split(",").firstOrNull().orEmpty().trim().take(24)
+            }
+            if (value.isNotBlank()) facts.add(KeyFact(KeyFactKind.BATTERY, value))
+        }
+
+        return facts.filter {
+            it.value.isNotBlank() && !it.value.equals("Not listed", ignoreCase = true)
+        }
+    }
+
+    fun brandOf(name: String): String? {
+        val match = Regex(
+            """^(samsung|apple|google|xiaomi|redmi|poco|oneplus|nothing|motorola|oppo|vivo|realme|honor|huawei|sony|asus|infinix|tecno|nokia|lenovo|lg)""",
+            RegexOption.IGNORE_CASE,
+        ).find(name.trim()) ?: return null
+        val matched = match.groupValues[1].lowercase()
+        return when (matched) {
+            "redmi", "poco" -> "Xiaomi"
+            "oneplus" -> "OnePlus"
+            else -> matched.replaceFirstChar { it.uppercaseChar() }
+        }
+    }
+
+    fun buildCompareRows(payloads: List<DeviceSpecResponse>): List<CompareSection> {
+        // section name -> (key -> per-device values), both first-seen ordered.
+        val sections = LinkedHashMap<String, LinkedHashMap<String, MutableList<String>>>()
+
+        payloads.forEachIndexed { index, payload ->
+            for ((sectionName, items) in payload.specifications) {
+                val section = sections.getOrPut(sectionName) { LinkedHashMap() }
+                for ((key, rawValue) in items) {
+                    val values = section.getOrPut(key) {
+                        MutableList(index) { "Not listed" }
+                    }
+                    while (values.size <= index) values.add("Not listed")
+                    val trimmed = rawValue.trim()
+                    values[index] = trimmed.ifBlank { "Not listed" }
+                }
+            }
+        }
+
+        return sections.map { (sectionName, rows) ->
+            CompareSection(
+                name = sectionName,
+                rows = rows.map { (key, values) ->
+                    val padded = values.toMutableList().also { list ->
+                        while (list.size < payloads.size) list.add("Not listed")
+                    }
+                    CompareRow(
+                        key = key,
+                        values = padded.toList(),
+                        differs = padded.map { it.trim().lowercase() }.toSet().size > 1,
+                    )
+                },
+            )
+        }
+    }
 }
+
+typealias KeyFactKind = DeviceSpecMapper.KeyFactKind
+
+typealias KeyFact = DeviceSpecMapper.KeyFact
+
+typealias CompareRow = DeviceSpecMapper.CompareRow
+
+typealias CompareSection = DeviceSpecMapper.CompareSection
+
+val SPEC_BRANDS: List<String> = DeviceSpecMapper.SPEC_BRANDS
+
+fun keyFacts(specifications: Map<String, Map<String, String>>): List<DeviceSpecMapper.KeyFact> =
+    DeviceSpecMapper.keyFacts(specifications)
+
+fun brandOf(name: String): String? = DeviceSpecMapper.brandOf(name)
+
+fun buildCompareRows(payloads: List<DeviceSpecResponse>): List<DeviceSpecMapper.CompareSection> =
+    DeviceSpecMapper.buildCompareRows(payloads)

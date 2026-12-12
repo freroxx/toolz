@@ -154,7 +154,7 @@ class LoadingViewModel @Inject constructor(
             // ── Stage 3.5: Prefetch Device Specs & Image ────
             try {
                 _loadingMessage.value = "SYNCING DEVICE CATALOG"
-                val query = Build.MODEL.trim().ifBlank { Build.DEVICE.trim() }.ifBlank { "Unknown" }
+                val query = com.frerox.toolz.data.device.DeviceModelQuery.bestQuery(Build.BRAND, Build.MODEL, Build.DEVICE)
                 val result = specsRepository.getDeviceSpecs(query)
                 result.onSuccess { (response, _) ->
                     if (response.image.isNotBlank()) {

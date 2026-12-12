@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.data.device
 
+import kotlinx.serialization.json.JsonObject
 import retrofit2.http.GET
 import retrofit2.http.Query
 
@@ -24,5 +25,22 @@ interface DeviceSpecsApi {
     @GET("api/specs")
     suspend fun getDeviceSpecs(
         @Query("model") model: String,
+        @Query("refresh") refresh: String? = null,
     ): DeviceSpecResponse
+
+    @GET("api/spec")
+    suspend fun getCatalog(
+        @Query("q") query: String? = null,
+        @Query("brand") brand: String? = null,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int,
+        @Query("indexOffset") indexOffset: Int? = null,
+        @Query("indexLimit") indexLimit: Int? = null,
+    ): CatalogResponse
+
+    @GET("api/devicebot")
+    suspend fun getById(@Query("id") id: String): DeviceSpecResponse
+
+    @GET("api/devicebot")
+    suspend fun getByQueryJson(@Query("q") q: String): JsonObject
 }

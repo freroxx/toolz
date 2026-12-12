@@ -28,8 +28,48 @@ data class DeviceSpecResponse(
     @SerialName("source_url") val sourceUrl: String = "",
     @SerialName("image") val image: String = "",
     @SerialName("img") val img: String = "", // Legacy support for old cache entries
-    @SerialName("specifications") val specifications: Map<String, Map<String, String>> = emptyMap()
+    @SerialName("specifications") val specifications: Map<String, Map<String, String>> = emptyMap(),
+    @SerialName("cached") val cached: Boolean? = null,
+    @SerialName("timing_ms") val timingMs: Long? = null,
 )
+
+@Serializable
+data class CatalogResponse(
+    val totalInRedis: Int = 0,
+    val count: Int = 0,
+    val total: Int = 0,
+    val offset: Int = 0,
+    val limit: Int = 0,
+    val query: String = "",
+    val autoEnriched: Boolean = false,
+    val indexTotal: Int? = null,
+    val devices: List<DeviceSpecResponse> = emptyList(),
+    val indexDevices: List<IndexDeviceEntry> = emptyList(),
+)
+
+@Serializable
+data class IndexDeviceEntry(
+    val devId: String = "",
+    val name: String = "",
+    val model: String = "",
+    val image: String = "",
+    @SerialName("sourceUrl") val sourceUrl: String = "",
+    val enriched: Boolean = false,
+)
+
+@Serializable
+data class SpecSuggestion(
+    val name: String = "",
+    val model: String = "",
+    @SerialName("source_url") val sourceUrl: String = "",
+    val image: String = "",
+)
+
+sealed interface SpecLookup {
+    data class Found(val payload: DeviceSpecResponse) : SpecLookup
+    data class Suggestions(val items: List<SpecSuggestion>) : SpecLookup
+    data class Failed(val message: String?) : SpecLookup
+}
 
 // UI-friendly models derived from the raw response
 data class DeviceSpecUiModel(

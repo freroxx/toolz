@@ -35,4 +35,10 @@ interface DeviceSpecsDao {
 
     @Query("DELETE FROM device_specs_cache WHERE timestamp < :expirationTime")
     suspend fun deleteOldSpecs(expirationTime: Long)
+
+    @Query("DELETE FROM device_specs_cache WHERE `query` = :query")
+    suspend fun deleteByQuery(query: String)
+
+    @Query("DELETE FROM device_specs_cache WHERE timestamp < :beforeMs")
+    suspend fun deleteOlderThan(beforeMs: Long)
 }
