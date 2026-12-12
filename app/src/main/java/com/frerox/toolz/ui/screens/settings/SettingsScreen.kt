@@ -76,6 +76,17 @@ import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
 import com.frerox.toolz.ui.liquidglass.GlassCard
 import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
+import com.frerox.toolz.data.settings.SettingsRepository
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface SettingsRepositoryEntryPoint {
+    fun settingsRepository(): SettingsRepository
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,6 +107,13 @@ fun SettingsScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val settingsRepository = remember(context.applicationContext) {
+        EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            SettingsRepositoryEntryPoint::class.java,
+        ).settingsRepository()
+    }
+    val adaptiveTextFonts by settingsRepository.adaptiveTextFonts.collectAsState(initial = true)
 
     val stepGoal by viewModel.stepGoal.collectAsState(initial = 10000)
     val skinPresetId by viewModel.appIconPresetId.collectAsState(initial = "grape-haze")
@@ -540,6 +558,16 @@ fun SettingsScreen(
                                         onCheckedChange = { viewModel.setAiSearchChatEnabled(it) }
                                     )
                                 }
+                                if (matches(searchQuery, "ai", "search", "web", "live", "sources")) {
+                                    SettingsToggleItem(
+                                        title = stringResource(R.string.st_Settings_AiWebSearch_Title),
+                                        subtitle = stringResource(R.string.st_Settings_AiWebSearch_Desc),
+                                        icon = Icons.Rounded.Public,
+                                        checked = aiSearchEnabled,
+                                        onCheckedChange = { viewModel.setAiSearchEnabled(it) },
+                                        enabled = !offlineModeEnabled
+                                    )
+                                }
                                 if (matches(searchQuery, "ai", "clipboard", "monitoring", "summarize", "smart")) {
                                     val aiMonitoring by viewModel.aiClipboardMonitoringEnabled.collectAsState(initial = false)
                                     val clipboardAi by viewModel.clipboardAiEnabled.collectAsState(initial = true)
@@ -603,6 +631,7 @@ fun SettingsScreen(
                             "focus", "fill", "hud", "tools", "rows", "interaction", "stats", "battery",
                             "storage", "info", "vibration", "haptic", "intensity", "feedback", "tuner",
                             "offline", "online", "popup", "transition", "banner",
+                            "font", "text", "adaptive", "size", "scale",
                         )
                     ) StaggeredEntrance(index = 3) {
                         SettingsExpandableSection(
@@ -612,11 +641,11 @@ fun SettingsScreen(
                             onExpandToggle = { expandedSection = if (expandedSection == "INTERACTION") null else "INTERACTION" }
                         ) {
                             // ── Home & Grid ──
-                            if (matches(searchQuery, "home", "layout", "view", "dashboard", "style", "grid", "density", "tools", "names", "labels", "recent", "quick notes", "rows", "stats", "battery", "storage", "info")) {
+                            if (matches(searchQuery, "home", "layout", "view", "dashboard", "style", "grid", "density", "tools", "names", "labels", "recent", "quick notes", "rows", "stats", "battery", "storage", "info", "font", "text", "adaptive", "size", "scale")) {
                                 HudGroupHeader(stringResource(R.string.st_Settings_Home_Group))
                             }
 
-                            if (matches(searchQuery, "home", "layout", "view", "dashboard", "style", "grid", "density", "tools", "names", "labels")) {
+                            if (matches(searchQuery, "home", "layout", "view", "dashboard", "style", "grid", "density", "tools", "names", "labels", "font", "text", "adaptive", "size", "scale")) {
                                 SettingsItem(
                                     title = stringResource(R.string.st_Settings_GridDensity_Title),
                                     subtitle = stringResource(R.string.st_Settings_GridDensity_Desc),
@@ -663,6 +692,14 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.TextFields,
                                     checked = dashboardShowToolLabels,
                                     onCheckedChange = { viewModel.setDashboardShowToolLabels(it) }
+                                )
+
+                                SettingsToggleItem(
+                                    title = stringResource(R.string.st_Settings_AdaptiveTextFonts),
+                                    subtitle = stringResource(R.string.st_Settings_AdaptiveTextFonts_Desc),
+                                    icon = Icons.Rounded.TextFields,
+                                    checked = adaptiveTextFonts,
+                                    onCheckedChange = { scope.launch { settingsRepository.setAdaptiveTextFonts(it) } }
                                 )
                             }
 

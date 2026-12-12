@@ -56,9 +56,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -422,6 +424,7 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
             val liquidGlassBlurRadius by settingsRepository.liquidGlassBlurRadius.collectAsState(initial = 8f)
             val liquidGlassTintAlpha by settingsRepository.liquidGlassTintAlpha.collectAsState(initial = 0.25f)
             val liquidGlassRefraction by settingsRepository.liquidGlassRefraction.collectAsState(initial = 24f)
+            val adaptiveTextFonts by settingsRepository.adaptiveTextFonts.collectAsState(initial = true)
 
             // Post-crash recovery: FastReportStore writes a snapshot from the
             // uncaught handler; on the next launch we offer to turn it into a
@@ -540,6 +543,10 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
                 SideEffect { blurSupported = false }
             }
 
+            val systemDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(systemDensity.density, if (adaptiveTextFonts) systemDensity.fontScale else 1f)
+            ) {
             ToolzTheme(
                 darkTheme = isDark,
                 dynamicColor = dynamicColor,
@@ -737,6 +744,7 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
                     }
                 }
                 }
+            }
             }
         }
 
@@ -1804,7 +1812,9 @@ fun ToolzNavHost(
             )
         ) {
             AiAssistantScreen(
-                onNavigateToBrowser = { url -> navController.navigate(Screen.Browser.createRoute(url)) },
+                onNavigateToBrowser = { url ->
+                    navController.navigate(Screen.Browser.createRoute(url)) { launchSingleTop = true }
+                },
                 onNavigateToSettings = { navController.navigate(Screen.AiSettings.route) },
                 onBack = { toolOnBack() }
             )
@@ -1821,7 +1831,9 @@ fun ToolzNavHost(
             }
             AiSettingsScreen(
                 viewModel = aiViewModel,
-                onNavigateToBrowser = { url -> navController.navigate(Screen.Browser.createRoute(url)) },
+                onNavigateToBrowser = { url ->
+                    navController.navigate(Screen.Browser.createRoute(url)) { launchSingleTop = true }
+                },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -1848,7 +1860,7 @@ fun ToolzNavHost(
                     } else if (url == Screen.SitePermissions.route) {
                         navController.navigate(Screen.SitePermissions.route)
                     } else {
-                        navController.navigate(Screen.Browser.createRoute(url))
+                        navController.navigate(Screen.Browser.createRoute(url)) { launchSingleTop = true }
                     }
                 },
                 onManageTabs = { navController.navigate(Screen.TabManagement.route) }

@@ -372,6 +372,7 @@ class SettingsViewModel @Inject constructor(
 
     fun setConverterCustomOutputPath(path: String?) = viewModelScope.launch { repository.setConverterCustomOutputPath(path) }
     fun setAiSearchChatEnabled(enabled: Boolean) = viewModelScope.launch { repository.setAiSearchChatEnabled(enabled) }
+    fun setAiSearchEnabled(enabled: Boolean) = viewModelScope.launch { repository.setAiSearchEnabled(enabled) }
 
     fun clearDeviceInfoCache() = viewModelScope.launch {
         deviceSpecsRepository.clearCache()

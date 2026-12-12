@@ -52,6 +52,7 @@ class OnboardingViewModel @Inject constructor(
         val dynamicColor: Boolean = true,
         val backgroundGradient: Boolean = true,
         val liquidGlassEnabled: Boolean = false,
+        val adaptiveTextFonts: Boolean = true,
         val performanceMode: Boolean = false,
         val groqApiKey: String = "",
         val notificationsEnabled: Boolean = true,
@@ -112,6 +113,7 @@ class OnboardingViewModel @Inject constructor(
     }
     fun updateGradient(enabled: Boolean) = _uiState.update { it.copy(backgroundGradient = enabled) }
     fun updateLiquidGlass(enabled: Boolean) = _uiState.update { it.copy(liquidGlassEnabled = enabled) }
+    fun updateAdaptiveTextFonts(enabled: Boolean) = _uiState.update { it.copy(adaptiveTextFonts = enabled) }
     fun updatePerformanceMode(enabled: Boolean) = _uiState.update { it.copy(performanceMode = enabled) }
     fun updateGroqKey(key: String) = _uiState.update { it.copy(groqApiKey = key) }
     fun updateNotifications(enabled: Boolean) = _uiState.update { it.copy(notificationsEnabled = enabled) }
@@ -172,6 +174,7 @@ class OnboardingViewModel @Inject constructor(
                 settingsRepository.setDynamicColor(s.dynamicColor)
                 settingsRepository.setBackgroundGradientEnabled(s.backgroundGradient)
                 settingsRepository.setLiquidGlassModeEnabled(s.liquidGlassEnabled)
+                settingsRepository.setAdaptiveTextFonts(s.adaptiveTextFonts)
                 settingsRepository.setPerformanceMode(s.performanceMode)
                 settingsRepository.setNotificationsEnabled(s.notificationsEnabled)
                 settingsRepository.setBackgroundNotificationsEnabled(s.backgroundNotificationsEnabled)

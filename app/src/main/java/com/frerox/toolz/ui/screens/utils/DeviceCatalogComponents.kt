@@ -284,7 +284,7 @@ internal fun HeroFactsStrip(facts: List<Pair<String, String>>, modifier: Modifie
                 Text(
                     text = value,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
@@ -570,6 +570,7 @@ internal fun DetailView(
     modifier: Modifier = Modifier,
 ) {
     val performanceMode = LocalPerformanceMode.current
+    val fontScale = LocalDensity.current.fontScale
     val uiModel = remember(payload) { DeviceSpecMapper.mapResponse(payload, false) }
     val categories = remember(uiModel) {
         uiModel.categories.sortedBy { category ->
@@ -662,7 +663,7 @@ internal fun DetailView(
                 start = 16.dp,
                 end = 16.dp,
                 top = 12.dp,
-                bottom = 96.dp,
+                bottom = if (fontScale > 1.15f) 148.dp else 96.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -808,46 +809,93 @@ internal fun DetailFooterPill(
     onOpenGsmarena: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val fontScale = LocalDensity.current.fontScale
+    val pillShape = if (fontScale > 1.15f) MaterialTheme.shapes.extraLarge else CircleShape
     Surface(
-        shape = CircleShape,
+        shape = pillShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 3.dp,
         shadowElevation = 6.dp,
         modifier = modifier
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .navigationBarsPadding()
-            .liquidGlassEffect(shape = CircleShape, refractionFactor = 0.7f)
+            .liquidGlassEffect(shape = pillShape, refractionFactor = 0.7f)
             .fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.padding(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ToolzExpressiveButton(
-                onClick = onToggleCompare,
-                enabled = inCompare || !compareFull,
-                modifier = Modifier.weight(1f),
+        if (fontScale > 1.15f) {
+            Column(
+                modifier = Modifier.padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = stringResource(
-                        when {
-                            inCompare -> R.string.st_Device2_RemoveFromCompareShort
-                            compareFull -> R.string.st_Device2_CompareFullCount
-                            else -> R.string.st_Device2_AddToCompareShort
-                        },
-                    ),
-                )
-            }
-            if (showGsmarena) {
-                ToolzOutlinedExpressiveButton(onClick = onOpenGsmarena) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+                ToolzExpressiveButton(
+                    onClick = onToggleCompare,
+                    enabled = inCompare || !compareFull,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(
+                            when {
+                                inCompare -> R.string.st_Device2_RemoveFromCompareShort
+                                compareFull -> R.string.st_Device2_CompareFullCount
+                                else -> R.string.st_Device2_AddToCompareShort
+                            },
+                        ),
+                        maxLines = 1,
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.st_Device2_ViewOnGsmarena))
+                }
+                if (showGsmarena) {
+                    ToolzOutlinedExpressiveButton(
+                        onClick = onOpenGsmarena,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.st_Device2_ViewOnGsmarena),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ToolzExpressiveButton(
+                    onClick = onToggleCompare,
+                    enabled = inCompare || !compareFull,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = stringResource(
+                            when {
+                                inCompare -> R.string.st_Device2_RemoveFromCompareShort
+                                compareFull -> R.string.st_Device2_CompareFullCount
+                                else -> R.string.st_Device2_AddToCompareShort
+                            },
+                        ),
+                        maxLines = 1,
+                    )
+                }
+                if (showGsmarena) {
+                    ToolzOutlinedExpressiveButton(onClick = onOpenGsmarena) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.st_Device2_ViewOnGsmarena),
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -1008,17 +1056,23 @@ internal fun CompareTray(
                             text = "${compare.size}/3",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.semantics(mergeDescendants = true) {
                                 contentDescription = compareCountDescription
                             },
                         )
                         Spacer(Modifier.weight(1f))
-                        ToolzExpressiveTextButton(onClick = onClear) {
+                        ToolzExpressiveTextButton(
+                            onClick = onClear,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
                             Text(stringResource(R.string.st_Device2_Clear))
                         }
                         ToolzExpressiveButton(
                             onClick = onCompare,
                             enabled = compare.size >= 2,
+                            modifier = Modifier.heightIn(min = 48.dp),
                         ) {
                             Text(
                                 stringResource(
@@ -1498,7 +1552,7 @@ internal fun CompareView(
                                                 Box(
                                                     modifier = Modifier
                                                         .width(156.dp)
-                                                        .height(182.dp)
+                                                        .heightIn(min = 182.dp)
                                                         .padding(8.dp),
                                                 ) {
                                                     val removeDescription = stringResource(
@@ -1524,7 +1578,7 @@ internal fun CompareView(
                                                             overflow = TextOverflow.Ellipsis,
                                                         )
                                                         Spacer(Modifier.height(2.dp))
-                                                        Box(modifier = Modifier.height(16.dp)) {
+                                                        Box(modifier = Modifier.heightIn(min = 16.dp)) {
                                                             DeviceSpecMapper.brandOf(payloadName)
                                                                 ?.let { brand ->
                                                                     Text(

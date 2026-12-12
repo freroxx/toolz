@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -136,6 +137,7 @@ fun BatteryGauge(
     modifier: Modifier = Modifier,
 ) {
     val performanceMode = LocalPerformanceMode.current
+    val fontScale = LocalDensity.current.fontScale
     val colorScheme = MaterialTheme.colorScheme
     var lastLevel by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(level) { lastLevel = level }
@@ -205,7 +207,11 @@ fun BatteryGauge(
         if (level != null) {
             Text(
                 text = "$displayedInt%",
-                style = MaterialTheme.typography.displaySmall.copy(
+                style = (if (fontScale > 1.2f) {
+                    MaterialTheme.typography.headlineMedium
+                } else {
+                    MaterialTheme.typography.displaySmall
+                }).copy(
                     fontFeatureSettings = "tnum",
                 ),
                 color = colorScheme.onSurface,
@@ -215,8 +221,14 @@ fun BatteryGauge(
         } else {
             Text(
                 text = "—",
-                style = MaterialTheme.typography.displaySmall,
+                style = if (fontScale > 1.2f) {
+                    MaterialTheme.typography.headlineSmall
+                } else {
+                    MaterialTheme.typography.displaySmall
+                },
                 color = colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }

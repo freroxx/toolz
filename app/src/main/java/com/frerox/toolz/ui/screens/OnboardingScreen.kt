@@ -127,6 +127,7 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.Wifi
@@ -410,11 +411,13 @@ fun OnboardingScreen(
                                 dynamicColor = uiState.dynamicColor,
                                 gradient = uiState.backgroundGradient,
                                 liquidGlassEnabled = uiState.liquidGlassEnabled,
+                                adaptiveTextFonts = uiState.adaptiveTextFonts,
                                 onNameChange = viewModel::updateName,
                                 onThemeChange = viewModel::updateTheme,
                                 onDynamicColorChange = viewModel::updateDynamicColor,
                                 onGradientChange = viewModel::updateGradient,
                                 onLiquidGlassChange = viewModel::updateLiquidGlass,
+                                onAdaptiveTextFontsChange = viewModel::updateAdaptiveTextFonts,
                                 onNext = goNext,
                                 started = isActivePage
                             )
@@ -920,11 +923,13 @@ fun PersonaStep(
     dynamicColor: Boolean,
     gradient: Boolean,
     liquidGlassEnabled: Boolean,
+    adaptiveTextFonts: Boolean,
     onNameChange: (String) -> Unit,
     onThemeChange: (String) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onGradientChange: (Boolean) -> Unit,
     onLiquidGlassChange: (Boolean) -> Unit,
+    onAdaptiveTextFontsChange: (Boolean) -> Unit,
     onNext: () -> Unit,
     started: Boolean = true
 ) {
@@ -1025,6 +1030,14 @@ fun PersonaStep(
                             )
                         }
                     }
+                    Spacer(Modifier.height(10.dp))
+                    OnboardingToggleExpressive(
+                        title = stringResource(R.string.st_Settings_AdaptiveTextFonts),
+                        desc = stringResource(R.string.st_Settings_AdaptiveTextFonts_Desc),
+                        icon = Icons.Rounded.TextFields,
+                        checked = adaptiveTextFonts,
+                        onCheckedChange = onAdaptiveTextFontsChange
+                    )
                 }
             }
         }
@@ -2261,11 +2274,13 @@ fun PersonaStepPreview() {
             dynamicColor = true,
             gradient = true,
             liquidGlassEnabled = false,
+            adaptiveTextFonts = true,
             onNameChange = {},
             onThemeChange = {},
             onDynamicColorChange = {},
             onGradientChange = {},
             onLiquidGlassChange = {},
+            onAdaptiveTextFontsChange = {},
             onNext = {}
         )
     }

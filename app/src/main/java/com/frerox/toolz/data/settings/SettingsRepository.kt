@@ -49,6 +49,7 @@ data class PurgeShotThemeSnapshot(
     val hapticIntensity: Float = 0.5f,
     val showTopAppBarDescriptions: Boolean = false,
     val liquidGlassModeEnabled: Boolean = false,
+    val adaptiveTextFonts: Boolean = true,
 )
 
 @Singleton
@@ -500,6 +501,9 @@ class SettingsRepository @Inject constructor(
     private val PERFORMANCE_MODE = booleanPreferencesKey("performance_mode")
     private val SHOW_TOP_APP_BAR_DESCRIPTIONS = booleanPreferencesKey("show_top_app_bar_descriptions")
 
+    // Adaptive text fonts — ON (default) respects system font scale; OFF forces 1.0
+    private val ADAPTIVE_TEXT_FONTS = booleanPreferencesKey("adaptive_text_fonts")
+
     // Step Counter Toggle
     private val STEP_COUNTER_ENABLED = booleanPreferencesKey("step_counter_enabled")
     private val STEP_HISTORY_RETENTION = stringPreferencesKey("step_history_retention")
@@ -910,6 +914,7 @@ class SettingsRepository @Inject constructor(
             hapticIntensity = prefs[HAPTIC_INTENSITY] ?: 0.5f,
             showTopAppBarDescriptions = prefs[SHOW_TOP_APP_BAR_DESCRIPTIONS] ?: false,
             liquidGlassModeEnabled = prefs[LIQUID_GLASS_MODE] ?: false,
+            adaptiveTextFonts = prefs[ADAPTIVE_TEXT_FONTS] ?: true,
         )
     }
     // App Skin flows
@@ -1160,6 +1165,7 @@ class SettingsRepository @Inject constructor(
 
     val performanceMode: Flow<Boolean> = dataStore.data.map { it[PERFORMANCE_MODE] ?: false }
     val showTopAppBarDescriptions: Flow<Boolean> = dataStore.data.map { it[SHOW_TOP_APP_BAR_DESCRIPTIONS] ?: false }
+    val adaptiveTextFonts: Flow<Boolean> = dataStore.data.map { it[ADAPTIVE_TEXT_FONTS] ?: true }
 
     val stepCounterEnabled: Flow<Boolean> = dataStore.data.map { it[STEP_COUNTER_ENABLED] ?: false }
     val stepHistoryRetention: Flow<String> = dataStore.data.map { it[STEP_HISTORY_RETENTION] ?: "Forever" }
@@ -1912,6 +1918,7 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setPerformanceMode(enabled: Boolean) { dataStore.edit { it[PERFORMANCE_MODE] = enabled } }
     suspend fun setShowTopAppBarDescriptions(enabled: Boolean) { dataStore.edit { it[SHOW_TOP_APP_BAR_DESCRIPTIONS] = enabled } }
+    suspend fun setAdaptiveTextFonts(enabled: Boolean) { dataStore.edit { it[ADAPTIVE_TEXT_FONTS] = enabled } }
 
     // ── Liquid Glass mode ───────────────────────────────────────────────────
     private val LIQUID_GLASS_MODE = booleanPreferencesKey("liquid_glass_mode_enabled")

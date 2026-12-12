@@ -45,6 +45,7 @@ fun Modifier.bouncyClick(
     onClick: (() -> Unit)? = null
 ) = composed {
     val performanceMode = LocalPerformanceMode.current
+    val reducedMotion = com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled()
     val hapticFeedback = rememberToolzHapticFeedback()
 
     // Unified interaction tracking system
@@ -53,7 +54,7 @@ fun Modifier.bouncyClick(
 
     // Premium M3 Expressive Elastic Physics
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !performanceMode) scaleDown else 1f,
+        targetValue = if (isPressed && enabled && !performanceMode && !reducedMotion) scaleDown else 1f,
         animationSpec = spring(
             dampingRatio = 0.6f, // Delivers a clean, responsive overshoot bounce
             stiffness = Spring.StiffnessMediumLow
