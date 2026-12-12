@@ -61,11 +61,9 @@ enum class DeviceInfoTab { MY_DEVICE, CATALOG }
 enum class EnrichState { NOT_LOADED, LOADING, FAILED }
 
 sealed interface CatalogRow {
-    data class Enriched(val payload: DeviceSpecResponse) : CatalogRow
-    data class Index(
-        val entry: IndexDeviceEntry,
-        val enrichState: EnrichState = EnrichState.NOT_LOADED,
-    ) : CatalogRow
+    val stableKey: String
+    data class Enriched(val payload: DeviceSpecResponse, override val stableKey: String = "e:" + deviceIdentity(payload)) : CatalogRow
+    data class Index(val entry: IndexDeviceEntry, val enrichState: EnrichState = EnrichState.NOT_LOADED, override val stableKey: String = "i:" + entry.devId) : CatalogRow
 }
 
 data class DeviceInfoUiState(
@@ -96,6 +94,11 @@ data class DeviceInfoUiState(
     val compareQuery: String = "",
     val compareResults: List<DeviceSpecResponse> = emptyList(),
     val isSandboxed: Boolean = false,
+    val sensorsExpanded: Boolean = false,
+    val compareDifferencesOnly: Boolean = false,
+    val compareSearchExpanded: Boolean = false,
+    val isCompareSearching: Boolean = false,
+    val highlightedSection: String? = null,
 )
 
 /** Stable identity shared by catalog de-duplication and the compare tray. */
@@ -220,6 +223,11 @@ class DeviceInfoViewModel @Inject constructor(
                 compareResults = emptyList(),
                 compareQuery = "",
                 showCompare = false,
+                sensorsExpanded = false,
+                compareDifferencesOnly = false,
+                compareSearchExpanded = false,
+                isCompareSearching = false,
+                highlightedSection = null,
             )
         }
         android.util.Log.w("DevSpoof", "Device sandbox active — spec API skipped")
@@ -384,21 +392,62 @@ class DeviceInfoViewModel @Inject constructor(
         queryDebounceJob = viewModelScope.launch {
             delay(400)
             if (isInvalidQuery(_uiState.value.query)) {
-                catalogJob?.cancel()
-                resetPaging()
-                _uiState.update {
-                    it.copy(
-                        invalidQuery = true,
-                        rows = emptyList(),
-                        isCatalogLoading = false,
-                        isLoadingMore = false,
-                        catalogError = null,
-                        endReached = true,
-                    )
-                }
+                applyInvalidQuery()
             } else {
                 loadCatalog(reset = true)
             }
+        }
+    }
+
+    fun submitQuery() {
+        queryDebounceJob?.cancel()
+        if (isInvalidQuery(_uiState.value.query)) {
+            applyInvalidQuery()
+        } else {
+            loadCatalog(reset = true)
+        }
+    }
+
+    private fun applyInvalidQuery() {
+        catalogJob?.cancel()
+        resetPaging()
+        _uiState.update {
+            it.copy(
+                invalidQuery = true,
+                rows = emptyList(),
+                isCatalogLoading = false,
+                isLoadingMore = false,
+                catalogError = null,
+                endReached = true,
+            )
+        }
+    }
+
+    fun setSensorsExpanded(expanded: Boolean) {
+        _uiState.update { it.copy(sensorsExpanded = expanded) }
+    }
+
+    fun setCompareDifferencesOnly(only: Boolean) {
+        _uiState.update { it.copy(compareDifferencesOnly = only) }
+    }
+
+    fun setHighlightedSection(section: String?) {
+        _uiState.update { it.copy(highlightedSection = section) }
+    }
+
+    fun setCompareSearchExpanded(expanded: Boolean) {
+        if (!expanded) {
+            compareDebounceJob?.cancel()
+            _uiState.update {
+                it.copy(
+                    compareSearchExpanded = false,
+                    compareQuery = "",
+                    compareResults = emptyList(),
+                    isCompareSearching = false,
+                )
+            }
+        } else {
+            _uiState.update { it.copy(compareSearchExpanded = true) }
         }
     }
 
@@ -453,18 +502,7 @@ class DeviceInfoViewModel @Inject constructor(
         val query = snapshot.query
         val brand = snapshot.brand
         if (isInvalidQuery(query)) {
-            catalogJob?.cancel()
-            resetPaging()
-            _uiState.update {
-                it.copy(
-                    invalidQuery = true,
-                    rows = emptyList(),
-                    isCatalogLoading = false,
-                    isLoadingMore = false,
-                    catalogError = null,
-                    endReached = true,
-                )
-            }
+            applyInvalidQuery()
             return
         }
         catalogJob?.cancel()
@@ -476,7 +514,7 @@ class DeviceInfoViewModel @Inject constructor(
                 isCatalogLoading = true,
                 isLoadingMore = false,
                 catalogError = null,
-                rows = if (reset) emptyList() else it.rows,
+                rows = it.rows,
                 endReached = false,
                 totalInRedis = 0,
                 indexTotal = null,
@@ -790,7 +828,9 @@ class DeviceInfoViewModel @Inject constructor(
                     rows = state.rows.filterIndexed { i, _ -> i != index },
                 )
                 else -> state.copy(
-                    rows = state.rows.toMutableList().apply { set(index, CatalogRow.Enriched(payload)) },
+                    rows = state.rows.toMutableList().apply {
+                        set(index, CatalogRow.Enriched(payload, stableKey = (state.rows[index] as CatalogRow.Index).stableKey))
+                    },
                 )
             }
         }
@@ -807,6 +847,7 @@ class DeviceInfoViewModel @Inject constructor(
                 detailEntry = null,
                 detailSuggestions = emptyList(),
                 detailError = null,
+                highlightedSection = null,
             )
         }
     }
@@ -823,6 +864,7 @@ class DeviceInfoViewModel @Inject constructor(
                 detailPayload = null,
                 detailSuggestions = emptyList(),
                 detailError = null,
+                highlightedSection = null,
             )
         }
         if (!enrichRowInternal(entry.devId)) {
@@ -879,6 +921,7 @@ class DeviceInfoViewModel @Inject constructor(
                 detailEntry = null,
                 detailSuggestions = emptyList(),
                 detailError = null,
+                highlightedSection = null,
             )
         }
     }
@@ -913,7 +956,17 @@ class DeviceInfoViewModel @Inject constructor(
     }
 
     fun setShowCompare(show: Boolean) {
-        _uiState.update { it.copy(showCompare = show) }
+        _uiState.update {
+            if (show) {
+                it.copy(
+                    showCompare = true,
+                    compareDifferencesOnly = false,
+                    compareSearchExpanded = (it.compare.size < 2),
+                )
+            } else {
+                it.copy(showCompare = false)
+            }
+        }
     }
 
     fun onCompareQueryChange(query: String) {
@@ -923,9 +976,10 @@ class DeviceInfoViewModel @Inject constructor(
             delay(250)
             if (_uiState.value.compareQuery != query) return@launch
             if (query.isBlank() || isSandboxedNow()) {
-                _uiState.update { it.copy(compareResults = emptyList()) }
+                _uiState.update { it.copy(compareResults = emptyList(), isCompareSearching = false) }
                 return@launch
             }
+            _uiState.update { it.copy(isCompareSearching = true) }
             val result = specsRepository.getCatalogPage(
                 query = query,
                 brand = null,
@@ -937,7 +991,10 @@ class DeviceInfoViewModel @Inject constructor(
             if (_uiState.value.compareQuery != query) return@launch
             if (isSandboxedNow()) return@launch
             _uiState.update {
-                it.copy(compareResults = result.getOrNull()?.devices ?: emptyList())
+                it.copy(
+                    compareResults = result.getOrNull()?.devices ?: emptyList(),
+                    isCompareSearching = false,
+                )
             }
         }
     }

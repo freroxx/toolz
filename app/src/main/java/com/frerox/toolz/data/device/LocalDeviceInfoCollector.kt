@@ -39,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
+import java.net.Inet4Address
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -197,7 +198,8 @@ class LocalDeviceInfoCollector @Inject constructor(
                 "/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq",
                 "r",
             ).use { reader ->
-                (reader.readLine().toLong() / 1000).toInt()
+                val mhz = (reader.readLine().toLong() / 1000).toInt()
+                mhz.takeIf { it > 0 }
             }
         } catch (e: Exception) {
             null
@@ -259,10 +261,11 @@ class LocalDeviceInfoCollector @Inject constructor(
         return try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             val linkProperties = cm.getLinkProperties(cm.activeNetwork)
-            linkProperties?.linkAddresses
-                ?.find { it.address.isSiteLocalAddress }
-                ?.address
-                ?.hostAddress
+            val addresses = linkProperties?.linkAddresses.orEmpty()
+            val chosen = addresses.firstOrNull {
+                it.address.isSiteLocalAddress && it.address is Inet4Address
+            } ?: addresses.firstOrNull { it.address.isSiteLocalAddress }
+            chosen?.address?.hostAddress
         } catch (e: Exception) {
             null
         }

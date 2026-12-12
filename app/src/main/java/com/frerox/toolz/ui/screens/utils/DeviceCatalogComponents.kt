@@ -17,16 +17,37 @@
 
 package com.frerox.toolz.ui.screens.utils
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,7 +59,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CameraAlt
@@ -54,12 +78,15 @@ import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,14 +95,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.network.NetworkHeaders
@@ -86,13 +123,18 @@ import com.frerox.toolz.R
 import com.frerox.toolz.data.device.DeviceSpecMapper
 import com.frerox.toolz.data.device.DeviceSpecResponse
 import com.frerox.toolz.data.device.IndexDeviceEntry
-import com.frerox.toolz.data.device.SpecCategory
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ExpressiveFilterChip
 import com.frerox.toolz.ui.components.ExpressiveSearchField
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
-import com.frerox.toolz.ui.components.ToolzExpressiveIconButton
 import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
+import com.frerox.toolz.ui.components.ToolzLoadingIndicator
+import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
+import com.frerox.toolz.ui.components.bouncyClick
+import com.frerox.toolz.ui.components.horizontalFadingEdges
+import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
+import com.frerox.toolz.ui.theme.LocalPerformanceMode
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -106,26 +148,47 @@ internal fun payloadImageUrl(payload: DeviceSpecResponse): String =
 
 /** The mapper emits the English literal "Not listed"; swap it for the localized string. */
 @Composable
-internal fun localizedValue(value: String): String {
-    val notListed = stringResource(R.string.st_Device2_NotListed)
-    return if (value == "Not listed") notListed else value
+internal fun localizedNotListed(value: String): String =
+    if (value == "Not listed") stringResource(R.string.st_Device2_NotListed) else value
+
+/** Kept name from v1; delegates to [localizedNotListed]. */
+@Composable
+internal fun localizedValue(value: String): String = localizedNotListed(value)
+
+@Composable
+internal fun skeletonAlpha(): Float {
+    val performanceMode = LocalPerformanceMode.current
+    val inf = rememberInfiniteTransition(label = "skeleton")
+    val alpha by inf.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "skeletonAlpha",
+    )
+    return if (performanceMode) 1f else alpha
 }
 
 /**
  * Device render with the GSMArena referer the old screen used. The placeholder
  * box is painted underneath, so a failed or blank load still shows a phone tile.
+ * [placeholderIconSize] keeps the v1 call sites (Screen hero tiles) working.
  */
 @Composable
 internal fun DeviceImage(
-    url: String,
+    url: String?,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.FillBounds,
-    placeholderIconSize: androidx.compose.ui.unit.Dp = 28.dp,
+    contentScale: ContentScale = ContentScale.Fit,
+    placeholderIconSize: Dp = 28.dp,
+    onImageSettled: ((Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val request = remember(url) {
+    val safeUrl = url.orEmpty()
+    val request = remember(safeUrl) {
         ImageRequest.Builder(context)
-            .data(url)
+            .data(safeUrl)
             .httpHeaders(
                 NetworkHeaders.Builder()
                     .set("Referer", "https://www.gsmarena.com/")
@@ -149,12 +212,14 @@ internal fun DeviceImage(
             modifier = Modifier.size(placeholderIconSize),
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
         )
-        if (url.isNotBlank()) {
+        if (safeUrl.isNotBlank()) {
             AsyncImage(
                 model = request,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,
+                onSuccess = { onImageSettled?.invoke(true) },
+                onError = { onImageSettled?.invoke(false) },
             )
         }
     }
@@ -191,32 +256,66 @@ internal fun iconForSpec(name: String): ImageVector {
 // ---------------------------------------------------------------------------
 
 @Composable
+internal fun HeroFactsStrip(facts: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        facts.forEach { (label, value) ->
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = label.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun EnrichedRowCard(
     payload: DeviceSpecResponse,
     inCompare: Boolean,
+    compareFull: Boolean,
     onClick: () -> Unit,
     onToggleCompare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val name = payloadDisplayName(payload)
-    val facts = remember(payload) { DeviceSpecMapper.keyFacts(payload.specifications) }
+    val factsLine = remember(payload) {
+        DeviceSpecMapper.keyFacts(payload.specifications)
+            .take(3)
+            .joinToString(" · ") { it.value }
+            .takeIf { it.isNotBlank() }
+    }
+    val toggleDescription = stringResource(
+        if (inCompare) R.string.st_Device2_RemoveFromCompare else R.string.st_Device2_AddToCompare,
+    )
     ExpressiveCard(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        compactGlass = true,
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             DeviceImage(
                 url = payloadImageUrl(payload),
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(64.dp)
                     .clip(MaterialTheme.shapes.medium),
-                placeholderIconSize = 32.dp,
+                contentScale = ContentScale.Fit,
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -227,26 +326,20 @@ internal fun EnrichedRowCard(
                         text = brand,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Text(
                     text = name,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                facts.take(3).forEach { fact ->
-                    val label = when (fact.kind) {
-                        DeviceSpecMapper.KeyFactKind.DISPLAY ->
-                            stringResource(R.string.st_DeviceInfoScreen_e1f2)
-                        DeviceSpecMapper.KeyFactKind.CHIPSET ->
-                            stringResource(R.string.st_Device2_Chipset)
-                        DeviceSpecMapper.KeyFactKind.BATTERY ->
-                            stringResource(R.string.st_DeviceInfoScreen_g3h4)
-                    }
+                factsLine?.let { facts ->
                     Text(
-                        text = "$label — ${fact.value}",
+                        text = facts,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -254,17 +347,47 @@ internal fun EnrichedRowCard(
                     )
                 }
             }
-            ToolzExpressiveIconButton(onClick = onToggleCompare) {
-                Icon(
-                    imageVector = if (inCompare) Icons.Rounded.CheckCircle else Icons.Rounded.AddCircle,
-                    contentDescription = stringResource(
-                        if (inCompare) {
-                            R.string.st_Device2_RemoveFromCompare
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .bouncyClick(
+                        enabled = !compareFull || inCompare,
+                        onClick = onToggleCompare,
+                    )
+                    .semantics {
+                        contentDescription = toggleDescription
+                        if (compareFull && !inCompare) disabled()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier.size(36.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (inCompare) {
+                            MaterialTheme.colorScheme.primaryContainer
                         } else {
-                            R.string.st_Device2_AddToCompare
+                            MaterialTheme.colorScheme.surfaceContainerLow
                         },
-                    ),
-                )
+                        modifier = Modifier.fillMaxSize(),
+                    ) {}
+                    Icon(
+                        imageVector = if (inCompare) {
+                            Icons.Rounded.CheckCircle
+                        } else {
+                            Icons.Rounded.AddCircle
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = if (inCompare) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
             }
         }
     }
@@ -289,9 +412,10 @@ internal fun IndexRowCard(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        compactGlass = true,
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -299,14 +423,14 @@ internal fun IndexRowCard(
                 DeviceImage(
                     url = DeviceSpecMapper.sanitizeImageUrl(entry.image),
                     modifier = Modifier
-                        .size(72.dp)
+                        .size(64.dp)
                         .clip(MaterialTheme.shapes.medium),
-                    placeholderIconSize = 32.dp,
+                    contentScale = ContentScale.Fit,
                 )
             } else {
                 Box(
                     modifier = Modifier
-                        .size(72.dp)
+                        .size(64.dp)
                         .clip(MaterialTheme.shapes.medium)
                         .background(MaterialTheme.colorScheme.tertiaryContainer),
                     contentAlignment = Alignment.Center,
@@ -322,25 +446,56 @@ internal fun IndexRowCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                val brand = DeviceSpecMapper.brandOf(displayName)
+                if (brand != null) {
+                    Text(
+                        text = brand,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Spacer(Modifier.height(16.dp))
+                }
                 Text(
                     text = displayName,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = when (enrichState) {
-                        EnrichState.NOT_LOADED -> stringResource(R.string.st_Device2_SpecNotLoaded)
-                        EnrichState.LOADING -> stringResource(R.string.st_Device2_LoadingSpec)
-                        EnrichState.FAILED -> stringResource(R.string.st_Device2_SpecFailed)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                when (enrichState) {
+                    EnrichState.NOT_LOADED -> Text(
+                        text = stringResource(R.string.st_Device2_SpecNotLoaded),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+
+                    EnrichState.LOADING -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        ToolzLoadingIndicator(modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.st_Device2_LoadingSpec),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    EnrichState.FAILED -> Text(
+                        text = stringResource(R.string.st_Device2_SpecFailed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
+            Spacer(Modifier.size(48.dp))
         }
     }
 }
@@ -348,6 +503,8 @@ internal fun IndexRowCard(
 @Composable
 internal fun CatalogSkeletonRow(modifier: Modifier = Modifier) {
     val loadingLabel = stringResource(R.string.st_Device2_LoadingCatalog)
+    val alpha = skeletonAlpha()
+    val skeletonColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = alpha)
     ExpressiveCard(
         modifier = modifier
             .fillMaxWidth()
@@ -356,15 +513,15 @@ internal fun CatalogSkeletonRow(modifier: Modifier = Modifier) {
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(64.dp)
                     .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    .background(skeletonColor),
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -372,24 +529,24 @@ internal fun CatalogSkeletonRow(modifier: Modifier = Modifier) {
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.6f)
+                        .fillMaxWidth(0.8f)
                         .height(14.dp)
                         .clip(MaterialTheme.shapes.small)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        .background(skeletonColor),
                 )
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.85f)
+                        .fillMaxWidth(0.6f)
                         .height(12.dp)
                         .clip(MaterialTheme.shapes.small)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        .background(skeletonColor),
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.45f)
                         .height(12.dp)
                         .clip(MaterialTheme.shapes.small)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        .background(skeletonColor),
                 )
             }
         }
@@ -400,196 +557,307 @@ internal fun CatalogSkeletonRow(modifier: Modifier = Modifier) {
 // Detail view
 // ---------------------------------------------------------------------------
 
+private val DetailSectionPriority = listOf(
+    "Display", "Platform", "Memory", "Camera", "Battery", "Body", "Network",
+    "Comms", "Sound", "Features", "Launch", "Misc",
+)
+
 @Composable
 internal fun DetailView(
     payload: DeviceSpecResponse,
+    highlightedSection: String?,
+    onHighlightSection: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val uiModel = remember(payload) {
-        DeviceSpecMapper.mapResponse(payload, payload.cached == true)
+    val performanceMode = LocalPerformanceMode.current
+    val uiModel = remember(payload) { DeviceSpecMapper.mapResponse(payload, false) }
+    val categories = remember(uiModel) {
+        uiModel.categories.sortedBy { category ->
+            val index = DetailSectionPriority.indexOfFirst { priority ->
+                category.name.contains(priority, ignoreCase = true)
+            }
+            if (index < 0) 99 else index
+        }
     }
-    val name = payloadDisplayName(payload)
     val listState = rememberLazyListState()
+    val chipsState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val hasChips = uiModel.categories.size > 2
-    val sectionOffset = if (hasChips) 2 else 1
+    val currentSection by remember(categories, listState) {
+        derivedStateOf {
+            if (categories.isEmpty()) {
+                0
+            } else {
+                (listState.firstVisibleItemIndex - 1).coerceIn(0, categories.lastIndex)
+            }
+        }
+    }
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 8.dp,
-            bottom = 32.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item(key = "hero") {
-            ExpressiveCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    LaunchedEffect(currentSection) {
+        if (categories.isNotEmpty()) {
+            chipsState.animateScrollToItem(currentSection)
+        }
+    }
+    LaunchedEffect(highlightedSection) {
+        if (highlightedSection != null) {
+            delay(900)
+            onHighlightSection(null)
+        }
+    }
+
+    val name = payloadDisplayName(payload)
+    val heroFacts = remember(uiModel) {
+        val quickByName = uiModel.quickSpecs.associateBy { it.name }
+        listOfNotNull(
+            quickByName["Display"]?.let { it.name to it.value },
+            quickByName["Chipset"]?.let { it.name to it.value },
+            quickByName["Battery"]?.let { it.name to it.value },
+        )
+    }
+
+    val heroUrl = payloadImageUrl(payload)
+    var heroSettled by remember(heroUrl) { mutableStateOf(false) }
+    var heroLoaded by remember(heroUrl) { mutableStateOf(false) }
+    val heroHeight by animateDpAsState(
+        targetValue = if (heroUrl.isBlank() || (heroSettled && !heroLoaded)) 120.dp else 220.dp,
+        animationSpec = if (performanceMode) {
+            tween(90)
+        } else {
+            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+        },
+        label = "detailHeroHeight",
+    )
+
+    Column(modifier = modifier.fillMaxSize()) {
+        if (categories.size > 2) {
+            LazyRow(
+                state = chipsState,
+                modifier = Modifier
+                    .padding(vertical = 12.dp)
+                    .then(
+                        if (performanceMode) {
+                            Modifier
+                        } else {
+                            Modifier.horizontalFadingEdges(chipsState, 14.dp, 14.dp)
+                        },
+                    ),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column {
-                    DeviceImage(
-                        url = payloadImageUrl(payload),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp),
-                        contentScale = ContentScale.Fit,
-                        placeholderIconSize = 56.dp,
+                itemsIndexed(
+                    items = categories,
+                    key = { _, category -> category.name },
+                ) { index, category ->
+                    ExpressiveFilterChip(
+                        selected = index == currentSection,
+                        onClick = {
+                            onHighlightSection(category.name)
+                            scope.launch { listState.animateScrollToItem(1 + index) }
+                        },
+                        label = { Text(category.name) },
                     )
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = name,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        DeviceSpecMapper.brandOf(name)?.let { brand ->
-                            Text(
-                                text = brand,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                }
+            }
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 12.dp,
+                bottom = 96.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "hero") {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(heroHeight)
+                                .background(MaterialTheme.colorScheme.surfaceContainer),
+                        ) {
+                            DeviceImage(
+                                url = heroUrl,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp),
+                                contentScale = ContentScale.Fit,
+                                placeholderIconSize = 56.dp,
+                                onImageSettled = { success ->
+                                    heroLoaded = success
+                                    heroSettled = true
+                                },
                             )
                         }
-                        val facts = DeviceSpecMapper.keyFacts(payload.specifications)
-                        facts.forEach { fact ->
-                            val label = when (fact.kind) {
-                                DeviceSpecMapper.KeyFactKind.DISPLAY ->
-                                    stringResource(R.string.st_DeviceInfoScreen_e1f2)
-                                DeviceSpecMapper.KeyFactKind.CHIPSET ->
-                                    stringResource(R.string.st_Device2_Chipset)
-                                DeviceSpecMapper.KeyFactKind.BATTERY ->
-                                    stringResource(R.string.st_DeviceInfoScreen_g3h4)
+                        Column(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            DeviceSpecMapper.brandOf(name)
+                                ?.takeIf { it.isNotBlank() }
+                                ?.let { brand ->
+                                    Text(
+                                        text = brand,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (heroFacts.isNotEmpty()) {
+                                Spacer(Modifier.height(12.dp))
+                                HeroFactsStrip(heroFacts)
                             }
+                        }
+                    }
+                }
+            }
+
+            if (categories.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        text = stringResource(R.string.st_Device2_NoSpecsListed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 48.dp),
+                    )
+                }
+            }
+
+            itemsIndexed(
+                items = categories,
+                key = { _, category -> "section-" + category.name },
+            ) { _, category ->
+                val animatedBg by animateColorAsState(
+                    targetValue = if (highlightedSection == category.name) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    animationSpec = if (performanceMode) {
+                        tween(90)
+                    } else {
+                        spring(
+                            dampingRatio = 0.8f,
+                            stiffness = Spring.StiffnessMediumLow,
+                        )
+                    },
+                    label = "detailSectionBg",
+                )
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = animatedBg,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Text(
+                            text = category.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        category.items.forEachIndexed { rowIndex, row ->
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp),
                             ) {
                                 Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge,
+                                    text = row.name,
+                                    modifier = Modifier.weight(0.42f),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(0.4f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = fact.value,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    text = localizedNotListed(row.value),
+                                    modifier = Modifier.weight(0.58f),
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(0.6f),
+                                )
+                            }
+                            if (rowIndex != category.items.lastIndex) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
                                 )
                             }
                         }
                     }
                 }
             }
-        }
-
-        if (hasChips) {
-            item(key = "chips") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(uiModel.categories, key = { _, category -> category.name }) { index, category ->
-                        ExpressiveFilterChip(
-                            selected = false,
-                            onClick = {
-                                scope.launch {
-                                    listState.animateScrollToItem(sectionOffset + index)
-                                }
-                            },
-                            label = { Text(category.name) },
-                        )
-                    }
-                }
-            }
-        }
-
-        if (uiModel.categories.isEmpty()) {
-            item(key = "empty") {
-                Text(
-                    text = stringResource(R.string.st_Device2_NoSpecsListed),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        itemsIndexed(
-            items = uiModel.categories,
-            key = { _, category -> "section-" + category.name },
-        ) { _, category ->
-            SpecCategoryCard(category = category)
         }
     }
 }
 
 @Composable
-private fun SpecCategoryCard(
-    category: SpecCategory,
+internal fun DetailFooterPill(
+    inCompare: Boolean,
+    compareFull: Boolean,
+    showGsmarena: Boolean,
+    onToggleCompare: () -> Unit,
+    onOpenGsmarena: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ExpressiveCard(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 3.dp,
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .navigationBarsPadding()
+            .liquidGlassEffect(shape = CircleShape, refractionFactor = 0.7f)
+            .fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(bottom = 12.dp)) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Row(
+            modifier = Modifier.padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ToolzExpressiveButton(
+                onClick = onToggleCompare,
+                enabled = inCompare || !compareFull,
+                modifier = Modifier.weight(1f),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = iconForCategory(category.name),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
                 Text(
-                    text = category.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    text = stringResource(
+                        when {
+                            inCompare -> R.string.st_Device2_RemoveFromCompareShort
+                            compareFull -> R.string.st_Device2_CompareFullCount
+                            else -> R.string.st_Device2_AddToCompareShort
+                        },
+                    ),
                 )
             }
-            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                category.items.forEachIndexed { index, detail ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Text(
-                            text = detail.name,
-                            modifier = Modifier.weight(0.4f),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = localizedValue(detail.value),
-                            modifier = Modifier.weight(0.6f),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    if (index != category.items.lastIndex) {
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                        )
-                    }
+            if (showGsmarena) {
+                ToolzOutlinedExpressiveButton(onClick = onOpenGsmarena) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.st_Device2_ViewOnGsmarena))
                 }
             }
         }
@@ -602,83 +870,155 @@ private fun SpecCategoryCard(
 
 @Composable
 internal fun CompareTray(
+    visible: Boolean,
     compare: List<DeviceSpecResponse>,
     onRemove: (DeviceSpecResponse) -> Unit,
     onClear: () -> Unit,
-    onCompareClick: () -> Unit,
+    onCompare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 3.dp,
+    val performanceMode = LocalPerformanceMode.current
+    val removeDescription = stringResource(R.string.st_Device2_RemoveFromCompare)
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = if (performanceMode) {
+            fadeIn(tween(90))
+        } else {
+            slideInVertically(
+                animationSpec = spring(
+                    dampingRatio = 0.8f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+                initialOffsetY = { it / 2 },
+            ) + fadeIn(
+                spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+            )
+        },
+        exit = if (performanceMode) {
+            fadeOut(tween(90))
+        } else {
+            slideOutVertically(
+                animationSpec = spring(
+                    dampingRatio = 0.8f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+                targetOffsetY = { it / 2 },
+            ) + fadeOut(
+                spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+            )
+        },
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.BottomCenter,
         ) {
-            Row(
+            val trayShape = RoundedCornerShape(28.dp)
+            Surface(
+                shape = trayShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 3.dp,
+                shadowElevation = 6.dp,
                 modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .fillMaxWidth()
+                    .liquidGlassEffect(shape = trayShape, refractionFactor = 0.7f),
             ) {
-                compare.forEach { payload ->
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val chipsScroll = rememberScrollState()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .horizontalScroll(chipsScroll)
+                            .then(
+                                if (performanceMode) {
+                                    Modifier
+                                } else {
+                                    Modifier.horizontalFadingEdges(chipsScroll, 12.dp, 12.dp)
+                                },
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            DeviceImage(
-                                url = payloadImageUrl(payload),
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(MaterialTheme.shapes.small),
-                                placeholderIconSize = 16.dp,
-                            )
-                            Text(
-                                text = payloadDisplayName(payload),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 110.dp),
-                            )
-                            ToolzExpressiveIconButton(
-                                onClick = { onRemove(payload) },
-                                modifier = Modifier.size(28.dp),
+                        compare.forEach { payload ->
+                            val payloadName = payloadDisplayName(payload)
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = stringResource(R.string.st_Device2_RemoveDevice),
-                                    modifier = Modifier.size(16.dp),
-                                )
+                                Row(
+                                    modifier = Modifier.padding(start = 4.dp, end = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    DeviceImage(
+                                        url = payloadImageUrl(payload),
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape),
+                                        contentScale = ContentScale.Fit,
+                                        placeholderIconSize = 16.dp,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = payloadName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 72.dp),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .bouncyClick { onRemove(payload) }
+                                            .semantics { contentDescription = removeDescription },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${compare.size}/3",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        ToolzExpressiveTextButton(onClick = onClear) {
+                            Text(stringResource(R.string.st_Device2_Clear))
+                        }
+                        ToolzExpressiveButton(
+                            onClick = onCompare,
+                            enabled = compare.size >= 2,
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (compare.size >= 2) {
+                                        R.string.st_Device2_Compare
+                                    } else {
+                                        R.string.st_Device2_AddOneMoreCompare
+                                    },
+                                ),
+                            )
+                        }
+                    }
                 }
-            }
-            Text(
-                text = "${compare.size}/3",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            ToolzExpressiveTextButton(onClick = onClear) {
-                Text(stringResource(R.string.st_Device2_Clear))
-            }
-            ToolzExpressiveButton(
-                onClick = onCompareClick,
-                enabled = compare.size >= 2,
-            ) {
-                Text(stringResource(R.string.st_Device2_Compare))
             }
         }
     }
@@ -687,111 +1027,212 @@ internal fun CompareTray(
 @Composable
 internal fun CompareView(
     payloads: List<DeviceSpecResponse>,
-    onClose: () -> Unit,
-    onRemove: (DeviceSpecResponse) -> Unit,
-    onClear: () -> Unit,
-    onAdd: (DeviceSpecResponse) -> Unit,
+    differencesOnly: Boolean,
+    onDifferencesOnlyChange: (Boolean) -> Unit,
     compareQuery: String,
     onCompareQueryChange: (String) -> Unit,
     compareResults: List<DeviceSpecResponse>,
+    isCompareSearching: Boolean,
+    searchExpanded: Boolean,
+    onSearchExpandedChange: (Boolean) -> Unit,
+    onAdd: (DeviceSpecResponse) -> Unit,
+    onRemove: (DeviceSpecResponse) -> Unit,
+    onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var differencesOnly by remember { mutableStateOf(false) }
+    val performanceMode = LocalPerformanceMode.current
     val sections = remember(payloads) { DeviceSpecMapper.buildCompareRows(payloads) }
     val differCount = sections.sumOf { section -> section.rows.count { it.differs } }
+    val visibleSections = remember(sections, differencesOnly) {
+        if (differencesOnly) {
+            sections
+                .map { section -> section.copy(rows = section.rows.filter { it.differs }) }
+                .filter { it.rows.isNotEmpty() }
+        } else {
+            sections.filter { it.rows.isNotEmpty() }
+        }
+    }
+    val includedIdentities = remember(payloads) {
+        payloads.map { deviceIdentity(it) }.toSet()
+    }
+    val visibleResults = remember(compareResults, includedIdentities) {
+        compareResults
+            .filter { deviceIdentity(it) !in includedIdentities }
+            .take(5)
+    }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+    Column(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = stringResource(R.string.st_Device2_CompareTitle),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            ToolzExpressiveIconButton(onClick = onClose) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.st_Device2_Close),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.st_Device2_SpecsDiffer, differCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                ToolzExpressiveTextButton(onClick = onClear) {
+                    Text(stringResource(R.string.st_Device2_Clear))
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ExpressiveFilterChip(
+                    selected = !differencesOnly,
+                    onClick = { onDifferencesOnlyChange(false) },
+                    label = { Text(stringResource(R.string.st_Device2_AllSpecs)) },
+                )
+                ExpressiveFilterChip(
+                    selected = differencesOnly,
+                    onClick = { onDifferencesOnlyChange(true) },
+                    label = { Text(stringResource(R.string.st_Device2_DifferencesOnly)) },
                 )
             }
-        }
-        Text(
-            text = stringResource(R.string.st_Device2_SpecsDiffer, differCount),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ExpressiveFilterChip(
-                selected = !differencesOnly,
-                onClick = { differencesOnly = false },
-                label = { Text(stringResource(R.string.st_Device2_AllSpecs)) },
-            )
-            ExpressiveFilterChip(
-                selected = differencesOnly,
-                onClick = { differencesOnly = true },
-                label = { Text(stringResource(R.string.st_Device2_DifferencesOnly)) },
-            )
-            Spacer(Modifier.weight(1f))
-            ToolzExpressiveTextButton(onClick = onClear) {
-                Text(stringResource(R.string.st_Device2_Clear))
-            }
-        }
 
-        if (payloads.size < 3) {
-            ExpressiveSearchField(
-                query = compareQuery,
-                onQueryChange = onCompareQueryChange,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.st_Device2_AddDeviceSearch)) },
-                leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = null)
-                },
-            )
-            val includedIdentities = payloads.map { deviceIdentity(it) }.toSet()
-            val visibleResults = compareResults
-                .filter { deviceIdentity(it) !in includedIdentities }
-                .take(5)
-            if (visibleResults.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    visibleResults.forEach { result ->
-                        ExpressiveCard(
-                            onClick = { onAdd(result) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            if (payloads.size < 3) {
+                if (!searchExpanded) {
+                    ToolzExpressiveTextButton(onClick = { onSearchExpandedChange(true) }) {
+                        Icon(
+                            imageVector = Icons.Rounded.AddCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.st_Device2_AddDevice))
+                    }
+                } else {
+                    AnimatedVisibility(
+                        visible = searchExpanded,
+                        enter = if (performanceMode) {
+                            fadeIn(tween(90))
+                        } else {
+                            expandVertically(
+                                spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+                            ) + fadeIn(
+                                spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+                            )
+                        },
+                        exit = if (performanceMode) {
+                            fadeOut(tween(90))
+                        } else {
+                            shrinkVertically(
+                                spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+                            ) + fadeOut(
+                                spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+                            )
+                        },
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ExpressiveSearchField(
+                                query = compareQuery,
+                                onQueryChange = onCompareQueryChange,
+                                modifier = Modifier.fillMaxWidth(),
+                                placeholder = {
+                                    Text(stringResource(R.string.st_Device2_AddDeviceSearch))
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Search, contentDescription = null)
+                                },
+                                trailingIcon = {
+                                    if (compareQuery.isNotEmpty()) {
+                                        IconButton(onClick = { onCompareQueryChange("") }) {
+                                            Icon(
+                                                Icons.Rounded.Close,
+                                                contentDescription = stringResource(
+                                                    R.string.st_Device2_ClearSearch,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(max = 280.dp)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                DeviceImage(
-                                    url = payloadImageUrl(result),
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(MaterialTheme.shapes.medium),
-                                    placeholderIconSize = 22.dp,
-                                )
-                                Text(
-                                    text = payloadDisplayName(result),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
+                                when {
+                                    isCompareSearching -> ToolzLoadingIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                    )
+
+                                    compareQuery.isBlank() -> Spacer(Modifier.size(1.dp))
+
+                                    visibleResults.isEmpty() -> Text(
+                                        text = stringResource(R.string.st_Device2_NoResults),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(8.dp),
+                                    )
+
+                                    else -> LazyColumn(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        items(
+                                            items = visibleResults,
+                                            key = { it.sourceUrl + it.matchedDevice },
+                                        ) { result ->
+                                            val resultName = payloadDisplayName(result)
+                                            val subtitle = remember(result) {
+                                                listOfNotNull(
+                                                    DeviceSpecMapper.brandOf(resultName),
+                                                    DeviceSpecMapper.keyFacts(result.specifications)
+                                                        .firstOrNull()?.value,
+                                                ).joinToString(" · ")
+                                            }
+                                            Surface(
+                                                shape = MaterialTheme.shapes.medium,
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        onAdd(result)
+                                                        onSearchExpandedChange(false)
+                                                    },
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                ) {
+                                                    DeviceImage(
+                                                        url = payloadImageUrl(result),
+                                                        modifier = Modifier
+                                                            .size(44.dp)
+                                                            .clip(MaterialTheme.shapes.medium),
+                                                        contentScale = ContentScale.Fit,
+                                                        placeholderIconSize = 22.dp,
+                                                    )
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = resultName,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                        Text(
+                                                            text = subtitle,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -799,129 +1240,239 @@ internal fun CompareView(
             }
         }
 
-        if (differencesOnly && differCount == 0) {
-            Text(
-                text = stringResource(R.string.st_Device2_NoDifferences),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp),
-            ) {
-                item(key = "table") {
-                    Column(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        when {
+            payloads.size < 2 -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 48.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.size(72.dp),
                     ) {
-                        // Device headers
-                        Row(modifier = Modifier.padding(vertical = 8.dp)) {
-                            Box(modifier = Modifier.width(120.dp))
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.AddCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(32.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.st_Device2_AddDeviceToCompare),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+
+            differencesOnly && differCount == 0 -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 48.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.size(72.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(32.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.st_Device2_NoDifferences),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+
+            else -> {
+                val density = LocalDensity.current
+                val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
+                val valuesViewportWidthDp = (screenWidthDp - 112.dp).coerceAtLeast(0.dp)
+                val maxOffsetPx = with(density) {
+                    (144.dp * payloads.size - valuesViewportWidthDp).coerceAtLeast(0.dp).toPx()
+                }
+                var hOffsetPx by remember(payloads.size) { mutableFloatStateOf(0f) }
+                val clampedOffsetPx = hOffsetPx.coerceIn(0f, maxOffsetPx)
+                val hDrag = Modifier.pointerInput(maxOffsetPx) {
+                    detectHorizontalDragGestures { change, dragAmount ->
+                        hOffsetPx = (hOffsetPx - dragAmount).coerceIn(0f, maxOffsetPx)
+                        change.consume()
+                    }
+                }
+                val compareListState = rememberLazyListState()
+                val removeDeviceDescription = stringResource(R.string.st_Device2_RemoveDevice)
+
+                Column(modifier = Modifier.weight(1f).padding(top = 8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(modifier = Modifier.width(112.dp))
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clipToBounds()
+                                .then(hDrag),
+                        ) {
+                        Row(
+                            modifier = Modifier.graphicsLayer { translationX = -clampedOffsetPx },
+                        ) {
                             payloads.forEach { payload ->
-                                val name = payloadDisplayName(payload)
+                                val payloadName = payloadDisplayName(payload)
                                 Column(
                                     modifier = Modifier
-                                        .widthIn(min = 150.dp)
-                                        .padding(horizontal = 8.dp),
+                                        .width(144.dp)
+                                        .padding(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     DeviceImage(
                                         url = payloadImageUrl(payload),
                                         modifier = Modifier
-                                            .size(72.dp)
+                                            .size(56.dp)
                                             .clip(MaterialTheme.shapes.medium),
-                                        placeholderIconSize = 32.dp,
+                                        contentScale = ContentScale.Fit,
+                                        placeholderIconSize = 24.dp,
                                     )
                                     Text(
-                                        text = name,
+                                        text = payloadName,
                                         style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    DeviceSpecMapper.brandOf(name)?.let { brand ->
-                                        Text(
-                                            text = brand,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    ToolzExpressiveIconButton(
-                                        onClick = { onRemove(payload) },
-                                        modifier = Modifier.size(32.dp),
+                                    Text(
+                                        text = DeviceSpecMapper.brandOf(payloadName) ?: "",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .bouncyClick { onRemove(payload) }
+                                            .semantics {
+                                                contentDescription = removeDeviceDescription
+                                            },
+                                        contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
-                                            contentDescription = stringResource(
-                                                R.string.st_Device2_RemoveDevice,
-                                            ),
+                                            contentDescription = null,
                                             modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                 }
                             }
                         }
+                        }
+                    }
 
-                        // Sections + rows
-                        sections.forEach { section ->
-                            val visibleRows = if (differencesOnly) {
-                                section.rows.filter { it.differs }
-                            } else {
-                                section.rows
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                    )
+
+                    LazyColumn(
+                        state = compareListState,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(bottom = 32.dp),
+                    ) {
+                        visibleSections.forEach { section ->
+                            item(key = "sec:" + section.name) {
+                                Text(
+                                    text = section.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(
+                                        start = 16.dp,
+                                        top = 20.dp,
+                                        bottom = 8.dp,
+                                    ),
+                                )
                             }
-                            if (visibleRows.isEmpty()) return@forEach
-                            Text(
-                                text = section.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
-                            )
-                            visibleRows.forEach { row ->
-                                Row(
-                                    modifier = Modifier.padding(vertical = 2.dp),
-                                    verticalAlignment = Alignment.Top,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(120.dp)
-                                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                                    ) {
+                            items(
+                                items = section.rows,
+                                key = { row -> section.name + ":" + row.key },
+                            ) { row ->
+                                Column(modifier = Modifier.animateItem()) {
+                                    Row(verticalAlignment = Alignment.Top) {
                                         Text(
                                             text = row.key,
-                                            style = MaterialTheme.typography.labelMedium,
+                                            modifier = Modifier
+                                                .width(112.dp)
+                                                .padding(8.dp),
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
-                                    }
-                                    row.values.forEach { value ->
                                         Box(
                                             modifier = Modifier
-                                                .widthIn(min = 150.dp)
-                                                .background(
-                                                    if (row.differs) {
-                                                        MaterialTheme.colorScheme.primaryContainer
-                                                            .copy(alpha = 0.35f)
-                                                    } else {
-                                                        Color.Transparent
-                                                    },
-                                                    MaterialTheme.shapes.small,
-                                                )
-                                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                                .weight(1f)
+                                                .clipToBounds()
+                                                .then(hDrag),
                                         ) {
-                                            Text(
-                                                text = localizedValue(value),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            )
+                                        Row(
+                                            modifier = Modifier.graphicsLayer {
+                                                translationX = -clampedOffsetPx
+                                            },
+                                        ) {
+                                            row.values.forEach { value ->
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(144.dp)
+                                                        .background(
+                                                            if (row.differs) {
+                                                                MaterialTheme.colorScheme.primaryContainer
+                                                                    .copy(alpha = 0.45f)
+                                                            } else {
+                                                                Color.Transparent
+                                                            },
+                                                            MaterialTheme.shapes.small,
+                                                        )
+                                                        .padding(8.dp),
+                                                ) {
+                                                    Text(
+                                                        text = localizedNotListed(value),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        fontWeight = if (row.differs) {
+                                                            FontWeight.SemiBold
+                                                        } else {
+                                                            FontWeight.Normal
+                                                        },
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 4,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                        }
                                         }
                                     }
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                                        modifier = Modifier.padding(start = 16.dp),
+                                    )
                                 }
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                                )
                             }
                         }
                     }

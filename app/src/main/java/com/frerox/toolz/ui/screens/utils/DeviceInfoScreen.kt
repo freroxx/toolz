@@ -19,7 +19,25 @@ package com.frerox.toolz.ui.screens.utils
 
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,28 +46,31 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeveloperBoard
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
@@ -57,26 +78,26 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,20 +106,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.frerox.toolz.R
 import com.frerox.toolz.data.battery.BatteryHealth
+import com.frerox.toolz.data.battery.BatteryStatus
 import com.frerox.toolz.data.device.CameraFacing
+import com.frerox.toolz.data.device.DeviceSpecMapper
 import com.frerox.toolz.data.device.LocalDeviceInfo
 import com.frerox.toolz.data.device.SPEC_BRANDS
-import com.frerox.toolz.ui.components.ExpressiveCard
+import com.frerox.toolz.data.device.brandOf
 import com.frerox.toolz.ui.components.ExpressiveFilterChip
 import com.frerox.toolz.ui.components.ExpressiveRefreshIndicator
 import com.frerox.toolz.ui.components.ExpressiveSearchField
@@ -110,10 +141,15 @@ import com.frerox.toolz.ui.components.ToolzExpressiveIconButton
 import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
 import com.frerox.toolz.ui.components.ToolzLoadingIndicator
 import com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator
+import com.frerox.toolz.ui.components.bouncyClick
+import com.frerox.toolz.ui.components.fadingEdges
+import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
-import com.frerox.toolz.ui.liquidglass.GlassCard
+import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.toolzBackground
 import java.util.Locale
+
+private enum class Dest { Tabs, Detail, Enriching, Compare }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -125,13 +161,39 @@ fun DeviceInfoScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val haptic = rememberToolzHapticFeedback()
-    val isDetailOpen = state.detailPayload != null || state.detailEntry != null
-    val isRefreshing = when (state.tab) {
-        DeviceInfoTab.MY_DEVICE -> state.isLocalLoading
-        DeviceInfoTab.CATALOG -> state.isCatalogLoading
+    val performanceMode = LocalPerformanceMode.current
+
+    val tabsBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
+    val detailBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
+    val compareBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
+
+    val myDeviceListState = rememberLazyListState()
+    val catalogListState = rememberLazyListState()
+
+    val dest = when {
+        state.showCompare -> Dest.Compare
+        state.detailPayload != null -> Dest.Detail
+        state.detailEntry != null -> Dest.Enriching
+        else -> Dest.Tabs
     }
 
-    BackHandler(enabled = isDetailOpen || state.showCompare) {
+    val defaultTitle = stringResource(R.string.st_Tool_DeviceInfo)
+    val title = when (dest) {
+        Dest.Tabs -> defaultTitle
+        Dest.Detail -> {
+            val payload = state.detailPayload
+            if (payload != null) {
+                (brandOf(payload.matchedDevice) ?: payload.matchedDevice).ifBlank { defaultTitle }
+            } else {
+                defaultTitle
+            }
+        }
+        Dest.Enriching -> state.detailEntry?.let { it.name.ifBlank { it.model } }
+            ?.ifBlank { defaultTitle } ?: defaultTitle
+        Dest.Compare -> stringResource(R.string.st_Device2_CompareTitle)
+    }
+
+    BackHandler(enabled = state.showCompare || state.detailPayload != null || state.detailEntry != null) {
         if (state.showCompare) {
             viewModel.setShowCompare(false)
         } else {
@@ -139,19 +201,8 @@ fun DeviceInfoScreen(
         }
     }
 
-    val defaultTitle = stringResource(R.string.st_DeviceInfoScreen_a1b2)
-    val compareTitle = stringResource(R.string.st_Device2_CompareTitle)
-    val title = when {
-        state.detailPayload != null ->
-            payloadDisplayName(state.detailPayload!!).ifBlank { defaultTitle }
-        state.detailEntry != null ->
-            state.detailEntry!!.name.ifBlank { state.detailEntry!!.model }.ifBlank { defaultTitle }
-        state.showCompare -> compareTitle
-        else -> defaultTitle
-    }
-
-    Scaffold(
-        topBar = {
+    Box(modifier = Modifier.fillMaxSize().toolzBackground()) {
+        Column(modifier = Modifier.fillMaxSize()) {
             ExpressiveTopAppBar(
                 title = title,
                 navigationIcon = {
@@ -159,7 +210,9 @@ fun DeviceInfoScreen(
                         onClick = {
                             when {
                                 state.showCompare -> viewModel.setShowCompare(false)
-                                isDetailOpen -> viewModel.closeDetail()
+                                state.detailPayload != null || state.detailEntry != null -> {
+                                    viewModel.closeDetail()
+                                }
                                 else -> onBack()
                             }
                         },
@@ -174,163 +227,182 @@ fun DeviceInfoScreen(
                         )
                     }
                 },
-                actions = {
-                    if (!isDetailOpen && !state.showCompare) {
-                        ToolzExpressiveIconButton(
-                            onClick = {
-                                haptic.tick()
-                                viewModel.refresh()
-                            },
-                            enabled = !isRefreshing,
-                            modifier = Modifier.padding(end = 8.dp),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ),
-                        ) {
-                            Icon(
-                                Icons.Rounded.Refresh,
-                                contentDescription = stringResource(R.string.st_DeviceInfoScreen_g7h8),
-                            )
-                        }
-                    }
-                },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                     containerColor = Color.Transparent,
                 ),
+                scrollBehavior = when (dest) {
+                    Dest.Tabs -> tabsBehavior
+                    Dest.Detail, Dest.Enriching -> detailBehavior
+                    Dest.Compare -> compareBehavior
+                },
+                titleHorizontalAlignment = Alignment.Start,
                 modifier = Modifier.statusBarsPadding(),
             )
-        },
-        bottomBar = {
-            when {
-                state.showCompare -> Unit
-                state.detailPayload != null -> DetailFooter(
-                    state = state,
-                    onOpenCurrentUrl = {
-                        val url = state.detailPayload?.sourceUrl.orEmpty()
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        } catch (_: Exception) {
-                            // No browser available; tapping simply does nothing.
-                        }
-                    },
-                    viewModel = viewModel,
-                )
-                state.tab == DeviceInfoTab.CATALOG && !isDetailOpen && state.compare.isNotEmpty() ->
-                    CompareTray(
-                        compare = state.compare,
-                        onRemove = viewModel::removeFromCompare,
-                        onClear = viewModel::clearCompare,
-                        onCompareClick = { viewModel.setShowCompare(true) },
-                    )
-                else -> Unit
-            }
-        },
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .toolzBackground()
-                .padding(top = padding.calculateTopPadding()),
-        ) {
-            when {
-                state.showCompare -> CompareView(
-                    payloads = state.compare,
-                    onClose = { viewModel.setShowCompare(false) },
-                    onRemove = viewModel::removeFromCompare,
-                    onClear = viewModel::clearCompare,
-                    onAdd = viewModel::toggleCompare,
-                    compareQuery = state.compareQuery,
-                    onCompareQueryChange = viewModel::onCompareQueryChange,
-                    compareResults = state.compareResults,
-                )
 
-                state.detailPayload != null -> DetailView(payload = state.detailPayload!!)
-
-                state.detailEntry != null -> EnrichingDetailPlaceholder(
-                    state = state,
-                    onRetry = { state.detailEntry?.let(viewModel::openIndexRow) },
-                    onClose = viewModel::closeDetail,
-                    onSuggestionClick = viewModel::openSuggestion,
-                )
-
-                else -> Column(modifier = Modifier.fillMaxSize()) {
-                    DeviceTabs(
-                        selected = state.tab,
-                        onSelect = { tab ->
-                            haptic.tick()
-                            viewModel.setTab(tab)
-                        },
-                    )
-                    when (state.tab) {
-                        DeviceInfoTab.MY_DEVICE -> MyDeviceTab(
-                            state = state,
-                            viewModel = viewModel,
-                            onOpenBatteryInfo = onOpenBatteryInfo,
-                        )
-                        DeviceInfoTab.CATALOG -> CatalogTab(
-                            state = state,
-                            viewModel = viewModel,
-                        )
+            AnimatedContent(
+                targetState = dest,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                transitionSpec = {
+                    if (performanceMode) {
+                        fadeIn(tween(90)) togetherWith fadeOut(tween(90))
+                    } else {
+                        (fadeIn(
+                            spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        ) + slideInVertically(
+                            initialOffsetY = { it / 12 },
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        )) togetherWith (fadeOut() + slideOutVertically(
+                            targetOffsetY = { -it / 12 },
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        )) using SizeTransform(clip = false)
                     }
+                },
+                label = "deviceDest",
+            ) { currentDest ->
+                when (currentDest) {
+                    Dest.Tabs -> Column(modifier = Modifier.fillMaxSize()) {
+                        DeviceTabs(
+                            selected = state.tab,
+                            onSelect = { tab ->
+                                haptic.tick()
+                                viewModel.setTab(tab)
+                            },
+                        )
+                        AnimatedContent(
+                            targetState = state.tab,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            transitionSpec = {
+                                if (performanceMode) {
+                                    fadeIn(tween(90)) togetherWith fadeOut(tween(90))
+                                } else {
+                                    val toCatalog = targetState == DeviceInfoTab.CATALOG
+                                    (slideInHorizontally(
+                                        initialOffsetX = { w -> if (toCatalog) w / 4 else -w / 4 },
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                    ) + fadeIn(
+                                        spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                    )) togetherWith (slideOutHorizontally(
+                                        targetOffsetX = { w -> if (toCatalog) -w / 4 else w / 4 },
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                    ) + fadeOut())
+                                }
+                            },
+                            label = "deviceTabs",
+                        ) { tab ->
+                            when (tab) {
+                                DeviceInfoTab.MY_DEVICE -> MyDeviceTab(
+                                    state = state,
+                                    viewModel = viewModel,
+                                    listState = myDeviceListState,
+                                    scrollBehavior = tabsBehavior,
+                                    onOpenBatteryInfo = onOpenBatteryInfo,
+                                )
+                                DeviceInfoTab.CATALOG -> CatalogTab(
+                                    state = state,
+                                    viewModel = viewModel,
+                                    listState = catalogListState,
+                                    scrollBehavior = tabsBehavior,
+                                )
+                            }
+                        }
+                    }
+
+                    Dest.Detail -> {
+                        val payload = state.detailPayload
+                        if (payload != null) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                DetailView(
+                                    payload = payload,
+                                    highlightedSection = state.highlightedSection,
+                                    onHighlightSection = viewModel::setHighlightedSection,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                val inCompare = state.compare.any {
+                                    deviceIdentity(it) == deviceIdentity(payload)
+                                }
+                                DetailFooterPill(
+                                    inCompare = inCompare,
+                                    compareFull = state.compare.size >= 3 && !inCompare,
+                                    showGsmarena = isGsmarenaUrl(payload.sourceUrl),
+                                    onToggleCompare = { viewModel.toggleCompare(payload) },
+                                    onOpenGsmarena = {
+                                        try {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(payload.sourceUrl)),
+                                            )
+                                        } catch (e: Exception) {
+                                            Log.w("DeviceInfo", "No browser available for GSMArena link", e)
+                                        }
+                                    },
+                                    modifier = Modifier.align(Alignment.BottomCenter),
+                                )
+                            }
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize())
+                        }
+                    }
+
+                    Dest.Enriching -> EnrichingDetailPlaceholder(
+                        state = state,
+                        onRetry = { state.detailEntry?.let(viewModel::openIndexRow) },
+                        onClose = viewModel::closeDetail,
+                        onSuggestionClick = viewModel::openSuggestion,
+                    )
+
+                    Dest.Compare -> CompareView(
+                        payloads = state.compare,
+                        differencesOnly = state.compareDifferencesOnly,
+                        onDifferencesOnlyChange = viewModel::setCompareDifferencesOnly,
+                        compareQuery = state.compareQuery,
+                        onCompareQueryChange = viewModel::onCompareQueryChange,
+                        compareResults = state.compareResults,
+                        isCompareSearching = state.isCompareSearching,
+                        searchExpanded = state.compareSearchExpanded,
+                        onSearchExpandedChange = viewModel::setCompareSearchExpanded,
+                        onAdd = { viewModel.toggleCompare(it) },
+                        onRemove = viewModel::removeFromCompare,
+                        onClear = { viewModel.clearCompare() },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
             }
         }
+
+        CompareTray(
+            visible = state.compare.isNotEmpty() &&
+                state.tab == DeviceInfoTab.CATALOG &&
+                state.detailPayload == null &&
+                state.detailEntry == null &&
+                !state.showCompare,
+            compare = state.compare,
+            onRemove = viewModel::removeFromCompare,
+            onClear = viewModel::clearCompare,
+            onCompare = { viewModel.setShowCompare(true) },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 }
 
-@Composable
-private fun DetailFooter(
-    state: DeviceInfoUiState,
-    onOpenCurrentUrl: () -> Unit,
-    viewModel: DeviceInfoViewModel,
-) {
-    val payload = state.detailPayload ?: return
-    val inCompare = state.compare.any { deviceIdentity(it) == deviceIdentity(payload) }
-    val canAdd = inCompare || state.compare.size < 3
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 3.dp,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ToolzExpressiveButton(
-                onClick = { viewModel.toggleCompare(payload) },
-                enabled = canAdd,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    stringResource(
-                        if (inCompare) {
-                            R.string.st_Device2_RemoveFromCompareShort
-                        } else {
-                            R.string.st_Device2_AddToCompareShort
-                        },
-                    ),
-                )
-            }
-            if (payload.sourceUrl.contains("gsmarena.com")) {
-                OutlinedButton(onClick = onOpenCurrentUrl) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.st_Device2_ViewOnGsmarena))
-                }
-            }
-        }
-    }
-}
+private fun isGsmarenaUrl(url: String): Boolean =
+    url.startsWith("https://") && url.contains("gsmarena.com")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -341,36 +413,42 @@ private fun DeviceTabs(
     SingleChoiceSegmentedButtonRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         SegmentedButton(
             selected = selected == DeviceInfoTab.MY_DEVICE,
             onClick = { onSelect(DeviceInfoTab.MY_DEVICE) },
             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-            icon = {},
+            icon = {
+                Icon(
+                    Icons.Rounded.PhoneAndroid,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
             label = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text(stringResource(R.string.st_Device2_TabMyDevice), fontWeight = FontWeight.SemiBold)
-                }
+                Text(
+                    text = stringResource(R.string.st_Device2_TabMyDevice),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                )
             },
         )
         SegmentedButton(
             selected = selected == DeviceInfoTab.CATALOG,
             onClick = { onSelect(DeviceInfoTab.CATALOG) },
             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-            icon = {},
+            icon = {
+                Icon(
+                    Icons.Rounded.Apps,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
             label = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(Icons.Rounded.Apps, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text(stringResource(R.string.st_Device2_TabCatalog), fontWeight = FontWeight.SemiBold)
-                }
+                Text(
+                    text = stringResource(R.string.st_Device2_TabCatalog),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                )
             },
         )
     }
@@ -391,24 +469,22 @@ private fun EnrichingDetailPlaceholder(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         when {
             state.detailSuggestions.isNotEmpty() -> {
                 Text(
                     text = stringResource(R.string.st_Device2_NoExactMatch),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(state.detailSuggestions, key = { it.sourceUrl + it.name }) { suggestion ->
-                        ExpressiveCard(
+                        Surface(
                             onClick = { onSuggestionClick(suggestion) },
-                            modifier = Modifier.fillMaxWidth(),
                             shape = MaterialTheme.shapes.large,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
                                 modifier = Modifier.padding(12.dp),
@@ -416,11 +492,11 @@ private fun EnrichingDetailPlaceholder(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 DeviceImage(
-                                    url = com.frerox.toolz.data.device.DeviceSpecMapper.sanitizeImageUrl(suggestion.image),
+                                    url = DeviceSpecMapper.sanitizeImageUrl(suggestion.image),
                                     modifier = Modifier
                                         .size(56.dp)
                                         .clip(MaterialTheme.shapes.medium),
-                                    placeholderIconSize = 24.dp,
+                                    contentScale = ContentScale.Fit,
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -440,6 +516,11 @@ private fun EnrichingDetailPlaceholder(
                                         )
                                     }
                                 }
+                                Icon(
+                                    Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
@@ -447,17 +528,40 @@ private fun EnrichingDetailPlaceholder(
             }
 
             state.detailError != null -> {
-                Text(
-                    text = when (state.detailError) {
-                        "429" -> stringResource(R.string.st_Device2_TooManyRequests)
-                        "404" -> stringResource(R.string.st_Device2_SpecUnavailable)
-                        else -> state.detailError
-                    },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ToolzExpressiveTextButton(onClick = onRetry) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 48.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.size(72.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(32.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Text(
+                        text = when (state.detailError) {
+                            "429" -> stringResource(R.string.st_Device2_TooManyRequests)
+                            "404" -> stringResource(R.string.st_Device2_SpecUnavailable)
+                            else -> state.detailError ?: ""
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    ToolzExpressiveButton(onClick = onRetry) {
                         Text(stringResource(R.string.st_DeviceInfoScreen_o5p6))
                     }
                     ToolzExpressiveTextButton(onClick = onClose) {
@@ -467,20 +571,28 @@ private fun EnrichingDetailPlaceholder(
             }
 
             else -> {
-                ToolzLoadingIndicator(modifier = Modifier.size(48.dp))
-                entry?.let {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 48.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ToolzLoadingIndicator(modifier = Modifier.size(40.dp))
+                    entry?.let {
+                        Text(
+                            text = it.name.ifBlank { it.model },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                     Text(
-                        text = it.name.ifBlank { it.model },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        text = stringResource(R.string.st_Device2_LoadingSpec),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(
-                    text = stringResource(R.string.st_Device2_LoadingSpec),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }
@@ -495,10 +607,12 @@ private fun EnrichingDetailPlaceholder(
 private fun MyDeviceTab(
     state: DeviceInfoUiState,
     viewModel: DeviceInfoViewModel,
+    listState: LazyListState,
+    scrollBehavior: TopAppBarScrollBehavior,
     onOpenBatteryInfo: () -> Unit,
 ) {
     val pullState = rememberPullToRefreshState()
-    var sensorsExpanded by remember { mutableStateOf(false) }
+    val performanceMode = LocalPerformanceMode.current
 
     PullToRefreshBox(
         isRefreshing = state.isLocalLoading,
@@ -513,186 +627,68 @@ private fun MyDeviceTab(
         },
         modifier = Modifier.fillMaxSize(),
     ) {
+        val listModifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection)
+            .then(
+                if (performanceMode) {
+                    Modifier
+                } else {
+                    Modifier.fadingEdges(listState, top = 12.dp, bottom = 24.dp)
+                },
+            )
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            state = listState,
+            modifier = listModifier,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "hero") {
-                StaggeredEntrance(index = 0) {
-                    MyDeviceHero(state = state)
-                }
-            }
-
-            val quickSpecs = state.ownSpec?.quickSpecs.orEmpty()
-            if (quickSpecs.isNotEmpty()) {
-                item(key = "quickspecs") {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(vertical = 4.dp),
-                    ) {
-                        items(quickSpecs, key = { it.name }) { item ->
-                            ExpressiveCard(
-                                modifier = Modifier.width(160.dp),
-                                shape = MaterialTheme.shapes.medium,
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = iconForSpec(item.name),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                    Text(
-                                        text = item.name,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = item.value,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (!state.isSandboxed && state.ownSpecLoading && state.ownSpec == null) {
-                item(key = "own-loading") {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        ToolzLoadingIndicator(modifier = Modifier.size(28.dp))
-                        Text(
-                            text = stringResource(R.string.st_DeviceInfoScreen_i9j0),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            if (!state.isSandboxed && state.ownSpecError != null && state.ownSpec == null) {
-                item(key = "own-error") {
-                    ExpressiveCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = state.ownSpecError,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            ToolzExpressiveTextButton(onClick = { viewModel.loadOwnSpecs(force = true) }) {
-                                Text(stringResource(R.string.st_DeviceInfoScreen_o5p6))
-                            }
-                        }
-                    }
-                }
-            }
-
             if (state.local == null && state.isLocalLoading) {
-                item(key = "local-loading") {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        ToolzLoadingIndicator(modifier = Modifier.size(28.dp))
-                        Text(
-                            text = stringResource(R.string.st_DeviceInfoScreen_i9j0),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                item(key = "hero-skeleton") {
+                    HeroSkeleton()
+                }
+                item(key = "skeleton-sheet-1") {
+                    SkeletonSheet()
+                }
+                item(key = "skeleton-sheet-2") {
+                    SkeletonSheet()
+                }
+            } else {
+                item(key = "hero") {
+                    StaggeredEntrance(index = 0, delayMillis = 0) {
+                        MyDeviceHero(state = state, viewModel = viewModel)
                     }
                 }
-            }
 
-            state.local?.let { info ->
-                item(key = "software") {
-                    SoftwareSection(info)
-                }
-                item(key = "processor") {
-                    ProcessorSection(info)
-                }
-                item(key = "memory") {
-                    MemorySection(info)
-                }
-                item(key = "display") {
-                    DisplaySection(info)
-                }
-                if (info.glEsVersion.isNotBlank()) {
-                    item(key = "graphics") {
-                        LocalSectionCard(
-                            icon = Icons.Rounded.DeveloperBoard,
-                            title = stringResource(R.string.st_Device2_SecGraphics),
-                        ) {
-                            DeviceInfoRow(
-                                label = stringResource(R.string.st_Device2_LabelGlEs),
-                                value = info.glEsVersion,
-                                dividerBelow = false,
-                            )
+                state.local?.let { info ->
+                    item(key = "battery") {
+                        StaggeredEntrance(index = 1, delayMillis = 60) {
+                            BatterySection(info = info, onOpenBatteryInfo = onOpenBatteryInfo)
                         }
                     }
-                }
-                item(key = "battery") {
-                    BatterySection(info = info, onOpenBatteryInfo = onOpenBatteryInfo)
-                }
-                if (info.cameras.isNotEmpty()) {
-                    item(key = "cameras") {
-                        CamerasSection(info)
-                    }
-                }
-                item(key = "sensors") {
-                    SensorsSection(
-                        info = info,
-                        expanded = sensorsExpanded,
-                        onToggle = { sensorsExpanded = !sensorsExpanded },
-                    )
-                }
-                item(key = "connectivity") {
-                    ConnectivitySection(info)
-                }
-            }
-
-            if (state.ownSpecResponse != null) {
-                item(key = "market") {
-                    ExpressiveCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.st_Device2_FullSpecsAvailable),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f),
-                            )
-                            ToolzExpressiveTextButton(onClick = viewModel::openOwnDetail) {
-                                Text(stringResource(R.string.st_Device2_ViewFullSpecs))
-                            }
+                    item(key = "performance") {
+                        StaggeredEntrance(index = 2, delayMillis = 120) {
+                            PerformanceSection(info)
                         }
+                    }
+                    item(key = "memory") {
+                        StaggeredEntrance(index = 3, delayMillis = 180) {
+                            MemorySection(info)
+                        }
+                    }
+                    item(key = "display") {
+                        DisplaySection(info)
+                    }
+                    if (info.cameras.isNotEmpty()) {
+                        item(key = "cameras") {
+                            CamerasSection(info)
+                        }
+                    }
+                    item(key = "sensors") {
+                        SensorsSection(info = info, state = state, viewModel = viewModel)
+                    }
+                    item(key = "system") {
+                        SystemSection(info)
                     }
                 }
             }
@@ -701,50 +697,61 @@ private fun MyDeviceTab(
 }
 
 @Composable
-private fun MyDeviceHero(state: DeviceInfoUiState) {
+private fun MyDeviceHero(state: DeviceInfoUiState, viewModel: DeviceInfoViewModel) {
     val ownSpec = state.ownSpec
     val local = state.local
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
+    Surface(
         shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(190.dp)
+                    .height(168.dp)
                     .background(MaterialTheme.colorScheme.surfaceContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 if (!ownSpec?.image.isNullOrBlank()) {
                     DeviceImage(
                         url = ownSpec.image,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                        placeholderIconSize = 56.dp,
+                        modifier = Modifier.fillMaxSize().padding(16.dp),
+                        contentScale = ContentScale.Fit,
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.PhoneAndroid,
                         contentDescription = null,
-                        modifier = Modifier.size(56.dp),
+                        modifier = Modifier.size(48.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                     )
                 }
             }
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    text = ownSpec?.name?.takeIf { it.isNotBlank() } ?: local?.model.orEmpty(),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                val eyebrow = (ownSpec?.name?.let { brandOf(it) } ?: local?.brand).orEmpty()
+                if (eyebrow.isNotBlank()) {
+                    Text(
+                        text = eyebrow,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                val name = ownSpec?.name?.takeIf { it.isNotBlank() } ?: local?.model
+                if (!name.isNullOrBlank()) {
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 2,
+                    )
+                }
                 val subline = listOfNotNull(
-                    local?.brand?.takeIf { it.isNotBlank() },
                     local?.hardware?.takeIf { it.isNotBlank() },
+                    local?.device?.takeIf { it.isNotBlank() },
                 ).joinToString(" • ")
                 if (subline.isNotBlank()) {
                     Text(
@@ -753,20 +760,62 @@ private fun MyDeviceHero(state: DeviceInfoUiState) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                val showLoadingPill = state.ownSpecLoading
-                val showCachedPill = ownSpec?.isFromCache == true
-                if (showLoadingPill || showCachedPill || state.isSandboxed) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (showLoadingPill) {
-                            ExpressiveStatePill(
-                                text = stringResource(R.string.st_DeviceInfoScreen_i9j0),
-                                icon = Icons.Rounded.Refresh,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+
+                if (ownSpec != null) {
+                    val facts = listOf("Display", "Chipset", "Battery").mapNotNull { target ->
+                        ownSpec.quickSpecs.firstOrNull { it.name == target }?.let { it.name to it.value }
+                    }
+                    if (facts.isNotEmpty()) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        HeroFactsStrip(facts = facts)
+                    }
+                } else if (state.ownSpecLoading) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        repeat(3) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(14.dp)
+                                        .clip(MaterialTheme.shapes.small)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.7f)
+                                        .height(10.dp)
+                                        .clip(MaterialTheme.shapes.small)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                )
+                            }
                         }
+                    }
+                } else if (state.ownSpecError != null) {
+                    Text(
+                        text = state.ownSpecError ?: "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    ToolzExpressiveTextButton(onClick = { viewModel.loadOwnSpecs(true) }) {
+                        Text(stringResource(R.string.st_DeviceInfoScreen_o5p6))
+                    }
+                }
+
+                val showCachedPill = ownSpec?.isFromCache == true
+                val showLoadingPill = state.ownSpecLoading
+                val showFullSpecs = state.ownSpecResponse != null
+                if (showCachedPill || showLoadingPill || showFullSpecs) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         if (showCachedPill) {
                             ExpressiveStatePill(
                                 text = stringResource(R.string.st_DeviceInfoScreen_k1l2),
@@ -774,8 +823,22 @@ private fun MyDeviceHero(state: DeviceInfoUiState) {
                                 color = MaterialTheme.colorScheme.secondary,
                             )
                         }
+                        if (showLoadingPill) {
+                            ExpressiveStatePill(
+                                text = stringResource(R.string.st_DeviceInfoScreen_i9j0),
+                                icon = Icons.Rounded.Refresh,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (showFullSpecs) {
+                            ToolzExpressiveTextButton(onClick = viewModel::openOwnDetail) {
+                                Text(stringResource(R.string.st_Device2_ViewFullSpecs))
+                            }
+                        }
                     }
                 }
+
                 if (state.isSandboxed) {
                     Text(
                         text = stringResource(R.string.st_Device2_SandboxCaption),
@@ -789,115 +852,143 @@ private fun MyDeviceHero(state: DeviceInfoUiState) {
 }
 
 @Composable
-private fun SoftwareSection(info: LocalDeviceInfo) {
-    LocalSectionCard(
-        icon = Icons.Rounded.Android,
-        title = stringResource(R.string.st_DeviceInfoScreen_i5j6),
+private fun HeroSkeleton() {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        DeviceInfoRow(
-            label = stringResource(R.string.st_Device2_LabelAndroidVersion),
-            value = "${info.androidVersion} (API ${info.apiLevel})",
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(168.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            )
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SkeletonBox(Modifier.fillMaxWidth(0.4f).height(14.dp))
+                SkeletonBox(Modifier.fillMaxWidth(0.6f).height(14.dp))
+                SkeletonBox(Modifier.fillMaxWidth(0.5f).height(10.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkeletonSheet() {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SkeletonBox(Modifier.fillMaxWidth(0.4f).height(16.dp))
+            SkeletonBox(Modifier.fillMaxWidth().height(12.dp))
+            SkeletonBox(Modifier.fillMaxWidth(0.8f).height(12.dp))
+            SkeletonBox(Modifier.fillMaxWidth(0.6f).height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun SkeletonBox(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+    )
+}
+
+@Composable
+private fun SectionSheet(
+    icon: ImageVector,
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(text = title, style = MaterialTheme.typography.titleMedium)
+            }
+            Spacer(Modifier.height(8.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun DeviceInfoRow(
+    label: String,
+    value: String,
+    dividerBelow: Boolean = true,
+    maxLabelLines: Int = Int.MAX_VALUE,
+    maxValueLines: Int = Int.MAX_VALUE,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(0.42f),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = maxLabelLines,
+            overflow = TextOverflow.Ellipsis,
         )
-        DeviceInfoRow(
-            label = stringResource(R.string.st_Device2_LabelBuild),
-            value = info.buildId,
+        Text(
+            text = value,
+            modifier = Modifier.weight(0.58f),
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = maxValueLines,
+            overflow = TextOverflow.Ellipsis,
         )
-        DeviceInfoRow(
-            label = stringResource(R.string.st_Device2_LabelSecurityPatch),
-            value = info.securityPatch,
-        )
-        DeviceInfoRow(
-            label = stringResource(R.string.st_Device2_LabelKernel),
-            value = info.kernelVersion,
-            dividerBelow = false,
+    }
+    if (dividerBelow) {
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
         )
     }
 }
 
 @Composable
-private fun ProcessorSection(info: LocalDeviceInfo) {
-    LocalSectionCard(
-        icon = Icons.Rounded.Memory,
-        title = stringResource(R.string.st_DeviceInfoScreen_a7b8),
-    ) {
-        DeviceInfoRow(
-            label = stringResource(R.string.st_Device2_LabelSoc),
-            value = info.soc,
-        )
-        DeviceInfoRow(
-            label = stringResource(R.string.st_Device2_LabelCores),
-            value = info.cpuCores.toString(),
-        )
-        info.cpuFreqMhz?.let { mhz ->
-            DeviceInfoRow(
-                label = stringResource(R.string.st_Device2_LabelMaxFrequency),
-                value = formatCpuFreq(mhz),
-            )
-        }
-        DeviceInfoRow(
-            label = stringResource(R.string.st_Device2_LabelArchitecture),
-            value = info.cpuArch,
-            dividerBelow = false,
-        )
-    }
-}
-
-@Composable
-private fun MemorySection(info: LocalDeviceInfo) {
-    LocalSectionCard(
-        icon = Icons.Rounded.Storage,
-        title = stringResource(R.string.st_Device2_SecMemory),
-    ) {
-        DeviceInfoRow(
-            label = stringResource(R.string.st_Device2_LabelRam),
-            value = "${formatGbNumber(info.availRamBytes)} / ${formatGbNumber(info.totalRamBytes)} GB",
-        )
-        ToolzWavyLinearProgressIndicator(
-            progress = { usedFraction(info.totalRamBytes, info.availRamBytes) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 10.dp),
-        )
-        DeviceInfoRow(
-            label = stringResource(R.string.st_Device2_LabelStorage),
-            value = "${formatGbNumber(info.availStorageBytes)} / ${formatGbNumber(info.totalStorageBytes)} GB",
-            dividerBelow = false,
-        )
-        ToolzWavyLinearProgressIndicator(
-            progress = { usedFraction(info.totalStorageBytes, info.availStorageBytes) },
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
-private fun DisplaySection(info: LocalDeviceInfo) {
-    LocalSectionCard(
-        icon = Icons.Rounded.Smartphone,
-        title = stringResource(R.string.st_DeviceInfoScreen_e1f2),
-    ) {
-        DeviceInfoRow(
-            label = stringResource(R.string.st_Device2_LabelResolution),
-            value = "${info.screenWidthPx} × ${info.screenHeightPx}",
-        )
-        if (info.screenSizeInches > 0) {
-            DeviceInfoRow(
-                label = stringResource(R.string.st_Device2_LabelSize),
-                value = String.format(Locale.US, "%.1f in", info.screenSizeInches),
-            )
-        }
-        DeviceInfoRow(
-            label = stringResource(R.string.st_Device2_LabelDensity),
-            value = "${info.screenDensityDpi} dpi",
-        )
-        if (info.refreshRateHz > 0) {
-            DeviceInfoRow(
-                label = stringResource(R.string.st_Device2_LabelRefreshRate),
-                value = "${info.refreshRateHz} Hz",
-                dividerBelow = false,
-            )
-        }
-    }
+private fun PlainProgressBar(
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    LinearProgressIndicator(
+        progress = progress,
+        modifier = modifier
+            .height(6.dp)
+            .clip(RoundedCornerShape(3.dp)),
+        color = MaterialTheme.colorScheme.primary,
+        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        drawStopIndicator = {},
+    )
 }
 
 @Composable
@@ -905,7 +996,7 @@ private fun BatterySection(
     info: LocalDeviceInfo,
     onOpenBatteryInfo: () -> Unit,
 ) {
-    LocalSectionCard(
+    SectionSheet(
         icon = Icons.Rounded.BatteryChargingFull,
         title = stringResource(R.string.st_DeviceInfoScreen_g3h4),
     ) {
@@ -915,47 +1006,56 @@ private fun BatterySection(
                 text = stringResource(R.string.st_Device2_BatteryUnavailable),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp),
             )
         } else {
-            battery.level?.let { level ->
+            val rows = mutableListOf<Pair<String, String>>()
+            // Status (label/value resolved below via composable helpers)
+            val statusLabel = stringResource(R.string.st_Device2_LabelStatus)
+            val healthLabel = stringResource(R.string.st_Device2_LabelHealth)
+            val technologyLabel = stringResource(R.string.st_Device2_LabelTechnology)
+            val voltageLabel = stringResource(R.string.st_Device2_LabelVoltage)
+            val temperatureLabel = stringResource(R.string.st_Device2_LabelTemperature)
+            val capacityLabel = stringResource(R.string.st_Device2_LabelCapacity)
+            rows.add(healthLabel to batteryHealthLabel(battery.health))
+            if (battery.status != BatteryStatus.UNKNOWN) {
+                rows.add(statusLabel to batteryStatusLabel(battery.status))
+            }
+            battery.technology?.takeIf { it.isNotBlank() }?.let { rows.add(technologyLabel to it) }
+            battery.voltageMv?.let { rows.add(voltageLabel to "$it mV") }
+            battery.temperatureC?.let {
+                rows.add(temperatureLabel to String.format(Locale.US, "%.1f °C", it))
+            }
+            battery.capacityMah?.let { rows.add(capacityLabel to "$it mAh") }
+
+            val level = battery.level
+            if (level != null) {
                 DeviceInfoRow(
                     label = stringResource(R.string.st_Device2_LabelLevel),
                     value = "$level%",
-                )
-            }
-            DeviceInfoRow(
-                label = stringResource(R.string.st_Device2_LabelHealth),
-                value = batteryHealthLabel(battery.health),
-            )
-            battery.technology?.takeIf { it.isNotBlank() }?.let { technology ->
-                DeviceInfoRow(
-                    label = stringResource(R.string.st_Device2_LabelTechnology),
-                    value = technology,
-                )
-            }
-            battery.voltageMv?.let { voltage ->
-                DeviceInfoRow(
-                    label = stringResource(R.string.st_Device2_LabelVoltage),
-                    value = "$voltage mV",
-                )
-            }
-            battery.temperatureC?.let { temperature ->
-                DeviceInfoRow(
-                    label = stringResource(R.string.st_Device2_LabelTemperature),
-                    value = String.format(Locale.US, "%.1f °C", temperature),
-                )
-            }
-            battery.capacityMah?.let { capacity ->
-                DeviceInfoRow(
-                    label = stringResource(R.string.st_Device2_LabelCapacity),
-                    value = "$capacity mAh",
                     dividerBelow = false,
                 )
+                PlainProgressBar(
+                    progress = { level / 100f },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp),
+                )
+                if (rows.isNotEmpty()) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                    )
+                }
             }
-        }
-        ToolzExpressiveTextButton(onClick = onOpenBatteryInfo) {
-            Text(stringResource(R.string.st_Device2_OpenBatteryInfo))
+            rows.forEachIndexed { index, (label, value) ->
+                DeviceInfoRow(
+                    label = label,
+                    value = value,
+                    dividerBelow = index != rows.lastIndex,
+                )
+            }
+            ToolzExpressiveTextButton(onClick = onOpenBatteryInfo) {
+                Text(stringResource(R.string.st_Device2_OpenBatteryInfo))
+            }
         }
     }
 }
@@ -972,38 +1072,155 @@ private fun batteryHealthLabel(health: BatteryHealth): String = when (health) {
 }
 
 @Composable
+private fun batteryStatusLabel(status: BatteryStatus): String = when (status) {
+    BatteryStatus.CHARGING -> stringResource(R.string.st_BatteryInfoScreen_status_charging)
+    BatteryStatus.FULL -> stringResource(R.string.st_BatteryInfoScreen_status_full)
+    BatteryStatus.DISCHARGING -> stringResource(R.string.st_BatteryInfoScreen_status_discharging)
+    BatteryStatus.NOT_CHARGING -> stringResource(R.string.st_BatteryInfoScreen_status_not_charging)
+    BatteryStatus.UNKNOWN -> stringResource(R.string.st_BatteryInfoScreen_status_unknown)
+}
+
+@Composable
+private fun PerformanceSection(info: LocalDeviceInfo) {
+    val rows = mutableListOf<Pair<String, String>>()
+    if (info.soc.isNotBlank() && info.soc.trim() != "0") {
+        rows.add(stringResource(R.string.st_Device2_LabelSoc) to info.soc)
+    }
+    rows.add(stringResource(R.string.st_Device2_LabelCores) to info.cpuCores.toString())
+    info.cpuFreqMhz?.takeIf { it > 0 }?.let {
+        rows.add(stringResource(R.string.st_Device2_LabelMaxFrequency) to formatCpuFreq(it))
+    }
+    rows.add(stringResource(R.string.st_Device2_LabelArchitecture) to info.cpuArch)
+    if (info.glEsVersion.isNotBlank()) {
+        rows.add(stringResource(R.string.st_Device2_LabelGlEs) to info.glEsVersion)
+    }
+    SectionSheet(
+        icon = Icons.Rounded.Memory,
+        title = stringResource(R.string.st_DeviceInfoScreen_a7b8),
+    ) {
+        rows.forEachIndexed { index, (label, value) ->
+            DeviceInfoRow(label, value, dividerBelow = index != rows.lastIndex)
+        }
+    }
+}
+
+@Composable
+private fun MemorySection(info: LocalDeviceInfo) {
+    SectionSheet(
+        icon = Icons.Rounded.Storage,
+        title = stringResource(R.string.st_Device2_SecMemory),
+    ) {
+        DeviceInfoRow(
+            label = stringResource(R.string.st_Device2_LabelRam),
+            value = "${formatGbNumber(info.availRamBytes)} / ${formatGbNumber(info.totalRamBytes)} GB",
+            dividerBelow = false,
+        )
+        PlainProgressBar(
+            progress = { usedFraction(info.totalRamBytes, info.availRamBytes) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp),
+        )
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+        )
+        DeviceInfoRow(
+            label = stringResource(R.string.st_Device2_LabelStorage),
+            value = "${formatGbNumber(info.availStorageBytes)} / ${formatGbNumber(info.totalStorageBytes)} GB",
+            dividerBelow = false,
+        )
+        PlainProgressBar(
+            progress = { usedFraction(info.totalStorageBytes, info.availStorageBytes) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun DisplaySection(info: LocalDeviceInfo) {
+    val rows = mutableListOf<Pair<String, String>>()
+    rows.add(
+        stringResource(R.string.st_Device2_LabelResolution) to
+            "${info.screenWidthPx} × ${info.screenHeightPx}",
+    )
+    if (info.screenSizeInches > 0) {
+        rows.add(
+            stringResource(R.string.st_Device2_LabelSize) to
+                String.format(Locale.US, "%.1f in", info.screenSizeInches),
+        )
+    }
+    rows.add(
+        stringResource(R.string.st_Device2_LabelDensity) to "${info.screenDensityDpi} dpi",
+    )
+    if (info.refreshRateHz > 0) {
+        rows.add(
+            stringResource(R.string.st_Device2_LabelRefreshRate) to "${info.refreshRateHz} Hz",
+        )
+    }
+    SectionSheet(
+        icon = Icons.Rounded.Smartphone,
+        title = stringResource(R.string.st_DeviceInfoScreen_e1f2),
+    ) {
+        rows.forEachIndexed { index, (label, value) ->
+            DeviceInfoRow(label, value, dividerBelow = index != rows.lastIndex)
+        }
+    }
+}
+
+@Composable
+private fun facingLabel(facing: CameraFacing): String = when (facing) {
+    CameraFacing.BACK -> stringResource(R.string.st_Device2_RearCamera)
+    CameraFacing.FRONT -> stringResource(R.string.st_Device2_FrontCamera)
+    CameraFacing.EXTERNAL -> stringResource(R.string.st_Device2_ExternalCamera)
+    CameraFacing.OTHER -> stringResource(R.string.st_Device2_OtherCamera)
+}
+
+@Composable
 private fun CamerasSection(info: LocalDeviceInfo) {
-    LocalSectionCard(
+    SectionSheet(
         icon = Icons.Rounded.CameraAlt,
         title = stringResource(R.string.st_Device2_SecCameras),
     ) {
-        info.cameras.forEachIndexed { index, lens ->
-            val label = when (lens.facing) {
-                CameraFacing.FRONT -> stringResource(R.string.st_Device2_FrontCamera)
-                CameraFacing.BACK -> stringResource(R.string.st_Device2_RearCamera)
-                CameraFacing.EXTERNAL -> stringResource(R.string.st_Device2_ExternalCamera)
-                CameraFacing.OTHER -> stringResource(R.string.st_Device2_OtherCamera)
-            }
-            val parts = mutableListOf(
-                String.format(Locale.US, "%.1f MP", lens.megapixels),
-            )
-            lens.focalLengthsMm.firstOrNull()?.let { focal ->
-                parts.add(
-                    if (focal == focal.toInt().toFloat()) {
-                        "${focal.toInt()} mm"
+        val order = listOf(
+            CameraFacing.BACK,
+            CameraFacing.FRONT,
+            CameraFacing.EXTERNAL,
+            CameraFacing.OTHER,
+        )
+        order.forEach { facing ->
+            val group = info.cameras.filter { it.facing == facing }
+            if (group.isNotEmpty()) {
+                val baseLabel = facingLabel(facing)
+                val multi = group.size > 1
+                if (multi) {
+                    Text(
+                        text = baseLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                    )
+                }
+                group.forEachIndexed { index, lens ->
+                    val label = if (multi) {
+                        val baseWord = baseLabel.removeSuffix(" camera")
+                        "$baseWord ${index + 1}"
                     } else {
-                        String.format(Locale.US, "%.1f mm", focal)
-                    },
-                )
+                        baseLabel
+                    }
+                    val parts = mutableListOf(String.format(Locale.US, "%.1f MP", lens.megapixels))
+                    lens.focalLengthsMm.firstOrNull()?.let { focal ->
+                        parts.add(String.format(Locale.US, "%.0f mm", focal))
+                    }
+                    lens.apertures.firstOrNull()?.let { aperture ->
+                        parts.add(String.format(Locale.US, "ƒ/%.1f", aperture))
+                    }
+                    DeviceInfoRow(
+                        label = label,
+                        value = parts.joinToString(" · "),
+                        dividerBelow = index != group.lastIndex,
+                    )
+                }
             }
-            lens.apertures.firstOrNull()?.let { aperture ->
-                parts.add(String.format(Locale.US, "ƒ/%.1f", aperture))
-            }
-            DeviceInfoRow(
-                label = label,
-                value = parts.joinToString(" · "),
-                dividerBelow = index != info.cameras.lastIndex,
-            )
         }
     }
 }
@@ -1011,147 +1228,212 @@ private fun CamerasSection(info: LocalDeviceInfo) {
 @Composable
 private fun SensorsSection(
     info: LocalDeviceInfo,
-    expanded: Boolean,
-    onToggle: () -> Unit,
+    state: DeviceInfoUiState,
+    viewModel: DeviceInfoViewModel,
 ) {
-    LocalSectionCard(
-        icon = Icons.Rounded.Sensors,
-        title = stringResource(R.string.st_DeviceInfoScreen_k7l8),
-    ) {
-        DeviceInfoRow(
-            label = stringResource(R.string.st_DeviceInfoScreen_k7l8),
-            value = stringResource(
-                R.string.st_DeviceInfoScreen_detected_sensors,
-                info.sensors.size,
-            ),
-            dividerBelow = false,
-        )
-        if (info.sensors.isNotEmpty()) {
-            ToolzExpressiveTextButton(onClick = onToggle) {
-                Text(
-                    if (expanded) {
-                        stringResource(R.string.st_Device2_ShowFewerSensors)
-                    } else {
-                        "${stringResource(R.string.st_Device2_ShowAllSensors)} (${info.sensors.size})"
-                    },
-                )
-            }
-            if (expanded) {
-                info.sensors.forEachIndexed { index, sensor ->
-                    DeviceInfoRow(
-                        label = sensor.name,
-                        value = sensor.vendor,
-                        dividerBelow = index != info.sensors.lastIndex,
-                    )
-                }
-            }
-        }
+    val expanded = state.sensorsExpanded
+    val performanceMode = LocalPerformanceMode.current
+    var showAll by remember { mutableStateOf(false) }
+    LaunchedEffect(expanded) {
+        if (!expanded) showAll = false
     }
-}
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = if (performanceMode) {
+            tween(90)
+        } else {
+            spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
+        },
+        label = "sensorsChevron",
+    )
 
-@Composable
-private fun ConnectivitySection(info: LocalDeviceInfo) {
-    LocalSectionCard(
-        icon = Icons.Rounded.Wifi,
-        title = stringResource(R.string.st_DeviceInfoScreen_o1p2),
-    ) {
-        info.wifiIp?.takeIf { it.isNotBlank() }?.let { ip ->
-            DeviceInfoRow(
-                label = stringResource(R.string.st_Device2_LabelWifiIp),
-                value = ip,
-            )
-        }
-        DeviceInfoRow(
-            label = stringResource(R.string.st_Device2_LabelCodename),
-            value = info.device,
-        )
-        DeviceInfoRow(
-            label = stringResource(R.string.st_Device2_LabelHardware),
-            value = info.hardware,
-        )
-        DeviceInfoRow(
-            label = stringResource(R.string.st_Device2_LabelRooted),
-            value = stringResource(
-                if (info.isRooted) R.string.st_Device2_RootedYes else R.string.st_Device2_RootedNo,
-            ),
-            dividerBelow = false,
-        )
-    }
-}
-
-@Composable
-private fun LocalSectionCard(
-    icon: ImageVector,
-    title: String,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    ExpressiveCard(
-        modifier = modifier.fillMaxWidth(),
+    Surface(
         shape = MaterialTheme.shapes.large,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(20.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bouncyClick { viewModel.setSensorsExpanded(!expanded) }
+                    .semantics {
+                        stateDescription = if (expanded) "Expanded" else "Collapsed"
+                    },
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Sensors,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(12.dp))
                 Text(
-                    text = title,
+                    text = stringResource(R.string.st_DeviceInfoScreen_k7l8),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.weight(1f))
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer { rotationZ = rotation },
                 )
             }
             Spacer(Modifier.height(8.dp))
-            content()
+
+            if (!expanded) {
+                DeviceInfoRow(
+                    label = stringResource(R.string.st_DeviceInfoScreen_k7l8),
+                    value = stringResource(
+                        R.string.st_DeviceInfoScreen_detected_sensors,
+                        info.sensors.size,
+                    ),
+                    dividerBelow = false,
+                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = if (performanceMode) {
+                    fadeIn(tween(90))
+                } else {
+                    expandVertically(
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    ) + fadeIn()
+                },
+                exit = if (performanceMode) {
+                    fadeOut(tween(90))
+                } else {
+                    shrinkVertically(
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    ) + fadeOut()
+                },
+            ) {
+                Column {
+                    val visibleSensors = if (showAll) info.sensors else info.sensors.take(8)
+                    visibleSensors.forEachIndexed { index, sensor ->
+                        DeviceInfoRow(
+                            label = sensor.name,
+                            value = sensor.vendor,
+                            dividerBelow = index != visibleSensors.lastIndex,
+                            maxLabelLines = 1,
+                        )
+                    }
+                    if (info.sensors.size > 8) {
+                        ToolzExpressiveTextButton(onClick = { showAll = !showAll }) {
+                            Text(
+                                stringResource(
+                                    if (showAll) {
+                                        R.string.st_Device2_ShowFewerSensors
+                                    } else {
+                                        R.string.st_Device2_ShowAllSensors
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun DeviceInfoRow(
-    label: String,
-    value: String,
-    dividerBelow: Boolean = true,
+private fun SystemSection(info: LocalDeviceInfo) {
+    val rows = mutableListOf<Pair<String, String>>()
+    rows.add(
+        stringResource(R.string.st_Device2_LabelAndroidVersion) to
+            "${info.androidVersion} (API ${info.apiLevel})",
+    )
+    rows.add(stringResource(R.string.st_Device2_LabelSecurityPatch) to info.securityPatch)
+    rows.add(stringResource(R.string.st_Device2_LabelKernel) to info.kernelVersion)
+    rows.add(stringResource(R.string.st_Device2_LabelBuild) to info.buildId)
+    rows.add(stringResource(R.string.st_Device2_LabelCodename) to info.device)
+    rows.add(stringResource(R.string.st_Device2_LabelHardware) to info.hardware)
+    info.wifiIp?.takeIf { it.isNotBlank() }?.let {
+        rows.add(stringResource(R.string.st_Device2_LabelWifiIp) to it)
+    }
+    rows.add(
+        stringResource(R.string.st_Device2_LabelRooted) to
+            stringResource(
+                if (info.isRooted) R.string.st_Device2_RootedYes else R.string.st_Device2_RootedNo,
+            ),
+    )
+    SectionSheet(
+        icon = Icons.Rounded.Android,
+        title = stringResource(R.string.st_DeviceInfoScreen_i5j6),
+    ) {
+        rows.forEachIndexed { index, (label, value) ->
+            DeviceInfoRow(label, value, dividerBelow = index != rows.lastIndex)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Disc state (sandbox / invalid / error / empty)
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun DiscState(
+    icon: ImageVector,
+    title: String,
+    body: String? = null,
+    buttonText: String? = null,
+    onButton: (() -> Unit)? = null,
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(top = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.size(72.dp),
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(32.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Text(
-            text = label,
-            modifier = Modifier.weight(0.4f),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
         )
-        Text(
-            text = value,
-            modifier = Modifier.weight(0.6f),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-    }
-    if (dividerBelow) {
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-        )
+        if (body != null) {
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.widthIn(max = 280.dp),
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (buttonText != null && onButton != null) {
+            ToolzExpressiveTextButton(onClick = onButton) {
+                Text(buttonText)
+            }
+        }
     }
 }
 
@@ -1159,231 +1441,240 @@ private fun DeviceInfoRow(
 // Catalog tab
 // ---------------------------------------------------------------------------
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun CatalogTab(
     state: DeviceInfoUiState,
     viewModel: DeviceInfoViewModel,
+    listState: LazyListState,
+    scrollBehavior: TopAppBarScrollBehavior,
 ) {
     val pullState = rememberPullToRefreshState()
+    val brandsState = rememberLazyListState()
+    val performanceMode = LocalPerformanceMode.current
 
-    PullToRefreshBox(
-        isRefreshing = state.isCatalogLoading,
-        onRefresh = viewModel::refresh,
-        state = pullState,
-        indicator = {
-            ExpressiveRefreshIndicator(
-                state = pullState,
-                isRefreshing = state.isCatalogLoading,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
-        },
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                ExpressiveSearchField(
-                    query = state.query,
-                    onQueryChange = viewModel::onQueryChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = {
-                        Text(stringResource(R.string.st_Device2_SearchPlaceholder))
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Rounded.Search, contentDescription = null)
-                    },
-                    trailingIcon = {
-                        if (state.query.isNotEmpty()) {
-                            IconButton(onClick = viewModel::clearQuery) {
-                                Icon(
-                                    Icons.Rounded.Close,
-                                    contentDescription = stringResource(R.string.st_Device2_ClearSearch),
-                                )
-                            }
-                        }
-                    },
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(SPEC_BRANDS, key = { it }) { brand ->
-                        ExpressiveFilterChip(
-                            selected = state.brand == brand,
-                            onClick = { viewModel.setBrand(brand) },
-                            label = { Text(brand) },
-                        )
-                    }
-                }
-                if (!state.isCatalogLoading && state.rows.isNotEmpty()) {
-                    Text(
-                        text = if (state.indexTotal != null) {
-                            stringResource(
-                                R.string.st_Device2_Counts,
-                                state.totalInRedis,
-                                state.indexTotal,
+    val trayVisible = state.compare.isNotEmpty() &&
+        state.detailPayload == null &&
+        state.detailEntry == null &&
+        !state.showCompare
+
+    val shouldLoadMore by remember(state.rows.size, state.isLoadingMore, state.endReached) {
+        derivedStateOf {
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            last >= state.rows.size - 8
+        }
+    }
+    LaunchedEffect(shouldLoadMore) {
+        if (shouldLoadMore && !state.isLoadingMore && !state.endReached && !state.isSandboxed) {
+            viewModel.loadMore()
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ExpressiveSearchField(
+                query = state.query,
+                onQueryChange = viewModel::onQueryChange,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = {
+                    Text(stringResource(R.string.st_Device2_SearchPlaceholder))
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+                trailingIcon = {
+                    if (state.query.isNotEmpty()) {
+                        IconButton(onClick = viewModel::clearQuery) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.st_Device2_ClearSearch),
                             )
-                        } else {
+                        }
+                    }
+                },
+                onSearch = { viewModel.submitQuery() },
+            )
+            LazyRow(
+                state = brandsState,
+                modifier = Modifier.then(
+                    if (performanceMode) {
+                        Modifier
+                    } else {
+                        Modifier.horizontalFadingEdges(brandsState, left = 14.dp, right = 14.dp)
+                    },
+                ),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(SPEC_BRANDS, key = { it }) { brand ->
+                    ExpressiveFilterChip(
+                        selected = state.brand == brand,
+                        onClick = { viewModel.setBrand(brand) },
+                        label = { Text(brand) },
+                    )
+                }
+            }
+            LaunchedEffect(state.brand) {
+                val index = SPEC_BRANDS.indexOf(state.brand)
+                if (index >= 0) {
+                    brandsState.animateScrollToItem(index)
+                }
+            }
+            Box(modifier = Modifier.height(20.dp)) {
+                if (state.rows.isNotEmpty()) {
+                    Text(
+                        text = if (state.matchingTotal > 0) {
                             stringResource(
                                 R.string.st_Device2_Showing,
                                 state.rows.size,
                                 state.matchingTotal,
                             )
+                        } else {
+                            stringResource(
+                                R.string.st_Device2_Counts,
+                                state.totalInRedis,
+                                state.indexTotal ?: 0,
+                            )
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
             }
+            AnimatedVisibility(
+                visible = state.isCatalogLoading && state.rows.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().height(4.dp),
+            ) {
+                ToolzWavyLinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(4.dp),
+                )
+            }
+        }
 
+        PullToRefreshBox(
+            isRefreshing = state.isCatalogLoading,
+            onRefresh = viewModel::retryCatalog,
+            state = pullState,
+            indicator = {
+                ExpressiveRefreshIndicator(
+                    state = pullState,
+                    isRefreshing = state.isCatalogLoading,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
+            val listModifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .then(
+                    if (performanceMode) {
+                        Modifier
+                    } else {
+                        Modifier.fadingEdges(listState, top = 12.dp, bottom = 24.dp)
+                    },
+                )
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+                state = listState,
+                modifier = listModifier,
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 4.dp,
-                    bottom = 24.dp,
+                    top = 8.dp,
+                    bottom = if (trayVisible) 128.dp else 32.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (state.isSandboxed) {
-                    item(key = "sandbox") {
-                        ExpressiveCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.st_Device2_SandboxCaption),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp),
-                            )
-                        }
+                when {
+                    state.isSandboxed -> item(key = "sandbox") {
+                        DiscState(
+                            icon = Icons.Rounded.Info,
+                            title = stringResource(R.string.st_Device2_SandboxCaption),
+                        )
                     }
-                }
-
-                if (state.invalidQuery) {
-                    item(key = "invalid") {
-                        ExpressiveCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.st_Device2_InvalidSearch),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                ToolzExpressiveTextButton(onClick = viewModel::clearQuery) {
-                                    Text(stringResource(R.string.st_Device2_ClearSearch))
-                                }
-                            }
-                        }
+                    state.invalidQuery -> item(key = "invalid") {
+                        DiscState(
+                            icon = Icons.Rounded.Close,
+                            title = stringResource(R.string.st_Device2_InvalidSearch),
+                            buttonText = stringResource(R.string.st_Device2_ClearSearch),
+                            onButton = viewModel::clearQuery,
+                        )
                     }
-                } else if (!state.isSandboxed && state.catalogError != null && state.rows.isEmpty()) {
-                    item(key = "error") {
-                        ExpressiveCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = state.catalogError
-                                        ?: stringResource(R.string.st_Device2_CatalogUnavailable),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                                ToolzExpressiveTextButton(onClick = viewModel::retryCatalog) {
-                                    Text(stringResource(R.string.st_DeviceInfoScreen_o5p6))
-                                }
-                            }
-                        }
+                    state.catalogError != null && state.rows.isEmpty() -> item(key = "error") {
+                        DiscState(
+                            icon = Icons.Rounded.Refresh,
+                            title = state.catalogError
+                                ?: stringResource(R.string.st_Device2_CatalogUnavailable),
+                            buttonText = stringResource(R.string.st_DeviceInfoScreen_o5p6),
+                            onButton = viewModel::retryCatalog,
+                        )
                     }
-                } else if (
-                    !state.isSandboxed && state.isCatalogLoading && state.rows.isEmpty()
-                ) {
-                    items(6, key = { "skeleton-$it" }) {
+                    state.isCatalogLoading && state.rows.isEmpty() -> items(
+                        5,
+                        key = { "skeleton-$it" },
+                    ) {
                         CatalogSkeletonRow()
                     }
-                } else if (
-                    !state.isSandboxed && !state.isCatalogLoading && state.rows.isEmpty()
-                ) {
-                    item(key = "empty") {
-                        ExpressiveCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.st_Device2_NoResults),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                if (state.query.isNotBlank() || state.brand != "All") {
-                                    ToolzExpressiveTextButton(
-                                        onClick = {
-                                            viewModel.setBrand("All")
-                                            viewModel.clearQuery()
-                                        },
-                                    ) {
-                                        Text(stringResource(R.string.st_Device2_ClearSearch))
-                                    }
-                                }
-                            }
-                        }
+                    !state.isCatalogLoading && state.rows.isEmpty() -> item(key = "empty") {
+                        DiscState(
+                            icon = Icons.Rounded.Search,
+                            title = stringResource(R.string.st_Device2_NoResults),
+                            buttonText = if (state.query.isNotBlank() || state.brand != "All") {
+                                stringResource(R.string.st_Device2_ClearSearch)
+                            } else {
+                                null
+                            },
+                            onButton = {
+                                viewModel.setBrand("All")
+                                viewModel.clearQuery()
+                            },
+                        )
                     }
                 }
 
                 items(
                     items = state.rows,
-                    key = { row ->
-                        when (row) {
-                            is CatalogRow.Enriched -> "e:" + deviceIdentity(row.payload)
-                            is CatalogRow.Index -> "i:" + row.entry.devId
-                        }
-                    },
+                    key = { it.stableKey },
                 ) { row ->
-                    when (row) {
-                        is CatalogRow.Enriched -> EnrichedRowCard(
-                            payload = row.payload,
-                            inCompare = state.compare.any {
-                                deviceIdentity(it) == deviceIdentity(row.payload)
-                            },
-                            onClick = { viewModel.openDetail(row.payload) },
-                            onToggleCompare = { viewModel.toggleCompare(row.payload) },
-                        )
-                        is CatalogRow.Index -> IndexRowCard(
-                            entry = row.entry,
-                            enrichState = row.enrichState,
-                            onClick = { viewModel.openIndexRow(row.entry) },
-                            onEnrichRequest = viewModel::enrichRow,
-                        )
-                    }
-                }
-
-                if (!state.isSandboxed && state.rows.size > 1) {
-                    item(key = "sentinel") {
-                        LaunchedEffect(state.rows.size, state.isLoadingMore, state.endReached) {
-                            if (!state.isLoadingMore && !state.endReached) {
-                                viewModel.loadMore()
+                    Box(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                            fadeOutSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        ),
+                    ) {
+                        when (row) {
+                            is CatalogRow.Enriched -> {
+                                val inCompare = state.compare.any {
+                                    deviceIdentity(it) == deviceIdentity(row.payload)
+                                }
+                                EnrichedRowCard(
+                                    payload = row.payload,
+                                    inCompare = inCompare,
+                                    compareFull = state.compare.size >= 3 && !inCompare,
+                                    onClick = { viewModel.openDetail(row.payload) },
+                                    onToggleCompare = { viewModel.toggleCompare(row.payload) },
+                                )
                             }
+                            is CatalogRow.Index -> IndexRowCard(
+                                entry = row.entry,
+                                enrichState = row.enrichState,
+                                onClick = { viewModel.openIndexRow(row.entry) },
+                                onEnrichRequest = viewModel::enrichRow,
+                            )
                         }
-                        Spacer(Modifier.height(1.dp))
                     }
                 }
 
@@ -1394,7 +1685,7 @@ private fun CatalogTab(
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ToolzLoadingIndicator(modifier = Modifier.size(28.dp))
+                            ToolzLoadingIndicator(modifier = Modifier.size(24.dp))
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 text = stringResource(R.string.st_Device2_LoadingMore),
@@ -1403,21 +1694,12 @@ private fun CatalogTab(
                             )
                         }
 
-                        !state.endReached && !state.isSandboxed -> Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            ToolzExpressiveTextButton(onClick = viewModel::loadMore) {
-                                Text(stringResource(R.string.st_Device2_ShowMore))
-                            }
-                        }
-
                         state.catalogError != null && state.rows.isNotEmpty() -> Column(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                text = state.catalogError,
+                                text = state.catalogError ?: "",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                             )
@@ -1426,14 +1708,14 @@ private fun CatalogTab(
                             }
                         }
 
-                        state.rows.isNotEmpty() -> Text(
+                        state.endReached && state.rows.isNotEmpty() -> Text(
                             text = stringResource(R.string.st_Device2_Attribution),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .widthIn(max = 320.dp)
-                                .padding(top = 8.dp),
+                                .padding(top = 16.dp),
                         )
 
                         else -> Spacer(Modifier.height(1.dp))
@@ -1458,10 +1740,9 @@ private fun usedFraction(total: Long, available: Long): Float =
         ((total - available).toFloat() / total.toFloat()).coerceIn(0f, 1f)
     }
 
-private fun formatCpuFreq(mhz: Int): String {
-    if (mhz < 1000) return "$mhz MHz"
-    val ghz = String.format(Locale.US, "%.2f", mhz / 1000.0)
-        .trimEnd('0')
-        .trimEnd('.')
-    return "$ghz GHz"
-}
+private fun formatCpuFreq(mhz: Int): String =
+    if (mhz >= 1000) {
+        String.format(Locale.US, "%.2f GHz", mhz / 1000.0)
+    } else {
+        "$mhz MHz"
+    }
