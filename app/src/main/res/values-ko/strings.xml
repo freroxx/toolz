@@ -950,7 +950,7 @@
     <string name="st_Settings_OfflinePopup_Desc">연결 변경 시 전환 배너 표시</string>
     <string name="st_Settings_Haptics_Group">Haptics &amp; 의견</string>
     <string name="st_Settings_VibrationTuner_Desc">정밀한 튠 진동 힘 &amp; 느낌</string>
-    <string name="st_Settings_ShakeIntensity_Desc">강렬: %1$d%%%</string>
+    <string name="st_Settings_ShakeIntensity_Desc">강렬: %1$d%%</string>
     <string name="st_Settings_StepGoal_Desc">대상: %1$d 단계</string>
     <string name="st_Settings_AppWidgets_Title">앱 위젯</string>
     <string name="st_Settings_ComingSoon">곧 출시</string>
@@ -1118,7 +1118,7 @@
     <string name="st_Onboarding_Ready_Friend">친구</string>
     <string name="st_Onboarding_Ready_Launch">Toolz 출시</string>
     <string name="st_Onboarding_Skip_Title">설정 건너뛰기?</string>
-    <string name="st_Onboarding_Skip_BodyProgress">Toolz를 개인화하여 %1$d%%%입니다. 당신은 항상 설정에서 나중에 완료 할 수 있습니다.</string>
+    <string name="st_Onboarding_Skip_BodyProgress">Toolz를 개인화하여 %1$d%%입니다. 당신은 항상 설정에서 나중에 완료 할 수 있습니다.</string>
     <string name="st_Onboarding_Skip_BodyNone">문제없이 설정에서 Toolz를 언제든지 개인화 할 수 있습니다.</string>
     <string name="st_Onboarding_Skip_KeepGoing">계속하기</string>
     <string name="st_Onboarding_Skip_Anyway">자주 묻는 질문</string>
@@ -1147,14 +1147,14 @@
     <string name="st_Dashboard_SwitchToList">목록보기로 전환</string>
     <string name="st_Dashboard_CycleFlashlight">주기 플래쉬 등 형태</string>
     <string name="st_Dashboard_TurnOffFlashlight">플래쉬 등</string>
-    <string name="st_Dashboard_FlashlightBrightness">%1$s · %2$d%%%</string>
-    <string name="st_Dashboard_PercentValue">%1$d%%%</string>
-    <string name="st_Dashboard_StorageGbInt">%1$d 시리즈</string>
-    <string name="st_Dashboard_StorageGbDecimal">%1$.1f 시리즈</string>
+    <string name="st_Dashboard_FlashlightBrightness">%1$s · %2$d%%</string>
+    <string name="st_Dashboard_PercentValue">%1$d%%</string>
+    <string name="st_Dashboard_StorageGbInt">%1$d GB</string>
+    <string name="st_Dashboard_StorageGbDecimal">%1$.1f GB</string>
     <string name="st_Dashboard_RunAction">%1$s 실행</string>
     <string name="st_Dashboard_TapToRun">탭을 실행</string>
-    <string name="st_Dashboard_BatteryCharging">충전 · %1$d%%%</string>
-    <string name="st_Dashboard_BatteryLow">낮은 배터리 · %1$d%%%</string>
+    <string name="st_Dashboard_BatteryCharging">충전 · %1$d%%</string>
+    <string name="st_Dashboard_BatteryLow">낮은 배터리 · %1$d%%</string>
     <string name="st_Dashboard_TimerFinishedCd">타이머 완료. 잘못된 긴 압박.</string>
     <string name="st_Dashboard_TimerTimesUp">시간 위로</string>
     <string name="st_Dashboard_TimerDismissing">기타...</string>
@@ -1164,7 +1164,7 @@
     <string name="st_Dashboard_TodoOverdueMany">%1$d 오버듀</string>
     <string name="st_Dashboard_TodoDueTodayOne">1 오늘</string>
     <string name="st_Dashboard_TodoDueTodayMany">%1$d 오늘</string>
-    <string name="st_Dashboard_Downloading">다운로드 · %1$d%%%</string>
+    <string name="st_Dashboard_Downloading">다운로드 · %1$d%%</string>
     <string name="st_Dashboard_CaffeinateAwake">인기있는</string>
     <string name="st_Dashboard_SandboxActive">Sandbox 데이터 활성</string>
     <string name="st_Dashboard_SandboxDesc">Local Fixture data: 탭을 켜기</string>
@@ -1255,7 +1255,7 @@
     <string name="st_Grid_General">일반</string>
     <string name="st_Grid_SystemStats">시스템 통계</string>
     <string name="st_Grid_FeaturedForYou">당신을 위해 추천하는</string>
-    <string name="st_Grid_StatsSubtitle">%1$d%%% 배터리 · %2$d GB 무료</string>
+    <string name="st_Grid_StatsSubtitle">%1$d%% 배터리 · %2$d GB 무료</string>
     <string name="st_Grid_NotesSubtitle">노트패드와 동기화 · %1$s</string>
     <string name="st_Grid_FeaturedSubtitle">Local context-aware Picks · %1$s</string>
     <string name="st_Grid_RecentRowsOne">%1$d 행 가시성 · %2$s</string>
@@ -1357,7 +1357,7 @@
     <string name="st_LiquidGlass_Blur">유리 Blur</string>
     <string name="st_LiquidGlass_DpValue">%1$d dp</string>
     <string name="st_LiquidGlass_Opacity">유리 Opacity</string>
-    <string name="st_LiquidGlass_OpacityValue">%1$d%%%</string>
+    <string name="st_LiquidGlass_OpacityValue">%1$d%%</string>
     <string name="st_LiquidGlass_Refraction">렌즈 반사</string>
     <string name="st_LiquidGlass_ResetDefaults">초기값</string>
     <string name="st_Actions_Back">뒤로</string>
@@ -3117,9 +3117,9 @@
     <string name="st_SearchScreen_ws_download_image_desc">본문 바로가기</string>
     <string name="st_SearchScreen_ws_download_video_desc">다운로드</string>
     <string name="st_SearchScreen_ws_remove_history_desc">역사에서 제거</string>
-    <string name="st_SearchScreen_ws_downloading_video_pct">다운로드 비디오 ... %1$d%%%</string>
+    <string name="st_SearchScreen_ws_downloading_video_pct">다운로드 비디오 ... %1$d%%</string>
     <string name="st_SearchScreen_ws_downloading_video">다운로드 비디오 ...</string>
-    <string name="st_SearchScreen_ws_downloading_mp3_pct">MP3 다운로드 ... %1$d%%%</string>
+    <string name="st_SearchScreen_ws_downloading_mp3_pct">MP3 다운로드 ... %1$d%%</string>
     <string name="st_SearchScreen_ws_downloading_mp3">MP3 다운로드 ...</string>
     <string name="st_SearchScreen_ws_edit">편집</string>
     <string name="st_SearchScreen_ws_delete">삭제</string>
@@ -3135,7 +3135,7 @@
     <string name="st_SearchScreen_ws_toast_image_saved">Pictures/Toolz에 저장된 이미지</string>
     <string name="st_SearchScreen_ws_toast_download_failed">다운로드 실패: %1$s</string>
     <string name="st_SearchScreen_ws_notif_tap_gallery">본문 바로가기</string>
-    <string name="st_SearchScreen_ws_notif_progress">%1$d%%% • Toolz</string>
+    <string name="st_SearchScreen_ws_notif_progress">%1$d%% • Toolz</string>
     <string name="st_SearchScreen_ws_notif_saved_gallery">사진 / Toolz에 저장 • Toolz</string>
     <string name="st_SearchScreen_ws_notif_queue_failed_title">다운로드 queue에 실패</string>
     <string name="st_SearchScreen_ws_nextdns_title">다음DNS 설정</string>
@@ -3323,7 +3323,7 @@
     <string name="st_StepCounterScreen_hardware_missing">HARDWARE 소개</string>
     <string name="st_StepCounterScreen_hardware_missing_desc">이 장치는 물리적 단계 카운터 하드웨어가 필요하지 않습니다.</string>
     <string name="st_StepCounterScreen_engine_state">국가: %s</string>
-    <string name="st_StepCounterScreen_goal_met">목표의 %1$d%%% • %2$d kcal</string>
+    <string name="st_StepCounterScreen_goal_met">목표의 %1$d%% • %2$d kcal</string>
 
     <string name="st_StepCounterScreen_f1i2">사이트맵</string>
     <string name="st_StepCounterScreen_s3t4">단계 카운터</string>
@@ -5259,7 +5259,7 @@
     <string name="st_Update_OverlayTitle">자주 묻는 질문</string>
     <string name="st_Update_OverlayCriticalSubtitle">Toolz %1$s · 긴요한 갱신</string>
     <string name="st_Update_OverlaySubtitle">Toolz %1$s는 다운로드 할 준비가되어 있습니다.</string>
-    <string name="st_Update_OverlayDownloading">다운로드 ... %1$d%%%</string>
+    <string name="st_Update_OverlayDownloading">다운로드 ... %1$d%%</string>
     <string name="st_Update_OverlayReadyBody">다운로드를 확인하고 준비합니다. updater에 설치 완료.</string>
     <string name="st_Update_OverlayChecked">%1$s · 설치하기 전에 확인</string>
     <string name="st_Update_OpenUpdater">업데이트</string>
@@ -5274,7 +5274,7 @@
     <string name="st_Update_ActionDownload">다운로드</string>
     <string name="st_Update_ActionDetails">세부 정보</string>
     <string name="st_Update_NotifDownloadingTitle">다운로드 Toolz %1$s</string>
-    <string name="st_Update_NotifProgress">%1$d%%% · %2$s</string>
+    <string name="st_Update_NotifProgress">%1$d%% · %2$s</string>
     <string name="st_Update_ActionCancel">취소</string>
     <string name="st_Update_NotifReadyTitle">Toolz %1$s는 설치가 가능</string>
     <string name="st_Update_NotifReadyBody">인증. 업데이트 완료 탭.</string>
@@ -5477,7 +5477,7 @@
     <string name="lw_show_name_desc">위젯에 작은 라벨을 추가</string>
     <string name="lw_smoothness">연락처</string>
     <string name="lw_capture_note">이 클립은 %1$d fps에서 캡처되었으므로 %2$d fps에서 작동합니다. 여분 구조는 단지 반복할 것입니다.</string>
-    <string name="lw_detail_summary">%1$d%%% · %2$d×%3$d px</string>
+    <string name="lw_detail_summary">%1$d%% · %2$d×%3$d px</string>
     <string name="lw_detail_hint">낮은 설정은 배터리 및 메모리를 저장합니다.</string>
     <string name="lw_direction">오시는 길</string>
     <string name="lw_loop">반복</string>
@@ -5505,7 +5505,7 @@
     <string name="lw_tab_info">계정 관리</string>
     <string name="lw_tap_to_play">게임하기</string>
     <string name="lw_opacity">오파시티</string>
-    <string name="lw_opacity_value">%1$d%%%</string>
+    <string name="lw_opacity_value">%1$d%%</string>
     <string name="lw_clip_original_fps">원래: %1$d fps</string>
     <string name="lw_clip_with_audio">오디오 포함</string>
     <string name="lw_preview_audio_toggle">콘텐츠 삭제</string>
@@ -6167,7 +6167,7 @@
     <string name="w2a_flipped">뒤집힘</string>
     <string name="w2a_fit_inside">안쪽으로 적합</string>
     <string name="w2a_center_crop">센터 크롭</string>
-    <string name="w2a_icon_padding">아이콘 패딩 : %1$d%%%</string>
+    <string name="w2a_icon_padding">아이콘 패딩 : %1$d%%</string>
     <string name="w2a_color_primary">아이콘 및 1 차</string>
     <string name="w2a_color_status_bar">상태 바</string>
     <string name="w2a_color_nav_bar">탐색 바</string>

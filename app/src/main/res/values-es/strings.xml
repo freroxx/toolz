@@ -2403,7 +2403,7 @@
     <string name="st_SearchScreen_ws_toast_image_saved">Imagen guardada en Pictures/Toolz</string>
     <string name="st_SearchScreen_ws_toast_download_failed">Descarga fallida: %1$s</string>
     <string name="st_SearchScreen_ws_notif_tap_gallery">Toca para ver en la galería</string>
-    <string name="st_SearchScreen_ws_notif_progress">%1$d%%% • Toolz</string>
+    <string name="st_SearchScreen_ws_notif_progress">%1$d%% • Toolz</string>
     <string name="st_SearchScreen_ws_notif_saved_gallery">Guardada en Pictures/Toolz • Toolz</string>
     <string name="st_SearchScreen_ws_notif_queue_failed_title">No se pudo encolar la descarga</string>
     <string name="st_SearchScreen_ws_nextdns_title">Configuración de NextDNS</string>
@@ -4225,7 +4225,7 @@
     <string name="st_Update_ActionDownload">Descargar</string>
     <string name="st_Update_ActionDetails">Detalles</string>
     <string name="st_Update_NotifDownloadingTitle">Descargando Toolz %1$s</string>
-    <string name="st_Update_NotifProgress">%1$d%%% · %2$s</string>
+    <string name="st_Update_NotifProgress">%1$d%% · %2$s</string>
     <string name="st_Update_ActionCancel">Cancelar</string>
     <string name="st_Update_NotifReadyTitle">Toolz %1$s está listo para instalar</string>
     <string name="st_Update_NotifReadyBody">Verificado. Toca para terminar la actualización.</string>
@@ -4811,7 +4811,7 @@
     <string name="lw_show_name_desc">Añade una etiqueta pequeña al widget</string>
     <string name="lw_smoothness">Suavidad</string>
     <string name="lw_capture_note">Este clip se capturó a %1$d fps, así que se reproduce a %2$d fps. Los fotogramas extra solo se repetirían.</string>
-    <string name="lw_detail_summary">%1$d%%% · %2$d×%3$d px</string>
+    <string name="lw_detail_summary">%1$d%% · %2$d×%3$d px</string>
     <string name="lw_detail_hint">Los ajustes más bajos ahorran batería y memoria.</string>
     <string name="lw_direction">Dirección</string>
     <string name="lw_loop">Bucle</string>
@@ -5627,7 +5627,7 @@
     <string name="st_Settings_OfflinePopup_Desc">Mostrar el banner de transición cuando cambie la conexión</string>
     <string name="st_Settings_Haptics_Group">Hápticos y retroalimentación</string>
     <string name="st_Settings_VibrationTuner_Desc">Ajusta la fuerza y ​​la sensación de la vibración</string>
-    <string name="st_Settings_ShakeIntensity_Desc">Intensidad: %1$d%%%</string>
+    <string name="st_Settings_ShakeIntensity_Desc">Intensidad: %1$d%%</string>
     <string name="st_Settings_StepGoal_Desc">Objetivo: pasos %1$d</string>
     <string name="st_Settings_AppWidgets_Title">widgets de aplicaciones</string>
     <string name="st_Settings_ComingSoon">Muy pronto</string>
@@ -5795,7 +5795,7 @@
     <string name="st_Onboarding_Ready_Friend">amigo</string>
     <string name="st_Onboarding_Ready_Launch">Lanzar Toolz</string>
     <string name="st_Onboarding_Skip_Title">¿Saltar configuración?</string>
-    <string name="st_Onboarding_Skip_BodyProgress">Eres %1$d%%% al personalizar Toolz. Siempre puedes terminar esto más tarde desde Configuración.</string>
+    <string name="st_Onboarding_Skip_BodyProgress">Eres %1$d%% al personalizar Toolz. Siempre puedes terminar esto más tarde desde Configuración.</string>
     <string name="st_Onboarding_Skip_BodyNone">No hay problema, puedes personalizar Toolz en cualquier momento desde Configuración.</string>
     <string name="st_Onboarding_Skip_KeepGoing">Sigue adelante</string>
     <string name="st_Onboarding_Skip_Anyway">Saltar de todos modos</string>
@@ -5824,14 +5824,14 @@
     <string name="st_Dashboard_SwitchToList">Cambiar a vista de lista</string>
     <string name="st_Dashboard_CycleFlashlight">Modo linterna de ciclo</string>
     <string name="st_Dashboard_TurnOffFlashlight">Apagar la linterna</string>
-    <string name="st_Dashboard_FlashlightBrightness">%1$s · %2$d%%%</string>
-    <string name="st_Dashboard_PercentValue">%1$d%%%</string>
-    <string name="st_Dashboard_StorageGbInt">%1$d ES</string>
-    <string name="st_Dashboard_StorageGbDecimal">%1$.1f ES</string>
+    <string name="st_Dashboard_FlashlightBrightness">%1$s · %2$d%%</string>
+    <string name="st_Dashboard_PercentValue">%1$d%%</string>
+    <string name="st_Dashboard_StorageGbInt">%1$d GB</string>
+    <string name="st_Dashboard_StorageGbDecimal">%1$.1f GB</string>
     <string name="st_Dashboard_RunAction">Ejecute %1$s</string>
     <string name="st_Dashboard_TapToRun">Toca para ejecutar</string>
-    <string name="st_Dashboard_BatteryCharging">Cargando · %1$d%%%</string>
-    <string name="st_Dashboard_BatteryLow">Batería baja · %1$d%%%</string>
+    <string name="st_Dashboard_BatteryCharging">Cargando · %1$d%%</string>
+    <string name="st_Dashboard_BatteryLow">Batería baja · %1$d%%</string>
     <string name="st_Dashboard_TimerFinishedCd">Temporizador terminado. Mantenga presionado para descartar.</string>
     <string name="st_Dashboard_TimerTimesUp">Se acabó el tiempo</string>
     <string name="st_Dashboard_TimerDismissing">Descartando...</string>
@@ -5841,7 +5841,7 @@
     <string name="st_Dashboard_TodoOverdueMany">%1$d vencido</string>
     <string name="st_Dashboard_TodoDueTodayOne">1 vence hoy</string>
     <string name="st_Dashboard_TodoDueTodayMany">%1$d vence hoy</string>
-    <string name="st_Dashboard_Downloading">Descargando · %1$d%%%</string>
+    <string name="st_Dashboard_Downloading">Descargando · %1$d%%</string>
     <string name="st_Dashboard_CaffeinateAwake">Despierto</string>
     <string name="st_Dashboard_SandboxActive">Datos de zona de pruebas activos</string>
     <string name="st_Dashboard_SandboxDesc">Datos de dispositivos locales: toca para desactivarlos</string>
@@ -5932,7 +5932,7 @@
     <string name="st_Grid_General">General</string>
     <string name="st_Grid_SystemStats">Estadísticas del sistema</string>
     <string name="st_Grid_FeaturedForYou">Destacado para ti</string>
-    <string name="st_Grid_StatsSubtitle">Batería %1$d%%% · %2$d GB libres</string>
+    <string name="st_Grid_StatsSubtitle">Batería %1$d%% · %2$d GB libres</string>
     <string name="st_Grid_NotesSubtitle">Sincronizado con el Bloc de notas · %1$s</string>
     <string name="st_Grid_FeaturedSubtitle">Selecciones locales sensibles al contexto · %1$s</string>
     <string name="st_Grid_RecentRowsOne">fila %1$d visible · %2$s</string>
@@ -6022,7 +6022,7 @@
     <string name="lw_tab_info">Administrar</string>
     <string name="lw_tap_to_play">Toca para jugar</string>
     <string name="lw_opacity">Opacidad</string>
-    <string name="lw_opacity_value">%1$d%%%</string>
+    <string name="lw_opacity_value">%1$d%%</string>
     <string name="lw_clip_original_fps">Original: %1$d fps</string>
     <string name="lw_clip_with_audio">Incluye audio</string>
     <string name="lw_preview_audio_toggle">Alternar audio de vista previa</string>
@@ -6113,7 +6113,7 @@
     <string name="st_LiquidGlass_Blur">Blur de vidrio</string>
     <string name="st_LiquidGlass_DpValue">%1$d doble penetración</string>
     <string name="st_LiquidGlass_Opacity">Opacity de vidrio</string>
-    <string name="st_LiquidGlass_OpacityValue">%1$d%%%</string>
+    <string name="st_LiquidGlass_OpacityValue">%1$d%%</string>
     <string name="st_LiquidGlass_Refraction">Refracción de lente</string>
     <string name="st_LiquidGlass_ResetDefaults">Restablecer valores predeterminados</string>
     <string name="st_Actions_Back">Atrás</string>

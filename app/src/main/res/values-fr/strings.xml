@@ -2466,7 +2466,7 @@
     <string name="st_SearchScreen_ws_toast_image_saved">Image enregistrée dans Pictures/Toolz</string>
     <string name="st_SearchScreen_ws_toast_download_failed">Échec du téléchargement : %1$s</string>
     <string name="st_SearchScreen_ws_notif_tap_gallery">Touchez pour voir dans la galerie</string>
-    <string name="st_SearchScreen_ws_notif_progress">%1$d%%% • Toolz</string>
+    <string name="st_SearchScreen_ws_notif_progress">%1$d%% • Toolz</string>
     <string name="st_SearchScreen_ws_notif_saved_gallery">Enregistrée dans Pictures/Toolz • Toolz</string>
     <string name="st_SearchScreen_ws_notif_queue_failed_title">Échec de la mise en file</string>
     <string name="st_SearchScreen_ws_nextdns_title">Configuration NextDNS</string>
@@ -4226,7 +4226,7 @@ La plupart des optimisations nécessitent Shizuku pour un accès shell privilég
     <string name="st_Update_ActionDownload">Télécharger</string>
     <string name="st_Update_ActionDetails">Détails</string>
     <string name="st_Update_NotifDownloadingTitle">Téléchargement de Toolz %1$s</string>
-    <string name="st_Update_NotifProgress">%1$d%%% · %2$s</string>
+    <string name="st_Update_NotifProgress">%1$d%% · %2$s</string>
     <string name="st_Update_ActionCancel">Annuler</string>
     <string name="st_Update_NotifReadyTitle">Toolz %1$s est prêt à être installé</string>
     <string name="st_Update_NotifReadyBody">Vérifié. Touchez pour terminer la mise à jour.</string>
@@ -4788,7 +4788,7 @@ La plupart des optimisations nécessitent Shizuku pour un accès shell privilég
     <string name="lw_show_name_desc">Ajoute une petite étiquette au widget</string>
     <string name="lw_smoothness">Fluidité</string>
     <string name="lw_capture_note">Ce clip a été capturé à %1$d fps, il est donc lu à %2$d fps. Les images supplémentaires ne feraient que se répéter.</string>
-    <string name="lw_detail_summary">%1$d%%% · %2$d×%3$d px</string>
+    <string name="lw_detail_summary">%1$d%% · %2$d×%3$d px</string>
     <string name="lw_detail_hint">Des réglages plus bas économisent la batterie et la mémoire.</string>
     <string name="lw_direction">Direction</string>
     <string name="lw_loop">Boucle</string>
@@ -5604,7 +5604,7 @@ La plupart des optimisations nécessitent Shizuku pour un accès shell privilég
     <string name="st_Settings_OfflinePopup_Desc">Afficher la bannière de transition lorsque la connexion change</string>
     <string name="st_Settings_Haptics_Group">Haptique et commentaires</string>
     <string name="st_Settings_VibrationTuner_Desc">Ajustez la force et la sensation des vibrations</string>
-    <string name="st_Settings_ShakeIntensity_Desc">Intensité : %1$d%%%</string>
+    <string name="st_Settings_ShakeIntensity_Desc">Intensité : %1$d%%</string>
     <string name="st_Settings_StepGoal_Desc">Cible : étapes %1$d</string>
     <string name="st_Settings_AppWidgets_Title">Widgets d\'application</string>
     <string name="st_Settings_ComingSoon">Bientôt disponible</string>
@@ -5772,7 +5772,7 @@ La plupart des optimisations nécessitent Shizuku pour un accès shell privilég
     <string name="st_Onboarding_Ready_Friend">ami</string>
     <string name="st_Onboarding_Ready_Launch">Lancez Toolz</string>
     <string name="st_Onboarding_Skip_Title">Ignorer la configuration ?</string>
-    <string name="st_Onboarding_Skip_BodyProgress">Vous êtes %1$d%%% en personnalisant Toolz. Vous pouvez toujours terminer cette opération plus tard à partir des paramètres.</string>
+    <string name="st_Onboarding_Skip_BodyProgress">Vous êtes %1$d%% en personnalisant Toolz. Vous pouvez toujours terminer cette opération plus tard à partir des paramètres.</string>
     <string name="st_Onboarding_Skip_BodyNone">Pas de problème, vous pouvez personnaliser le Toolz à tout moment depuis les paramètres.</string>
     <string name="st_Onboarding_Skip_KeepGoing">Continue</string>
     <string name="st_Onboarding_Skip_Anyway">Sauter quand même</string>
@@ -5801,14 +5801,14 @@ La plupart des optimisations nécessitent Shizuku pour un accès shell privilég
     <string name="st_Dashboard_SwitchToList">Passer à l\'affichage liste</string>
     <string name="st_Dashboard_CycleFlashlight">Mode lampe de poche</string>
     <string name="st_Dashboard_TurnOffFlashlight">Éteignez la lampe de poche</string>
-    <string name="st_Dashboard_FlashlightBrightness">%1$s · %2$d%%%</string>
-    <string name="st_Dashboard_PercentValue">%1$d%%%</string>
-    <string name="st_Dashboard_StorageGbInt">%1$d FR</string>
-    <string name="st_Dashboard_StorageGbDecimal">%1$.1f FR</string>
+    <string name="st_Dashboard_FlashlightBrightness">%1$s · %2$d%%</string>
+    <string name="st_Dashboard_PercentValue">%1$d%%</string>
+    <string name="st_Dashboard_StorageGbInt">%1$d GB</string>
+    <string name="st_Dashboard_StorageGbDecimal">%1$.1f GB</string>
     <string name="st_Dashboard_RunAction">Exécutez %1$s</string>
     <string name="st_Dashboard_TapToRun">Appuyez pour exécuter</string>
-    <string name="st_Dashboard_BatteryCharging">Chargement · %1$d%%%</string>
-    <string name="st_Dashboard_BatteryLow">Batterie faible · %1$d%%%</string>
+    <string name="st_Dashboard_BatteryCharging">Chargement · %1$d%%</string>
+    <string name="st_Dashboard_BatteryLow">Batterie faible · %1$d%%</string>
     <string name="st_Dashboard_TimerFinishedCd">Minuterie terminée. Appuyez longuement pour rejeter.</string>
     <string name="st_Dashboard_TimerTimesUp">Le temps est écoulé</string>
     <string name="st_Dashboard_TimerDismissing">Rejeter...</string>
@@ -5818,7 +5818,7 @@ La plupart des optimisations nécessitent Shizuku pour un accès shell privilég
     <string name="st_Dashboard_TodoOverdueMany">%1$d en retard</string>
     <string name="st_Dashboard_TodoDueTodayOne">1 à rendre aujourd\'hui</string>
     <string name="st_Dashboard_TodoDueTodayMany">%1$d à rendre aujourd\'hui</string>
-    <string name="st_Dashboard_Downloading">Téléchargement · %1$d%%%</string>
+    <string name="st_Dashboard_Downloading">Téléchargement · %1$d%%</string>
     <string name="st_Dashboard_CaffeinateAwake">Réveillé</string>
     <string name="st_Dashboard_SandboxActive">Données du bac à sable actives</string>
     <string name="st_Dashboard_SandboxDesc">Données locales des appareils : appuyez pour les désactiver</string>
@@ -5909,7 +5909,7 @@ La plupart des optimisations nécessitent Shizuku pour un accès shell privilég
     <string name="st_Grid_General">Général</string>
     <string name="st_Grid_SystemStats">Statistiques du système</string>
     <string name="st_Grid_FeaturedForYou">En vedette pour vous</string>
-    <string name="st_Grid_StatsSubtitle">Batterie %1$d%%% · %2$d Go gratuit</string>
+    <string name="st_Grid_StatsSubtitle">Batterie %1$d%% · %2$d Go gratuit</string>
     <string name="st_Grid_NotesSubtitle">Synchronisé avec le Bloc-notes · %1$s</string>
     <string name="st_Grid_FeaturedSubtitle">Sélections locales contextuelles · %1$s</string>
     <string name="st_Grid_RecentRowsOne">Rangée %1$d visible · %2$s</string>
@@ -6021,7 +6021,7 @@ La plupart des optimisations nécessitent Shizuku pour un accès shell privilég
     <string name="lw_tab_info">Gérer</string>
     <string name="lw_tap_to_play">Appuyez pour jouer</string>
     <string name="lw_opacity">Opacité</string>
-    <string name="lw_opacity_value">%1$d%%%</string>
+    <string name="lw_opacity_value">%1$d%%</string>
     <string name="lw_clip_original_fps">Original: %1$d fps</string>
     <string name="lw_clip_with_audio">Comprend l\'audio</string>
     <string name="lw_preview_audio_toggle">Activer/désactiver l\'aperçu audio</string>
@@ -6112,7 +6112,7 @@ La plupart des optimisations nécessitent Shizuku pour un accès shell privilég
     <string name="st_LiquidGlass_Blur">Flou de verre</string>
     <string name="st_LiquidGlass_DpValue">%1$d DP</string>
     <string name="st_LiquidGlass_Opacity">Opacité du verre</string>
-    <string name="st_LiquidGlass_OpacityValue">%1$d%%%</string>
+    <string name="st_LiquidGlass_OpacityValue">%1$d%%</string>
     <string name="st_LiquidGlass_Refraction">Réfraction des lentilles</string>
     <string name="st_LiquidGlass_ResetDefaults">Réinitialiser les valeurs par défaut</string>
     <string name="st_Actions_Back">Précédent</string>

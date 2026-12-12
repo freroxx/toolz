@@ -950,7 +950,7 @@
     <string name="st_Settings_OfflinePopup_Desc">Mostra il banner di transizione quando la connessione cambia</string>
     <string name="st_Settings_Haptics_Group">Aptica e feedback</string>
     <string name="st_Settings_VibrationTuner_Desc">Ottimizza la forza e la sensazione delle vibrazioni</string>
-    <string name="st_Settings_ShakeIntensity_Desc">Intensità: %1$d%%%</string>
+    <string name="st_Settings_ShakeIntensity_Desc">Intensità: %1$d%%</string>
     <string name="st_Settings_StepGoal_Desc">Obiettivo: passi %1$d</string>
     <string name="st_Settings_AppWidgets_Title">Widget dell\'app</string>
     <string name="st_Settings_ComingSoon">Prossimamente</string>
@@ -1118,7 +1118,7 @@
     <string name="st_Onboarding_Ready_Friend">amico</string>
     <string name="st_Onboarding_Ready_Launch">Avvia Toolz</string>
     <string name="st_Onboarding_Skip_Title">Saltare la configurazione?</string>
-    <string name="st_Onboarding_Skip_BodyProgress">Sei %1$d%%% personalizzando Toolz. Puoi sempre terminarlo in un secondo momento da Impostazioni.</string>
+    <string name="st_Onboarding_Skip_BodyProgress">Sei %1$d%% personalizzando Toolz. Puoi sempre terminarlo in un secondo momento da Impostazioni.</string>
     <string name="st_Onboarding_Skip_BodyNone">Nessun problema, puoi personalizzare Toolz in qualsiasi momento dalle Impostazioni.</string>
     <string name="st_Onboarding_Skip_KeepGoing">Continua così</string>
     <string name="st_Onboarding_Skip_Anyway">Salta comunque</string>
@@ -1147,14 +1147,14 @@
     <string name="st_Dashboard_SwitchToList">Passa alla visualizzazione elenco</string>
     <string name="st_Dashboard_CycleFlashlight">Ciclo della modalità torcia</string>
     <string name="st_Dashboard_TurnOffFlashlight">Spegni la torcia</string>
-    <string name="st_Dashboard_FlashlightBrightness">%1$s · %2$d%%%</string>
-    <string name="st_Dashboard_PercentValue">%1$d%%%</string>
+    <string name="st_Dashboard_FlashlightBrightness">%1$s · %2$d%%</string>
+    <string name="st_Dashboard_PercentValue">%1$d%%</string>
     <string name="st_Dashboard_StorageGbInt">%1$dGB</string>
     <string name="st_Dashboard_StorageGbDecimal">%1$.1fGB</string>
     <string name="st_Dashboard_RunAction">Esegui %1$s</string>
     <string name="st_Dashboard_TapToRun">Tocca per correre</string>
-    <string name="st_Dashboard_BatteryCharging">Ricarica · %1$d%%%</string>
-    <string name="st_Dashboard_BatteryLow">Batteria scarica · %1$d%%%</string>
+    <string name="st_Dashboard_BatteryCharging">Ricarica · %1$d%%</string>
+    <string name="st_Dashboard_BatteryLow">Batteria scarica · %1$d%%</string>
     <string name="st_Dashboard_TimerFinishedCd">Cronometro terminato. Premi a lungo per ignorare.</string>
     <string name="st_Dashboard_TimerTimesUp">Il tempo è scaduto</string>
     <string name="st_Dashboard_TimerDismissing">Licenziamento...</string>
@@ -1164,7 +1164,7 @@
     <string name="st_Dashboard_TodoOverdueMany">%1$d in ritardo</string>
     <string name="st_Dashboard_TodoDueTodayOne">1 in scadenza oggi</string>
     <string name="st_Dashboard_TodoDueTodayMany">%1$d in scadenza oggi</string>
-    <string name="st_Dashboard_Downloading">Download in corso · %1$d%%%</string>
+    <string name="st_Dashboard_Downloading">Download in corso · %1$d%%</string>
     <string name="st_Dashboard_CaffeinateAwake">Sveglio</string>
     <string name="st_Dashboard_SandboxActive">Dati sandbox attivi</string>
     <string name="st_Dashboard_SandboxDesc">Dati apparecchio locale: toccare per disattivarlo</string>
@@ -1255,7 +1255,7 @@
     <string name="st_Grid_General">Generale</string>
     <string name="st_Grid_SystemStats">Statistiche di sistema</string>
     <string name="st_Grid_FeaturedForYou">In primo piano per te</string>
-    <string name="st_Grid_StatsSubtitle">Batteria %1$d%%% · %2$d GB gratuiti</string>
+    <string name="st_Grid_StatsSubtitle">Batteria %1$d%% · %2$d GB gratuiti</string>
     <string name="st_Grid_NotesSubtitle">Sincronizzato con Blocco note · %1$s</string>
     <string name="st_Grid_FeaturedSubtitle">Scelte locali basate sul contesto · %1$s</string>
     <string name="st_Grid_RecentRowsOne">Riga %1$d visibile · %2$s</string>
@@ -1357,7 +1357,7 @@
     <string name="st_LiquidGlass_Blur">Blu di vetro</string>
     <string name="st_LiquidGlass_DpValue">%1$d dp</string>
     <string name="st_LiquidGlass_Opacity">OpacitÃ di vetro</string>
-    <string name="st_LiquidGlass_OpacityValue">%1$d%%%</string>
+    <string name="st_LiquidGlass_OpacityValue">%1$d%%</string>
     <string name="st_LiquidGlass_Refraction">Rifrazione delle lenti</string>
     <string name="st_LiquidGlass_ResetDefaults">Reimpostare i default</string>
     <string name="st_Actions_Back">Indietro</string>
@@ -3117,9 +3117,9 @@
     <string name="st_SearchScreen_ws_download_image_desc">Scarica immagine</string>
     <string name="st_SearchScreen_ws_download_video_desc">Scarica il video</string>
     <string name="st_SearchScreen_ws_remove_history_desc">Rimuovi dalla storia</string>
-    <string name="st_SearchScreen_ws_downloading_video_pct">Scarica video... %1$d%%%</string>
+    <string name="st_SearchScreen_ws_downloading_video_pct">Scarica video... %1$d%%</string>
     <string name="st_SearchScreen_ws_downloading_video">Scarica video...</string>
-    <string name="st_SearchScreen_ws_downloading_mp3_pct">Scarica MP3... %1$d%%%</string>
+    <string name="st_SearchScreen_ws_downloading_mp3_pct">Scarica MP3... %1$d%%</string>
     <string name="st_SearchScreen_ws_downloading_mp3">Scarica MP3...</string>
     <string name="st_SearchScreen_ws_edit">Modifica</string>
     <string name="st_SearchScreen_ws_delete">Elimina</string>
@@ -3135,7 +3135,7 @@
     <string name="st_SearchScreen_ws_toast_image_saved">Immagine salvata a Pictures/Toolz</string>
     <string name="st_SearchScreen_ws_toast_download_failed">Download guasto: %1$s</string>
     <string name="st_SearchScreen_ws_notif_tap_gallery">Tocca per vedere in galleria</string>
-    <string name="st_SearchScreen_ws_notif_progress">%1$d%%% • Toolz</string>
+    <string name="st_SearchScreen_ws_notif_progress">%1$d%% • Toolz</string>
     <string name="st_SearchScreen_ws_notif_saved_gallery">Salvataggio a immagini/Toolz • Toolz</string>
     <string name="st_SearchScreen_ws_notif_queue_failed_title">Download non riuscito in coda</string>
     <string name="st_SearchScreen_ws_nextdns_title">AvantiConfigurazione DNS</string>
@@ -3323,7 +3323,7 @@
     <string name="st_StepCounterScreen_hardware_missing">HARDWARE MISS</string>
     <string name="st_StepCounterScreen_hardware_missing_desc">Questo dispositivo non sembra avere l\'hardware contapassi fisico necessario.</string>
     <string name="st_StepCounterScreen_engine_state">Stato: %s</string>
-    <string name="st_StepCounterScreen_goal_met">%1$d%%% dell\'obiettivo • %2$d kcal</string>
+    <string name="st_StepCounterScreen_goal_met">%1$d%% dell\'obiettivo • %2$d kcal</string>
 
     <string name="st_StepCounterScreen_f1i2">FITNESS</string>
     <string name="st_StepCounterScreen_s3t4">Contapassi</string>
@@ -5259,7 +5259,7 @@
     <string name="st_Update_OverlayTitle">Aggiornamento disponibile</string>
     <string name="st_Update_OverlayCriticalSubtitle">Toolz %1$s · Aggiornamento critico</string>
     <string name="st_Update_OverlaySubtitle">Toolz %1$s è pronto per il download.</string>
-    <string name="st_Update_OverlayDownloading">Scarica... %1$d%%%</string>
+    <string name="st_Update_OverlayDownloading">Scarica... %1$d%%</string>
     <string name="st_Update_OverlayReadyBody">Il download è controllato e pronto. Termina l\'installazione nell\'aggiornamento.</string>
     <string name="st_Update_OverlayChecked">%1$s · Controllato prima dell\'installazione</string>
     <string name="st_Update_OpenUpdater">Aggiornamento aperto</string>
@@ -5274,7 +5274,7 @@
     <string name="st_Update_ActionDownload">Scarica</string>
     <string name="st_Update_ActionDetails">Dettagli</string>
     <string name="st_Update_NotifDownloadingTitle">Scarica Toolz %1$s</string>
-    <string name="st_Update_NotifProgress">%1$d%%% · %2$s</string>
+    <string name="st_Update_NotifProgress">%1$d%% · %2$s</string>
     <string name="st_Update_ActionCancel">Annulla</string>
     <string name="st_Update_NotifReadyTitle">Toolz %1$s è pronto per l\'installazione</string>
     <string name="st_Update_NotifReadyBody">Verificato. Toccare per completare l\'aggiornamento.</string>
@@ -5477,7 +5477,7 @@
     <string name="lw_show_name_desc">Aggiunge una piccola etichetta al widget</string>
     <string name="lw_smoothness">Fluidità</string>
     <string name="lw_capture_note">Questa clip è stata catturata a %1$d fps, quindi gioca a %2$d fps. Cornici extra si ripeterebbero solo.</string>
-    <string name="lw_detail_summary">%1$d%%% · %2$d×%3$d px</string>
+    <string name="lw_detail_summary">%1$d%% · %2$d×%3$d px</string>
     <string name="lw_detail_hint">Impostazioni inferiori salvano batteria e memoria.</string>
     <string name="lw_direction">Direzione</string>
     <string name="lw_loop">Loop</string>
@@ -5505,7 +5505,7 @@
     <string name="lw_tab_info">Gestione</string>
     <string name="lw_tap_to_play">Toccare per giocare</string>
     <string name="lw_opacity">Possibilità</string>
-    <string name="lw_opacity_value">%1$d%%%</string>
+    <string name="lw_opacity_value">%1$d%%</string>
     <string name="lw_clip_original_fps">Originale: %1$d fps</string>
     <string name="lw_clip_with_audio">Include audio</string>
     <string name="lw_preview_audio_toggle">Toggle anteprima audio</string>
@@ -6167,7 +6167,7 @@
     <string name="w2a_flipped">Flipped</string>
     <string name="w2a_fit_inside">All\'interno</string>
     <string name="w2a_center_crop">Crocco centrale</string>
-    <string name="w2a_icon_padding">Icona imbottitura: %1$d%%%</string>
+    <string name="w2a_icon_padding">Icona imbottitura: %1$d%%</string>
     <string name="w2a_color_primary">Icona e Primaria</string>
     <string name="w2a_color_status_bar">Barra di stato</string>
     <string name="w2a_color_nav_bar">Barra di navigazione</string>
