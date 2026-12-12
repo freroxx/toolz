@@ -344,28 +344,27 @@ fun OnboardingScreen(
                             onClick = goPrev,
                         )
 
-                        // Step progress: expressive morphing pills
+                        // Step progress: compact morphing pills (~132dp wide
+                        // for 10 steps), active dot stretches into a pill.
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             repeat(pageCount) { index ->
                                 val isActive = index == pagerState.currentPage
                                 val isPast = index < pagerState.currentPage
-                                // Fixed 28dp slot per dot; only the inner pill
-                                // scales, so the header never reflows.
-                                val dotFraction by animateFloatAsState(
-                                    targetValue = if (isActive) 1f else 8f / 28f,
+                                val dotWidth by animateDpAsState(
+                                    targetValue = if (isActive) 24.dp else 8.dp,
                                     animationSpec = spring(
                                         dampingRatio = Spring.DampingRatioNoBouncy,
                                         stiffness = Spring.StiffnessMediumLow,
                                     ),
-                                    label = "dot_fraction"
+                                    label = "dot_width"
                                 )
                                 val targetColor = when {
                                     isActive -> MaterialTheme.colorScheme.primary
-                                    isPast -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                                    isPast -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                                 }
                                 val color by androidx.compose.animation.animateColorAsState(
                                     targetValue = targetColor,
@@ -373,17 +372,12 @@ fun OnboardingScreen(
                                     label = "dot_color"
                                 )
                                 Box(
-                                    modifier = Modifier.width(28.dp).height(8.dp),
-                                    contentAlignment = Alignment.CenterStart,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(dotFraction)
-                                            .height(8.dp)
-                                            .clip(CircleShape)
-                                            .background(color)
-                                    )
-                                }
+                                    modifier = Modifier
+                                        .width(dotWidth)
+                                        .height(8.dp)
+                                        .clip(CircleShape)
+                                        .background(color)
+                                )
                             }
                         }
 
@@ -966,7 +960,7 @@ fun PersonaStep(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
-                .fadingEdges(scrollState, top = 12.dp, bottom = 20.dp),
+                .fadingEdges(scrollState, top = 12.dp, bottom = 28.dp),
         ) {
         OnboardingEntrance(started = started, index = 1) {
             ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
@@ -1709,7 +1703,7 @@ fun PreferencesStep(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
-                .fadingEdges(scrollState, top = 12.dp, bottom = 20.dp),
+                .fadingEdges(scrollState, top = 12.dp, bottom = 28.dp),
         ) {
         OnboardingEntrance(started = started, index = 2) {
             ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
@@ -1995,7 +1989,7 @@ internal fun CenteredScrollContent(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
-                .fadingEdges(scrollState, top = 16.dp, bottom = 24.dp),
+                .fadingEdges(scrollState, top = 16.dp, bottom = 32.dp),
         ) {
             Column(
                 modifier = Modifier

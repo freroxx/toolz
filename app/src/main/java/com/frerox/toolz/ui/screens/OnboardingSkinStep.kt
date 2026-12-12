@@ -85,7 +85,7 @@ fun StyleStep(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(scroll)
-                .fadingEdges(scroll, top = 16.dp, bottom = 24.dp),
+                .fadingEdges(scroll, top = 16.dp, bottom = 32.dp),
         ) {
         OnboardingEntrance(started = started, index = 2) {
             ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
