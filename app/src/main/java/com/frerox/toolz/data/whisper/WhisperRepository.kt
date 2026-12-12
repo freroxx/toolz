@@ -191,6 +191,12 @@ class WhisperRepository @Inject constructor(
     internal val store get() = supabase.storage
     internal val realtime get() = supabase.realtime
     val myId get() = supabase.auth.currentUserOrNull()?.id ?: ""
+
+    /** Value safe for a uuid PostgREST filter, or null. Blank/non-UUID ids
+     *  (e.g. [myId] before a session restores) must never reach the API:
+     *  Postgres rejects "" for uuid (22P02) on every poll. */
+    internal fun uuidOrNull(value: String): String? =
+        value.takeIf { runCatching { java.util.UUID.fromString(it) }.isSuccess }
     internal val sessionStatus get() = supabase.auth.sessionStatus
 
     // V2-FIX (reviewwhisper.md) L-13: runCatching that never swallows coroutine
@@ -2936,15 +2942,19 @@ class WhisperRepository @Inject constructor(
         // slow/fails (previously server-first left local stale and badge re-appeared).
         messageDao.markAsRead(senderId, myId)
         invalidateConversationsCache()
-        try {
-            db.from("messages").update({ set("is_read", true) }) {
-                filter { eq("sender_id", senderId); eq("receiver_id", myId); eq("is_read", false) }
+        val readSenderId = uuidOrNull(senderId)
+        val readReceiverId = uuidOrNull(myId)
+        if (readSenderId != null && readReceiverId != null) {
+            try {
+                db.from("messages").update({ set("is_read", true) }) {
+                    filter { eq("sender_id", readSenderId); eq("receiver_id", readReceiverId); eq("is_read", false) }
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                ProtocolDiagnostics.increment("markRead.serverFailed")
+                // Keep local as read; server will converge on next sync/heartbeat.
+                android.util.Log.w("WhisperRepo", "markAsRead server update failed, local kept as read" + ": ${e.javaClass.simpleName}")
             }
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            ProtocolDiagnostics.increment("markRead.serverFailed")
-            // Keep local as read; server will converge on next sync/heartbeat.
-            android.util.Log.w("WhisperRepo", "markAsRead server update failed, local kept as read" + ": ${e.javaClass.simpleName}")
         }
     }
 
@@ -3907,6 +3917,8 @@ class WhisperRepository @Inject constructor(
 
     /** Throttled to ~1 write per 4s while typing; token is opaque random per write. */
     private suspend fun sendTypingSignalDb(receiverId: String) {
+        uuidOrNull(receiverId) ?: return
+        uuidOrNull(myId) ?: return
         val now = System.currentTimeMillis()
         if (now - (typingSignalLastSentAtMs[receiverId] ?: 0L) < 3_000) return
         typingSignalLastSentAtMs[receiverId] = now
@@ -3923,6 +3935,8 @@ class WhisperRepository @Inject constructor(
     }
 
     private suspend fun clearTypingSignalDb(receiverId: String) {
+        uuidOrNull(receiverId) ?: return
+        uuidOrNull(myId) ?: return
         if (typingSignalLastSentAtMs.remove(receiverId) == null) return // never sent → nothing to clear
         runCatchingCE {
             db.from("whisper_typing_signals").delete {
@@ -3943,17 +3957,23 @@ class WhisperRepository @Inject constructor(
      * Returns null when the row is absent/unreadable; age decides liveness —
      * a crashed sender needs no cleanup write since the row simply goes stale.
      */
-    private suspend fun readTypingSignal(receiverId: String): Boolean? = runCatchingCE {
-        db.from("whisper_typing_signals").select {
-            filter { eq("sender_id", receiverId); eq("receiver_id", myId) }
-            limit(1)
-        }.decodeList<TypingSignalRow>().firstOrNull()
-    }.getOrNull()?.let { row ->
-        runCatching {
-            val age = System.currentTimeMillis() -
-                java.time.OffsetDateTime.parse(row.updatedAt).toInstant().toEpochMilli()
-            age in 0..TYPING_SIGNAL_FRESH_MS
-        }.getOrDefault(false)
+    private suspend fun readTypingSignal(receiverId: String): Boolean? {
+        // No session yet (myId "") or unresolved partner: skip the request
+        // entirely — null maps to "not typing" in the poll loop.
+        val senderId = uuidOrNull(receiverId) ?: return null
+        val myUuid = uuidOrNull(myId) ?: return null
+        return runCatchingCE {
+            db.from("whisper_typing_signals").select {
+                filter { eq("sender_id", senderId); eq("receiver_id", myUuid) }
+                limit(1)
+            }.decodeList<TypingSignalRow>().firstOrNull()
+        }.getOrNull()?.let { row ->
+            runCatching {
+                val age = System.currentTimeMillis() -
+                    java.time.OffsetDateTime.parse(row.updatedAt).toInstant().toEpochMilli()
+                age in 0..TYPING_SIGNAL_FRESH_MS
+            }.getOrDefault(false)
+        }
     }
 
     suspend fun sendTypingStatus(targetUserId: String, isTyping: Boolean) {

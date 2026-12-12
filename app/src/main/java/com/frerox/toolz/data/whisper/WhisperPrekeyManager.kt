@@ -264,13 +264,16 @@ class WhisperPrekeyManager @Inject constructor(
                 ?: error("Prekey signing failed — refusing to publish unsigned bundle")
             persistPrivate(kid, "SPK", crypto.wrapWithKeystoreAes(spkPriv)
                 ?: error("Could not protect SPK private half"))
+            // kid = hash(publicKey), so a conflict means this exact key is
+            // already published: ignore it (prekeys are immutable — rotation
+            // is a new kid) instead of taking the DO UPDATE path.
             supabase.postgrest.from("whisper_prekeys").upsert(
                 PrekeyRow(
                     account = currentUserId, kid = kid, kind = "SPK",
                     publicKey = spkPubB64,
                     signature = signature,
                 ),
-            )
+            ) { ignoreDuplicates = true }
             currentSpkKid = kid
             lastPublishedAtMs = System.currentTimeMillis()
             prefs.edit()
