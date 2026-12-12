@@ -3826,6 +3826,7 @@
     <string name="st_Battery2_HistoryEmptyTitle">No history yet</string>
     <string name="st_Battery2_HistoryEmptyBody">Battery levels are recorded automatically while you use your phone. Check back after a few hours — or pull to refresh to record a sample now.</string>
     <string name="st_Battery2_HistoryIn7d">Data available in the 7 days view.</string>
+    <string name="st_Battery2_HistoryFlat">Steady at %1$d%%</string>
     <string name="st_Battery2_ReadFailedBody">Battery data is unavailable right now.</string>
     <string name="st_Battery2_LabelHealth">Health</string>
     <string name="st_Battery2_LabelSource">Power source</string>
@@ -3959,6 +3960,13 @@
     <string name="st_Device2_AddDevice">Add device</string>
     <string name="st_Device2_CompareFullCount">Compare full · 3/3</string>
     <string name="st_Device2_AddDeviceToCompare">Add a device to compare</string>
+    <string name="st_Device2_RemoveFromCompareNamed">Remove %1$s from compare</string>
+    <string name="st_Device2_CompareCountA11y">%1$d of 3 devices selected</string>
+    <string name="st_Device2_ValuesDiffer">Values differ</string>
+    <string name="st_Device2_ComparedValues">Compared device values</string>
+    <string name="st_Device2_AddDeviceOneSlot">Add device, 1 slot left</string>
+    <string name="st_Device2_ScrollDevicesLeft">Scroll devices left</string>
+    <string name="st_Device2_ScrollDevicesRight">Scroll devices right</string>
 
 
     <!-- FlipCoinScreen -->
