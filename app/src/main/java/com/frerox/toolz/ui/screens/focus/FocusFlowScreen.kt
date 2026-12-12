@@ -2351,7 +2351,7 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
                                 .padding(20.dp)
                         ) {
                             if (tips != null) {
-                                val segments = parseMarkdownToSegments(tips!!)
+                                val segments = parseMarkdownToSegments(tips!!, MaterialTheme.colorScheme.primary)
                                 segments.forEach { seg ->
                                     MarkdownSegment(seg, modifier = Modifier.padding(vertical = 4.dp))
                                 }

@@ -17,6 +17,8 @@
 
 package com.frerox.toolz.ui.components
 
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -155,7 +157,7 @@ private fun parseTableAlignments(separatorLine: String): List<androidx.compose.u
     }
 }
 
-fun parseMarkdownToSegments(raw: String): List<MdSegment> {
+fun parseMarkdownToSegments(raw: String, linkColor: Color = Color(0xFF2962FF)): List<MdSegment> {
     val segments = mutableListOf<MdSegment>()
     val lines    = raw.lines()
     var i        = 0
@@ -198,7 +200,7 @@ fun parseMarkdownToSegments(raw: String): List<MdSegment> {
             val indent = bulletMatch.groupValues[1]
             val (content, isChecked) = parseCheckbox(bulletMatch.groupValues[2])
             segments += MdSegment.BulletItem(
-                inlineMarkdownNoCompose(content),
+                inlineMarkdownNoCompose(content, linkColor),
                 depth = indent.length / 2,
                 isChecked = isChecked,
             )
@@ -212,7 +214,7 @@ fun parseMarkdownToSegments(raw: String): List<MdSegment> {
             val (indent, rawContent) = looseBullet
             val (content, isChecked) = parseCheckbox(rawContent)
             segments += MdSegment.BulletItem(
-                inlineMarkdownNoCompose(content),
+                inlineMarkdownNoCompose(content, linkColor),
                 depth = indent.length / 2,
                 isChecked = isChecked,
             )
@@ -225,7 +227,7 @@ fun parseMarkdownToSegments(raw: String): List<MdSegment> {
         if (numberedMatch != null) {
             val idx     = numberedMatch.groupValues[1].toIntOrNull() ?: 1
             val content = numberedMatch.groupValues[2]
-            segments += MdSegment.NumberedItem(idx, inlineMarkdownNoCompose(content))
+            segments += MdSegment.NumberedItem(idx, inlineMarkdownNoCompose(content, linkColor))
             i++
             continue
         }
@@ -233,7 +235,7 @@ fun parseMarkdownToSegments(raw: String): List<MdSegment> {
         // Blockquote
         if (line.trimStart().startsWith(">")) {
             val content = line.trimStart().drop(1).trim()
-            segments += MdSegment.Blockquote(inlineMarkdownNoCompose(content))
+            segments += MdSegment.Blockquote(inlineMarkdownNoCompose(content, linkColor))
             i++
             continue
         }
@@ -291,13 +293,13 @@ fun parseMarkdownToSegments(raw: String): List<MdSegment> {
             i++
         }
         if (paragraphLines.isNotEmpty()) {
-            segments += MdSegment.Paragraph(inlineMarkdownNoCompose(paragraphLines.joinToString(" ")))
+            segments += MdSegment.Paragraph(inlineMarkdownNoCompose(paragraphLines.joinToString(" "), linkColor))
         }
     }
     return segments
 }
 
-fun inlineMarkdownNoCompose(text: String): AnnotatedString = buildAnnotatedString {
+fun inlineMarkdownNoCompose(text: String, linkColor: Color = Color(0xFF2962FF)): AnnotatedString = buildAnnotatedString {
     data class Token(val start: Int, val end: Int, val content: String, val type: String, val url: String? = null)
     val tokens = mutableListOf<Token>()
 
@@ -346,14 +348,14 @@ fun inlineMarkdownNoCompose(text: String): AnnotatedString = buildAnnotatedStrin
         when (tok.type) {
             // Recursively parse inner content so "**bold with *italic* or `code`**"
             // keeps both styles instead of leaking raw markers.
-            "bold"   -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(inlineMarkdownNoCompose(tok.content)) }
-            "italic" -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(inlineMarkdownNoCompose(tok.content)) }
+            "bold"   -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(inlineMarkdownNoCompose(tok.content, linkColor)) }
+            "italic" -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(inlineMarkdownNoCompose(tok.content, linkColor)) }
             "code"   -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = Color.Black.copy(0.08f), color = Color(0xFF2962FF))) { append(tok.content) }
-            "strike" -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(inlineMarkdownNoCompose(tok.content)) }
+            "strike" -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(inlineMarkdownNoCompose(tok.content, linkColor)) }
             "link"   -> {
                 pushStringAnnotation(tag = "URL", annotation = tok.url ?: "")
-                withStyle(SpanStyle(color = Color(0xFF2962FF), textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Bold)) {
-                    append(inlineMarkdownNoCompose(tok.content))
+                withStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Bold)) {
+                    append(inlineMarkdownNoCompose(tok.content, linkColor))
                 }
                 pop()
             }
@@ -364,7 +366,7 @@ fun inlineMarkdownNoCompose(text: String): AnnotatedString = buildAnnotatedStrin
                 val trail = raw.substring(cleanUrl.length)
                 if (cleanUrl.isNotEmpty()) {
                     pushStringAnnotation(tag = "URL", annotation = cleanUrl)
-                    withStyle(SpanStyle(color = Color(0xFF2962FF), textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Bold)) {
+                    withStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Bold)) {
                         append(cleanUrl)
                     }
                     pop()
@@ -397,10 +399,23 @@ private fun MarkdownAnnotatedText(
         )
     } else {
         var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+        // Links are also exposed as accessibility actions on this text node,
+        // so TalkBack/keyboard users can activate them without tap gestures.
+        val linkActions = remember(text) {
+            text.getStringAnnotations("URL", 0, text.length).map { ann ->
+                val label = text.text.substring(ann.start, ann.end).take(48)
+                androidx.compose.ui.semantics.CustomAccessibilityAction(label) {
+                    onLinkClick(ann.item)
+                    true
+                }
+            }
+        }
         Text(
             text = text,
             style = style,
-            modifier = modifier.pointerInput(text, onLinkClick, onLongClick) {
+            modifier = modifier
+                .semantics { customActions = linkActions }
+                .pointerInput(text, onLinkClick, onLongClick) {
                 detectTapGestures(
                     onLongPress = {
                         onLongClick?.invoke()
@@ -543,7 +558,8 @@ fun MarkdownContent(
     onLinkClick: (String) -> Unit = {},
     onLongClick: (() -> Unit)? = null,
 ) {
-    val segments = remember(markdown) { parseMarkdownToSegments(markdown) }
+    val linkColor = MaterialTheme.colorScheme.primary
+    val segments = remember(markdown, linkColor) { parseMarkdownToSegments(markdown, linkColor) }
     Column(
         modifier = modifier,
         verticalArrangement = verticalArrangement
@@ -724,7 +740,8 @@ private fun TableCellText(
     onLinkClick: (String) -> Unit,
 ) {
     // Parse **bold** / *italic* / `code` / links so cells never show raw markers.
-    val annotated = remember(raw) { inlineMarkdownNoCompose(raw) }
+    val linkColor = MaterialTheme.colorScheme.primary
+    val annotated = remember(raw, linkColor) { inlineMarkdownNoCompose(raw, linkColor) }
     Row(
         modifier = Modifier
             .width(width)

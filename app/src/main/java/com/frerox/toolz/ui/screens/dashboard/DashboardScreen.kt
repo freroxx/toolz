@@ -2313,7 +2313,8 @@ fun AiSearchResponseDropdown(
                 }
             }
 
-            val segments = remember(displayedText) { parseMarkdownToSegments(displayedText) }
+            val linkColor = MaterialTheme.colorScheme.primary
+            val segments = remember(displayedText, linkColor) { parseMarkdownToSegments(displayedText, linkColor) }
             Column(verticalArrangement = Arrangement.spacedBy(DashSpace.Xs)) {
                 segments.forEach { seg ->
                     MarkdownSegment(

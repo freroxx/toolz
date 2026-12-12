@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.ui.components
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,7 +74,8 @@ fun NoteMarkdownBody(
     strongColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    val segments = remember(content) { parseMarkdownToSegments(content) }
+    val linkColor = MaterialTheme.colorScheme.primary
+    val segments = remember(content, linkColor) { parseMarkdownToSegments(content, linkColor) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         segments.forEach { seg ->
             when (seg) {
