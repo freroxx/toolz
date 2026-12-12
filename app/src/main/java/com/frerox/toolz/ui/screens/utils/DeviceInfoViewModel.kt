@@ -17,609 +17,960 @@
 
 package com.frerox.toolz.ui.screens.utils
 
-import android.app.ActivityManager
-import android.content.Context
-import android.content.pm.PackageManager
-import android.hardware.Sensor
-import android.hardware.SensorManager
-import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraManager
-import android.hardware.display.DisplayManager
-import android.net.ConnectivityManager
-import android.os.BatteryManager
-import android.os.Build
-import android.os.Environment
-import android.os.StatFs
-import android.util.DisplayMetrics
-import android.view.Display
-import android.view.WindowManager
-import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.frerox.toolz.R
+import com.frerox.toolz.data.battery.BatteryHealth
+import com.frerox.toolz.data.battery.BatterySnapshot
+import com.frerox.toolz.data.battery.BatteryStatus
+import com.frerox.toolz.data.battery.PowerSource
+import com.frerox.toolz.data.developer.DevToolId
+import com.frerox.toolz.data.developer.SpoofGate
+import com.frerox.toolz.data.developer.SpoofParams
+import com.frerox.toolz.data.device.CameraFacing
+import com.frerox.toolz.data.device.CameraLensInfo
+import com.frerox.toolz.data.device.DeviceModelQuery
 import com.frerox.toolz.data.device.DeviceSpecMapper
 import com.frerox.toolz.data.device.DeviceSpecResponse
 import com.frerox.toolz.data.device.DeviceSpecUiModel
 import com.frerox.toolz.data.device.DeviceSpecsRepository
-import retrofit2.HttpException
-import org.json.JSONObject
+import com.frerox.toolz.data.device.IndexDeviceEntry
+import com.frerox.toolz.data.device.LocalDeviceInfo
+import com.frerox.toolz.data.device.LocalDeviceInfoCollector
+import com.frerox.toolz.data.device.SpecLookup
+import com.frerox.toolz.data.device.SpecSuggestion
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.RandomAccessFile
-import java.util.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import retrofit2.HttpException
+import org.json.JSONObject
 import javax.inject.Inject
+
+enum class DeviceInfoTab { MY_DEVICE, CATALOG }
+
+enum class EnrichState { NOT_LOADED, LOADING, FAILED }
+
+sealed interface CatalogRow {
+    data class Enriched(val payload: DeviceSpecResponse) : CatalogRow
+    data class Index(
+        val entry: IndexDeviceEntry,
+        val enrichState: EnrichState = EnrichState.NOT_LOADED,
+    ) : CatalogRow
+}
+
+data class DeviceInfoUiState(
+    val tab: DeviceInfoTab = DeviceInfoTab.MY_DEVICE,
+    val local: LocalDeviceInfo? = null,
+    val isLocalLoading: Boolean = true,
+    val ownSpec: DeviceSpecUiModel? = null,
+    val ownSpecResponse: DeviceSpecResponse? = null,
+    val ownSpecLoading: Boolean = false,
+    val ownSpecError: String? = null,
+    val query: String = "",
+    val brand: String = "All",
+    val invalidQuery: Boolean = false,
+    val rows: List<CatalogRow> = emptyList(),
+    val totalInRedis: Int = 0,
+    val indexTotal: Int? = null,
+    val matchingTotal: Int = 0,
+    val isCatalogLoading: Boolean = false,
+    val catalogError: String? = null,
+    val isLoadingMore: Boolean = false,
+    val endReached: Boolean = true,
+    val detailPayload: DeviceSpecResponse? = null,
+    val detailEntry: IndexDeviceEntry? = null,
+    val detailSuggestions: List<SpecSuggestion> = emptyList(),
+    val detailError: String? = null,
+    val compare: List<DeviceSpecResponse> = emptyList(),
+    val showCompare: Boolean = false,
+    val compareQuery: String = "",
+    val compareResults: List<DeviceSpecResponse> = emptyList(),
+    val isSandboxed: Boolean = false,
+)
+
+/** Stable identity shared by catalog de-duplication and the compare tray. */
+internal fun deviceIdentity(payload: DeviceSpecResponse): String {
+    val name = payload.matchedDevice.trim().lowercase(java.util.Locale.ROOT)
+    val url = payload.sourceUrl.trim().trimEnd('/').lowercase(java.util.Locale.ROOT)
+    return if (name.isEmpty() && url.isEmpty()) {
+        "q:" + payload.searchQuery.trim().lowercase(java.util.Locale.ROOT)
+    } else {
+        "$name|$url"
+    }
+}
 
 @HiltViewModel
 class DeviceInfoViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
+    private val localCollector: LocalDeviceInfoCollector,
     private val specsRepository: DeviceSpecsRepository,
-    private val gate: com.frerox.toolz.data.developer.SpoofGate,
+    // Exact mechanism the previous DeviceInfoViewModel used: SpoofGate wraps
+    // SettingsRepository.developerModeEnabled + per-tool spoof flags
+    // (allSpoofFlags / isSandboxNow) behind sandboxed()/active()/params.
+    private val gate: SpoofGate,
 ) : ViewModel() {
 
-    // 1. Smart Query Builder — produces the optimal query for our GSMArena server engine.
-    //
-    // The server already handles multi-strategy normalization (Samsung SM-xxx, brand-aware
-    // scoring, etc.) so we focus on producing one authoritative, human-readable query that
-    // maps cleanly to GSMArena's device catalog — avoiding raw model codes whenever possible.
-    private val defaultModelQuery: String by lazy {
-        buildBestQuery()
-    }
+    private val _uiState = MutableStateFlow(DeviceInfoUiState())
+    val uiState: StateFlow<DeviceInfoUiState> = _uiState.asStateFlow()
 
-    /**
-     * Constructs the best possible search query for the device specs API.
-     *
-     * Priority order:
-     *  1. Build.MODEL when it already contains a human-readable market name
-     *     (e.g. "Pixel 9 Pro", "Galaxy S24 Ultra", "Nothing Phone (2)")
-     *  2. "Brand MarketName" when model is a pure code (e.g. SM-A366B, 2201116SG)
-     *  3. Sanitized "Brand Model" as last resort
-     *
-     * The server engine handles further normalization (SM-xxx stripping, quicksearch
-     * fuzzy scoring), so we just need to give it the cleanest possible signal.
-     */
-    private fun buildBestQuery(): String {
-        val manufacturer = Build.MANUFACTURER.trim()  // e.g. "samsung", "Google", "Nothing"
-        val model       = Build.MODEL.trim()          // e.g. "SM-A366B", "Pixel 9 Pro", "A065F"
-        val brand       = Build.BRAND.trim()          // often same as manufacturer but nicer case
-        val device      = Build.DEVICE.trim()         // e.g. "a36", "husky"
+    private var lastRealLocal: LocalDeviceInfo? = null
 
-        // Normalize brand for display (capitalize first letter)
-        val displayBrand = brand.replaceFirstChar { it.uppercaseChar() }
-            .ifBlank { manufacturer.replaceFirstChar { it.uppercaseChar() } }
+    private var catalogJob: Job? = null
+    private var queryDebounceJob: Job? = null
+    private var compareDebounceJob: Job? = null
+    private var ownSpecsJob: Job? = null
 
-        // Heuristic: is the model string a raw device code?
-        // Codes are typically short and/or dominated by digits + dashes (e.g. SM-G991U, A065F, NX769J)
-        val looksLikeCode = isModelCode(model)
+    // Catalog paging bookkeeping (mirrors the website's staged phases).
+    private var catalogLoadedOnce = false
+    private var devicesOffset = 0
+    private var indexOffset = 0
+    private var indexMode = false
+    private val enrichedKeys = mutableSetOf<String>()
+    private val indexKeys = mutableSetOf<String>()
 
-        val query = when {
-            // Model already includes brand → use as-is (e.g. "Galaxy S24 Ultra")
-            model.contains(manufacturer, ignoreCase = true) ||
-            model.contains(brand, ignoreCase = true) -> model
-
-            // Model is human-readable market name (Pixel 9 Pro, Nothing Phone (1))
-            !looksLikeCode && model.length > 6 -> "$displayBrand $model".trim()
-
-            // Model is a Samsung code → let server do SM-xxx normalization but also
-            // send "Samsung Galaxy <stripped>" as a hint for better quicksearch scoring
-            looksLikeCode && (manufacturer.equals("samsung", ignoreCase = true) ||
-                              brand.equals("samsung", ignoreCase = true)) -> {
-                // Strip SM-/GT- prefix and trailing region suffix (e.g. SM-A366B → A366B → A36)
-                val stripped = model
-                    .uppercase()
-                    .removePrefix("SM-")
-                    .removePrefix("GT-")
-                    .removePrefix("SCH-")
-                    .removePrefix("SGH-")
-                val baseModel = stripped.replace(Regex("[A-Z]$"), "") // remove trailing letter variant
-                "Samsung Galaxy $baseModel".trim()
-            }
-
-            // Generic code device: prepend brand and let server strategy matching do the rest
-            else -> "$displayBrand $model".trim()
-        }
-
-        return query
-            .ifBlank { "$displayBrand $device".trim() }
-            .ifBlank { "Unknown" }
-            // Remove any double-spaces from concatenation
-            .replace(Regex("\\s{2,}"), " ")
-            .trim()
-    }
-
-    /**
-     * Returns true if [model] looks like a raw device/internal code rather than
-     * a human-readable market name.
-     *
-     * Examples of codes: SM-A366B, A065F, NX769J, XT2125-4, 2201116SG
-     * Examples of market names: Pixel 9 Pro, Galaxy S24, Nothing Phone (1)
-     */
-    private fun isModelCode(model: String): Boolean {
-        if (model.length < 3) return true
-
-        // Known code prefixes
-        val knownPrefixes = listOf("SM-", "GT-", "SCH-", "SGH-", "SPH-", "SCV", "SC-", "SCG",
-                                   "XT", "LG-", "HTC", "ZTE", "CPH", "CPB", "RMX", "RMP",
-                                   "IN20", "M2", "NX", "BV", "V20")
-        if (knownPrefixes.any { model.uppercase().startsWith(it) }) return true
-
-        // Model is short (≤7 chars) and contains both letters AND digits — likely a code
-        val hasDigit  = model.any { it.isDigit() }
-        val hasLetter = model.any { it.isLetter() }
-        if (model.length <= 7 && hasDigit && hasLetter) return true
-
-        // Model is purely digits (some Xiaomi/Realme internal codes)
-        if (model.all { it.isDigit() || it == '-' || it == '_' }) return true
-
-        // Model contains no spaces and is all-uppercase (internal code style)
-        if (!model.contains(' ') && model == model.uppercase() && model.length <= 10) return true
-
-        return false
-    }
-
-    // 2. State Initialization Pipeline
-    private val _uiState = MutableStateFlow(
-        DeviceInfoUiState(
-            localDevice = getDetailedDeviceInfo(context),
-            queryModel = defaultModelQuery,
-            isRemoteLoading = true
-        )
-    )
-    val uiState = _uiState.asStateFlow()
+    // On-demand enrichment.
+    private val enrichSemaphore = Semaphore(2)
+    private val inFlightEnrich = mutableSetOf<String>()
+    private val enrichJobs = mutableSetOf<Job>()
+    private var enrichPausedUntilMs = 0L
 
     init {
-        // DEV-SPOOF: live switch — sandbox replaces local + remote specs with fixtures.
+        // DEV-SPOOF: live switch — sandbox replaces local + remote specs with
+        // fixtures and blocks every network call, exactly like the old VM.
         viewModelScope.launch {
-            // Live switch + live params (model/storage edits re-emit fixture).
             combine(
-                gate.active(com.frerox.toolz.data.developer.DevToolId.DEVICE),
+                gate.active(DevToolId.DEVICE),
                 gate.params,
-            ) { spoofed, _ -> spoofed }.collect { spoofed ->
-                if (spoofed) emitSpoof()
+            ) { sandboxed, _ -> sandboxed }.collect { sandboxed ->
+                if (sandboxed) {
+                    emitSpoof()
+                } else if (_uiState.value.isSandboxed) {
+                    exitSandbox()
+                }
             }
         }
-        // Initial silent retrieval utilizing server edge cache signatures
-        if (!gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.DEVICE)) {
-            refresh(refreshLocal = false, query = defaultModelQuery)
-        } else {
-            emitSpoof()
+        viewModelScope.launch {
+            gate.awaitReady()
+            if (gate.sandboxed(DevToolId.DEVICE)) {
+                emitSpoof()
+            } else {
+                val info = collectLocal()
+                if (info != null && !isSandboxedNow()) loadOwnSpecs()
+            }
         }
     }
 
-    private fun emitSpoof() {
-        // Fixture: flagship that is almost full. RAM-only, zero network.
-        val p = gate.params.value
-        val base = try { _uiState.value.localDevice } catch (_: Exception) { null }
-        val fake = base?.copy(
+    // ------------------------------------------------------------------
+    // Sandbox (preserved from the previous DeviceInfoViewModel)
+    // ------------------------------------------------------------------
+
+    private fun isSandboxedNow(): Boolean =
+        _uiState.value.isSandboxed || gate.sandboxed(DevToolId.DEVICE)
+
+    private suspend fun emitSpoof() {
+        catalogJob?.cancel()
+        ownSpecsJob?.cancel()
+        compareDebounceJob?.cancel()
+        enrichJobs.forEach { it.cancel() }
+        enrichJobs.clear()
+        inFlightEnrich.clear()
+        val real = lastRealLocal ?: try {
+            localCollector.collect().also { lastRealLocal = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (!currentCoroutineContext().isActive) return
+        // Sandbox may have turned off while collecting — let the watcher
+        // handle the transition instead of publishing a stale fixture.
+        if (!gate.sandboxed(DevToolId.DEVICE) && _uiState.value.isSandboxed) return
+        resetPaging()
+        _uiState.update {
+            it.copy(
+                local = real?.let { fixtureOf(it, gate.params.value) } ?: it.local,
+                isLocalLoading = false,
+                isSandboxed = true,
+                ownSpec = null,
+                ownSpecResponse = null,
+                ownSpecLoading = false,
+                ownSpecError = null,
+                rows = emptyList(),
+                totalInRedis = 0,
+                indexTotal = null,
+                matchingTotal = 0,
+                isCatalogLoading = false,
+                catalogError = null,
+                isLoadingMore = false,
+                endReached = true,
+                detailPayload = null,
+                detailEntry = null,
+                detailSuggestions = emptyList(),
+                detailError = null,
+                compare = emptyList(),
+                compareResults = emptyList(),
+                compareQuery = "",
+                showCompare = false,
+            )
+        }
+        android.util.Log.w("DevSpoof", "Device sandbox active — spec API skipped")
+    }
+
+    private suspend fun exitSandbox() {
+        _uiState.update { it.copy(isSandboxed = false, isLocalLoading = true) }
+        val info = collectLocal()
+        if (info != null && !isSandboxedNow()) loadOwnSpecs()
+    }
+
+    private fun fixtureOf(base: LocalDeviceInfo, p: SpoofParams): LocalDeviceInfo {
+        val totalStorage = 512L * 1024 * 1024 * 1024
+        val battery = base.battery?.copy(
+            level = p.batteryLevel,
+            status = if (p.batteryCharging) BatteryStatus.CHARGING else base.battery.status,
+            health = if (p.batteryTempC >= 45f) BatteryHealth.OVERHEAT else BatteryHealth.GOOD,
+            technology = "Li-Po (fixture)",
+            temperatureTenths = (p.batteryTempC * 10).toInt(),
+            voltageMv = 3900,
+            capacityMah = 5000,
+            timestampMs = System.currentTimeMillis(),
+            sandbox = true,
+        ) ?: BatterySnapshot(
+            level = p.batteryLevel,
+            status = BatteryStatus.DISCHARGING,
+            health = if (p.batteryTempC >= 45f) BatteryHealth.OVERHEAT else BatteryHealth.GOOD,
+            pluggedMask = 0,
+            powerSource = PowerSource.BATTERY,
+            temperatureTenths = (p.batteryTempC * 10).toInt(),
+            voltageMv = 3900,
+            technology = "Li-Po (fixture)",
+            currentNowUa = null,
+            currentAverageUa = null,
+            chargeCounterUah = null,
+            energyCounterNwh = null,
+            capacityMah = 5000,
+            timestampMs = System.currentTimeMillis(),
+            sandbox = true,
+        )
+        return base.copy(
             brand = "Google (fixture)",
             model = p.deviceModel,
             device = "fixture_panther",
             hardware = "fixture_qcom",
             soc = "Snapdragon 8 Gen 4 (fixture)",
-            totalRam = 16L * 1024 * 1024 * 1024,
-            availRam = 214L * 1024 * 1024,
-            totalInternal = 512L * 1024 * 1024 * 1024,
-            availInternal = 512L * 1024 * 1024 * 1024 * (100 - p.storageFullPct) / 100,
+            totalRamBytes = 16L * 1024 * 1024 * 1024,
+            availRamBytes = 214L * 1024 * 1024,
+            totalStorageBytes = totalStorage,
+            availStorageBytes = totalStorage * (100 - p.storageFullPct).coerceIn(0, 100) / 100,
             wifiIp = "192.0.2.44",
             isRooted = true,
-            batteryLevel = p.batteryLevel,
-            batteryHealth = if (p.batteryTempC >= 45f) R.string.st_DeviceInfoScreen_health_overheating else R.string.st_DeviceInfoScreen_health_good,
-            batteryTech = "Li-Po (fixture)",
-            batteryVoltage = "3900 mV (fixture)",
-            batteryTemp = "${p.batteryTempC} °C (fixture)",
-            batteryCapacity = "5000 mAh (fixture)",
-            screenRes = "1080 x 2400 (fixture)",
-            screenDensity = "420 DPI (fixture)",
-            screenSize = 6.1,
-            refreshRate = 120,
-            cameras = listOf("Back: 50.0 MP (fixture)", "Front: 12.0 MP (fixture)"),
-            sensorsCount = 42,
+            battery = battery,
+            screenWidthPx = 1080,
+            screenHeightPx = 2400,
+            screenDensityDpi = 420,
+            screenSizeInches = 6.1,
+            refreshRateHz = 120,
+            cameras = listOf(
+                CameraLensInfo(CameraFacing.BACK, 50f, listOf(24f), listOf(1.8f)),
+                CameraLensInfo(CameraFacing.FRONT, 12f, listOf(24f), listOf(2.2f)),
+            ),
             cpuCores = 8,
-            cpuFreq = "3.2 GHz (fixture)",
+            cpuFreqMhz = 3200,
         )
-        _uiState.update {
-            it.copy(
-                localDevice = fake ?: it.localDevice,
-                queryModel = p.deviceModel,
-                remoteSpec = null,
-                isRemoteLoading = false,
-                isRefreshing = false,
-                remoteError = null,
-                lastUpdatedMillis = System.currentTimeMillis(),
-                isFromCache = false,
-            )
+    }
+
+    // ------------------------------------------------------------------
+    // Local collection + own-device specs
+    // ------------------------------------------------------------------
+
+    private suspend fun collectLocal(): LocalDeviceInfo? {
+        _uiState.update { it.copy(isLocalLoading = true) }
+        val info = try {
+            localCollector.collect()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            _uiState.update { if (it.isSandboxed) it else it.copy(isLocalLoading = false) }
+            return lastRealLocal
         }
-        android.util.Log.w("DevSpoof", "Device sandbox active — spec API skipped, model=${p.deviceModel}")
+        lastRealLocal = info
+        if (isSandboxedNow()) {
+            emitSpoof()
+            return info
+        }
+        _uiState.update { it.copy(local = info, isLocalLoading = false) }
+        return info
     }
 
-    fun refresh() {
-        refresh(refreshLocal = true, query = _uiState.value.queryModel)
-    }
-
-    // 3. Manual query modifications (e.g., search text field overrides)
-    fun updateQuery(newQuery: String) {
-        val cleanQuery = newQuery.trim()
-        if (cleanQuery.isBlank() || cleanQuery.length < 2) return
-
-        viewModelScope.launch {
-            if (gate.isActive(com.frerox.toolz.data.developer.DevToolId.DEVICE)) {
+    fun loadOwnSpecs(force: Boolean = false) {
+        if (isSandboxedNow()) return
+        ownSpecsJob?.cancel()
+        ownSpecsJob = viewModelScope.launch {
+            val info = _uiState.value.local ?: lastRealLocal ?: collectLocal()
+            if (info == null || isSandboxedNow()) return@launch
+            _uiState.update { it.copy(ownSpecLoading = true, ownSpecError = null) }
+            val query = DeviceModelQuery.bestQuery(info.brand, info.model, info.device)
+            val result = specsRepository.getDeviceSpecs(query, forceRefresh = force)
+            // Sandbox turned on mid-flight: drop the real specs, show fixture.
+            if (isSandboxedNow()) {
                 emitSpoof()
                 return@launch
             }
-            _uiState.update {
-                it.copy(
-                    queryModel = cleanQuery,
-                    isRemoteLoading = true,
-                    remoteError = null
-                )
+            result.onSuccess { (payload, isCached) ->
+                _uiState.update {
+                    it.copy(
+                        ownSpecResponse = payload,
+                        ownSpec = DeviceSpecMapper.mapResponse(payload, isCached),
+                        ownSpecLoading = false,
+                        ownSpecError = null,
+                    )
+                }
+            }.onFailure { e ->
+                _uiState.update {
+                    it.copy(ownSpecLoading = false, ownSpecError = errorMessage(e))
+                }
             }
-            executeSearch(cleanQuery, forceRefresh = true)
         }
     }
 
-    // 4. Cleaned baseline refresh scheduler
-    private fun refresh(refreshLocal: Boolean, query: String) {
-        // DEV-SPOOF: never touch disk-heavy scan or network while sandboxed.
-        if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.DEVICE)) {
-            emitSpoof()
+    // ------------------------------------------------------------------
+    // Tabs + refresh
+    // ------------------------------------------------------------------
+
+    fun setTab(tab: DeviceInfoTab) {
+        _uiState.update { it.copy(tab = tab) }
+        if (tab == DeviceInfoTab.CATALOG && !catalogLoadedOnce && !isSandboxedNow()) {
+            loadCatalog(reset = true)
+        }
+    }
+
+    fun refresh() {
+        when (_uiState.value.tab) {
+            DeviceInfoTab.MY_DEVICE -> {
+                if (isSandboxedNow()) {
+                    viewModelScope.launch { emitSpoof() }
+                } else {
+                    _uiState.update { it.copy(isLocalLoading = true) }
+                    viewModelScope.launch {
+                        collectLocal()
+                        if (!isSandboxedNow()) loadOwnSpecs(force = true)
+                    }
+                }
+            }
+            DeviceInfoTab.CATALOG -> {
+                val state = _uiState.value
+                if (state.detailPayload == null && state.detailEntry == null && !state.showCompare) {
+                    loadCatalog(reset = true)
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Catalog: search, brand, staged paging
+    // ------------------------------------------------------------------
+
+    fun onQueryChange(query: String) {
+        _uiState.update { it.copy(query = query) }
+        queryDebounceJob?.cancel()
+        queryDebounceJob = viewModelScope.launch {
+            delay(400)
+            if (isInvalidQuery(_uiState.value.query)) {
+                catalogJob?.cancel()
+                resetPaging()
+                _uiState.update {
+                    it.copy(
+                        invalidQuery = true,
+                        rows = emptyList(),
+                        isCatalogLoading = false,
+                        isLoadingMore = false,
+                        catalogError = null,
+                        endReached = true,
+                    )
+                }
+            } else {
+                loadCatalog(reset = true)
+            }
+        }
+    }
+
+    fun clearQuery() {
+        queryDebounceJob?.cancel()
+        _uiState.update { it.copy(query = "", invalidQuery = false) }
+        loadCatalog(reset = true)
+    }
+
+    fun setBrand(brand: String) {
+        _uiState.update { it.copy(brand = brand) }
+        loadCatalog(reset = true)
+    }
+
+    fun retryCatalog() {
+        loadCatalog(reset = true)
+    }
+
+    /** Resume paging at the current offset after a page failure. */
+    fun retryLoadMore() {
+        if (isSandboxedNow()) return
+        _uiState.update { it.copy(endReached = false, catalogError = null) }
+        loadMore()
+    }
+
+    private fun isInvalidQuery(query: String): Boolean =
+        query.length > 80 || query.contains("://") ||
+            query.any { it == '<' || it == '>' || it == '"' || it == '\'' || it == '`' || it == '\\' }
+
+    private fun resetPaging() {
+        devicesOffset = 0
+        indexOffset = 0
+        indexMode = false
+        enrichedKeys.clear()
+        indexKeys.clear()
+    }
+
+    private fun loadCatalog(reset: Boolean) {
+        if (isSandboxedNow()) {
+            _uiState.update {
+                it.copy(
+                    isSandboxed = true,
+                    rows = emptyList(),
+                    isCatalogLoading = false,
+                    isLoadingMore = false,
+                    endReached = true,
+                )
+            }
             return
         }
+        val snapshot = _uiState.value
+        val query = snapshot.query
+        val brand = snapshot.brand
+        if (isInvalidQuery(query)) {
+            catalogJob?.cancel()
+            resetPaging()
+            _uiState.update {
+                it.copy(
+                    invalidQuery = true,
+                    rows = emptyList(),
+                    isCatalogLoading = false,
+                    isLoadingMore = false,
+                    catalogError = null,
+                    endReached = true,
+                )
+            }
+            return
+        }
+        catalogJob?.cancel()
+        catalogLoadedOnce = true
+        resetPaging()
+        _uiState.update {
+            it.copy(
+                invalidQuery = false,
+                isCatalogLoading = true,
+                isLoadingMore = false,
+                catalogError = null,
+                rows = if (reset) emptyList() else it.rows,
+                endReached = false,
+                totalInRedis = 0,
+                indexTotal = null,
+                matchingTotal = 0,
+            )
+        }
+        catalogJob = viewModelScope.launch {
+            val result = specsRepository.getCatalogPage(
+                query = query.takeIf { it.isNotBlank() },
+                brand = brand,
+                offset = 0,
+                limit = 60,
+                indexOffset = 0,
+                indexLimit = 0,
+            )
+            if (isSandboxedNow()) {
+                emitSpoof()
+                return@launch
+            }
+            result.onSuccess { resp ->
+                val rows = mutableListOf<CatalogRow>()
+                resp.devices.forEach { payload ->
+                    if (enrichedKeys.add(deviceIdentity(payload))) {
+                        rows.add(CatalogRow.Enriched(payload))
+                    }
+                }
+                resp.indexDevices.forEach { entry ->
+                    if (entry.devId.isNotBlank() && indexKeys.add(entry.devId)) {
+                        rows.add(CatalogRow.Index(entry))
+                    }
+                }
+                devicesOffset = resp.devices.size
+                indexOffset = resp.indexDevices.size
+                indexMode = devicesOffset >= resp.total
+                _uiState.update {
+                    it.copy(
+                        rows = rows,
+                        isCatalogLoading = false,
+                        catalogError = null,
+                        totalInRedis = resp.totalInRedis,
+                        indexTotal = resp.indexTotal,
+                        matchingTotal = resp.total,
+                        endReached = computeEndReached(resp.indexTotal),
+                    )
+                }
+                // Zero enriched rows but a known index: pull the first index
+                // page instead of showing an empty-result state.
+                if (rows.isEmpty() && (resp.indexTotal ?: 0) > 0) {
+                    _uiState.update { it.copy(endReached = false) }
+                    loadMore()
+                }
+            }.onFailure { e ->
+                _uiState.update {
+                    it.copy(
+                        isCatalogLoading = false,
+                        catalogError = errorMessage(e),
+                        endReached = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadMore() {
+        val state = _uiState.value
+        if (isSandboxedNow() || state.isCatalogLoading || state.isLoadingMore ||
+            state.endReached || !catalogLoadedOnce || state.invalidQuery
+        ) {
+            return
+        }
+        val query = state.query
+        val brand = state.brand
+        val fromIndex = indexMode
+        val devicesFrom = devicesOffset
+        val indexFrom = indexOffset
+        _uiState.update { it.copy(isLoadingMore = true) }
+        catalogJob = viewModelScope.launch {
+            try {
+                if (!fromIndex) {
+                    val result = specsRepository.getCatalogPage(
+                        query = query.takeIf { it.isNotBlank() },
+                        brand = brand,
+                        offset = devicesFrom,
+                        limit = 60,
+                        indexOffset = null,
+                        indexLimit = null,
+                    )
+                    if (isSandboxedNow()) {
+                        emitSpoof()
+                        return@launch
+                    }
+                    result.onSuccess { resp ->
+                        val appended = resp.devices
+                            .filter { enrichedKeys.add(deviceIdentity(it)) }
+                            .map { CatalogRow.Enriched(it) }
+                        devicesOffset += resp.devices.size
+                        if (devicesOffset >= resp.total) indexMode = true
+                        // An empty devices page must advance to the index phase
+                        // (reached check below), never re-request the same offset.
+                        val resolvedIndexTotal = resp.indexTotal ?: _uiState.value.indexTotal
+                        _uiState.update {
+                            it.copy(
+                                rows = it.rows + appended,
+                                totalInRedis = resp.totalInRedis,
+                                indexTotal = resolvedIndexTotal,
+                                matchingTotal = resp.total,
+                                endReached = computeEndReached(resolvedIndexTotal),
+                            )
+                        }
+                    }.onFailure { e ->
+                        // Terminal for this scroll position: stop the sentinel
+                        // loop; the footer Retry (retryLoadMore) resumes here.
+                        _uiState.update {
+                            it.copy(catalogError = errorMessage(e), endReached = true)
+                        }
+                    }
+                } else {
+                    val result = specsRepository.getCatalogPage(
+                        query = query.takeIf { it.isNotBlank() },
+                        brand = brand,
+                        offset = devicesFrom,
+                        limit = 60,
+                        indexOffset = indexFrom,
+                        indexLimit = 120,
+                    )
+                    if (isSandboxedNow()) {
+                        emitSpoof()
+                        return@launch
+                    }
+                    result.onSuccess { resp ->
+                        val appended = resp.indexDevices
+                            .filter { it.devId.isNotBlank() && indexKeys.add(it.devId) }
+                            .map { CatalogRow.Index(it) }
+                        indexOffset += resp.indexDevices.size
+                        val resolvedIndexTotal = resp.indexTotal ?: _uiState.value.indexTotal
+                        val emptyPage = resp.indexDevices.isEmpty()
+                        _uiState.update {
+                            it.copy(
+                                rows = it.rows + appended,
+                                totalInRedis = resp.totalInRedis,
+                                indexTotal = resolvedIndexTotal,
+                                matchingTotal = resp.total,
+                                // An empty index slice with a larger claimed
+                                // total would loop forever — stop paging here.
+                                endReached = emptyPage ||
+                                    (resp.indexTotal == null && resolvedIndexTotal == null) ||
+                                    computeEndReached(resolvedIndexTotal),
+                            )
+                        }
+                    }.onFailure { e ->
+                        _uiState.update {
+                            it.copy(catalogError = errorMessage(e), endReached = true)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                if (currentCoroutineContext().isActive) {
+                    _uiState.update { it.copy(isLoadingMore = false) }
+                }
+            }
+        }
+    }
+
+    private fun computeEndReached(resolvedIndexTotal: Int?): Boolean =
+        if (indexMode) {
+            resolvedIndexTotal == null || indexOffset >= resolvedIndexTotal
+        } else {
+            false
+        }
+
+    // ------------------------------------------------------------------
+    // On-demand enrichment of index rows
+    // ------------------------------------------------------------------
+
+    fun enrichRow(devId: String) {
+        enrichRowInternal(devId)
+    }
+
+    /** Returns true when an enrichment attempt was actually started. */
+    private fun enrichRowInternal(devId: String): Boolean {
+        if (isSandboxedNow()) return false
+        if (devId in inFlightEnrich) return false
+        if (System.currentTimeMillis() < enrichPausedUntilMs) return false
+        val state = _uiState.value
+        val row = state.rows.firstOrNull {
+            it is CatalogRow.Index && it.entry.devId == devId
+        } as? CatalogRow.Index
+        val forDetail = state.detailEntry?.devId == devId
+        if (row == null && !forDetail) return false
+        if (row?.enrichState == EnrichState.LOADING) return false
+        inFlightEnrich.add(devId)
+        setRowEnrichState(devId, EnrichState.LOADING)
+        lateinit var job: Job
+        job = viewModelScope.launch {
+            try {
+                // Permit is held only across the network attempt — never
+                // across the retry delay or the suggestion-fallback lookup.
+                val error = enrichOnce(devId)
+                if (error != null) {
+                    handleEnrichFailure(devId, error)
+                }
+            } finally {
+                inFlightEnrich.remove(devId)
+                enrichJobs.remove(job)
+            }
+        }
+        enrichJobs.add(job)
+        return true
+    }
+
+    /** One by-id attempt under the semaphore. Returns null on success. */
+    private suspend fun enrichOnce(devId: String): Throwable? =
+        enrichSemaphore.withPermit {
+            val result = specsRepository.getById(devId)
+            var failure: Throwable? = null
+            result.onSuccess { payload ->
+                if (!isSandboxedNow()) {
+                    enrichedKeys.add(deviceIdentity(payload))
+                    replaceIndexRow(devId, payload)
+                    if (_uiState.value.detailEntry?.devId == devId) {
+                        openDetail(payload)
+                    }
+                }
+            }.onFailure { e ->
+                failure = e
+            }
+            failure
+        }
+
+    private suspend fun handleEnrichFailure(devId: String, error: Throwable) {
+        if (error is CancellationException) throw error
+        if (isSandboxedNow()) return
+        val httpCode = (error as? HttpException)?.code()
+        val forDetail = _uiState.value.detailEntry?.devId == devId
+        when {
+            httpCode == 404 -> {
+                setRowEnrichState(devId, EnrichState.FAILED)
+                if (forDetail) {
+                    val entry = _uiState.value.detailEntry
+                    val fallbackQuery = entry?.model?.ifBlank { entry.name } ?: devId
+                    suggestionFallback(fallbackQuery, devId)
+                }
+            }
+            httpCode == 429 -> {
+                enrichPausedUntilMs = System.currentTimeMillis() + 30_000
+                setRowEnrichState(devId, EnrichState.FAILED)
+                if (forDetail) {
+                    _uiState.update { it.copy(detailError = "429") }
+                }
+            }
+            else -> {
+                delay(6_000)
+                val stillLoading = (_uiState.value.rows.firstOrNull {
+                    it is CatalogRow.Index && it.entry.devId == devId
+                } as? CatalogRow.Index)?.enrichState == EnrichState.LOADING ||
+                    _uiState.value.detailEntry?.devId == devId
+                if (!stillLoading || isSandboxedNow()) return
+                val retryError = enrichOnce(devId)
+                if (retryError != null && !isSandboxedNow()) {
+                    val retryCode = (retryError as? HttpException)?.code()
+                    setRowEnrichState(devId, EnrichState.FAILED)
+                    if (retryCode == 429) {
+                        enrichPausedUntilMs = System.currentTimeMillis() + 30_000
+                    }
+                    if (_uiState.value.detailEntry?.devId == devId) {
+                        _uiState.update { it.copy(detailError = detailErrorCode(retryError)) }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Maps a lookup failure to a UI sentinel ("429"/"404") or raw message. */
+    private fun detailErrorCode(error: Throwable): String =
+        when ((error as? HttpException)?.code()) {
+            429 -> "429"
+            404 -> "404"
+            else -> errorMessage(error)
+        }
+
+    private fun setRowEnrichState(devId: String, enrichState: EnrichState) {
+        _uiState.update { state ->
+            state.copy(
+                rows = state.rows.map { row ->
+                    if (row is CatalogRow.Index && row.entry.devId == devId) {
+                        row.copy(enrichState = enrichState)
+                    } else {
+                        row
+                    }
+                },
+            )
+        }
+    }
+
+    private fun replaceIndexRow(devId: String, payload: DeviceSpecResponse) {
+        _uiState.update { state ->
+            val identity = deviceIdentity(payload)
+            val alreadyEnriched = state.rows.any {
+                it is CatalogRow.Enriched && deviceIdentity(it.payload) == identity
+            }
+            val index = state.rows.indexOfFirst {
+                it is CatalogRow.Index && it.entry.devId == devId
+            }
+            when {
+                index < 0 -> state
+                // Same device already present as an enriched row: drop the
+                // index row instead of creating a duplicate LazyColumn key.
+                alreadyEnriched -> state.copy(
+                    rows = state.rows.filterIndexed { i, _ -> i != index },
+                )
+                else -> state.copy(
+                    rows = state.rows.toMutableList().apply { set(index, CatalogRow.Enriched(payload)) },
+                )
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Detail open/close + suggestion fallback
+    // ------------------------------------------------------------------
+
+    fun openDetail(payload: DeviceSpecResponse) {
+        _uiState.update {
+            it.copy(
+                detailPayload = payload,
+                detailEntry = null,
+                detailSuggestions = emptyList(),
+                detailError = null,
+            )
+        }
+    }
+
+    fun openOwnDetail() {
+        _uiState.value.ownSpecResponse?.let { openDetail(it) }
+    }
+
+    fun openIndexRow(entry: IndexDeviceEntry) {
+        if (isSandboxedNow()) return
+        _uiState.update {
+            it.copy(
+                detailEntry = entry,
+                detailPayload = null,
+                detailSuggestions = emptyList(),
+                detailError = null,
+            )
+        }
+        if (!enrichRowInternal(entry.devId)) {
+            if (System.currentTimeMillis() < enrichPausedUntilMs) {
+                _uiState.update { it.copy(detailError = "429") }
+            }
+        }
+    }
+
+    /** Tap on a "no exact match" suggestion row in the detail placeholder. */
+    fun openSuggestion(suggestion: SpecSuggestion) {
+        if (isSandboxedNow()) return
         viewModelScope.launch {
-            val targetQuery = query
+            suggestionFallback(
+                suggestion.model.ifBlank { suggestion.name },
+                devId = null,
+            )
+        }
+    }
 
+    private suspend fun suggestionFallback(query: String, devId: String?) {
+        if (isSandboxedNow()) return
+        when (val lookup = specsRepository.lookupWithSuggestions(query)) {
+            is SpecLookup.Found -> {
+                if (isSandboxedNow()) return
+                if (devId != null) {
+                    enrichedKeys.add(deviceIdentity(lookup.payload))
+                    replaceIndexRow(devId, lookup.payload)
+                }
+                openDetail(lookup.payload)
+            }
+            is SpecLookup.Suggestions -> {
+                if (isSandboxedNow()) return
+                _uiState.update {
+                    it.copy(detailSuggestions = lookup.items, detailError = null)
+                }
+            }
+            is SpecLookup.Failed -> {
+                if (isSandboxedNow()) return
+                val code = when (lookup.message) {
+                    null, "Empty response" -> "404"
+                    "Too many requests", "HTTP 429" -> "429"
+                    else -> lookup.message
+                }
+                _uiState.update { it.copy(detailError = code) }
+            }
+        }
+    }
+
+    fun closeDetail() {
+        _uiState.update {
+            it.copy(
+                detailPayload = null,
+                detailEntry = null,
+                detailSuggestions = emptyList(),
+                detailError = null,
+            )
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Compare (max 3)
+    // ------------------------------------------------------------------
+
+    fun toggleCompare(payload: DeviceSpecResponse) {
+        val identity = deviceIdentity(payload)
+        _uiState.update { state ->
+            val existing = state.compare.firstOrNull { deviceIdentity(it) == identity }
+            state.copy(
+                compare = when {
+                    existing != null -> state.compare.filterNot { deviceIdentity(it) == identity }
+                    state.compare.size < 3 -> state.compare + payload
+                    else -> state.compare
+                },
+            )
+        }
+    }
+
+    fun removeFromCompare(payload: DeviceSpecResponse) {
+        val identity = deviceIdentity(payload)
+        _uiState.update { state ->
+            state.copy(compare = state.compare.filterNot { deviceIdentity(it) == identity })
+        }
+    }
+
+    fun clearCompare() {
+        _uiState.update { it.copy(compare = emptyList()) }
+    }
+
+    fun setShowCompare(show: Boolean) {
+        _uiState.update { it.copy(showCompare = show) }
+    }
+
+    fun onCompareQueryChange(query: String) {
+        _uiState.update { it.copy(compareQuery = query) }
+        compareDebounceJob?.cancel()
+        compareDebounceJob = viewModelScope.launch {
+            delay(250)
+            if (_uiState.value.compareQuery != query) return@launch
+            if (query.isBlank() || isSandboxedNow()) {
+                _uiState.update { it.copy(compareResults = emptyList()) }
+                return@launch
+            }
+            val result = specsRepository.getCatalogPage(
+                query = query,
+                brand = null,
+                offset = 0,
+                limit = 12,
+                indexOffset = 0,
+                indexLimit = 0,
+            )
+            if (_uiState.value.compareQuery != query) return@launch
+            if (isSandboxedNow()) return@launch
             _uiState.update {
-                it.copy(
-                    isRemoteLoading = it.remoteSpec == null,
-                    isRefreshing = refreshLocal,
-                    remoteError = null,
-                    queryModel = targetQuery
-                )
+                it.copy(compareResults = result.getOrNull()?.devices ?: emptyList())
             }
-
-            if (refreshLocal) {
-                val local = withContext(Dispatchers.IO) { getDetailedDeviceInfo(context) }
-                // Sandbox may have turned on during the scan — never publish real.
-                if (gate.isActive(com.frerox.toolz.data.developer.DevToolId.DEVICE)) {
-                    emitSpoof()
-                    return@launch
-                }
-                _uiState.update { it.copy(localDevice = local) }
-            }
-
-            executeSearch(targetQuery, forceRefresh = refreshLocal)
         }
     }
 
-    // 5. Single-Flight Server Search (Vercel serverless layer handles internal fallbacks)
-    private suspend fun executeSearch(query: String, forceRefresh: Boolean = false) {
-        // DEV-SPOOF: spec API never fires while sandboxed.
-        if (gate.isActive(com.frerox.toolz.data.developer.DevToolId.DEVICE)) {
-            android.util.Log.w("DevSpoof", "Blocked device spec fetch (sandbox)")
-            return
-        }
-        try {
-            val result = withContext(Dispatchers.IO) {
-                specsRepository.getDeviceSpecs(query, forceRefresh = forceRefresh)
+    // ------------------------------------------------------------------
+    // Helpers
+    // ------------------------------------------------------------------
+
+    private fun errorMessage(error: Throwable): String {
+        if (error is HttpException) {
+            val body = try {
+                error.response()?.errorBody()?.string()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
             }
-
-            // Sandbox turned on mid-flight: drop the real specs, show fixture.
-            if (gate.isActive(com.frerox.toolz.data.developer.DevToolId.DEVICE)) {
-                emitSpoof()
-                return
-            }
-
-            result.map { (response, isCached) -> DeviceSpecMapper.mapResponse(response, isCached) }
-                .onSuccess { parsedSpecs ->
-                    updateSuccessState(parsedSpecs)
-                }
-                .onFailure { exception ->
-                    handleFailure(exception)
-                }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (gate.isActive(com.frerox.toolz.data.developer.DevToolId.DEVICE)) {
-                emitSpoof()
-                return
-            }
-            handleFailure(e)
-        }
-    }
-
-    private fun updateSuccessState(specs: DeviceSpecUiModel) {
-        _uiState.update {
-            it.copy(
-                remoteSpec = specs,
-                isRemoteLoading = false,
-                isRefreshing = false,
-                remoteError = null,
-                lastUpdatedMillis = System.currentTimeMillis(),
-                isFromCache = specs.isFromCache
-            )
-        }
-    }
-
-    private fun handleFailure(error: Throwable) {
-        val errorMessage = when (error) {
-            is HttpException -> {
-                val errorBody = error.response()?.errorBody()?.string()
+            if (!body.isNullOrBlank()) {
                 try {
-                    errorBody?.let { JSONObject(it).getString("error") }
-                        ?: "Device specifications not found."
-                } catch (e: Exception) {
-                    if (error.code() == 404) "Device profile not available in database."
-                    else "Server error (${error.code()})"
+                    JSONObject(body).optString("error").takeIf { it.isNotBlank() }?.let { return it }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Fall through to the code-based message.
                 }
             }
-            else -> error.message?.takeIf(String::isNotBlank)
-                ?: "Could not load market specifications right now."
+            return if (error.code() == 404) {
+                "Device profile not available in database."
+            } else {
+                "HTTP ${error.code()}"
+            }
         }
-        _uiState.update {
-            it.copy(
-                isRemoteLoading = false,
-                isRefreshing = false,
-                remoteError = errorMessage,
-            )
-        }
+        return error.message?.takeIf { it.isNotBlank() }
+            ?: "Could not load specifications right now."
     }
 }
-
-    private fun getDetailedDeviceInfo(context: Context): DetailedDeviceData {
-        val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val metrics = DisplayMetrics()
-        
-        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val dm = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
-            dm.getDisplay(Display.DEFAULT_DISPLAY)
-        } else {
-            @Suppress("DEPRECATION")
-            wm.defaultDisplay
-        }
-
-        @Suppress("DEPRECATION")
-        display?.getRealMetrics(metrics)
-
-        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val memoryInfo = ActivityManager.MemoryInfo()
-        activityManager.getMemoryInfo(memoryInfo)
-
-        val internalStorage = StatFs(Environment.getDataDirectory().path)
-        val totalInternal = internalStorage.blockCountLong * internalStorage.blockSizeLong
-        val availableInternal = internalStorage.availableBlocksLong * internalStorage.blockSizeLong
-
-        val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-        val batteryCapacity = getBatteryCapacity(context)
-
-        return DetailedDeviceData(
-            brand = Build.BRAND.replaceFirstChar { it.uppercase() },
-            model = Build.MODEL,
-            device = Build.DEVICE,
-            hardware = Build.HARDWARE,
-            soc = getImprovedSocName(),
-            androidVersion = "Android ${Build.VERSION.RELEASE}",
-            apiLevel = Build.VERSION.SDK_INT,
-            securityPatch = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) Build.VERSION.SECURITY_PATCH else "N/A",
-            kernelVersion = System.getProperty("os.version") ?: "Unknown",
-            buildId = Build.ID,
-            
-            cpuCores = Runtime.getRuntime().availableProcessors(),
-            cpuFreq = getCpuMaxFreq(),
-            cpuArch = System.getProperty("os.arch") ?: "Unknown",
-            
-            totalRam = memoryInfo.totalMem,
-            availRam = memoryInfo.availMem,
-            totalInternal = totalInternal,
-            availInternal = availableInternal,
-            
-            screenRes = "${metrics.widthPixels} x ${metrics.heightPixels}",
-            screenDensity = "${metrics.densityDpi} DPI",
-            screenSize = calculateScreenSize(metrics),
-            refreshRate = display?.mode?.refreshRate?.toInt() ?: 0,
-            
-            batteryLevel = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
-            batteryHealth = getBatteryHealth(context),
-            batteryTech = getBatteryTech(context),
-            batteryVoltage = getBatteryVoltage(context),
-            batteryTemp = getBatteryTemp(context),
-            batteryCapacity = batteryCapacity,
-
-            cameras = getCameraInfo(context),
-            sensorsCount = (context.getSystemService(Context.SENSOR_SERVICE) as SensorManager).getSensorList(Sensor.TYPE_ALL).size,
-            
-            wifiIp = getWifiIpAddress(context),
-            isRooted = checkRootMethod()
-        )
-    }
-
-    private fun getImprovedSocName(): String {
-        // Try reading from /proc/cpuinfo first as it often contains more accurate hardware info
-        try {
-            val cpuInfo = File("/proc/cpuinfo").readLines()
-            val hardware = cpuInfo.find { it.startsWith("Hardware", true) }?.split(":")?.getOrNull(1)?.trim()
-            if (!hardware.isNullOrBlank() && !hardware.contains("unknown", true)) {
-                return hardware
-            }
-            val modelName = cpuInfo.find { it.startsWith("Model Name", true) || it.startsWith("Processor", true) }?.split(":")?.getOrNull(1)?.trim()
-            if (!modelName.isNullOrBlank() && !modelName.contains("unknown", true)) {
-                return modelName
-            }
-        } catch (e: Exception) {}
-
-        // Fallback to Build properties
-        return try {
-            val soc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val manufacturer = Build.SOC_MANUFACTURER
-                val model = Build.SOC_MODEL
-                if (!manufacturer.isNullOrBlank() && !model.isNullOrBlank()) {
-                    "$manufacturer $model"
-                } else model ?: Build.BOARD
-            } else {
-                Build.BOARD
-            }
-            if (soc.isBlank() || soc.contains("unknown", true)) Build.HARDWARE else soc
-        } catch (e: Exception) {
-            Build.HARDWARE
-        }
-    }
-
-    private fun getCpuMaxFreq(): String {
-        return try {
-            val reader = RandomAccessFile("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq", "r")
-            val freq = reader.readLine().toLong() / 1000
-            reader.close()
-            "$freq MHz"
-        } catch (e: Exception) {
-            "N/A"
-        }
-    }
-
-    private fun calculateScreenSize(metrics: DisplayMetrics): Double {
-        val x = (metrics.widthPixels.toDouble() / metrics.xdpi).let { it * it }
-        val y = (metrics.heightPixels.toDouble() / metrics.ydpi).let { it * it }
-        return Math.sqrt(x + y)
-    }
-
-    @StringRes
-    private fun getBatteryHealth(context: Context): Int {
-        val intent = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
-        return when (intent?.getIntExtra(BatteryManager.EXTRA_HEALTH, -1)) {
-            BatteryManager.BATTERY_HEALTH_GOOD -> R.string.st_DeviceInfoScreen_health_good
-            BatteryManager.BATTERY_HEALTH_OVERHEAT -> R.string.st_DeviceInfoScreen_health_overheating
-            BatteryManager.BATTERY_HEALTH_DEAD -> R.string.st_DeviceInfoScreen_health_dead
-            BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> R.string.st_DeviceInfoScreen_health_over_voltage
-            BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> R.string.st_DeviceInfoScreen_health_failure
-            BatteryManager.BATTERY_HEALTH_COLD -> R.string.st_DeviceInfoScreen_health_cold
-            else -> R.string.st_DeviceInfoScreen_health_unknown
-        }
-    }
-
-    private fun getBatteryTech(context: Context): String {
-        val intent = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
-        return intent?.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY) ?: "Unknown"
-    }
-
-    private fun getBatteryVoltage(context: Context): String {
-        val intent = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
-        val voltage = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1) ?: -1
-        return if (voltage > 0) "$voltage mV" else "N/A"
-    }
-
-    private fun getBatteryTemp(context: Context): String {
-        val intent = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
-        val temp = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
-        return if (temp > 0) "${temp / 10.0} °C" else "N/A"
-    }
-
-    private fun getBatteryCapacity(context: Context): String {
-        val powerProfileClass = "com.android.internal.os.PowerProfile"
-        return try {
-            val mPowerProfile = Class.forName(powerProfileClass)
-                .getConstructor(Context::class.java)
-                .newInstance(context)
-            val batteryCapacity = Class.forName(powerProfileClass)
-                .getMethod("getBatteryCapacity")
-                .invoke(mPowerProfile) as Double
-            "${batteryCapacity.toInt()} mAh"
-        } catch (e: Exception) {
-            "N/A"
-        }
-    }
-
-    private fun getCameraInfo(context: Context): List<String> {
-        val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        return try {
-            cameraManager.cameraIdList.mapNotNull { id ->
-                val chars = cameraManager.getCameraCharacteristics(id)
-                val lensFacing = chars.get(CameraCharacteristics.LENS_FACING)
-                val facing = when (lensFacing) {
-                    CameraCharacteristics.LENS_FACING_FRONT -> "Front"
-                    CameraCharacteristics.LENS_FACING_BACK -> "Back"
-                    else -> "External"
-                }
-                val sensorSize = chars.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
-                if (sensorSize != null) {
-                    val megapixels = (sensorSize.width * sensorSize.height) / 1000000.0
-                    "$facing: ${String.format("%.1f", megapixels)} MP"
-                } else null
-            }
-        } catch (e: Exception) {
-            emptyList()
-        }
-    }
-
-    private fun getWifiIpAddress(context: Context): String {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val linkProperties = cm.getLinkProperties(cm.activeNetwork)
-        return linkProperties?.linkAddresses?.find { it.address.isSiteLocalAddress }?.address?.hostAddress ?: "N/A"
-    }
-
-    private fun checkRootMethod(): Boolean {
-        val paths = arrayOf(
-            "/system/app/Superuser.apk", "/sbin/su", "/system/bin/su", "/system/xbin/su",
-            "/data/local/xbin/su", "/data/local/bin/su", "/system/sd/xbin/su",
-            "/system/bin/failsafe/su", "/data/local/su", "/su/bin/su"
-        )
-        for (path in paths) {
-            if (File(path).exists()) return true
-        }
-        return false
-    }
-
-data class DetailedDeviceData(
-    val brand: String,
-    val model: String,
-    val device: String,
-    val hardware: String,
-    val soc: String,
-    val androidVersion: String,
-    val apiLevel: Int,
-    val securityPatch: String,
-    val kernelVersion: String,
-    val buildId: String,
-    
-    val cpuCores: Int,
-    val cpuFreq: String,
-    val cpuArch: String,
-    
-    val totalRam: Long,
-    val availRam: Long,
-    val totalInternal: Long,
-    val availInternal: Long,
-    
-    val screenRes: String,
-    val screenDensity: String,
-    val screenSize: Double,
-    val refreshRate: Int,
-    
-    val batteryLevel: Int,
-    val batteryHealth: Int,
-    val batteryTech: String,
-    val batteryVoltage: String,
-    val batteryTemp: String,
-    val batteryCapacity: String,
-
-    val cameras: List<String>,
-    val sensorsCount: Int,
-    
-    val wifiIp: String,
-    val isRooted: Boolean
-)
-
-data class DeviceInfoUiState(
-    val localDevice: DetailedDeviceData,
-    val queryModel: String,
-    val remoteSpec: DeviceSpecUiModel? = null,
-    val isRemoteLoading: Boolean = false,
-    val isRefreshing: Boolean = false,
-    val remoteError: String? = null,
-    val lastUpdatedMillis: Long? = null,
-    val isFromCache: Boolean = false
-)
