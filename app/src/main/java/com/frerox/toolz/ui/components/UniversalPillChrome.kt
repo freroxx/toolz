@@ -21,18 +21,20 @@ import android.graphics.Matrix
 import android.graphics.Paint as FrameworkPaint
 import android.graphics.SweepGradient
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,9 +53,6 @@ import androidx.compose.ui.platform.LocalContext
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.palette.graphics.Palette
 import coil3.ImageLoader
 import coil3.request.ImageRequest
@@ -85,14 +84,15 @@ fun rememberTrackArtworkColors(
     val fallback = remember(fallbackPrimary, fallbackSecondary, fallbackTertiary) {
         listOf(fallbackPrimary, fallbackSecondary, fallbackTertiary)
     }
-    var extracted by remember(trackKey) {
-        mutableStateOf(
-            if (trackKey != null) pillPaletteCache[trackKey] ?: fallback else fallback
-        )
+    // Seeded once and never reset on trackKey change: a new track keeps the
+    // previous track's extracted colors until its own cache hit / extraction
+    // completes, so the border never flashes back to the theme fallback.
+    var extracted by remember {
+        mutableStateOf(pillPaletteCache[trackKey] ?: fallback)
     }
 
-    LaunchedEffect(trackKey, artworkUri) {
-        if (trackKey.isNullOrBlank() || artworkUri.isNullOrBlank()) {
+    LaunchedEffect(trackKey, artworkUri, fallback) {
+        if (trackKey.isNullOrBlank()) {
             extracted = fallback
             return@LaunchedEffect
         }
@@ -100,6 +100,7 @@ fun rememberTrackArtworkColors(
             extracted = cached
             return@LaunchedEffect
         }
+        if (artworkUri.isNullOrBlank()) return@LaunchedEffect
         val colors = withContext(Dispatchers.IO) {
             runCatching {
                 val loader = ImageLoader(context)
@@ -144,7 +145,8 @@ fun rememberTrackArtworkColors(
  * Expressive animated gradient border for the Universal Dashboard Pill.
  * Rotates only the sweep-gradient shader matrix around the pill center while keeping
  * the outline path stationary, reads the angle in draw phase only (zero recompositions),
- * pauses when not resumed, and respects [performanceMode] and Liquid Glass.
+ * keeps its infinite transitions mounted across active/paused (spec change only),
+ * and respects [performanceMode] and Liquid Glass.
  */
 fun Modifier.expressivePillBorder(
     shape: Shape,
@@ -162,6 +164,14 @@ fun Modifier.expressivePillBorder(
         isPaused -> (activeWidth.value * 0.72f).dp
         else -> idleWidth
     }
+    // Width animates ABOVE the static/animated branch swap so crossing
+    // active<->paused<->idle never snaps the stroke (the anim state stays
+    // composed in both branches).
+    val animatedWidth by animateDpAsState(
+        targetValue = effectiveWidth,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 380f),
+        label = "pillBorderWidth",
+    )
     if ((!isActive && !isPaused) || performanceMode) {
         val staticColor = when {
             isActive -> (accentColors.firstOrNull() ?: cs.primary).copy(
@@ -174,7 +184,7 @@ fun Modifier.expressivePillBorder(
             else -> cs.outlineVariant.copy(alpha = 0.28f)
         }
         return@composed this.border(
-            width = effectiveWidth,
+            width = animatedWidth,
             color = staticColor,
             shape = shape,
         )
@@ -184,21 +194,21 @@ fun Modifier.expressivePillBorder(
         targetValue = accentColors.getOrElse(0) { cs.primary }.let {
             if (isPaused) androidx.compose.ui.graphics.lerp(it, cs.surfaceVariant, 0.32f) else it
         },
-        animationSpec = tween(460),
+        animationSpec = tween(350, easing = FastOutSlowInEasing),
         label = "pillBorderC0",
     )
     val c1 by animateColorAsState(
         targetValue = accentColors.getOrElse(1) { cs.secondary }.let {
             if (isPaused) androidx.compose.ui.graphics.lerp(it, cs.surfaceVariant, 0.36f) else it
         },
-        animationSpec = tween(460),
+        animationSpec = tween(350, easing = FastOutSlowInEasing),
         label = "pillBorderC1",
     )
     val c2 by animateColorAsState(
         targetValue = accentColors.getOrElse(2) { cs.tertiary }.let {
             if (isPaused) androidx.compose.ui.graphics.lerp(it, cs.surfaceVariant, 0.36f) else it
         },
-        animationSpec = tween(460),
+        animationSpec = tween(350, easing = FastOutSlowInEasing),
         label = "pillBorderC2",
     )
     val c3 by animateColorAsState(
@@ -207,74 +217,53 @@ fun Modifier.expressivePillBorder(
         }.let {
             if (isPaused) androidx.compose.ui.graphics.lerp(it, cs.surfaceVariant, 0.38f) else it
         },
-        animationSpec = tween(460),
+        animationSpec = tween(350, easing = FastOutSlowInEasing),
         label = "pillBorderC3",
     )
 
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var isResumed by remember { mutableStateOf(true) }
-    LaunchedEffect(lifecycleOwner) {
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            isResumed = true
-            try {
-                kotlinx.coroutines.awaitCancellation()
-            } finally {
-                isResumed = false
-            }
-        }
-    }
-
+    // Infinite transitions stay mounted unconditionally in this branch
+    // (active <-> paused only changes specs). Conditionally remembering them
+    // on lifecycle/pause state snapped the angle back to 0 on every toggle;
+    // a stopped activity gets no frames anyway, so this costs nothing there.
     val spinDuration = if (isPaused) 10800 else 6100
-    val angleState = if (isResumed) {
-        val inf = rememberInfiniteTransition(label = "pillBorderSpin")
-        inf.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = spinDuration, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "pillBorderAngle",
-        )
-    } else {
-        remember { mutableFloatStateOf(0f) }
-    }
+    val spinTransition = rememberInfiniteTransition(label = "pillBorderSpin")
+    val angleState by spinTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = spinDuration, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "pillBorderAngle",
+    )
 
-    val pulseState = if (isResumed) {
-        val pulseInf = rememberInfiniteTransition(label = "pillBorderPulse")
-        pulseInf.animateFloat(
-            initialValue = if (isPaused) 0.18f else 0.34f,
-            targetValue = if (isPaused) 0.42f else 0.78f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = if (isPaused) 3400 else 2300, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "pillBorderGlowAlpha",
-        )
-    } else {
-        remember { mutableFloatStateOf(0.45f) }
-    }
+    val pulseTransition = rememberInfiniteTransition(label = "pillBorderPulse")
+    val pulseState by pulseTransition.animateFloat(
+        initialValue = if (isPaused) 0.18f else 0.34f,
+        targetValue = if (isPaused) 0.42f else 0.78f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (isPaused) 3400 else 2300, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "pillBorderGlowAlpha",
+    )
 
     // Incommensurate secondary harmonic so gradient stops never look like a rigid loop.
-    val driftState = if (isResumed) {
-        val driftInf = rememberInfiniteTransition(label = "pillBorderDrift")
-        driftInf.animateFloat(
-            initialValue = -0.18f,
-            targetValue = 0.18f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3700, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "pillBorderDriftVal",
-        )
-    } else {
-        remember { mutableFloatStateOf(0f) }
-    }
+    val driftTransition = rememberInfiniteTransition(label = "pillBorderDrift")
+    val driftState by driftTransition.animateFloat(
+        initialValue = -0.18f,
+        targetValue = 0.18f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3700, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "pillBorderDriftVal",
+    )
 
     val shaderMatrix = remember { Matrix() }
 
     this.drawWithCache {
-        val strokePx = effectiveWidth.toPx()
+        val strokePx = animatedWidth.toPx()
         val cx = size.width * 0.5f
         val cy = size.height * 0.5f
         val outline = shape.createOutline(size, layoutDirection, this)
@@ -315,11 +304,11 @@ fun Modifier.expressivePillBorder(
         }
         onDrawWithContent {
             drawContent()
-            val drift = driftState.value
-            shaderMatrix.setRotate(angleState.value + drift * 28f, cx, cy)
+            val drift = driftState
+            shaderMatrix.setRotate(angleState + drift * 28f, cx, cy)
             shaderMatrix.postScale(1f + drift * 0.22f, 1f - drift * 0.16f, cx, cy)
             shader.setLocalMatrix(shaderMatrix)
-            haloPaint.alpha = (pulseState.value * (if (isPaused) 0.28f else 0.48f) * 255f).toInt().coerceIn(0, 255)
+            haloPaint.alpha = (pulseState * (if (isPaused) 0.28f else 0.48f) * 255f).toInt().coerceIn(0, 255)
             drawIntoCanvas { canvas ->
                 canvas.nativeCanvas.drawPath(androidPath, haloPaint)
                 canvas.nativeCanvas.drawPath(androidPath, strokePaint)

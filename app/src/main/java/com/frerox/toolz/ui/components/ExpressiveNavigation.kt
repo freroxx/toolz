@@ -371,9 +371,13 @@ fun ToolzFloatingToolbar(
     showToolzPill: Boolean = true,
     pagerPositionProvider: (() -> Float)? = null,
 ) {
-    // Master switch: render nothing at all so the homes strip never floats on
-    // its own when the user has turned the pill off.
-    if (!showToolzPill) return
+    // No early return on !showToolzPill: the only caller composes this inside
+    // an AnimatedVisibility keyed on the same switch, and returning empty
+    // here would make that exit animation run on an already-blank toolbar.
+    // Staying composed lets the outer slide/fade exit animate real content;
+    // the inner AnimatedVisibilities below gate on showToolzPill-derived
+    // state (showExpandedPill / showCollapsedChip) and fade it out. When the
+    // outer visibility is fully hidden this content is not composed at all.
     val haptic = rememberToolzHapticFeedback()
     val performanceMode = LocalPerformanceMode.current
     val glassEnabledGlobal = LocalLiquidGlassEnabled.current
@@ -425,11 +429,19 @@ fun ToolzFloatingToolbar(
 
     val pomodoroPillVisible = pomodoroState?.isPomodoroPillVisible == true
 
+    // Bucketed remember keys for activeServicesCount: only the booleans the
+    // count actually reads (track presence, timer visibility deps, elapsed>0),
+    // never whole ticking state objects / raw times.
+    val navMusicTrackPresent = musicState?.currentTrack != null
+    val navTimerHasRemaining = (timerState?.remainingTime ?: 0L) > 0L
+    val navTimerBelowInitial = timerState != null && timerState.remainingTime < timerState.initialTime
+    val navStopwatchHasElapsed = (stopwatchState?.elapsedTime ?: 0L) > 0L
+
     val activeServicesCount = remember(
-        musicState?.isPlaying, musicState?.currentTrack,
-        timerState?.isRunning, timerState?.isRinging, timerState?.remainingTime,
-        timerState?.initialTime, timerState?.hasRun,
-        stopwatchState?.isRunning, stopwatchState?.elapsedTime,
+        musicState?.isPlaying, navMusicTrackPresent,
+        timerState?.isRunning, timerState?.isRinging, navTimerHasRemaining,
+        navTimerBelowInitial, timerState?.hasRun,
+        stopwatchState?.isRunning, navStopwatchHasElapsed,
         pomodoroPillVisible,
         recordingState?.isRecording, recordingState?.isPaused,
         isCaffeinated, isFlashlightOn, catalogState?.downloadingTracks?.size,
@@ -496,11 +508,6 @@ fun ToolzFloatingToolbar(
         label = "toolbarHeight"
     )
 
-    val cornerRadius by animateDpAsState(
-        targetValue = 32.dp,
-        animationSpec = com.frerox.toolz.ui.screens.dashboard.DashMotion.settled(),
-        label = "toolbarCorner"
-    )
     val toolbarShape = com.frerox.toolz.ui.screens.dashboard.DashShape.Pill
     val gravityAngle = if (useLiquidGlass && !performanceMode) {
         com.frerox.toolz.ui.liquidglass.LocalLiquidGlassGravityAngle.current
@@ -510,9 +517,14 @@ fun ToolzFloatingToolbar(
     val secondaryColor = MaterialTheme.colorScheme.secondary
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
 
+    // Single hoisted artwork extraction for the whole toolbar: the embedded
+    // pill receives this same list (externalArtworkColors) and the collapsed/
+    // idle fallback below selects it while playing, so live and fallback
+    // music colors can never diverge. Keyed on the track uri whether or not
+    // it is playing so colors are ready (and seeded) before playback resumes.
     val musicArtworkColors = rememberTrackArtworkColors(
-        trackKey = if (musicState?.isPlaying == true) musicState.currentTrack?.uri else null,
-        artworkUri = if (musicState?.isPlaying == true) musicState.currentTrack?.thumbnailUri else null,
+        trackKey = musicState?.currentTrack?.uri,
+        artworkUri = musicState?.currentTrack?.thumbnailUri,
         fallbackPrimary = primaryColor,
         fallbackSecondary = secondaryColor,
         fallbackTertiary = tertiaryColor,
@@ -527,7 +539,7 @@ fun ToolzFloatingToolbar(
         )
     val fallbackPillColors = remember(
         musicState?.isPlaying,
-        musicState?.currentTrack,
+        musicState?.currentTrack != null,
         musicArtworkColors,
         timerState?.isRunning,
         timerState?.isRinging,
@@ -538,7 +550,7 @@ fun ToolzFloatingToolbar(
         isFlashlightOn,
         isFocusAuthorized,
         isBatteryCharging,
-        batteryLevel,
+        batteryLevel in 1..15,
         activeHomeAccent,
         primaryColor,
         secondaryColor,
@@ -604,7 +616,7 @@ fun ToolzFloatingToolbar(
 
     val animatedGlassTint by animateColorAsState(
         targetValue = if (hasActiveService) primaryColor.copy(alpha = 0.11f) else primaryColor.copy(alpha = 0.03f),
-        animationSpec = tween(durationMillis = if (performanceMode) 0 else 360),
+        animationSpec = tween(durationMillis = if (performanceMode) 0 else 350, easing = FastOutSlowInEasing),
         label = "pillGlassTint",
     )
     val solidSurfaceColor by animateColorAsState(
@@ -613,7 +625,7 @@ fun ToolzFloatingToolbar(
             primaryColor,
             if (hasActiveService) 0.09f else 0.02f,
         ).copy(alpha = 0.96f),
-        animationSpec = tween(durationMillis = if (performanceMode) 0 else 360),
+        animationSpec = tween(durationMillis = if (performanceMode) 0 else 350, easing = FastOutSlowInEasing),
         label = "pillSolidColor",
     )
 
@@ -695,11 +707,13 @@ fun ToolzFloatingToolbar(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.fillMaxSize(),
         ) {
-            // Collapsed compact chip
+            // Collapsed compact chip. Fade only: the outer toolbar width/
+            // height springs already own every size morph, expand/shrink
+            // here double-animated the same axis.
             AnimatedVisibility(
                 visible = showCollapsedChip,
-                enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-                exit = shrinkVertically(spring(stiffness = Spring.StiffnessMedium)) + fadeOut(),
+                enter = fadeIn(tween(180, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(120, easing = FastOutSlowInEasing)),
             ) {
                 Row(
                     modifier = Modifier
@@ -732,11 +746,11 @@ fun ToolzFloatingToolbar(
                 }
             }
 
-            // Expanded Pill Content
+            // Expanded Pill Content (fade only, see collapsed chip above)
             AnimatedVisibility(
                 visible = showExpandedPill,
-                enter = expandVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-                exit = shrinkVertically(spring(stiffness = Spring.StiffnessMedium)) + fadeOut(),
+                enter = fadeIn(tween(180, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(120, easing = FastOutSlowInEasing)),
             ) {
                 Box(
                     modifier = Modifier
@@ -782,6 +796,7 @@ fun ToolzFloatingToolbar(
                             settingsRepository = settingsRepository,
                             modifier = Modifier.fillMaxSize(),
                             isEmbedded = true,
+                            externalArtworkColors = musicArtworkColors,
                             onPillVisualStateChanged = { colors, active, paused ->
                                 livePillColors = colors
                                 livePillActive = active
@@ -792,8 +807,13 @@ fun ToolzFloatingToolbar(
                 }
             }
 
-            // Dynamic Homes Navigation Strip
-            if (showExpandedPill || showCollapsedChip) {
+            // Dynamic Homes Navigation Strip divider: same fade as the pill
+            // content above so it never pops in/out on expand/collapse.
+            AnimatedVisibility(
+                visible = showExpandedPill || showCollapsedChip,
+                enter = fadeIn(tween(180, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(120, easing = FastOutSlowInEasing)),
+            ) {
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 24.dp),
                     thickness = 0.5.dp,
