@@ -19,8 +19,6 @@ package com.frerox.toolz.ui.screens.dashboard
 
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.os.BatteryManager
 import android.os.Environment
 import android.os.StatFs
 import androidx.annotation.StringRes
@@ -123,6 +121,7 @@ class DashboardViewModel @Inject constructor(
     private val layoutRepository: DashboardLayoutRepository,
     private val recommendationEngine: LocalRecommendationEngine,
     private val actionExecutor: ToolActionExecutor,
+    private val batteryRepository: com.frerox.toolz.data.battery.BatteryRepository,
 ) : ViewModel() {
 
     // ── Search ────────────────────────────────────────────────────────────────
@@ -1138,30 +1137,29 @@ class DashboardViewModel @Inject constructor(
     // ── System stats ──────────────────────────────────────────────────────────
 
     private fun startStatsUpdate() {
+        // Battery comes from the shared BatteryRepository (the same source the
+        // Battery screen reads): sticky intent + property poll + sandbox gate,
+        // so dashboard, pill and battery screen can never disagree.
+        viewModelScope.launch {
+            batteryRepository.state.collect { snap ->
+                _dashboardStats.update { cur ->
+                    cur.copy(
+                        batteryLevel = snap?.level ?: 0,
+                        isBatteryCharging = snap?.isCharging ?: false,
+                        batteryTemperatureC = snap?.temperatureC?.takeIf { it > 0f },
+                    )
+                }
+            }
+        }
         viewModelScope.launch {
             while (true) {
-                updateStats()
+                updateStorageStats()
                 delay(60_000)
             }
         }
     }
 
-    private fun updateStats() {
-        val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-        val rawLevel = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        // BATTERY_PROPERTY_CAPACITY returns Int.MIN_VALUE when unsupported;
-        // never surface that (or any out-of-range value) as a percentage.
-        val level = if (rawLevel in 0..100) rawLevel else 0
-        val status = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS)
-        val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                status == BatteryManager.BATTERY_STATUS_FULL
-
-        val batteryIntent = runCatching {
-            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        }.getOrNull()
-        val tempTenths = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
-        val tempC = if (tempTenths > 0) tempTenths / 10f else null
-
+    private fun updateStorageStats() {
         val stat = StatFs(Environment.getDataDirectory().path)
         val total = stat.totalBytes
         val available = stat.availableBytes
@@ -1169,14 +1167,13 @@ class DashboardViewModel @Inject constructor(
         val availGb = available.toDouble() / (1024.0 * 1024.0 * 1024.0)
         val totalGb = total.toDouble() / (1024.0 * 1024.0 * 1024.0)
 
-        _dashboardStats.value = DashboardStats(
-            batteryLevel = level,
-            isBatteryCharging = isCharging,
-            batteryTemperatureC = tempC,
-            storageUsedPercentage = usedPct,
-            storageAvailableGb = availGb,
-            storageTotalGb = totalGb,
-        )
+        _dashboardStats.update { cur ->
+            cur.copy(
+                storageUsedPercentage = usedPct,
+                storageAvailableGb = availGb,
+                storageTotalGb = totalGb,
+            )
+        }
     }
 
     private fun checkForUpdates() {

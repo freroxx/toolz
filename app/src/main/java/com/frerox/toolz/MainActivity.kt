@@ -2198,10 +2198,21 @@ fun ToolzNavHost(
             )
         }
         composable(Screen.BatteryInfo.route) {
-            BatteryInfoScreen(viewModel = hiltViewModel(), onBack = { toolOnBack() })
+            BatteryInfoScreen(
+                viewModel = hiltViewModel(),
+                onBack = { toolOnBack() },
+                onOpenDeviceInfo = {
+                    navController.navigate(Screen.DeviceInfo.route) { launchSingleTop = true }
+                },
+            )
         }
         composable(Screen.DeviceInfo.route) {
-            DeviceInfoScreen(onBack = { toolOnBack() })
+            DeviceInfoScreen(
+                onBack = { toolOnBack() },
+                onOpenBatteryInfo = {
+                    navController.navigate(Screen.BatteryInfo.route) { launchSingleTop = true }
+                },
+            )
         }
         composable(Screen.FlipCoin.route) {
             FlipCoinScreen(

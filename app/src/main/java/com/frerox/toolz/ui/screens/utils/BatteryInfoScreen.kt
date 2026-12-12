@@ -7,7 +7,6 @@
  * (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  *
@@ -17,383 +16,629 @@
 
 package com.frerox.toolz.ui.screens.utils
 
-import androidx.compose.ui.res.stringResource
-import com.frerox.toolz.R
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BatteryFull
+import androidx.compose.material.icons.rounded.BatteryStd
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ElectricBolt
+import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Power
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.frerox.toolz.ui.components.*
-import com.frerox.toolz.ui.theme.LocalPerformanceMode
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.frerox.toolz.R
+import com.frerox.toolz.data.battery.BatteryStatus
+import com.frerox.toolz.ui.components.ExpressiveCard
+import com.frerox.toolz.ui.components.ExpressiveFilterChip
+import com.frerox.toolz.ui.components.ExpressiveRefreshIndicator
+import com.frerox.toolz.ui.components.ExpressiveStatePill
+import com.frerox.toolz.ui.components.ExpressiveTopAppBar
+import com.frerox.toolz.ui.components.StaggeredEntrance
+import com.frerox.toolz.ui.components.ToolzExpressiveIconButton
+import com.frerox.toolz.ui.components.ToolzLoadingIndicator
+import com.frerox.toolz.ui.components.fadingEdges
+import com.frerox.toolz.ui.liquidglass.GlassCard
 import com.frerox.toolz.ui.theme.toolzBackground
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BatteryInfoScreen(
-    viewModel: BatteryInfoViewModel,
-    onBack: () -> Unit
+    viewModel: BatteryInfoViewModel = hiltViewModel(),
+    onBack: () -> Unit,
+    onOpenDeviceInfo: () -> Unit = {},
 ) {
-    val state by viewModel.uiState.collectAsState()
-    // DEV-SPOOF: dummy battery fixtures swap in without a single real read.
-    val performanceMode = LocalPerformanceMode.current
-
-    DisposableEffect(Unit) {
-        viewModel.startListening()
-        onDispose { viewModel.stopListening() }
-    }
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val pullState = rememberPullToRefreshState()
+    var show7Days by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             ExpressiveTopAppBar(
-                title = stringResource(R.string.st_BatteryInfoScreen_a1b2),
+                title = stringResource(R.string.st_Tool_BatteryInfo),
                 subtitle = stringResource(R.string.st_BatteryInfoScreen_c3d4),
                 navigationIcon = {
-                    IconButton(
+                    ToolzExpressiveIconButton(
                         onClick = onBack,
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .bouncyClick(onClick = onBack)
+                        modifier = Modifier.padding(8.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        ),
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.st_BatteryInfoScreen_e5f6))
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.st_BatteryInfoScreen_e5f6),
+                        )
                     }
                 },
                 actions = {
-                    if (state.remoteError != null) {
-                        IconButton(
-                            onClick = { viewModel.loadRemoteSpecs(forceRefresh = true) },
-                            modifier = Modifier
-                                .padding(end = 8.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
-                                .bouncyClick(onClick = { viewModel.loadRemoteSpecs(forceRefresh = true) })
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.st_BatteryInfoScreen_g7h8), tint = MaterialTheme.colorScheme.primary)
-                        }
+                    ToolzExpressiveIconButton(
+                        onClick = { viewModel.refresh() },
+                        enabled = !state.isRefreshing,
+                        modifier = Modifier.padding(end = 8.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            contentDescription = stringResource(R.string.st_BatteryInfoScreen_g7h8),
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent),
-                modifier = Modifier.statusBarsPadding()
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = Color.Transparent,
+                ),
+                modifier = Modifier.statusBarsPadding(),
             )
         },
-        containerColor = Color.Transparent
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
-        Box(
+        PullToRefreshBox(
+            isRefreshing = state.isRefreshing,
+            onRefresh = { viewModel.refresh() },
+            state = pullState,
+            indicator = {
+                ExpressiveRefreshIndicator(
+                    state = pullState,
+                    isRefreshing = state.isRefreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .toolzBackground()
-                .padding(top = padding.calculateTopPadding())
+                .padding(top = padding.calculateTopPadding()),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(if (performanceMode) Modifier else Modifier.fadingEdges(top = 16.dp, bottom = 16.dp))
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(24.dp)
-            ) {
-                // DEV-SPOOF: no watermark — demo mode is silent; the fake data
-                // itself is the showcase state.
-                // Main Level Gauge
-                StaggeredEntrance(index = 0) {
-                    ExpressiveBatteryGauge(
-                        level = state.level,
-                        isCharging = state.isCharging
-                    )
-                }
-
-                // Primary Status Card - FIXED SPACING
-                StaggeredEntrance(index = 1) {
-                    ExpressiveCard(
-                        onClick = {},
-                        shape = RoundedCornerShape(28.dp),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.8f),
-                        modifier = Modifier.fillMaxWidth(),
-                        elevation = 0.dp
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp, vertical = 20.dp)
-                                .fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            StatusItem(Modifier.weight(1f), stringResource(R.string.st_BatteryInfoScreen_i9j0), stringResource(state.statusRes).uppercase(), if (state.isCharging) Icons.Rounded.Bolt else Icons.Rounded.Power)
-                            VerticalDivider(modifier = Modifier.height(32.dp).padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            StatusItem(Modifier.weight(1f), stringResource(R.string.st_BatteryInfoScreen_k1l2), stringResource(state.healthRes).uppercase(), Icons.Rounded.HealthAndSafety)
-                            VerticalDivider(modifier = Modifier.height(32.dp).padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            StatusItem(Modifier.weight(1f), stringResource(R.string.st_BatteryInfoScreen_m3n4), "${state.temperature}°C", Icons.Rounded.Thermostat)
+            val snapshot = state.snapshot
+            if (snapshot == null) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (state.readFailed) {
+                            Text(
+                                text = stringResource(R.string.st_Battery2_ReadFailed),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            TextButton(onClick = viewModel::refresh) {
+                                Text(stringResource(R.string.st_BatteryInfoScreen_g7h8))
+                            }
+                        } else {
+                            ToolzLoadingIndicator()
+                            Spacer(Modifier.height(16.dp))
+                            Text(
+                                text = stringResource(R.string.st_Battery2_ReadingBattery),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
+            } else {
+                val statusLabel = stringResource(snapshot.status.labelRes())
+                val healthLabel = stringResource(snapshot.health.labelRes())
+                val powerSourceLabel = stringResource(snapshot.powerSource.labelRes())
+                val stats = state.stats
 
-                // Hardware Specifications Card - FIXED WITH LISTITEM
-                if (state.remoteSpec != null) {
-                    val batterySpecs = state.remoteSpec?.categories?.find { it.name.contains("Battery", ignoreCase = true) }
-                    if (batterySpecs != null) {
-                        StaggeredEntrance(index = 2) {
-                            ExpressiveCard(
-                                onClick = {},
-                                shape = RoundedCornerShape(32.dp),
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f),
+                val historySamples = if (show7Days) state.samples7d else state.samples24h
+                val historyLevels = historySamples.mapNotNull { it.level }
+
+                // Usage rows are built here (outside LazyColumn items) so the
+                // card can be omitted entirely when there is nothing to show.
+                val usageRows = mutableListOf<Triple<ImageVector, String, String>>()
+                val drainRate = stats?.drainPerHourPercent
+                if (drainRate != null && !snapshot.isCharging) {
+                    usageRows.add(
+                        Triple(
+                            Icons.Rounded.BatteryStd,
+                            stringResource(R.string.st_Battery2_DrainLabel),
+                            stringResource(R.string.st_Battery2_DrainRate, drainRate),
+                        ),
+                    )
+                }
+                val chargeRate = stats?.chargePerHourPercent
+                if (chargeRate != null && snapshot.isCharging) {
+                    usageRows.add(
+                        Triple(
+                            Icons.Rounded.BatteryChargingFull,
+                            stringResource(R.string.st_Battery2_ChargeLabel),
+                            stringResource(R.string.st_Battery2_DrainRate, chargeRate),
+                        ),
+                    )
+                }
+                val averageCurrentMa = stats?.averageCurrentMa
+                if (averageCurrentMa != null) {
+                    usageRows.add(
+                        Triple(
+                            Icons.Rounded.ElectricBolt,
+                            stringResource(R.string.st_Battery2_AvgCurrentLabel),
+                            formatCurrentMa(averageCurrentMa),
+                        ),
+                    )
+                }
+                val estimatedHealth = stats?.estimatedHealthPercent
+                if (estimatedHealth != null) {
+                    usageRows.add(
+                        Triple(
+                            Icons.Rounded.HealthAndSafety,
+                            stringResource(R.string.st_Battery2_HealthEstimateLabel),
+                            stringResource(
+                                R.string.st_Battery2_HealthEstimateValue,
+                                estimatedHealth.roundToInt(),
+                            ),
+                        ),
+                    )
+                }
+                val chargeCounterMah = snapshot.chargeCounterMah
+                if (chargeCounterMah != null) {
+                    usageRows.add(
+                        Triple(
+                            Icons.Rounded.Info,
+                            stringResource(R.string.st_BatteryInfoScreen_u1v2),
+                            "${formatGrouped(chargeCounterMah)} mAh",
+                        ),
+                    )
+                }
+                val capacityMah = snapshot.capacityMah
+                if (capacityMah != null && capacityMah > 0) {
+                    usageRows.add(
+                        Triple(
+                            Icons.Rounded.BatteryFull,
+                            stringResource(R.string.st_Battery2_CapacityLabel),
+                            "${formatGrouped(capacityMah.toLong())} mAh",
+                        ),
+                    )
+                }
+                val currentNowUa = snapshot.currentNowUa
+                val voltageMv = snapshot.voltageMv
+                if (currentNowUa != null && currentNowUa != 0 && voltageMv != null) {
+                    val watts = abs(currentNowUa.toLong()) / 1_000_000.0 * (voltageMv / 1000.0)
+                    usageRows.add(
+                        Triple(
+                            Icons.Rounded.Bolt,
+                            stringResource(R.string.st_Battery2_PowerLabel),
+                            String.format(Locale.US, "%.1f W", watts),
+                        ),
+                    )
+                }
+
+                val remoteSpec = state.remoteSpec
+                val batteryCategory = remoteSpec?.categories?.find {
+                    it.name.contains("Battery", ignoreCase = true)
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .fadingEdges(top = 16.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // Hero
+                    item {
+                        StaggeredEntrance(index = 0) {
+                            GlassCard(
                                 modifier = Modifier.fillMaxWidth(),
-                                elevation = 0.dp
+                                shape = MaterialTheme.shapes.extraLarge,
                             ) {
-                                Column(modifier = Modifier.padding(vertical = 12.dp)) {
-                                    ListItem(
-                                        headlineContent = { Text(stringResource(R.string.st_BatteryInfoScreen_o5p6), fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp) },
-                                        supportingContent = { Text(state.remoteSpec?.name ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                        leadingContent = {
-                                            Surface(
-                                                color = MaterialTheme.colorScheme.primary,
-                                                shape = RoundedCornerShape(12.dp),
-                                                modifier = Modifier.size(40.dp),
-                                                tonalElevation = 0.dp,
-                                                shadowElevation = 0.dp
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(Icons.Rounded.Info, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
-                                                }
-                                            }
-                                        },
-                                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    BatteryGauge(
+                                        level = snapshot.level,
+                                        statusLabel = statusLabel,
+                                        isChargingOrFull = snapshot.isCharging,
+                                        isDischarging = snapshot.status == BatteryStatus.DISCHARGING,
                                     )
-                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                    batterySpecs.items.take(4).forEach { detail ->
-                                        ListItem(
-                                            overlineContent = { Text(detail.name.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)) },
-                                            headlineContent = { Text(detail.value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.ExtraBold) },
-                                            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+
+                                    val pillText = if (snapshot.isPlugged) {
+                                        "$statusLabel · $powerSourceLabel"
+                                    } else {
+                                        statusLabel
+                                    }
+                                    val pillIcon = when {
+                                        snapshot.isFull -> Icons.Rounded.BatteryFull
+                                        snapshot.isCharging -> Icons.Rounded.BatteryChargingFull
+                                        else -> Icons.Rounded.Power
+                                    }
+                                    val pillColor = if (
+                                        snapshot.status == BatteryStatus.DISCHARGING &&
+                                        (snapshot.level ?: 100) <= 20
+                                    ) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    }
+                                    ExpressiveStatePill(
+                                        text = pillText,
+                                        icon = pillIcon,
+                                        color = pillColor,
+                                    )
+
+                                    val etaFull = stats?.etaFullMinutes
+                                    val etaEmpty = stats?.etaEmptyMinutes
+                                    if (etaFull != null) {
+                                        Text(
+                                            text = stringResource(
+                                                R.string.st_Battery2_EtaToFull,
+                                                formatDuration(etaFull),
+                                            ),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    } else if (etaEmpty != null) {
+                                        Text(
+                                            text = stringResource(
+                                                R.string.st_Battery2_EtaRemaining,
+                                                formatDuration(etaEmpty),
+                                            ),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+
+                                    if (currentNowUa != null && currentNowUa != 0) {
+                                        val formattedCurrent = formatCurrent(currentNowUa)
+                                        val currentText = if (snapshot.isCharging) {
+                                            stringResource(
+                                                R.string.st_Battery2_CurrentCharging,
+                                                formattedCurrent,
+                                            )
+                                        } else {
+                                            stringResource(
+                                                R.string.st_Battery2_CurrentUsing,
+                                                formattedCurrent,
+                                            )
+                                        }
+                                        val displayText = if (voltageMv != null) {
+                                            val watts = abs(currentNowUa.toLong()) /
+                                                1_000_000.0 * (voltageMv / 1000.0)
+                                            "$currentText · " +
+                                                String.format(Locale.US, "%.1f W", watts)
+                                        } else {
+                                            currentText
+                                        }
+                                        Text(
+                                            text = displayText,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+
+                                    if (snapshot.sandbox) {
+                                        Text(
+                                            text = stringResource(R.string.st_Battery2_SandboxCaption),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                // Grid of detailed metrics
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        StaggeredEntrance(index = 3, modifier = Modifier.weight(1f)) {
-                            MetricCard(stringResource(R.string.st_BatteryInfoScreen_a7b8), "${state.voltage}mV", Icons.Rounded.ElectricBolt)
-                        }
-                        StaggeredEntrance(index = 4, modifier = Modifier.weight(1f)) {
-                            MetricCard(stringResource(R.string.st_BatteryInfoScreen_c9d0), "${state.capacityMah}mAh", Icons.Rounded.BatteryChargingFull)
+                    // Status
+                    item {
+                        StaggeredEntrance(index = 1) {
+                            ExpressiveCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.large,
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.st_Battery2_StatusTitle),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    BatteryInfoRow(
+                                        icon = Icons.Rounded.ElectricBolt,
+                                        label = stringResource(R.string.st_Battery2_StatusTitle),
+                                        value = statusLabel,
+                                    )
+                                    BatteryInfoRow(
+                                        icon = Icons.Rounded.HealthAndSafety,
+                                        label = stringResource(R.string.st_BatteryInfoScreen_k1l2),
+                                        value = healthLabel,
+                                    )
+                                    val temperatureC = snapshot.temperatureC
+                                    if (temperatureC != null) {
+                                        BatteryInfoRow(
+                                            icon = Icons.Rounded.Thermostat,
+                                            label = stringResource(R.string.st_BatteryInfoScreen_m3n4),
+                                            value = formatTemperatureC(temperatureC),
+                                        )
+                                    }
+                                    if (snapshot.isPlugged) {
+                                        BatteryInfoRow(
+                                            icon = Icons.Rounded.Usb,
+                                            label = stringResource(R.string.st_BatteryInfoScreen_g3h4),
+                                            value = powerSourceLabel,
+                                        )
+                                    }
+                                    val technology = snapshot.technology
+                                    if (!technology.isNullOrBlank()) {
+                                        BatteryInfoRow(
+                                            icon = Icons.Rounded.Memory,
+                                            label = stringResource(R.string.st_BatteryInfoScreen_e1f2),
+                                            value = technology,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        StaggeredEntrance(index = 5, modifier = Modifier.weight(1f)) {
-                            MetricCard(stringResource(R.string.st_BatteryInfoScreen_e1f2), state.technology, Icons.Rounded.Memory)
+
+                    // History
+                    item {
+                        StaggeredEntrance(index = 2) {
+                            ExpressiveCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.large,
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.st_Battery2_History),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        ExpressiveFilterChip(
+                                            selected = !show7Days,
+                                            onClick = { show7Days = false },
+                                            label = {
+                                                Text(stringResource(R.string.st_Battery2_Range24h))
+                                            },
+                                        )
+                                        ExpressiveFilterChip(
+                                            selected = show7Days,
+                                            onClick = { show7Days = true },
+                                            label = {
+                                                Text(stringResource(R.string.st_Battery2_Range7d))
+                                            },
+                                        )
+                                    }
+                                    if (historyLevels.size >= 2) {
+                                        val lowestLevel = historyLevels.min()
+                                        val highestLevel = historyLevels.max()
+                                        val nowLevel = snapshot.level ?: historyLevels.last()
+                                        BatteryHistoryChart(
+                                            samples = historySamples,
+                                            description = stringResource(
+                                                R.string.st_Battery2_HistoryDescription,
+                                                lowestLevel,
+                                                highestLevel,
+                                            ),
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                R.string.st_Battery2_HistoryRange,
+                                                lowestLevel,
+                                                nowLevel,
+                                            ),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    } else {
+                                        Text(
+                                            text = stringResource(R.string.st_Battery2_HistoryEmpty),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        StaggeredEntrance(index = 6, modifier = Modifier.weight(1f)) {
-                            MetricCard(stringResource(R.string.st_BatteryInfoScreen_g3h4), stringResource(state.powerSourceRes), Icons.Rounded.Usb)
+                    }
+
+                    // Usage stats
+                    if (usageRows.isNotEmpty()) {
+                        item {
+                            StaggeredEntrance(index = 3) {
+                                ExpressiveCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.large,
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Text(
+                                            text = stringResource(R.string.st_Battery2_UsageTitle),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        usageRows.forEach { (icon, label, value) ->
+                                            BatteryInfoRow(
+                                                icon = icon,
+                                                label = label,
+                                                value = value,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Device specs (remote)
+                    if (state.isRemoteLoading && remoteSpec == null) {
+                        item {
+                            StaggeredEntrance(index = 4) {
+                                ExpressiveCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.large,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        ToolzLoadingIndicator(modifier = Modifier.size(28.dp))
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(
+                                            text = stringResource(R.string.st_Battery2_LoadingSpecs),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else if (remoteSpec != null && batteryCategory != null) {
+                        item {
+                            StaggeredEntrance(index = 4) {
+                                ExpressiveCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.large,
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = remoteSpec.name,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            if (remoteSpec.isFromCache) {
+                                                Text(
+                                                    text = stringResource(
+                                                        R.string.st_DeviceInfoScreen_k1l2,
+                                                    ),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.height(12.dp))
+                                        batteryCategory.items.forEach { detail ->
+                                            Column(
+                                                modifier = Modifier.padding(vertical = 6.dp),
+                                            ) {
+                                                Text(
+                                                    text = detail.name,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                Text(
+                                                    text = detail.value,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                            }
+                                        }
+                                        TextButton(onClick = onOpenDeviceInfo) {
+                                            Text(stringResource(R.string.st_Battery2_OpenDeviceInfo))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (state.remoteError != null && remoteSpec == null && !state.isSandboxed) {
+                        item {
+                            StaggeredEntrance(index = 4) {
+                                ExpressiveCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.large,
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Text(
+                                            text = state.remoteError
+                                                ?: stringResource(R.string.st_Battery2_SpecsUnavailable),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        TextButton(
+                                            onClick = {
+                                                viewModel.loadRemoteSpecs(forceRefresh = true)
+                                            },
+                                        ) {
+                                            Text(stringResource(R.string.st_BatteryInfoScreen_g7h8))
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-
-                // Engine Diagnostics
-                StaggeredEntrance(index = 7) {
-                    ExpressiveCard(
-                        onClick = {},
-                        shape = RoundedCornerShape(28.dp),
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                        modifier = Modifier.fillMaxWidth(),
-                        elevation = 0.dp
-                    ) {
-                        Column(modifier = Modifier.padding(vertical = 12.dp)) {
-                            ListItem(
-                                headlineContent = { Text(stringResource(R.string.st_BatteryInfoScreen_q7r8), fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.secondary, letterSpacing = 1.sp) },
-                                leadingContent = { Icon(Icons.Rounded.Analytics, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(20.dp)) },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                            )
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            ListItem(
-                                headlineContent = { Text(stringResource(R.string.st_BatteryInfoScreen_s9t0), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                trailingContent = { Text("${state.currentNowMa} mA", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.ExtraBold) },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                            )
-                            ListItem(
-                                headlineContent = { Text(stringResource(R.string.st_BatteryInfoScreen_u1v2), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                trailingContent = { Text("${state.chargeCounterUah} uAh", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.ExtraBold) },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(40.dp))
             }
-        }
-    }
-}
-
-@Composable
-fun ExpressiveBatteryGauge(level: Int, isCharging: Boolean) {
-    val performanceMode = LocalPerformanceMode.current
-
-    val batteryColor by animateColorAsState(
-        targetValue = when {
-            isCharging -> Color(0xFF00E5FF) // Vivid Cyan for charging
-            level < 20 -> MaterialTheme.colorScheme.error
-            level < 45 -> Color(0xFFFFA726) // Amber/Orange
-            else -> Color(0xFF66BB6A) // Green
-        },
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
-        label = "BatteryColor"
-    )
-
-    val animatedProgress by animateFloatAsState(
-        targetValue = level / 100f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow),
-        label = "BatteryProgress"
-    )
-
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(280.dp)) {
-        if (!performanceMode) {
-            val infiniteTransition = rememberInfiniteTransition(label = "aura")
-            val auraAlpha by infiniteTransition.animateFloat(
-                initialValue = 0.08f,
-                targetValue = 0.25f,
-                animationSpec = infiniteRepeatable(tween(2000), RepeatMode.Reverse),
-                label = "auraAlpha"
-            )
-            val auraScale by infiniteTransition.animateFloat(
-                initialValue = 1f,
-                targetValue = 1.15f,
-                animationSpec = infiniteRepeatable(tween(2000), RepeatMode.Reverse),
-                label = "auraScale"
-            )
-            Canvas(modifier = Modifier.fillMaxSize().graphicsLayer {
-                scaleX = if (isCharging) auraScale else 1f
-                scaleY = if (isCharging) auraScale else 1f
-            }) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(batteryColor.copy(alpha = if (isCharging) auraAlpha else auraAlpha / 2), Color.Transparent),
-                        radius = size.width / 1.5f
-                    )
-                )
-            }
-        }
-
-        ToolzWavyCircularProgressIndicator(
-            progress = { animatedProgress },
-            modifier = Modifier.fillMaxSize(0.88f),
-            color = batteryColor,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-        )
-
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "$level",
-                    style = MaterialTheme.typography.displayLarge.copy(
-                        fontSize = 92.sp,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = (-4).sp
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    "%",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Black,
-                    color = batteryColor,
-                    modifier = Modifier.padding(top = 24.dp)
-                )
-            }
-
-            if (isCharging) {
-                Spacer(Modifier.height(4.dp))
-                ExpressiveStatePill(
-                    text = if (level >= 100) stringResource(R.string.st_BatteryInfoScreen_w3x4) else stringResource(R.string.st_BatteryInfoScreen_y5z6),
-                    icon = if (level >= 100) Icons.Rounded.BatteryFull else Icons.Rounded.Bolt,
-                    color = if (level >= 100) Color(0xFF66BB6A) else Color(0xFF00E5FF),
-                    modifier = Modifier.bouncyClick(onClick = {})
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun StatusItem(modifier: Modifier, label: String, value: String, icon: ImageVector) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = modifier.padding(vertical = 4.dp)
-    ) {
-        Icon(icon, null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
-        Text(
-            value,
-            style = MaterialTheme.typography.titleMedium.copy(lineHeight = 18.sp),
-            fontWeight = FontWeight.Black,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.Black,
-            fontSize = 10.sp,
-            letterSpacing = 0.5.sp
-        )
-    }
-}
-
-@Composable
-fun MetricCard(label: String, value: String, icon: ImageVector) {
-    ExpressiveCard(
-        onClick = {},
-        shape = RoundedCornerShape(24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
-        elevation = 0.dp
-    ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Icon(icon, null, modifier = Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(16.dp))
-            Text(
-                value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.Bold
-            )
         }
     }
 }
