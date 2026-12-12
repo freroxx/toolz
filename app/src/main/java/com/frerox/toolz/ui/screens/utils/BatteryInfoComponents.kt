@@ -7,6 +7,7 @@
  * (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  *
@@ -17,9 +18,14 @@
 package com.frerox.toolz.ui.screens.utils
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,28 +34,42 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.R
 import com.frerox.toolz.data.battery.BatteryHealth
 import com.frerox.toolz.data.battery.BatterySnapshot
 import com.frerox.toolz.data.battery.BatteryStatus
 import com.frerox.toolz.data.battery.PowerSource
-import androidx.compose.material3.CircularProgressIndicator
+import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
@@ -116,16 +136,34 @@ fun formatDuration(minutes: Int): String {
 fun BatteryGauge(
     level: Int?,
     statusLabel: String,
-    isChargingOrFull: Boolean,
-    isDischarging: Boolean,
+    isLow: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val performanceMode = LocalPerformanceMode.current
     val colorScheme = MaterialTheme.colorScheme
-    val progressColor = when {
-        isDischarging && (level ?: 100) <= 20 -> colorScheme.error
-        isChargingOrFull -> colorScheme.primary
-        else -> colorScheme.primary
-    }
+    val animatedFraction by animateFloatAsState(
+        targetValue = ((level ?: 0) / 100f).coerceIn(0f, 1f),
+        animationSpec = if (performanceMode) {
+            tween<Float>(90)
+        } else {
+            tween<Float>(650, easing = FastOutSlowInEasing)
+        },
+        label = "batteryGaugeFraction",
+    )
+    val animatedInt by animateIntAsState(
+        targetValue = level ?: 0,
+        animationSpec = if (performanceMode) {
+            tween<Int>(90)
+        } else {
+            tween<Int>(650, easing = FastOutSlowInEasing)
+        },
+        label = "batteryGaugeLevel",
+    )
+    val animatedColor by animateColorAsState(
+        targetValue = if (isLow) colorScheme.error else colorScheme.primary,
+        animationSpec = if (performanceMode) tween(90) else tween(300),
+        label = "batteryGaugeColor",
+    )
     val unavailableLabel = stringResource(R.string.st_Battery2_LevelUnavailable)
     val description = if (level != null) {
         stringResource(R.string.st_Battery2_GaugeDescription, level, statusLabel)
@@ -135,33 +173,70 @@ fun BatteryGauge(
 
     Box(
         modifier = modifier
-            .size(230.dp)
-            .semantics { contentDescription = description },
+            .size(260.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = description
+                progressBarRangeInfo = ProgressBarRangeInfo(level?.toFloat() ?: 0f, 0f..100f)
+            },
         contentAlignment = Alignment.Center,
     ) {
-        // Plain determinate indicator: the expressive wavy variant animates
-        // its wave continuously, which a static charge gauge must not do.
-        CircularProgressIndicator(
-            progress = { ((level ?: 0) / 100f).coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxSize(),
-            color = progressColor,
-            trackColor = colorScheme.surfaceContainerHighest,
-            strokeWidth = 10.dp,
-        )
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = level?.let { "$it%" } ?: unavailableLabel,
-                style = if (level != null) {
-                    MaterialTheme.typography.displayMedium
-                } else {
-                    MaterialTheme.typography.headlineSmall
-                },
-                fontWeight = FontWeight.SemiBold,
-                color = colorScheme.onSurface,
+        Canvas(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(240.dp),
+        ) {
+            val strokeWidth = 14.dp.toPx()
+            val inset = strokeWidth / 2f
+            val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+            drawArc(
+                color = colorScheme.surfaceContainerHighest,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = strokeWidth),
             )
+            drawArc(
+                color = animatedColor,
+                startAngle = -90f,
+                sweepAngle = animatedFraction * 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+            )
+        }
+        Text(
+            text = "0",
+            style = MaterialTheme.typography.labelSmall,
+            color = colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 24.dp, bottom = 28.dp),
+        )
+        Text(
+            text = "100",
+            style = MaterialTheme.typography.labelSmall,
+            color = colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 28.dp),
+        )
+        if (level != null) {
             Text(
-                text = statusLabel,
-                style = MaterialTheme.typography.bodyMedium,
+                text = "$animatedInt%",
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontFeatureSettings = "tnum",
+                ),
+                color = colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+            )
+        } else {
+            Text(
+                text = "—",
+                style = MaterialTheme.typography.displayMedium,
                 color = colorScheme.onSurfaceVariant,
             )
         }
@@ -174,19 +249,34 @@ fun BatteryInfoRow(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
+    valueColor: Color = Color.Unspecified,
+    demoted: Boolean = false,
 ) {
+    val resolvedValueColor = if (valueColor == Color.Unspecified) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        valueColor
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 10.dp)
+            .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
         Spacer(Modifier.width(12.dp))
         Text(
             text = label,
@@ -196,9 +286,13 @@ fun BatteryInfoRow(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = if (demoted) {
+                MaterialTheme.typography.bodyMedium
+            } else {
+                MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum")
+            },
+            color = resolvedValueColor,
+            textAlign = TextAlign.End,
         )
     }
 }
@@ -207,67 +301,166 @@ fun BatteryInfoRow(
 fun BatteryHistoryChart(
     samples: List<BatterySnapshot>,
     description: String,
+    range: HistoryRange,
+    startMs: Long,
+    endMs: Long,
     modifier: Modifier = Modifier,
 ) {
     val points = samples
         .mapNotNull { sample -> sample.level?.let { sample.timestampMs to it } }
+        .filter { it.first >= startMs && it.first <= endMs }
         .sortedBy { it.first }
 
     val primary = MaterialTheme.colorScheme.primary
-    val guideColor = MaterialTheme.colorScheme.surfaceVariant
+    val guideColor = MaterialTheme.colorScheme.outlineVariant
+    val dotColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val performanceMode = LocalPerformanceMode.current
 
-    Canvas(
+    var revealTarget by remember(range, samples.size) { mutableStateOf(0f) }
+    LaunchedEffect(range, samples.size) { revealTarget = 1f }
+    val reveal by animateFloatAsState(
+        targetValue = revealTarget,
+        animationSpec = if (performanceMode) {
+            tween(90)
+        } else {
+            tween(450, easing = FastOutSlowInEasing)
+        },
+        label = "batteryHistoryReveal",
+    )
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(130.dp)
-            .semantics { contentDescription = description },
+            .height(160.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = description
+            },
     ) {
-        if (points.size < 2) return@Canvas
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            if (points.size < 2) return@Canvas
 
-        val firstMs = points.first().first
-        val lastMs = points.last().first
-        val spanMs = (lastMs - firstMs).coerceAtLeast(1L)
+            val spanMs = (endMs - startMs).coerceAtLeast(1L)
 
-        fun xFor(timestampMs: Long): Float =
-            ((timestampMs - firstMs).toFloat() / spanMs.toFloat()) * size.width
+            fun xFor(timestampMs: Long): Float =
+                ((timestampMs - startMs).toFloat() / spanMs.toFloat()) * size.width
 
-        fun yFor(level: Int): Float =
-            size.height * (1f - level.coerceIn(0, 100) / 100f)
+            // Inset the plot so a flat 0%/100% line (and its end dot) never
+            // clips against the chart edges.
+            val topInset = 8.dp.toPx()
+            val bottomInset = 8.dp.toPx()
+            fun yFor(level: Int): Float =
+                topInset + (size.height - topInset - bottomInset) *
+                    (1f - level.coerceIn(0, 100) / 100f)
 
-        // Horizontal guides at 0, 50 and 100.
-        listOf(0, 50, 100).forEach { guideLevel ->
-            val y = yFor(guideLevel)
-            drawLine(
-                color = guideColor.copy(alpha = 0.6f),
-                start = androidx.compose.ui.geometry.Offset(0f, y),
-                end = androidx.compose.ui.geometry.Offset(size.width, y),
-                strokeWidth = 1.dp.toPx(),
-            )
-        }
+            clipRect(right = size.width * reveal.coerceIn(0f, 1f)) {
+                listOf(0, 50, 100).forEach { guideLevel ->
+                    val y = yFor(guideLevel)
+                    drawLine(
+                        color = guideColor.copy(alpha = 0.7f),
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)),
+                    )
+                }
 
-        val linePath = Path().apply {
-            points.forEachIndexed { index, (timestampMs, level) ->
-                val point = androidx.compose.ui.geometry.Offset(xFor(timestampMs), yFor(level))
-                if (index == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
+                val offsets = points.map { (timestampMs, level) ->
+                    Offset(xFor(timestampMs), yFor(level))
+                }
+
+                val linePath = Path().apply {
+                    moveTo(offsets.first().x, offsets.first().y)
+                    if (offsets.size == 2) {
+                        lineTo(offsets.last().x, offsets.last().y)
+                    } else {
+                        for (index in 1 until offsets.lastIndex) {
+                            val current = offsets[index]
+                            val next = offsets[index + 1]
+                            val mid = Offset(
+                                x = (current.x + next.x) / 2f,
+                                y = (current.y + next.y) / 2f,
+                            )
+                            quadraticBezierTo(current.x, current.y, mid.x, mid.y)
+                        }
+                        lineTo(offsets.last().x, offsets.last().y)
+                    }
+                }
+
+                val fillPath = Path().apply {
+                    addPath(linePath)
+                    lineTo(offsets.last().x, size.height)
+                    lineTo(offsets.first().x, size.height)
+                    close()
+                }
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(primary.copy(alpha = 0.25f), Color.Transparent),
+                        startY = 0f,
+                        endY = size.height,
+                    ),
+                )
+
+                drawPath(
+                    path = linePath,
+                    color = primary,
+                    style = Stroke(
+                        width = 2.5.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
+                )
+
+                val minIndex = points.indices.minByOrNull { points[it].second } ?: 0
+                val maxIndex = points.indices.maxByOrNull { points[it].second } ?: 0
+                drawCircle(
+                    color = dotColor,
+                    radius = 3.5.dp.toPx(),
+                    center = offsets[minIndex],
+                )
+                drawCircle(
+                    color = dotColor,
+                    radius = 3.5.dp.toPx(),
+                    center = offsets[maxIndex],
+                )
+
+                val lastPoint = offsets.last()
+                drawCircle(
+                    color = primary.copy(alpha = 0.25f),
+                    radius = 9.dp.toPx(),
+                    center = lastPoint,
+                )
+                drawCircle(
+                    color = primary,
+                    radius = 5.dp.toPx(),
+                    center = lastPoint,
+                )
             }
         }
-
-        val fillPath = Path().apply {
-            addPath(linePath)
-            lineTo(xFor(lastMs), size.height)
-            lineTo(xFor(firstMs), size.height)
-            close()
-        }
-        drawPath(path = fillPath, color = primary.copy(alpha = 0.15f))
-
-        drawPath(
-            path = linePath,
-            color = primary,
-            style = Stroke(
-                width = 2.5.dp.toPx(),
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round,
-            ),
+        val labelStyle = MaterialTheme.typography.labelSmall
+        Text(
+            text = "100%",
+            style = labelStyle,
+            color = dotColor,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 4.dp),
+        )
+        Text(
+            text = "50%",
+            style = labelStyle,
+            color = dotColor,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 4.dp),
+        )
+        Text(
+            text = "0%",
+            style = labelStyle,
+            color = dotColor,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 4.dp),
         )
     }
 }

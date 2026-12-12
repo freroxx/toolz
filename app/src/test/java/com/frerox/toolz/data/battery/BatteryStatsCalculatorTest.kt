@@ -29,6 +29,7 @@ class BatteryStatsCalculatorTest {
         currentNowUa: Int? = null,
         chargeCounterUah: Long? = null,
         capacityMah: Int? = null,
+        voltageMv: Int? = 4000,
     ): BatterySnapshot {
         val pluggedMask = if (status == BatteryStatus.CHARGING || status == BatteryStatus.FULL) 1 else 0
         return BatterySnapshot(
@@ -38,7 +39,7 @@ class BatteryStatsCalculatorTest {
             pluggedMask = pluggedMask,
             powerSource = BatteryStateMapper.powerSourceForMask(pluggedMask),
             temperatureTenths = 250,
-            voltageMv = 4000,
+            voltageMv = voltageMv,
             technology = "Li-ion",
             currentNowUa = currentNowUa,
             currentAverageUa = null,
@@ -114,6 +115,39 @@ class BatteryStatsCalculatorTest {
         val stats = BatteryStatsCalculator.compute(current, emptyList())
 
         assertEquals(90f, stats.estimatedHealthPercent!!, 0.001f)
+    }
+
+    @Test
+    fun etaFullNullAt100WhileCharging() {
+        val t0 = 1_000_000_000L
+        val current = snap(
+            timestampMs = t0,
+            level = 100,
+            status = BatteryStatus.CHARGING,
+            currentNowUa = 1_000_000,
+            chargeCounterUah = 4_000_000L,
+            capacityMah = 5000,
+        )
+
+        val stats = BatteryStatsCalculator.compute(current, emptyList())
+
+        assertNull(stats.etaFullMinutes)
+    }
+
+    @Test
+    fun estimatedHealthNullBelowGate() {
+        val t0 = 1_000_000_000L
+        val current = snap(
+            timestampMs = t0,
+            level = 100,
+            status = BatteryStatus.FULL,
+            chargeCounterUah = 50_000L,
+            capacityMah = 5000,
+        )
+
+        val stats = BatteryStatsCalculator.compute(current, emptyList())
+
+        assertNull(stats.estimatedHealthPercent)
     }
 
     @Test
@@ -216,6 +250,36 @@ class BatteryStatsCalculatorTest {
         val stats = BatteryStatsCalculator.compute(current, emptyList())
 
         assertNull(stats.etaFullMinutes)
+    }
+
+    @Test
+    fun powerWattsFromCurrentAndVoltage() {
+        val t0 = 1_000_000_000L
+        val current = snap(
+            timestampMs = t0,
+            level = 50,
+            currentNowUa = -1_800_000,
+            voltageMv = 4000,
+        )
+
+        val stats = BatteryStatsCalculator.compute(current, emptyList())
+
+        assertEquals(7.2f, stats.powerWatts!!, 0.001f)
+    }
+
+    @Test
+    fun powerWattsNullWhenVoltageNull() {
+        val t0 = 1_000_000_000L
+        val current = snap(
+            timestampMs = t0,
+            level = 50,
+            currentNowUa = -1_800_000,
+            voltageMv = null,
+        )
+
+        val stats = BatteryStatsCalculator.compute(current, emptyList())
+
+        assertNull(stats.powerWatts)
     }
 
     @Test

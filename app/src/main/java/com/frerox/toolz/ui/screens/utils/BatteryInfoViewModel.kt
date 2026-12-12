@@ -40,11 +40,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
+enum class HistoryRange { LAST_24H, LAST_7_DAYS }
+
 data class BatteryUiState(
     val snapshot: BatterySnapshot? = null,
     val stats: BatteryStats? = null,
     val samples24h: List<BatterySnapshot> = emptyList(),
     val samples7d: List<BatterySnapshot> = emptyList(),
+    val historyRange: HistoryRange = HistoryRange.LAST_24H,
     val remoteSpec: DeviceSpecUiModel? = null,
     val isRemoteLoading: Boolean = false,
     val remoteError: String? = null,
@@ -130,8 +133,6 @@ class BatteryInfoViewModel @Inject constructor(
                 _uiState.update { it.copy(readFailed = snap == null) }
                 batteryRepository.recordSample(force = true)
                 loadRemoteSpecs(forceRefresh = true)
-                // Keep the pull indicator up until the specs fetch settles too.
-                remoteJob?.join()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -140,6 +141,10 @@ class BatteryInfoViewModel @Inject constructor(
                 _uiState.update { it.copy(isRefreshing = false) }
             }
         }
+    }
+
+    fun onHistoryRangeSelected(range: HistoryRange) {
+        _uiState.update { it.copy(historyRange = range) }
     }
 
     fun loadRemoteSpecs(forceRefresh: Boolean = false) {

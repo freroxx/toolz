@@ -24,6 +24,7 @@ data class BatteryStats(
     val drainPerHourPercent: Float?,
     val chargePerHourPercent: Float?,
     val averageCurrentMa: Int?,
+    val powerWatts: Float?,
     val etaFullMinutes: Int?,
     val etaEmptyMinutes: Int?,
     val estimatedHealthPercent: Float?,
@@ -113,7 +114,22 @@ object BatteryStatsCalculator {
             val chargeCounter = current.chargeCounterUah
             val capacity = current.capacityMah
             if (level != null && level >= 99 && chargeCounter != null && capacity != null && capacity > 0) {
-                (chargeCounter / (capacity * 1000f) * 100f).coerceIn(1f, 115f)
+                val ratio = chargeCounter / (capacity * 1000f)
+                if (ratio in 0.5f..1.15f) {
+                    (ratio * 100f).coerceIn(50f, 115f)
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+        }
+
+        val powerWatts = run {
+            val currentNowUa = current.currentNowUa
+            val voltageMv = current.voltageMv
+            if (currentNowUa != null && currentNowUa != 0 && voltageMv != null && voltageMv > 0) {
+                (abs(currentNowUa.toLong()) / 1_000_000.0 * (voltageMv / 1000.0)).toFloat()
             } else {
                 null
             }
@@ -123,6 +139,7 @@ object BatteryStatsCalculator {
             drainPerHourPercent = drainPerHourPercent,
             chargePerHourPercent = chargePerHourPercent,
             averageCurrentMa = averageCurrentMa,
+            powerWatts = powerWatts,
             etaFullMinutes = etaFullMinutes,
             etaEmptyMinutes = etaEmptyMinutes,
             estimatedHealthPercent = estimatedHealthPercent,
@@ -133,7 +150,7 @@ object BatteryStatsCalculator {
 
     private fun computeEtaFull(current: BatterySnapshot, chargePerHourPercent: Float?): Int? {
         val level = current.level ?: return null
-        if (!current.isCharging || current.isFull) return null
+        if (level >= 100 || !current.isCharging || current.isFull) return null
 
         val capacity = current.capacityMah?.takeIf { it > 0 }
         val chargeCounter = current.chargeCounterUah
