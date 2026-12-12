@@ -49,7 +49,7 @@
     <string name="st_DashboardScreen_s5t6">Flashlight Active</string>
     <string name="st_DashboardScreen_u7v8">Productivity</string>
     <string name="st_DashboardScreen_w9x0">Offline Mode Active</string>
-    <string name="st_DashboardScreen_a7b9">AI Assistant and Web Search are hidden to ensure 100% privacy, save battery, and reduce data usage.</string>
+    <string name="st_DashboardScreen_a7b9">AI Assistant and Web Search are hidden to ensure 100%% privacy, save battery, and reduce data usage.</string>
     <string name="st_DashboardScreen_y1z2">GO ONLINE</string>
     <string name="st_DashboardScreen_a3b4">STAY OFFLINE</string>
     <string name="st_NowPlayingAiScreen_voyt34">View on YouTube</string>
@@ -6686,4 +6686,199 @@
     <string name="st_Exec_ZoneInvalid">Unknown time zone \"%1$s\"</string>
     <string name="st_Exec_ZoneAddFailed">Couldn\'t add time zone \"%1$s\"</string>
     <string name="st_Exec_ZoneAdded">Added zone %1$s</string>
+
+    <!-- Dashboard i18n round: engine/hero/reasons/formats -->
+    <string name="st_Dashboard_ClockMs">%1$02d:%2$02d</string>
+    <string name="st_Dashboard_StopwatchTime">%1$02d:%2$02d.%3$01d</string>
+    <string name="st_Dashboard_ClockHms">%1$d:%2$02d:%3$02d</string>
+    <string name="st_Dashboard_StepsDistance">%1$.1f %2$s</string>
+    <string name="st_Dashboard_DownloadCount">%1$d</string>
+    <string name="st_Dashboard_NoteDatePattern">MMM dd</string>
+    <string name="st_Grid_ClockHms">%1$d:%2$02d:%3$02d</string>
+    <string name="st_Grid_ClockMs">%1$d:%2$02d</string>
+    <string name="st_Grid_TileSize">%1$d×%2$d</string>
+    <string name="st_Grid_SizePreset">%1$d × %2$d</string>
+    <string name="st_Grid_VisibleRowsValue">%1$d</string>
+    <string name="st_Grid_AddedCount">%1$d</string>
+    <string name="st_Actions_HexLabel">RRGGBB</string>
+    <string name="st_Actions_HexPrefix">#</string>
+    <string name="st_Actions_ValueState">%1$d</string>
+    <string name="st_Actions_HueDegrees">%1$d°</string>
+    <string name="st_Actions_PercentState">%1$d%%</string>
+    <string name="st_Actions_RangeValue">%1$d</string>
+    <string name="st_Homes_Icon_Home">Home</string>
+    <string name="st_Homes_Icon_Construction">Construction</string>
+    <string name="st_Homes_Icon_System">System</string>
+    <string name="st_Homes_Icon_Work">Work</string>
+    <string name="st_Homes_Icon_Star">Star</string>
+    <string name="st_Homes_Icon_Fitness">Fitness</string>
+    <string name="st_Homes_Icon_School">School</string>
+    <string name="st_Homes_Icon_Palette">Palette</string>
+    <string name="st_Homes_Icon_Security">Security</string>
+    <string name="st_Homes_Icon_Explore">Explore</string>
+    <string name="st_Homes_Icon_Bookmark">Bookmark</string>
+    <string name="st_Homes_Icon_Folder">Folder</string>
+    <string name="st_Homes_Icon_Camera">Camera</string>
+    <string name="st_Homes_Icon_Code">Code</string>
+    <string name="st_Dashboard_PillActiveSwipeUp">%1$d active · Swipe up</string>
+    <string name="st_Dashboard_PillMinimizedTap">Pill minimized · Tap</string>
+    <string name="st_Dashboard_SectionOverview">Overview</string>
+    <string name="st_Dashboard_SectionTimersFocus">Timers &amp; Focus</string>
+    <string name="st_Dashboard_SectionPlanning">Planning</string>
+    <string name="st_Dashboard_SectionAudio">Audio</string>
+    <string name="st_Dashboard_SectionStudioFiles">Studio &amp; Files</string>
+    <string name="st_Dashboard_SectionEveryday">Everyday</string>
+    <string name="st_Dashboard_SectionCameraLight">Camera &amp; Light</string>
+    <string name="st_Dashboard_SectionMeasureField">Measure &amp; Field</string>
+    <string name="st_Dashboard_SectionWebPrivacy">Web &amp; Privacy</string>
+    <string name="st_Dashboard_SectionSecurityVault">Security &amp; Vault</string>
+    <string name="st_Dashboard_SectionDeviceCleanup">Device &amp; Cleanup</string>
+    <string name="st_Dashboard_SectionHealthQuick">Health &amp; Quick</string>
+    <string name="st_Dashboard_SectionForYou">For you</string>
+    <string name="st_Grid_SectionFallback">Section %1$d</string>
+    <string name="st_Homes_HomeFallback">Home %1$d</string>
+    <string name="st_Homes_HomeCopy">%1$s (Copy)</string>
+    <string name="st_ForYouReason_BatteryLow">Your battery is at %1$d%%.</string>
+    <string name="st_ForYouReason_StorageFull">Your storage is %1$d%% full.</string>
+    <string name="st_ForYouReason_ChargingAtNight">You are charging your phone at night.</string>
+    <string name="st_ForYouReason_WorksOffline">This tool works offline.</string>
+    <string name="st_ForYouReason_NotTriedYet">You have not tried this tool yet.</string>
+    <string name="st_ForYouReason_ExplorationOpenedOnce">You have only opened this tool once before.</string>
+    <string name="st_ForYouReason_OpenedOnce">You have opened this once before.</string>
+    <string name="st_ForYouReason_UsuallyMorning">You usually use this in the morning.</string>
+    <string name="st_ForYouReason_UsuallyAfternoon">You usually use this in the afternoon.</string>
+    <string name="st_ForYouReason_UsuallyEvening">You usually use this in the evening.</string>
+    <string name="st_ForYouReason_UsuallyAtNight">You usually use this at night.</string>
+    <string name="st_ForYouReason_UsuallyWeekends">You usually use this at weekends.</string>
+    <string name="st_ForYouReason_UsuallyWeekdays">You usually use this on weekdays.</string>
+    <string name="st_ForYouReason_SensibleMorning">This is a sensible pick for the morning.</string>
+    <string name="st_ForYouReason_SensibleAfternoon">This is a sensible pick for the afternoon.</string>
+    <string name="st_ForYouReason_SensibleEvening">This is a sensible pick for the evening.</string>
+    <string name="st_ForYouReason_SensibleNight">This is a sensible pick for the night.</string>
+    <string name="st_ForYouReason_StandardTool">This is a standard tool in the catalog.</string>
+    <string name="st_ForYouReason_WorksWithoutInternet">This tool works without an internet connection.</string>
+    <string name="st_Dashboard_ForYouTitle">For you</string>
+    <string name="st_Grid_ForYouSandboxSuffix">Sandbox active</string>
+    <string name="st_StatusHero_GreetingLateNight">Late night</string>
+    <string name="st_StatusHero_WelcomeBack">Welcome back</string>
+    <string name="st_StatusHero_TimerFinished">Timer finished</string>
+    <string name="st_StatusHero_BatteryPercent">Battery %1$d%%</string>
+    <string name="st_StatusHero_PlugInSoon">Plug in soon</string>
+    <string name="st_StatusHero_StorageLow">Storage low</string>
+    <string name="st_StatusHero_StorageFree">%1$.1f GB free</string>
+    <string name="st_StatusHero_BatteryHot">Battery hot</string>
+    <string name="st_StatusHero_BatteryTemperature">%1$.1f°C battery temperature</string>
+    <string name="st_StatusHero_VoiceMemo">Voice memo</string>
+    <string name="st_StatusHero_RecordingPausedAt">Recording paused at %1$s</string>
+    <string name="st_StatusHero_RecordingInProgress">Recording in progress</string>
+    <string name="st_StatusHero_Elapsed">%1$s elapsed</string>
+    <string name="st_StatusHero_PomodoroPhase">%1$s</string>
+    <string name="st_StatusHero_Remaining">%1$s remaining</string>
+    <string name="st_StatusHero_ListeningTo">Listening to %1$s</string>
+    <string name="st_StatusHero_NowPlaying">Now playing</string>
+    <string name="st_StatusHero_OverdueTasks">Overdue tasks</string>
+    <string name="st_StatusHero_BatteryFullyCharged">Battery fully charged</string>
+    <string name="st_StatusHero_BatteryAt">Battery at %1$d%%</string>
+    <string name="st_StatusHero_OfflineMode">Offline mode</string>
+    <string name="st_StatusHero_NoConnection">No connection</string>
+    <string name="st_StatusHero_LocalToolsReady">Local tools ready</string>
+    <string name="st_StatusHero_UpdateReady">Update ready</string>
+    <string name="st_StatusHero_UpdateAvailable">A newer Toolz build is available</string>
+    <string name="st_StatusHero_Briefing">Briefing</string>
+    <string name="st_StatusHero_Movement">Movement</string>
+    <string name="st_StatusHero_JumpBackIn">Jump back in</string>
+    <string name="st_StatusHero_SetupNeeded">Setup needed</string>
+    <string name="st_StatusHero_PrivMasterOff">Master switch is off</string>
+    <string name="st_StatusHero_PrivSuiNotAllowed">Sui runs, but Toolz is not allowed</string>
+    <string name="st_StatusHero_PrivShizukuNotRunning">Shizuku is installed, not running</string>
+    <string name="st_StatusHero_PrivSuiNotRunning">Sui is installed, not running</string>
+    <string name="st_StatusHero_PrivAllowInShizuku">Allow Toolz in the Shizuku app</string>
+    <string name="st_StatusHero_PrivRootNoShizuku">Root found, Shizuku still missing</string>
+    <string name="st_StatusHero_PrivNoneDetected">No Shizuku, Sui or root detected</string>
+    <plurals name="st_Dashboard_UtilitiesCount">
+        <item quantity="one">%1$d utility</item>
+        <item quantity="other">%1$d utilities</item>
+    </plurals>
+    <plurals name="st_Dashboard_TodoOverdueCount">
+        <item quantity="one">%1$d overdue</item>
+        <item quantity="other">%1$d overdue</item>
+    </plurals>
+    <plurals name="st_Dashboard_TodoDueTodayCount">
+        <item quantity="one">%1$d due today</item>
+        <item quantity="other">%1$d due today</item>
+    </plurals>
+    <plurals name="st_Grid_DeleteSectionItemsCount">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <plurals name="st_Grid_RecentRowsCount">
+        <item quantity="one">%1$d row visible · %2$s</item>
+        <item quantity="other">%1$d rows visible · %2$s</item>
+    </plurals>
+    <plurals name="st_Actions_ActionCount">
+        <item quantity="one">%1$d action</item>
+        <item quantity="other">%1$d actions</item>
+    </plurals>
+    <plurals name="st_Homes_DeleteBodyCount">
+        <item quantity="one">This Home has %1$d item. Move them to another Home or delete everything.</item>
+        <item quantity="other">This Home has %1$d items. Move them to another Home or delete everything.</item>
+    </plurals>
+    <plurals name="st_Homes_ItemCount">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <plurals name="st_CtrlBar_NewsUnreadCount">
+        <item quantity="one">%1$d unread news story</item>
+        <item quantity="other">%1$d unread news stories</item>
+    </plurals>
+    <plurals name="st_ForYouReason_PendingTasks">
+        <item quantity="one">You have %1$d pending task.</item>
+        <item quantity="other">You have %1$d pending tasks.</item>
+    </plurals>
+    <plurals name="st_ForYouReason_RecentNotes">
+        <item quantity="one">You added a note in the past week.</item>
+        <item quantity="other">You added %1$d notes in the past week.</item>
+    </plurals>
+    <plurals name="st_ForYouReason_ExplorationOpenedTimes">
+        <item quantity="one">You have opened this tool %1$d time before.</item>
+        <item quantity="other">You have opened this tool %1$d times before.</item>
+    </plurals>
+    <plurals name="st_ForYouReason_AfterRecentTool">
+        <item quantity="one">You have opened this %1$d time after your most recent tool.</item>
+        <item quantity="other">You have opened this %1$d times after your most recent tool.</item>
+    </plurals>
+    <plurals name="st_ForYouReason_Within30MinOfRecent">
+        <item quantity="one">You used this within 30 minutes of your most recent tool %1$d time.</item>
+        <item quantity="other">You used this within 30 minutes of your most recent tool %1$d times.</item>
+    </plurals>
+    <plurals name="st_ForYouReason_OpenedTimes">
+        <item quantity="one">You have opened this %1$d time.</item>
+        <item quantity="other">You have opened this %1$d times.</item>
+    </plurals>
+    <plurals name="st_StatusHero_OverdueTasksCount">
+        <item quantity="one">%1$d task overdue</item>
+        <item quantity="other">%1$d tasks overdue</item>
+    </plurals>
+    <plurals name="st_StatusHero_DueTasksCount">
+        <item quantity="one">%1$d task ready today</item>
+        <item quantity="other">%1$d tasks ready today</item>
+    </plurals>
+    <plurals name="st_StatusHero_UnreadNewsCount">
+        <item quantity="one">%1$d unread story</item>
+        <item quantity="other">%1$d unread stories</item>
+    </plurals>
+    <plurals name="st_StatusHero_StepsTodayCount">
+        <item quantity="one">%1$d step today</item>
+        <item quantity="other">%1$d steps today</item>
+    </plurals>
+    <plurals name="st_StatusHero_StepsTodayToGoal">
+        <item quantity="one">%1$d step today, %2$d to goal</item>
+        <item quantity="other">%1$d steps today, %2$d to goal</item>
+    </plurals>
+    <plurals name="st_StatusHero_StepsTodayGoalReached">
+        <item quantity="one">%1$d step today, goal reached</item>
+        <item quantity="other">%1$d steps today, goal reached</item>
+    </plurals>
+    <string name="st_Unit_Km">km</string>
+    <string name="st_Unit_Mi">mi</string>
 </resources>
