@@ -177,6 +177,7 @@ interface DashboardDao {
         targetIndex: Int?,
         originHomeId: String,
         originOrderedItemIds: List<String>?,
+        generalTitle: String = "General",
     ): Boolean {
         val movedItem = getById(itemId) ?: return false
         getHomeById(targetHomeId) ?: return false
@@ -192,7 +193,7 @@ interface DashboardDao {
                 DashboardSectionEntity(
                     id = "sec_${targetHomeId}_general",
                     homeId = targetHomeId,
-                    title = "General",
+                    title = generalTitle,
                     sortOrder = 0,
                 ).also { created ->
                     upsertSection(created)
@@ -302,6 +303,7 @@ interface DashboardDao {
     suspend fun restoreCustomActionSnapshot(
         action: CustomActionEntity,
         tiles: List<DashboardGridItemEntity>,
+        generalTitle: String = "General",
     ) {
         upsertCustomAction(action)
         if (tiles.isEmpty()) return
@@ -311,7 +313,8 @@ interface DashboardDao {
         suspend fun generalIdFor(homeId: String): String {
             generalIdByHome[homeId]?.let { return it }
             val homeSections = sectionIdsByHome[homeId].orEmpty()
-            val existing = homeSections.firstOrNull { it.title.equals("General", ignoreCase = true) }?.id
+            val existing = homeSections.firstOrNull { it.isSeededGeneral() }?.id
+                ?: homeSections.firstOrNull { it.title.equals("General", ignoreCase = true) }?.id
                 ?: homeSections
                     .sortedWith(compareBy({ it.sortOrder }, { it.createdAt }, { it.id }))
                     .firstOrNull()?.id
@@ -321,7 +324,7 @@ interface DashboardDao {
                 val created = DashboardSectionEntity(
                     id = "sec_${homeId}_general",
                     homeId = homeId,
-                    title = "General",
+                    title = generalTitle,
                     sortOrder = 0,
                 )
                 upsertSection(created)
@@ -382,7 +385,7 @@ interface DashboardDao {
     // ── Atomic Backup Restore ─────────────────────────────────────────────────
 
     @Transaction
-    suspend fun restoreBackupPayload(payload: DashboardBackupPayload): Boolean {
+    suspend fun restoreBackupPayload(payload: DashboardBackupPayload, generalTitle: String = "General"): Boolean {
         // Empty-payload guard (E1): a backup with no homes/sections/items/
         // actions is far more likely a truncated or hand-edited file than an
         // intentional blank dashboard. If the live dashboard has any of
@@ -421,7 +424,7 @@ interface DashboardDao {
                 DashboardSectionEntity(
                     id = "sec_${home.id}_general",
                     homeId = home.id,
-                    title = "General",
+                    title = generalTitle,
                     sortOrder = 0,
                     isEnabled = true,
                     isCollapsed = false,

@@ -226,7 +226,8 @@ class DashboardLayoutRepository @Inject constructor(
 
         for (home in allHomes) {
             val homeSections = sectionsByHome[home.id].orEmpty()
-            val general = homeSections.firstOrNull { it.title.equals("General", ignoreCase = true) }
+            val general = homeSections.firstOrNull { it.isSeededGeneral() }
+                ?: homeSections.firstOrNull { it.title.equals("General", ignoreCase = true) }
                 ?: homeSections.firstOrNull()
             if (general != null) {
                 generalIdByHome[home.id] = general.id
@@ -235,7 +236,7 @@ class DashboardLayoutRepository @Inject constructor(
                 newSections += DashboardSectionEntity(
                     id = gid,
                     homeId = home.id,
-                    title = "General",
+                    title = context.getString(R.string.st_Grid_General),
                     sortOrder = 0,
                 )
                 generalIdByHome[home.id] = gid
@@ -352,7 +353,7 @@ class DashboardLayoutRepository @Inject constructor(
         }
 
         // Main Home — Overview: minimalist Stats + Recent Tools + Quick Notes right up front
-        val mainOverviewSec = ensureSection(HOME_ID_MAIN, "sec_${HOME_ID_MAIN}_overview", "Overview")
+        val mainOverviewSec = ensureSection(HOME_ID_MAIN, "sec_${HOME_ID_MAIN}_overview", context.getString(R.string.st_Dashboard_SectionOverview))
         run {
             items += newGridItem(
                 homeId = HOME_ID_MAIN,
@@ -365,7 +366,7 @@ class DashboardLayoutRepository @Inject constructor(
             )
         }
         run {
-            val recentSec = ensureSection(HOME_ID_MAIN, "sec_${HOME_ID_MAIN}_recent", "Recently used")
+            val recentSec = ensureSection(HOME_ID_MAIN, "sec_${HOME_ID_MAIN}_recent", context.getString(R.string.st_Grid_RecentlyUsed))
             items += newGridItem(
                 homeId = HOME_ID_MAIN,
                 itemType = GridItemType.WIDGET,
@@ -418,26 +419,26 @@ class DashboardLayoutRepository @Inject constructor(
 
             // Time: Timers & Planning
             group(
-                HOME_ID_TIME, "focus", "Timers & Focus",
+                HOME_ID_TIME, "focus", context.getString(R.string.st_Dashboard_SectionTimersFocus),
                 Screen.Timer.route,
                 Screen.Pomodoro.route,
                 Screen.Stopwatch.route,
             )
             group(
-                HOME_ID_TIME, "planning", "Planning",
+                HOME_ID_TIME, "planning", context.getString(R.string.st_Dashboard_SectionPlanning),
                 Screen.Calendar.route,
                 Screen.WorldClock.route,
             )
 
             // Media: Audio & Studio
             group(
-                HOME_ID_MEDIA, "audio", "Audio",
+                HOME_ID_MEDIA, "audio", context.getString(R.string.st_Dashboard_SectionAudio),
                 Screen.MusicPlayer.createRoute(0),
                 Screen.VoiceRecorder.route,
                 Screen.SoundMeter.route,
             )
             group(
-                HOME_ID_MEDIA, "studio", "Studio & Files",
+                HOME_ID_MEDIA, "studio", context.getString(R.string.st_Dashboard_SectionStudioFiles),
                 Screen.MediaDownloader.homeRoute,
                 Screen.FileConverter.createRoute(),
                 Screen.BackgroundRemover.createRoute(),
@@ -446,7 +447,7 @@ class DashboardLayoutRepository @Inject constructor(
 
             // Utilities: Everyday, Camera & Light, Measure & Field, Web & Privacy
             group(
-                HOME_ID_UTILITIES, "everyday", "Everyday",
+                HOME_ID_UTILITIES, "everyday", context.getString(R.string.st_Dashboard_SectionEveryday),
                 Screen.Calculator.route,
                 Screen.UnitConverter.route,
                 Screen.PdfReader.route,
@@ -455,7 +456,7 @@ class DashboardLayoutRepository @Inject constructor(
                 Screen.EquationSolver.route,
             )
             group(
-                HOME_ID_UTILITIES, "camera", "Camera & Light",
+                HOME_ID_UTILITIES, "camera", context.getString(R.string.st_Dashboard_SectionCameraLight),
                 Screen.Scanner.createRoute(),
                 Screen.QrGenerator.route,
                 Screen.Flashlight.route,
@@ -464,7 +465,7 @@ class DashboardLayoutRepository @Inject constructor(
                 Screen.ColorPicker.route,
             )
             group(
-                HOME_ID_UTILITIES, "measure", "Measure & Field",
+                HOME_ID_UTILITIES, "measure", context.getString(R.string.st_Dashboard_SectionMeasureField),
                 Screen.Ruler.route,
                 Screen.Compass.route,
                 Screen.BubbleLevel.route,
@@ -473,20 +474,20 @@ class DashboardLayoutRepository @Inject constructor(
                 Screen.Altimeter.route,
             )
             group(
-                HOME_ID_UTILITIES, "privacy", "Web & Privacy",
+                HOME_ID_UTILITIES, "privacy", context.getString(R.string.st_Dashboard_SectionWebPrivacy),
                 Screen.SmartEncrypter.createRoute(),
                 Screen.WebToApp.route,
             )
 
             // System: Security, Device & Cleanup, Health & Quick
             group(
-                HOME_ID_SYSTEM, "security", "Security & Vault",
+                HOME_ID_SYSTEM, "security", context.getString(R.string.st_Dashboard_SectionSecurityVault),
                 Screen.PasswordVault.route,
                 Screen.PasswordGenerator.route,
                 Screen.NotificationVault.route,
             )
             group(
-                HOME_ID_SYSTEM, "device", "Device & Cleanup",
+                HOME_ID_SYSTEM, "device", context.getString(R.string.st_Dashboard_SectionDeviceCleanup),
                 Screen.BatteryInfo.route,
                 Screen.DeviceInfo.route,
                 Screen.WifiTweaks.route,
@@ -494,7 +495,7 @@ class DashboardLayoutRepository @Inject constructor(
                 Screen.PurgeShot.route,
             )
             group(
-                HOME_ID_SYSTEM, "quick", "Health & Quick",
+                HOME_ID_SYSTEM, "quick", context.getString(R.string.st_Dashboard_SectionHealthQuick),
                 Screen.StepCounter.route,
                 Screen.Caffeinate.route,
                 Screen.BmiCalculator.route,
@@ -520,7 +521,7 @@ class DashboardLayoutRepository @Inject constructor(
             val slot = curatedRoutes[tool.route] ?: CuratedSlot(
                 homeId = fallbackHome,
                 sectionId = "sec_${fallbackHome}_general",
-                sectionTitle = "General",
+                sectionTitle = context.getString(R.string.st_Grid_General),
                 priority = 1000,
             )
             Triple(tool, slot, curatedRoutes.keys.indexOf(tool.route).let { if (it >= 0) it else Int.MAX_VALUE })
@@ -541,7 +542,7 @@ class DashboardLayoutRepository @Inject constructor(
         }
 
         // Main Home — For You discovery at the bottom, uncluttered
-        val forYouSec = ensureSection(HOME_ID_MAIN, "sec_${HOME_ID_MAIN}_foryou", "For you")
+        val forYouSec = ensureSection(HOME_ID_MAIN, "sec_${HOME_ID_MAIN}_foryou", context.getString(R.string.st_Dashboard_SectionForYou))
         items += newGridItem(
             homeId = HOME_ID_MAIN,
             itemType = GridItemType.WIDGET,
@@ -555,7 +556,7 @@ class DashboardLayoutRepository @Inject constructor(
         // Guarantee every default Home has at least a General section
         defaultHomes.forEach { home ->
             if (sections.none { it.homeId == home.id }) {
-                ensureSection(home.id, "sec_${home.id}_general", "General")
+                ensureSection(home.id, "sec_${home.id}_general", context.getString(R.string.st_Grid_General))
             }
         }
 
@@ -601,7 +602,7 @@ class DashboardLayoutRepository @Inject constructor(
         if (existing.size >= MAX_HOMES) return null
         val home = DashboardHomeEntity(
             id = "home_${UUID.randomUUID().toString().take(8)}",
-            title = title.trim().ifEmpty { "Home ${existing.size + 1}" },
+            title = title.trim().ifEmpty { context.getString(R.string.st_Homes_HomeFallback, existing.size + 1) },
             iconName = iconName,
             accentColorHex = accentColorHex,
             sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1,
@@ -622,7 +623,7 @@ class DashboardLayoutRepository @Inject constructor(
         val newHomeId = "home_${UUID.randomUUID().toString().take(8)}"
         val newHome = source.copy(
             id = newHomeId,
-            title = "${source.title} (Copy)",
+            title = context.getString(R.string.st_Homes_HomeCopy, source.title),
             sortOrder = (homes.maxOfOrNull { it.sortOrder } ?: -1) + 1,
             isDefault = false,
             createdAt = System.currentTimeMillis(),
@@ -744,13 +745,14 @@ class DashboardLayoutRepository @Inject constructor(
 
     suspend fun ensureGeneralSection(homeId: String): DashboardSectionEntity {
         val existing = dao.getSectionsForHomeOnce(homeId)
-        val general = existing.firstOrNull { it.title.equals("General", ignoreCase = true) }
+        val general = existing.firstOrNull { it.isSeededGeneral() }
+            ?: existing.firstOrNull { it.title.equals("General", ignoreCase = true) }
             ?: existing.firstOrNull()
         if (general != null) return general
         val created = DashboardSectionEntity(
             id = "sec_${homeId}_general",
             homeId = homeId,
-            title = "General",
+            title = context.getString(R.string.st_Grid_General),
             sortOrder = 0,
         )
         dao.upsertSection(created)
@@ -762,7 +764,7 @@ class DashboardLayoutRepository @Inject constructor(
         val section = DashboardSectionEntity(
             id = "sec_${homeId}_${UUID.randomUUID().toString().take(8)}",
             homeId = homeId,
-            title = title.trim().ifEmpty { "Section ${existing.size + 1}" },
+            title = title.trim().ifEmpty { context.getString(R.string.st_Grid_SectionFallback, existing.size + 1) },
             sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1,
         )
         dao.upsertSection(section)
@@ -972,6 +974,7 @@ class DashboardLayoutRepository @Inject constructor(
                 targetIndex = targetIndex,
                 originHomeId = originHomeId,
                 originOrderedItemIds = originOrderedItemIds,
+                generalTitle = context.getString(R.string.st_Grid_General),
             )
         }
     }
@@ -1213,7 +1216,7 @@ class DashboardLayoutRepository @Inject constructor(
         action: CustomActionEntity,
         tiles: List<DashboardGridItemEntity>,
     ): Boolean = layoutWriteMutex.withLock {
-        dao.restoreCustomActionSnapshot(action, tiles)
+        dao.restoreCustomActionSnapshot(action, tiles, context.getString(R.string.st_Grid_General))
         true
     }
 
@@ -1357,10 +1360,22 @@ internal fun sectionStepSwap(
 }
 
 /**
+ * True for a seeded General section. Seeded/ensured General sections are
+ * created with the deterministic id `sec_<homeId>_general`, so this matches
+ * on id suffix only — not title — meaning a renamed seeded General still
+ * counts, while a user-created section literally named "General" (random
+ * id) does not. Default-section resolvers keep an English-title fallback
+ * second for legacy rows (e.g. duplicated/restored homes) whose ids do not
+ * carry the seeded suffix.
+ */
+internal fun DashboardSectionEntity.isSeededGeneral(): Boolean = id.endsWith("_general")
+
+/**
  * Resolves a drag-drop target section against the target home's [sections].
  * A non-null [targetSectionId] must belong to the target home and resolves
  * to itself; null resolves to the General-or-first section
- * (`ensureGeneralSection` semantics). Returns null when the id is invalid
+ * (`ensureGeneralSection` semantics: seeded id first, legacy English-title
+ * fallback second, then first). Returns null when the id is invalid
  * (caller must reject without writing) or when no section exists yet
  * (caller creates the General section).
  */
@@ -1371,7 +1386,8 @@ internal fun resolveDragDropTargetSectionId(
     if (targetSectionId != null) {
         return sections.firstOrNull { it.id == targetSectionId }?.id
     }
-    return sections.firstOrNull { it.title.equals("General", ignoreCase = true) }?.id
+    return sections.firstOrNull { it.isSeededGeneral() }?.id
+        ?: sections.firstOrNull { it.title.equals("General", ignoreCase = true) }?.id
         ?: sections.firstOrNull()?.id
 }
 

@@ -1130,7 +1130,7 @@ class LocalBackupManager @Inject constructor(
                             "and ${payload.gridItems.size - sanitized.gridItems.size} dangling action tiles",
                     )
                 }
-                val restored = database.dashboardDao().restoreBackupPayload(sanitized)
+                val restored = database.dashboardDao().restoreBackupPayload(sanitized, context.getString(R.string.st_Grid_General))
                 if (!restored) {
                     // Empty-payload guard aborted the wipe-and-replace:
                     // report the entry as failed (not counted restored)
