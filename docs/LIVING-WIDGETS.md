@@ -390,6 +390,23 @@ For a full build check:
 
 ### Living Widgets scroll and edge-case hardening pass
 
+- Video imports never fail with "No motion in that part of the video"
+  for clips that visibly move: motion is only ever advisory (dHash +
+  mean-luminance deltas, mean absolute pixel difference, encoded-byte
+  fingerprints), and a truly static window downgrades to a single
+  photo instead of an error. Only a total decode failure (zero frames
+  from both decoders) reports an error, with the generic import-failed
+  message. Cover/hash failures can no longer abort an import, hardware
+  bitmaps from the retriever are converted to software before
+  scaling/encoding, and the codec window fails fast to the retriever
+  instead of decoding the wrong segment. Both decoders are fault
+  tolerant per frame: a substantially covered codec decode is accepted
+  with its honest derived rate, retriever timestamps that fail to
+  decode are skipped (with a `CLOSEST_SYNC` retry), and individual
+  frame encode failures drop only that frame — `finish()` compacts the
+  survivors contiguously before publishing. When both decoders fail,
+  the retriever's actual error is shown instead of a generic message.
+
 - The editor is one scrolling list again (stage first, settings below):
   the previous fixed-stage layout starved the settings list to zero
   height on short/landscape screens, making most settings unreachable.
@@ -664,6 +681,59 @@ For a full build check:
 - Tap actions can open any curated Toolz tool, not just the app; slideshow
   intervals now run from 1 minute to daily and use scrollable choice chips
   instead of a squashed connected button group.
+
+### Living Widgets persistent imports + decode reliability pass
+
+- Imports now run in an expedited WorkManager worker
+  (`LivingFramesImportWorker`) instead of the screen's ViewModel scope:
+  leaving the screen, backgrounding the app, or process death no longer
+  cancels the job; WorkManager reschedules it and the UI reattaches to
+  WorkInfo (progress, success selection/message, failure with Retry from
+  the persisted import spec). The leave dialog now says the import
+  continues in the background. Notification Cancel cancels the work by
+  tag. Source URIs get a best-effort persistable grant and long slideshow
+  URI lists go through a staging file (WorkManager Data is capped at
+  10 KB); staging files survive failure for Retry and are cleaned after
+  24 h.
+- Codec decode no longer stalls to EOF on one bad frame: targets a frame
+  is already too late for are dropped, failed YUV conversions skip their
+  slots (three in a row fail fast to the retriever), input feeding stops
+  shortly past the window (anchored at the first real sample), targets
+  rebase onto the decoder's pts domain, tolerance is floored at a quarter
+  slot, and the stall guard tracks pts progress rather than any output.
+  The extractor reports the covered span; a prefix-only decode falls back
+  to the retriever instead of being stretched over the full window.
+- YUV→NV21 conversion precomputes column maps (no per-pixel Long
+  division), bulk-copies identity-scale packed luma, reuses the NV21
+  scratch array, and handles 10-bit planes (16-bit samples with valid
+  bits on top, gated on interleaved chroma stride) instead of reading
+  the low byte into near-black noise. Retriever fallback distinguishes
+  method exceptions (breaker after 3) from missing timestamps (longer
+  streak, periodic re-probe) and scales before rotating.
+- `Writer.finish()` compaction verifies every rename, recounts the
+  contiguous on-disk prefix and its bytes, recomputes fingerprints over
+  the survivors, and recomputes the exact capture rate from the final
+  landed count. A truly static video window downgrades to a photo only
+  when hash motion AND fingerprints both agree (fingerprints now sample
+  head/middle/tail windows). A failed cover leaves no file behind, so it
+  can never abort publish; HARDWARE-config bitmaps get a software-copy
+  retry at encode time; all-frames-failed reports the encode error, not
+  "nothing to import"; audio is validated after the muxer stops.
+- Failure reporting is honest and localized end to end: framework text
+  is logged, never shown; known causes map to `lw_import_oom`,
+  `lw_import_source_gone`, or the detailed decode-failed sentence.
+  Repository save/publish errors use localized strings, an empty
+  metadata file counts as an empty library (not corruption), the video
+  preflight storage check no longer doubles the estimate, sub-1fps
+  exact rates survive validation when uncontradicted, and
+  `probeVideo` falls back to MediaExtractor metadata for containers the
+  retriever reports nothing for. A codec-pass OOM now falls back to the
+  retriever's scaled path instead of aborting.
+- UI: persistent import-error snackbar with Retry (no longer vanishes on
+  timeout), toolbar Back routes through the leave dialog, pickers refuse
+  to launch during an import/probe, progress is indeterminate until the
+  first frame lands, and a preview-audio error turns sound off instead
+  of recreating a player every tick.
 
 ### Living Widgets hardening
 
