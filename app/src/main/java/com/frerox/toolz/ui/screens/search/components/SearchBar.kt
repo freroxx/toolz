@@ -78,6 +78,8 @@ fun SearchPill(
     onSettingsClick: () -> Unit,
     isIncognito: Boolean = false,
     performanceMode: Boolean = false,
+    /** Hide the Tune button entirely when the host screen has no settings action (no dead controls). */
+    showSettings: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val perfMode = performanceMode || LocalPerformanceMode.current
@@ -182,18 +184,18 @@ fun SearchPill(
                 interactionSource = interactionSource,
             )
 
-            Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
                 Crossfade(
                     targetState = query.isNotEmpty(),
                     animationSpec = DashMotion.spatial(),
                     label = "pillClear",
                 ) { visible ->
                     if (visible) {
-                        IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(30.dp)) {
+                        IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(36.dp)) {
                             Icon(
                                 Icons.Rounded.Cancel,
                                 contentDescription = stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_search_clear),
-                                modifier = Modifier.size(17.dp),
+                                modifier = Modifier.size(18.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                             )
                         }
@@ -201,13 +203,15 @@ fun SearchPill(
                 }
             }
 
-            IconButton(onClick = onSettingsClick, modifier = Modifier.size(30.dp)) {
-                Icon(
-                    Icons.Rounded.Tune,
-                    contentDescription = stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_search_options_desc),
-                    modifier = Modifier.size(17.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                )
+            if (showSettings) {
+                IconButton(onClick = onSettingsClick, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        Icons.Rounded.Tune,
+                        contentDescription = stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_search_options_desc),
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    )
+                }
             }
         }
     }
