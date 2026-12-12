@@ -276,18 +276,23 @@ object LivingFrameValidation {
         val width = frame.width.coerceIn(1, 8_192)
         val height = frame.height.coerceIn(1, 8_192)
         // Reconcile the exact milli rate with the legacy Int rate: either
-        // one alone (restored/hand-edited metadata) derives the other, and
-        // sub-1fps milli values are treated as absent.
-        val milliClamped = when {
-            frame.capturedFpsMilli >= 1_000L -> frame.capturedFpsMilli.coerceAtMost(120_000L)
-            else -> 0L
-        }
+        // one alone (restored/hand-edited metadata) derives the other.
+        // Sub-1fps milli rates are legitimate (a 2-frame set over 10 s) and
+        // kept when no Int rate contradicts them; with an Int rate present
+        // they almost always mean hand-edited corruption, so the Int wins.
         val capturedClamped = frame.capturedFps.coerceIn(0, LivingFrameFps.MAX)
+        val milliClamped = when {
+            frame.capturedFpsMilli < 1L -> 0L
+            frame.capturedFpsMilli < 1_000L && capturedClamped > 0 -> 0L
+            else -> frame.capturedFpsMilli.coerceAtMost(120_000L)
+        }
         val reconciledMilli = if (milliClamped > 0L) milliClamped else capturedClamped * 1000L
         val reconciledCapturedFps = if (capturedClamped > 0) {
             capturedClamped
+        } else if (milliClamped > 0L) {
+            LivingFrameFps.snap(milliClamped / 1000f)
         } else {
-            LivingFrameFps.snap(reconciledMilli / 1000f)
+            0
         }
         return frame.copy(
             name = name,

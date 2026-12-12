@@ -158,13 +158,18 @@ class LivingFramesRepository @Inject constructor(
         synchronized(stateLock) { loading = true }
         try {
             if (!root.exists() && !root.mkdirs()) {
-                throw IOException("Couldn't create the Living Widgets folder")
+                throw IOException(context.getString(R.string.lw_library_save_failed))
             }
             if (!root.isDirectory) {
-                throw IOException("The Living Widgets path is not a folder")
+                throw IOException(context.getString(R.string.lw_library_save_failed))
             }
             runCatching { File(root, ".nomedia").createNewFile() }
-            if (!metaFile.exists() && !backupFile.exists()) {
+            if ((!metaFile.exists() || metaFile.length() == 0L) &&
+                (!backupFile.exists() || backupFile.length() == 0L)
+            ) {
+                // No metadata at all (fresh install, or a crash that left
+                // 0-byte placeholders): an empty library, not a corrupt one.
+                // Blocking every import over two empty files helped nobody.
                 finishLoad(emptyList())
                 loaded = true
                 loadFailed = false
@@ -591,7 +596,7 @@ class LivingFramesRepository @Inject constructor(
             // that a process kill could lose.
             withContext(Dispatchers.IO) { writeNow() }
             persistSignal.trySend(Unit)
-            throw IOException("Couldn't save the Living Widget library")
+            throw IOException(context.getString(R.string.lw_library_save_failed))
         }
     }
 
@@ -686,10 +691,10 @@ class LivingFramesRepository @Inject constructor(
         withContext(Dispatchers.IO) {
             try {
                 if (!root.exists() && !root.mkdirs()) {
-                    throw IOException("Couldn't create the Living Widgets folder")
+                    throw IOException(context.getString(R.string.lw_library_save_failed))
                 }
                 if (!root.isDirectory) {
-                    throw IOException("The Living Widgets path is not a folder")
+                    throw IOException(context.getString(R.string.lw_library_save_failed))
                 }
                 runCatching { File(root, ".nomedia").createNewFile() }
                 // Serialise one coherent snapshot. Reading _frames.value mid
@@ -711,11 +716,11 @@ class LivingFramesRepository @Inject constructor(
                     runCatching {
                         metaFile.copyTo(bakTmp, overwrite = true)
                         if (!bakTmp.exists() || bakTmp.length() <= 0L) {
-                            throw IllegalStateException("Backup copy failed")
+                            throw IllegalStateException(context.getString(R.string.lw_library_save_failed))
                         }
                         FileOutputStream(bakTmp, true).use { it.fd.sync() }
                         if (!replaceAtomically(bakTmp, backupFile)) {
-                            throw IOException("Couldn't replace the metadata backup")
+                            throw IOException(context.getString(R.string.lw_library_save_failed))
                         }
                     }.onFailure {
                         // Leave the previous backup intact.
@@ -725,7 +730,7 @@ class LivingFramesRepository @Inject constructor(
                 if (!replaceAtomically(tmp, metaFile)) {
                     // Keep the previous primary instead of writing a partial
                     // JSON document that the next launch cannot read.
-                    throw IOException("Couldn't replace the metadata file")
+                    throw IOException(context.getString(R.string.lw_library_save_failed))
                 }
                 usedBackup = false
                 true
@@ -921,7 +926,7 @@ class LivingFramesRepository @Inject constructor(
         // publish, not ship a partial set under the importer's full count.
         val incomplete = stagedFiles.firstOrNull { !it.isFile || it.length() <= 0L }
         if (incomplete != null) {
-            throw IOException("Staged frame missing before publish: ${incomplete.name}")
+            throw IOException(context.getString(R.string.lw_import_failed_detail))
         }
         runCatching {
             FileOutputStream(staging, true).use { it.fd.sync() }
@@ -936,7 +941,7 @@ class LivingFramesRepository @Inject constructor(
             runCatching { target.setLastModified(System.currentTimeMillis()) }
             // Never delete the live set before the new one is safely in place.
             if (!target.renameTo(trash)) {
-                throw IOException("Couldn't replace the existing Living Widget files")
+                throw IOException(context.getString(R.string.lw_import_failed_detail))
             }
             oldMoved = true
             runCatching { trash.setLastModified(System.currentTimeMillis()) }
@@ -950,7 +955,7 @@ class LivingFramesRepository @Inject constructor(
                 runCatching { staging.deleteRecursively() }
             }
             require(target.isDirectory && frameFile(id, 0).exists()) {
-                "Couldn't finalise the Living Widget files"
+                context.getString(R.string.lw_import_failed_detail)
             }
             runCatching { target.setLastModified(System.currentTimeMillis()) }
             // Sync the root directory so the rename itself is durable.

@@ -558,6 +558,18 @@ object LivingFrameEngine {
         )
     }
 
+    /**
+     * Mean absolute per-cell difference between two same-size luminance
+     * grids (import motion detection). 0 means identical frames.
+     */
+    fun meanAbsDiff(a: IntArray, b: IntArray): Int {
+        if (a.isEmpty() || b.isEmpty()) return 0
+        val n = minOf(a.size, b.size)
+        var sum = 0
+        for (i in 0 until n) sum += kotlin.math.abs(a[i] - b[i])
+        return sum / n
+    }
+
     /** Deterministic shuffle cycle: same widget + cycle always gives the same order. */
     fun shuffleOrder(count: Int, seed: Long): List<Int> =
         (0 until count).shuffled(java.util.Random(seed))
