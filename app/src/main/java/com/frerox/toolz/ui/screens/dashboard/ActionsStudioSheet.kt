@@ -74,6 +74,7 @@ import com.frerox.toolz.data.dashboard.DashboardDensity
 import com.frerox.toolz.data.dashboard.DashboardHomeEntity
 import com.frerox.toolz.data.dashboard.DashboardIconCatalog
 import com.frerox.toolz.data.dashboard.DashboardSectionEntity
+import com.frerox.toolz.data.dashboard.isSeededGeneral
 import com.frerox.toolz.data.dashboard.ToolActionRegistry
 import com.frerox.toolz.data.dashboard.ToolActionTemplate
 import com.frerox.toolz.data.dashboard.resolveTitle
@@ -446,7 +447,8 @@ fun ActionsStudioSheet(
         sections.filter { it.homeId == targetHomeId }.sortedBy { it.sortOrder }
     }
     val defaultSectionId = (
-        targetSections.firstOrNull { it.title.equals("General", ignoreCase = true) }
+        targetSections.firstOrNull { it.isSeededGeneral() }
+            ?: targetSections.firstOrNull { it.title.equals("General", ignoreCase = true) }
             ?: targetSections.firstOrNull()
         )?.id
     LaunchedEffect(targetSections, defaultSectionId) {
@@ -1229,6 +1231,7 @@ fun ActionsStudioSheet(
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.SemiBold,
                                             )
+                                            val valueStateDescription = stringResource(R.string.st_Actions_ValueState, value)
                                             Slider(
                                                 value = value.toFloat(),
                                                 onValueChange = {
@@ -1239,7 +1242,7 @@ fun ActionsStudioSheet(
                                                 valueRange = spec.min.toFloat()..spec.max.toFloat(),
                                                 steps = (spec.max - spec.min - 1).coerceAtLeast(0),
                                                 modifier = Modifier.semantics {
-                                                    stateDescription = "$value"
+                                                    stateDescription = valueStateDescription
                                                 },
                                             )
                                             Row(
@@ -1247,12 +1250,12 @@ fun ActionsStudioSheet(
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                             ) {
                                                 Text(
-                                                    text = "${spec.min}",
+                                                    text = stringResource(R.string.st_Actions_RangeValue, spec.min),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                                 Text(
-                                                    text = "${spec.max}",
+                                                    text = stringResource(R.string.st_Actions_RangeValue, spec.max),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
@@ -1275,7 +1278,7 @@ fun ActionsStudioSheet(
                                                 }
                                             },
                                             supportingText = {
-                                                Text("${textValue.length}/$ACTION_TEXT_PARAM_MAX_LENGTH")
+                                                Text(stringResource(R.string.st_Actions_LabelCount, textValue.length, ACTION_TEXT_PARAM_MAX_LENGTH))
                                             },
                                             singleLine = !spec.multiline,
                                             maxLines = if (spec.multiline) 4 else 1,
@@ -1504,8 +1507,8 @@ fun ActionsStudioSheet(
                                                                 customHexError = clean.isNotEmpty()
                                                             }
                                                         },
-                                                        prefix = { Text("#") },
-                                                        label = { Text("RRGGBB") },
+                                                        prefix = { Text(stringResource(R.string.st_Actions_HexPrefix)) },
+                                                        label = { Text(stringResource(R.string.st_Actions_HexLabel)) },
                                                         isError = customHexError,
                                                         singleLine = true,
                                                         keyboardOptions = KeyboardOptions(
@@ -1524,12 +1527,13 @@ fun ActionsStudioSheet(
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
+                                                val hueStateDescription = stringResource(R.string.st_Actions_HueDegrees, hsv[0].roundToInt())
                                                 Slider(
                                                     value = hsv[0],
                                                     onValueChange = { applyHsv(it, hsv[1], hsv[2]) },
                                                     valueRange = 0f..360f,
                                                     modifier = Modifier.semantics {
-                                                        stateDescription = "${hsv[0].roundToInt()}"
+                                                        stateDescription = hueStateDescription
                                                     },
                                                 )
                                                 Text(
@@ -1537,12 +1541,13 @@ fun ActionsStudioSheet(
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
+                                                val saturationStateDescription = stringResource(R.string.st_Actions_PercentState, (hsv[1] * 100).roundToInt())
                                                 Slider(
                                                     value = hsv[1],
                                                     onValueChange = { applyHsv(hsv[0], it, hsv[2]) },
                                                     valueRange = 0f..1f,
                                                     modifier = Modifier.semantics {
-                                                        stateDescription = "${(hsv[1] * 100).roundToInt()}%"
+                                                        stateDescription = saturationStateDescription
                                                     },
                                                 )
                                                 Text(
@@ -1550,12 +1555,13 @@ fun ActionsStudioSheet(
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
+                                                val brightnessStateDescription = stringResource(R.string.st_Actions_PercentState, (hsv[2] * 100).roundToInt())
                                                 Slider(
                                                     value = hsv[2],
                                                     onValueChange = { applyHsv(hsv[0], hsv[1], it) },
                                                     valueRange = 0f..1f,
                                                     modifier = Modifier.semantics {
-                                                        stateDescription = "${(hsv[2] * 100).roundToInt()}%"
+                                                        stateDescription = brightnessStateDescription
                                                     },
                                                 )
                                             }
@@ -2325,7 +2331,7 @@ fun ActionsStudioSheet(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(stringResource(tool), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                             Text(
-                                                stringResource(if (list.size == 1) R.string.st_Actions_ActionCountOne else R.string.st_Actions_ActionCountMany, list.size),
+                                                pluralStringResource(R.plurals.st_Actions_ActionCount, list.size, list.size),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -2558,7 +2564,7 @@ private fun actionParamsSummary(template: ToolActionTemplate, payload: ActionPar
             is ActionParamSpec.DurationMinutes ->
                 payload.intValues[spec.key]?.let { stringResource(R.string.st_Actions_MinutesPreset, it) }
             is ActionParamSpec.IntRangeValue ->
-                payload.intValues[spec.key]?.let { "$it" }
+                payload.intValues[spec.key]?.let { stringResource(R.string.st_Actions_RangeValue, it) }
             is ActionParamSpec.TextValue ->
                 payload.stringValues[spec.key]?.trim()?.takeIf { it.isNotEmpty() }
         }

@@ -67,9 +67,11 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
@@ -135,6 +137,7 @@ import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.ToolzTheme
 import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.util.OfflineState
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -516,9 +519,11 @@ fun DashboardScreen(
                 (task.dueDate <= now || com.frerox.toolz.util.CalendarUtils.isSameDay(task.dueDate, now))
         }
     }
+    val pomodoroPhaseLabel = stringResource(pomodoroState.mode.labelRes)
     val statusEvidenceContext = remember(
         userName,
         activeHomeTitle,
+        pomodoroPhaseLabel,
         musicState.isPlaying,
         musicState.currentTrack?.title,
         musicState.currentTrack?.artist,
@@ -576,7 +581,7 @@ fun DashboardScreen(
             isTimerRinging = timerState.isRinging,
             timerRemainingMs = timerState.remainingTime,
             isPomodoroRunning = pomodoroState.isRunning,
-            pomodoroPhase = pomodoroState.mode.label,
+            pomodoroPhase = pomodoroPhaseLabel,
             pomodoroRemainingMs = pomodoroState.remainingTime,
             isStopwatchRunning = stopwatchState.isRunning,
             stopwatchElapsedMs = stopwatchState.elapsedTime,
@@ -2571,13 +2576,13 @@ private fun PrivilegedSetupWarningRow(
                     Spacer(Modifier.width(DashSpace.M))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = shown.eyebrow,
+                            text = resolveStatusText(shown.eyebrow),
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = shown.headline,
+                            text = resolveStatusText(shown.headline),
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -2849,7 +2854,7 @@ private fun ExpressiveStatCard(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        text = label.uppercase(),
+                        text = label.uppercase(Locale.getDefault()),
                         style = MaterialTheme.typography.labelSmall,
                         color = accentColor.copy(alpha = 0.86f),
                         maxLines = 1,
@@ -3255,7 +3260,8 @@ private fun QuickNoteCard(
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val cardAlpha = if (isDark) 0.22f else 0.1f
 
-    val dateFormatter = remember { SimpleDateFormat("MMM dd", Locale.getDefault()) }
+    val datePattern = stringResource(R.string.st_Dashboard_NoteDatePattern)
+    val dateFormatter = remember(datePattern) { SimpleDateFormat(datePattern, Locale.getDefault()) }
 
     val hasImage = note.attachedImageUri != null
     val hasAudio = note.attachedAudioUri != null
@@ -3392,7 +3398,7 @@ private fun QuickNoteCard(
                         if (hasImage) Icon(Icons.Rounded.Image, stringResource(R.string.st_Dashboard_HasImage), modifier = Modifier.size(12.dp), tint = noteColor)
                     }
                     Text(
-                        dateFormatter.format(Date(note.timestamp)).uppercase(),
+                        dateFormatter.format(Date(note.timestamp)).uppercase(Locale.getDefault()),
                         style = MaterialTheme.typography.labelSmall,
                         color = noteColor.copy(alpha = 0.6f),
                         fontWeight = FontWeight.Black,
@@ -3541,7 +3547,7 @@ fun AllToolsHeader(
                 letterSpacing = 1.5.sp
             )
             Text(
-                stringResource(R.string.st_Dashboard_Utilities_Count, totalTools),
+                pluralStringResource(R.plurals.st_Dashboard_UtilitiesCount, totalTools, totalTools),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                 fontWeight = FontWeight.Bold
@@ -4683,7 +4689,12 @@ fun FlashlightPillContent(
     val vibrationManager = LocalVibrationManager.current
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    val modeLabel = remember(mode) { mode.name.lowercase().replaceFirstChar { it.uppercase() } }
+    val modeLabelRes = when (mode) {
+        com.frerox.toolz.ui.screens.light.FlashlightMode.STEADY -> R.string.fl_mode_steady
+        com.frerox.toolz.ui.screens.light.FlashlightMode.STROBE -> R.string.fl_mode_strobe
+        com.frerox.toolz.ui.screens.light.FlashlightMode.SOS -> R.string.fl_mode_sos
+        com.frerox.toolz.ui.screens.light.FlashlightMode.DISCO -> R.string.fl_mode_disco
+    }
 
     PillRow(
         onClick = { onNavigate(Screen.Flashlight.route) },
@@ -4718,9 +4729,9 @@ fun FlashlightPillContent(
         )
         Text(
             if (mode == com.frerox.toolz.ui.screens.light.FlashlightMode.STEADY) {
-                stringResource(R.string.st_Dashboard_FlashlightBrightness, modeLabel, (brightness * 100).toInt())
+                stringResource(R.string.st_Dashboard_FlashlightBrightness, stringResource(modeLabelRes), (brightness * 100).toInt())
             } else {
-                modeLabel
+                stringResource(modeLabelRes)
             },
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
@@ -4908,7 +4919,7 @@ fun FeaturedTipPillContent(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            suggestion.reason,
+            suggestion.reason.resolve(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -5193,7 +5204,7 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
                 } else {
                     val s = state.remainingTime / 1000
                     RollingText(
-                        text = String.format("%02d:%02d", s / 60, s % 60),
+                        text = stringResource(R.string.st_Dashboard_ClockMs, s / 60, s % 60),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = c.onSurface,
                         countsUp = false,
@@ -5225,8 +5236,8 @@ fun StopwatchPillContent(state: StopwatchState, vm: StopwatchViewModel, onNaviga
         trailing = { PillPlayPause(state.isRunning, c.tertiaryContainer, c.onTertiaryContainer) { vm.toggleStartStop() } }
     ) {
         RollingText(
-            text = String.format(
-                "%02d:%02d.%01d",
+            text = stringResource(
+                R.string.st_Dashboard_StopwatchTime,
                 state.elapsedTime / 60000, (state.elapsedTime % 60000) / 1000, (state.elapsedTime % 1000) / 100
             ),
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
@@ -5244,7 +5255,7 @@ fun PomodoroPillContent(state: PomodoroState, vm: PomodoroViewModel, onNavigate:
     ) {
         val s = state.remainingTime / 1000
         RollingText(
-            text = String.format("%02d:%02d", s / 60, s % 60),
+            text = stringResource(R.string.st_Dashboard_ClockMs, s / 60, s % 60),
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             countsUp = false,
         )
@@ -5269,12 +5280,12 @@ fun StepsPillContent(state: StepState, vm: StepCounterViewModel, onNavigate: (St
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DashSpace.S)) {
             RollingText(
-                text = "${state.steps}",
+                text = NumberFormat.getIntegerInstance(LocalConfiguration.current.locales[0]).format(state.steps),
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 countsUp = true,
             )
             Crossfade(
-                targetState = String.format(Locale.US, "%.1f %s", state.distanceDisplay, state.distanceUnit),
+                targetState = stringResource(R.string.st_Dashboard_StepsDistance, state.distanceDisplay, stringResource(state.distanceUnitRes)),
                 animationSpec = DashMotion.effects(),
                 label = "stepsDistance",
             ) { distance ->
@@ -5360,10 +5371,8 @@ fun TodoPillContent(tasks: List<com.frerox.toolz.data.todo.TaskEntry>, onNavigat
                 com.frerox.toolz.util.CalendarUtils.isSameDay(it.dueDate, now)
     }
     val label = when {
-        overdueN > 0 -> if (overdueN == 1) stringResource(R.string.st_Dashboard_TodoOverdueOne)
-            else stringResource(R.string.st_Dashboard_TodoOverdueMany, overdueN)
-        dueTodayN > 0 -> if (dueTodayN == 1) stringResource(R.string.st_Dashboard_TodoDueTodayOne)
-            else stringResource(R.string.st_Dashboard_TodoDueTodayMany, dueTodayN)
+        overdueN > 0 -> pluralStringResource(R.plurals.st_Dashboard_TodoOverdueCount, overdueN, overdueN)
+        dueTodayN > 0 -> pluralStringResource(R.plurals.st_Dashboard_TodoDueTodayCount, dueTodayN, dueTodayN)
         else -> stringResource(R.string.st_MusicPlayerScreen_un97)
     }
     val labelColor by animateColorAsState(if (overdueN > 0) c.error else c.onSurfaceVariant, DashMotion.effects(), label = "todoLabel")
@@ -5406,7 +5415,7 @@ fun CatalogDownloadPillContent(progress: Float, count: Int, onNavigate: (String)
             Surface(Modifier.size(28.dp), CircleShape, color = c.primary) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        count.toString(),
+                        stringResource(R.string.st_Dashboard_DownloadCount, count),
                         color = c.onPrimary,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
@@ -5444,7 +5453,7 @@ fun CaffeinatePillContent(ms: Long, onNavigate: (String) -> Unit) {
     ) {
         val h = ms / 3600000; val m = (ms % 3600000) / 60000; val s = (ms % 60000) / 1000
         RollingText(
-            text = if (h > 0) String.format("%02d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s),
+            text = if (h > 0) stringResource(R.string.st_Dashboard_ClockHms, h, m, s) else stringResource(R.string.st_Dashboard_ClockMs, m, s),
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             countsUp = true,
         )

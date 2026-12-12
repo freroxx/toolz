@@ -223,9 +223,9 @@ fun DashboardControlBar(
                             pluralStringResource(R.plurals.st_CtrlBar_SavedActionsCount, savedActionsCount, savedActionsCount)
                         } else null
                         ControlBarAction.NEWS -> if (newsUnread > 0) {
-                            stringResource(
-                                if (newsUnread == 1) R.string.st_CtrlBar_NewsUnreadOne else R.string.st_CtrlBar_NewsUnreadMany,
-                                newsUnread
+                            pluralStringResource(
+                                R.plurals.st_CtrlBar_NewsUnreadCount,
+                                newsUnread, newsUnread
                             )
                         } else null
                         ControlBarAction.UPDATER -> if (updateAvailable) stringResource(R.string.st_CtrlBar_UpdateAvailable) else null

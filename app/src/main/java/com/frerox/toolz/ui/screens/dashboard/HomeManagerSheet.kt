@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.ui.screens.dashboard
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.frerox.toolz.R
 
@@ -504,7 +505,7 @@ fun HomeManagerSheet(
             title = { Text(stringResource(R.string.st_Homes_DeleteQuestion, homeToDelete.title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(if (count == 1) R.string.st_Homes_DeleteBodyOne else R.string.st_Homes_DeleteBodyMany, count))
+                    Text(pluralStringResource(R.plurals.st_Homes_DeleteBodyCount, count, count))
                     if (destinations.isNotEmpty()) {
                         val destTitle = destinations.firstOrNull { it.id == chosenTarget }?.title ?: stringResource(R.string.st_Homes_AnotherHome)
                         Text(
@@ -645,9 +646,9 @@ private fun HomeRow(
                 )
                 val defaultPrefix = stringResource(R.string.st_Homes_DefaultPrefix)
                 val activePrefix = stringResource(R.string.st_Homes_ActivePrefix)
-                val itemCountText = stringResource(
-                    if (itemCount == 1) R.string.st_Homes_ItemCountOne else R.string.st_Homes_ItemCountMany,
-                    itemCount
+                val itemCountText = pluralStringResource(
+                    R.plurals.st_Homes_ItemCount,
+                    itemCount, itemCount
                 )
                 val meta = buildString {
                     if (home.isDefault) append(defaultPrefix)
@@ -764,6 +765,27 @@ private fun HomeRow(
 // Editor
 // ─────────────────────────────────────────────────────────────────────────────
 
+private val HOME_ICON_NAMES: Map<String, Int> = mapOf(
+    "home" to R.string.st_Homes_Icon_Home,
+    "schedule" to R.string.st_Actions_IconSchedule,
+    "music" to R.string.st_Actions_IconMusic,
+    "construction" to R.string.st_Homes_Icon_Construction,
+    "system" to R.string.st_Homes_Icon_System,
+    "work" to R.string.st_Homes_Icon_Work,
+    "star" to R.string.st_Homes_Icon_Star,
+    "bolt" to R.string.st_Actions_IconBolt,
+    "fitness" to R.string.st_Homes_Icon_Fitness,
+    "school" to R.string.st_Homes_Icon_School,
+    "palette" to R.string.st_Homes_Icon_Palette,
+    "security" to R.string.st_Homes_Icon_Security,
+    "explore" to R.string.st_Homes_Icon_Explore,
+    "bookmark" to R.string.st_Homes_Icon_Bookmark,
+    "folder" to R.string.st_Homes_Icon_Folder,
+    "camera" to R.string.st_Homes_Icon_Camera,
+    "code" to R.string.st_Homes_Icon_Code,
+    "coffee" to R.string.st_Actions_IconCoffee,
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HomeEditorCard(
@@ -859,6 +881,7 @@ private fun HomeEditorCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 DashboardIconCatalog.homeIcons.forEach { (key, icon) ->
+                    val iconContentDescription = HOME_ICON_NAMES[key]?.let { stringResource(it) }
                     val selected = iconKey == key
                     val container by animateColorAsState(
                         targetValue = if (selected) tint.copy(alpha = 0.22f)
@@ -886,7 +909,7 @@ private fun HomeEditorCard(
                             .clickable(role = Role.RadioButton) { onIconChange(key) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(icon, contentDescription = key, tint = content, modifier = Modifier.size(22.dp))
+                        Icon(icon, contentDescription = iconContentDescription, tint = content, modifier = Modifier.size(22.dp))
                     }
                 }
             }

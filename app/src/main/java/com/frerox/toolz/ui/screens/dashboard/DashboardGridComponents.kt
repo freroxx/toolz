@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.frerox.toolz.R
 import com.frerox.toolz.ui.theme.SquircleShape
@@ -138,6 +139,7 @@ import com.frerox.toolz.data.dashboard.DashboardIconCatalog
 import com.frerox.toolz.data.dashboard.DashboardWidgetRef
 import com.frerox.toolz.data.dashboard.FeaturedSuggestion
 import com.frerox.toolz.data.dashboard.GridItemType
+import com.frerox.toolz.data.dashboard.isSeededGeneral
 import com.frerox.toolz.data.developer.DevToolId
 import com.frerox.toolz.data.notepad.Note
 import com.frerox.toolz.shortcuts.ToolShortcutDefinitions
@@ -161,6 +163,7 @@ import com.frerox.toolz.ui.screens.time.StopwatchState
 import com.frerox.toolz.ui.screens.time.TimerState
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.LocalVibrationManager
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -1265,12 +1268,14 @@ private fun BoxScope.EdgeCue(dir: Int, coordinator: HomeDragCoordinator) {
     }
 }
 
+@Composable
 private fun formatClock(millis: Long): String {
     val total = (millis / 1000L).coerceAtLeast(0L)
     val h = total / 3600
     val m = (total % 3600) / 60
     val s = total % 60
-    return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%d:%02d", m, s)
+    return if (h > 0) stringResource(R.string.st_Grid_ClockHms, h, m, s)
+        else stringResource(R.string.st_Grid_ClockMs, m, s)
 }
 
 @Composable
@@ -1478,7 +1483,7 @@ fun DashboardSectionHeader(
                 }
             }
             Text(
-                text = title.uppercase(),
+                text = title.uppercase(Locale.getDefault()),
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
                     fontWeight = FontWeight.Black,
@@ -2222,7 +2227,7 @@ fun HomeGridPage(
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(sectionHighlightColor),
                         ) {
-                        if (section != null && (orderedSections.size > 1 || !section.title.equals("General", ignoreCase = true) || isEditMode)) {
+                        if (section != null && (orderedSections.size > 1 || !section.isSeededGeneral() || isEditMode)) {
                             DashboardSectionHeader(
                                 title = section.title,
                                 count = visibleSecItems.size,
@@ -2260,7 +2265,7 @@ fun HomeGridPage(
                                     renamingSection = section
                                     renameInput = section.title
                                 },
-                                onDelete = if (orderedSections.size > 1 && !section.title.equals("General", ignoreCase = true)) {
+                                onDelete = if (orderedSections.size > 1 && !section.isSeededGeneral()) {
                                     { deletingSection = section to visibleSecItems.size }
                                 } else null,
                                 modifier = Modifier.padding(top = 6.dp),
@@ -2467,8 +2472,7 @@ fun HomeGridPage(
                 onDismissRequest = { deletingSection = null },
                 title = { Text(stringResource(R.string.st_Grid_DeleteSectionQuestion)) },
                 text = {
-                    val itemText = if (count == 1) stringResource(R.string.st_Grid_DeleteSectionOneItem)
-                        else stringResource(R.string.st_Grid_DeleteSectionManyItems, count)
+                    val itemText = pluralStringResource(R.plurals.st_Grid_DeleteSectionItemsCount, count, count)
                     Text(stringResource(R.string.st_Grid_DeleteSectionBody, sec.title, itemText))
                 },
                 confirmButton = {
@@ -2562,7 +2566,7 @@ private fun CustomHomeHeader(
                 }
             }
             Text(
-                text = home.title.uppercase(),
+                text = home.title.uppercase(Locale.getDefault()),
                 style = MaterialTheme.typography.headlineSmall.copy(
                     fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
                     fontWeight = FontWeight.Black,
@@ -3680,7 +3684,7 @@ private fun BoxScope.GridCell(
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ) {
                     Text(
-                        text = "${preview.first}×${preview.second}",
+                        text = stringResource(R.string.st_Grid_TileSize, preview.first, preview.second),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -4643,9 +4647,9 @@ fun GridItemOptionsSheet(
         isStats -> stringResource(R.string.st_Grid_StatsSubtitle, stats.batteryLevel, stats.storageAvailableGb.toInt())
         isNotes -> stringResource(R.string.st_Grid_NotesSubtitle, currentSectionTitle)
         isFeatured -> stringResource(R.string.st_Grid_FeaturedSubtitle, currentSectionTitle)
-        isRecentTools -> stringResource(
-            if (recentToolsRows == 1) R.string.st_Grid_RecentRowsOne else R.string.st_Grid_RecentRowsMany,
-            recentToolsRows, currentSectionTitle
+        isRecentTools -> pluralStringResource(
+            R.plurals.st_Grid_RecentRowsCount,
+            recentToolsRows, recentToolsRows, currentSectionTitle
         )
         isAction && matchedAction == null -> stringResource(R.string.st_Grid_MissingActionSubtitle, currentHomeTitle, currentSectionTitle)
         isAction && matchedAction != null -> stringResource(
@@ -4789,7 +4793,7 @@ fun GridItemOptionsSheet(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
-                                            text = "$rows",
+                                            text = stringResource(R.string.st_Grid_VisibleRowsValue, rows),
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
                                             color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
@@ -4950,7 +4954,7 @@ fun GridItemOptionsSheet(
                                         vibrationManager?.vibrateTick()
                                         onResize(sx, sy)
                                     },
-                                    label = { Text("$sx × $sy") },
+                                    label = { Text(stringResource(R.string.st_Grid_SizePreset, sx, sy)) },
                                 )
                             }
                         }
@@ -5150,7 +5154,7 @@ private fun AddedBadge(count: Int, color: Color, modifier: Modifier = Modifier) 
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (count > 1) {
-                    Text("$count", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.st_Grid_AddedCount, count), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 } else {
                     Icon(Icons.Rounded.Check, null, modifier = Modifier.size(12.dp))
                 }
@@ -5270,6 +5274,7 @@ fun AddToHomeSheet(
     var selectedSectionId by remember(home.id, initialSectionId) {
         mutableStateOf(
             initialSectionId?.takeIf { id -> orderedSections.any { it.id == id } }
+                ?: orderedSections.firstOrNull { it.isSeededGeneral() }?.id
                 ?: orderedSections.firstOrNull { it.title.equals("General", ignoreCase = true) }?.id
                 ?: orderedSections.firstOrNull()?.id
         )

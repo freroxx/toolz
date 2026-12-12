@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
+import com.frerox.toolz.R
 import com.frerox.toolz.data.dashboard.CustomActionEntity
 import com.frerox.toolz.data.dashboard.DashboardHomeEntity
 import com.frerox.toolz.data.dashboard.DashboardIconCatalog
@@ -262,7 +263,7 @@ fun ToolzWideNavigationRail(
                     Icon(
                         if (state.targetValue == WideNavigationRailValue.Expanded)
                             Icons.Rounded.KeyboardDoubleArrowLeft else Icons.Rounded.Menu,
-                        contentDescription = "Toggle Rail"
+                        contentDescription = stringResource(R.string.st_WifiTweaksScreen_toggle_nav)
                     )
                 }
             }
@@ -316,7 +317,7 @@ fun ToolzModalWideNavigationRail(
                     Icon(
                         if (state.targetValue == WideNavigationRailValue.Expanded)
                             Icons.Rounded.KeyboardDoubleArrowLeft else Icons.Rounded.Menu,
-                        contentDescription = "Toggle Rail",
+                        contentDescription = stringResource(R.string.st_WifiTweaksScreen_toggle_nav),
                     )
                 }
             }
@@ -736,7 +737,11 @@ fun ToolzFloatingToolbar(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (activeServicesCount > 0) "$activeServicesCount active · Swipe up" else "Pill minimized · Tap",
+                        text = if (activeServicesCount > 0) {
+                            stringResource(R.string.st_Dashboard_PillActiveSwipeUp, activeServicesCount)
+                        } else {
+                            stringResource(R.string.st_Dashboard_PillMinimizedTap)
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
