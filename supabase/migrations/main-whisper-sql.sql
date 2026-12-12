@@ -5782,3 +5782,103 @@ revoke all on function public.whisper_upload_queue_claim(int, int) from public;
 revoke all on function public.whisper_upload_queue_claim(int, int) from anon, authenticated;
 grant execute on function public.whisper_upload_queue_claim(int, int) to service_role;
 -- ════════════════ end 20261210c_imgbb_upload_queue.sql ════════════════
+
+-- ════════════════ 20261212d_log_review_fixes.sql ════════════════
+-- Production log review fixes (postgres_logs 2026-12-12 + advisor pass):
+--   1. whisper_prekeys gains an owner UPDATE policy. Rows stay immutable by
+--      client convention (rotate = new kid; current clients upsert with
+--      ignoreDuplicates), but released clients send
+--      INSERT ... ON CONFLICT DO UPDATE, which fails 42501 under RLS when
+--      no UPDATE policy exists (reproduced 2026-12-12).
+--   2. whisper_bypass_attempt: revoke authenticated for real. The original
+--      section revoked PUBLIC/anon only, so any signed-in user could forge
+--      failures against arbitrary identities and trip their lockout.
+--   3. Revoke TRUNCATE/REFERENCES/TRIGGER from anon/authenticated on every
+--      whisper table (PostgREST clients need DML only), and revoke ALL
+--      client table access on the zero-policy service-role-only ledgers.
+--   4. whisper_blocks: converge the out-of-band hosted shape (surrogate id
+--      PK, FKs to auth.users, nullable created_at, no self-block check)
+--      onto the canonical definition above. Conditional on the id column,
+--      so fresh replays are a no-op and hosted re-runs converge in place.
+--
+-- 1. Prekey owner UPDATE (conflict path of released clients' upserts)
+drop policy if exists prekeys_update_own on public.whisper_prekeys;
+create policy prekeys_update_own on public.whisper_prekeys
+    for update to authenticated
+    using (account = (select auth.uid()))
+    with check (account = (select auth.uid()));
+
+-- 2. Bypass-attempt RPC is service-role only
+revoke all on function public.whisper_bypass_attempt(text, boolean) from public, anon, authenticated;
+grant execute on function public.whisper_bypass_attempt(text, boolean) to service_role;
+
+-- 3. Excess client table privileges
+do $$
+declare
+  v_table text;
+  v_service_only constant text[] := array[
+    'whisper_bundle_fetch_quota', 'whisper_bypass_attempts', 'whisper_destructive_attempts',
+    'whisper_group_send_quota', 'whisper_image_ownership', 'whisper_legacy_disabled',
+    'whisper_signup_quota', 'whisper_upload_queue', 'whisper_username_check_ip_quota',
+    'whisper_username_check_quota'];
+begin
+  for v_table in
+    select tablename from pg_tables
+     where schemaname = 'public' and tablename like 'whisper_%'
+  loop
+    execute format('revoke truncate, references, trigger on table public.%I from anon, authenticated', v_table);
+  end loop;
+  foreach v_table in array v_service_only
+  loop
+    if to_regclass(format('public.%I', v_table)) is not null then
+      execute format('revoke all on table public.%I from anon, authenticated', v_table);
+    end if;
+  end loop;
+end $$;
+
+-- 4. whisper_blocks shape convergence (hosted drift -> canonical)
+do $$
+declare
+  v_con text;
+begin
+  if exists (
+    select 1 from information_schema.columns
+     where table_schema = 'public' and table_name = 'whisper_blocks' and column_name = 'id')
+  then
+    update public.whisper_blocks set created_at = now() where created_at is null;
+    -- Drop the surrogate PK and the now-redundant pair UNIQUE (by discovery:
+    -- constraint names on the hosted shape are not the canonical ones).
+    for v_con in
+      select conname from pg_constraint
+       where conrelid = 'public.whisper_blocks'::regclass and contype in ('p', 'u')
+    loop
+      execute format('alter table public.whisper_blocks drop constraint %I', v_con);
+    end loop;
+    alter table public.whisper_blocks
+      add primary key (blocker_id, blocked_id);
+    -- Repoint FKs from auth.users to profiles (canonical), discovered by name.
+    for v_con in
+      select conname from pg_constraint
+       where conrelid = 'public.whisper_blocks'::regclass and contype = 'f'
+    loop
+      execute format('alter table public.whisper_blocks drop constraint %I', v_con);
+    end loop;
+    alter table public.whisper_blocks
+      add constraint whisper_blocks_blocker_id_fkey
+        foreign key (blocker_id) references public.profiles(id) on delete cascade,
+      add constraint whisper_blocks_blocked_id_fkey
+        foreign key (blocked_id) references public.profiles(id) on delete cascade;
+    alter table public.whisper_blocks drop column id;
+  end if;
+  alter table public.whisper_blocks alter column created_at set not null;
+  if not exists (
+    select 1 from pg_constraint
+     where conname = 'no_self_block' and conrelid = 'public.whisper_blocks'::regclass)
+  then
+    alter table public.whisper_blocks
+      add constraint no_self_block check (blocker_id <> blocked_id);
+  end if;
+end $$;
+
+drop index if exists public.idx_whisper_blocks_pair;
+-- ════════════════ end 20261212d_log_review_fixes.sql ════════════════
