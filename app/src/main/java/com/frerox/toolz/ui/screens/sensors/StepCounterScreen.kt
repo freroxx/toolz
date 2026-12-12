@@ -716,7 +716,7 @@ private fun StepContentLayout(
                     ActivityStatCard(
                         title = stringResource(R.string.st_StepCounterScreen_d3i4),
                         value = String.format(Locale.US, "%.2f", state.distanceDisplay),
-                        unit = state.distanceUnit.uppercase(),
+                        unit = stringResource(state.distanceUnitRes).uppercase(),
                         icon = Icons.Rounded.Route,
                         color = Color(0xFF2196F3)
                     )

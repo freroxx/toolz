@@ -22,8 +22,10 @@ import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.SystemClock
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.frerox.toolz.R
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.data.steps.StepEntry
 import com.frerox.toolz.data.steps.StepRepository
@@ -52,6 +54,7 @@ data class StepState(
     val fullHistory: List<StepEntry> = emptyList(),
     val distanceDisplay: Double = 0.0,
     val distanceUnit: String = "km",
+    @StringRes val distanceUnitRes: Int = R.string.st_Unit_Km,
     val calories: Int = 0,
     val moveMinutes: Int = 0,
     val retention: String = "30d",
@@ -245,6 +248,7 @@ class StepCounterViewModel @Inject constructor(
         val isMetric = system == "Metric"
         val distanceDisplay = if (isMetric) distKm else StepTrackerUtils.kmToMiles(distKm)
         val distanceUnit = if (isMetric) "km" else "mi"
+        val distanceUnitRes = if (isMetric) R.string.st_Unit_Km else R.string.st_Unit_Mi
 
         val calories = StepTrackerUtils.calculateCalories(currentSteps, calPer1k)
         val moveMin = StepTrackerUtils.calculateMoveMinutes(currentSteps)
@@ -276,6 +280,7 @@ class StepCounterViewModel @Inject constructor(
             fullHistory = fullHistory,
             distanceDisplay = distanceDisplay,
             distanceUnit = distanceUnit,
+            distanceUnitRes = distanceUnitRes,
             calories = calories,
             moveMinutes = moveMin,
             retention = retention,

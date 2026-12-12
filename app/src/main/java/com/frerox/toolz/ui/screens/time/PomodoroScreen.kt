@@ -361,7 +361,7 @@ private fun PomodoroTimerDial(state: PomodoroState, activeColor: Color) {
                         exit = fadeOut() + scaleOut(),
                     ) {
                         ExpressiveStatePill(
-                            text = if (state.isRunning) state.mode.label else stringResource(R.string.st_PomodoroScreen_d5e6),
+                            text = if (state.isRunning) stringResource(state.mode.labelRes) else stringResource(R.string.st_PomodoroScreen_d5e6),
                             icon = if (state.mode == PomodoroMode.WORK) Icons.Rounded.CenterFocusStrong else Icons.Rounded.Coffee,
                             color = activeColor,
                         )
@@ -387,7 +387,7 @@ private fun PomodoroModeSelector(
 ) {
     ToolzConnectedButtonGroup(
         selectedIndex = PomodoroMode.entries.indexOf(selectedMode),
-        options = PomodoroMode.entries.map { it.label },
+        options = PomodoroMode.entries.map { stringResource(it.labelRes) },
         enabled = enabled,
         onOptionSelected = { onModeSelected(PomodoroMode.entries[it]) },
         modifier = Modifier.fillMaxWidth()

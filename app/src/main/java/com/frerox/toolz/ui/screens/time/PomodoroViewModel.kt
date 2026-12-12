@@ -24,11 +24,13 @@ import android.content.ServiceConnection
 import android.net.Uri
 import android.os.IBinder
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.frerox.toolz.data.ai.AiSettingsManager
 import com.frerox.toolz.data.ai.MessageContent
 import com.frerox.toolz.data.ai.OpenAiMessage
+import com.frerox.toolz.R
 import com.frerox.toolz.data.ai.OpenAiRequest
 import com.frerox.toolz.data.ai.OpenAiService
 import com.frerox.toolz.data.settings.SettingsRepository
@@ -53,10 +55,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
-enum class PomodoroMode(val label: String, val supportingLabel: String) {
-    WORK("Focus", "Deep work"),
-    SHORT_BREAK("Short break", "Reset"),
-    LONG_BREAK("Long break", "Recover")
+enum class PomodoroMode(@StringRes val labelRes: Int, val supportingLabel: String) {
+    WORK(R.string.st_PomodoroScreen_g3h4, "Deep work"),
+    SHORT_BREAK(R.string.st_PomodoroScreen_k7l8, "Reset"),
+    LONG_BREAK(R.string.st_PomodoroScreen_i5j6, "Recover")
 }
 
 data class PomodoroState(
