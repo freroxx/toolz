@@ -29,7 +29,6 @@ import com.frerox.toolz.data.device.DeviceSpecsRepository
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.data.skin.PinResult
 import com.frerox.toolz.util.BackupWorker
-import com.frerox.toolz.util.VibrationManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,7 +44,6 @@ class SettingsViewModel @Inject constructor(
     private val dashboardLayoutRepository: com.frerox.toolz.data.dashboard.DashboardLayoutRepository,
     private val database: com.frerox.toolz.data.AppDatabase,
     private val deviceSpecsRepository: DeviceSpecsRepository,
-    val vibrationManager: VibrationManager,
     private val widgetUpdateManager: com.frerox.toolz.widget.WidgetUpdateManager,
     private val skinRepository: com.frerox.toolz.data.skin.SkinRepository,
     private val launcherIconManager: com.frerox.toolz.data.skin.LauncherIconManager,

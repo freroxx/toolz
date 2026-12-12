@@ -18,7 +18,6 @@
 package com.frerox.toolz.ui.screens.settings
 
 import android.content.Intent
-import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -133,6 +132,7 @@ fun SettingsScreen(
 
     val hapticFeedback by viewModel.hapticFeedback.collectAsState(initial = true)
     val hapticIntensity by viewModel.hapticIntensity.collectAsState(initial = 0.5f)
+    val widgetHaptics by viewModel.widgetHaptics.collectAsState(initial = true)
     val stepCounterEnabled by viewModel.stepCounterEnabled.collectAsState(initial = true)
     val showToolzPill by viewModel.showToolzPill.collectAsState(initial = true)
     val fillThePillEnabled by viewModel.fillThePillEnabled.collectAsState(initial = false)
@@ -882,7 +882,9 @@ fun SettingsScreen(
                                         Column(modifier = Modifier.padding(top = 12.dp)) {
                                             HapticTuner(
                                                 intensity = hapticIntensity,
-                                                onIntensityChange = { viewModel.setHapticIntensity(it) }
+                                                onIntensityChange = { viewModel.setHapticIntensity(it) },
+                                                widgetHaptics = widgetHaptics,
+                                                onWidgetHapticsChange = viewModel::setWidgetHaptics
                                             )
                                         }
                                     }
@@ -2242,110 +2244,6 @@ private fun HudGroupHeader(title: String) {
         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
         modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp),
     )
-}
-
-@Composable
-fun HapticTuner(
-    intensity: Float,
-    onIntensityChange: (Float) -> Unit
-) {
-    val cs = MaterialTheme.colorScheme
-    val vibrationManager = LocalVibrationManager.current
-    var sliderValue by remember(intensity) { mutableFloatStateOf(intensity.coerceIn(0.1f, 1f)) }
-    var lastDetent by remember { mutableIntStateOf((intensity * 20f).toInt()) }
-    val noAmplitudeControl = remember(vibrationManager) {
-        vibrationManager?.hasAmplitudeControl() == false
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                stringResource(R.string.st_Haptic_Intensity),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
-            )
-            Text(
-                "${(sliderValue * 100).toInt()}%",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = cs.primary,
-            )
-        }
-
-        ExpressiveSlider(
-            value = sliderValue,
-            onValueChange = { next ->
-                sliderValue = next
-                val detent = (next * 20f).toInt()
-                if (detent != lastDetent) {
-                    lastDetent = detent
-                    // Preview the candidate value, not the persisted one.
-                    vibrationManager?.vibrateTickAt(next)
-                }
-            },
-            onValueChangeFinished = {
-                onIntensityChange(sliderValue)
-                vibrationManager?.vibrateClickAt(sliderValue)
-            },
-            valueRange = 0.1f..1f,
-            colors = SliderDefaults.colors(
-                thumbColor = cs.primary,
-                activeTrackColor = cs.primary,
-                inactiveTrackColor = cs.surfaceVariant,
-            ),
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            listOf(
-                R.string.st_Haptic_Soft to 0.2f,
-                R.string.st_Haptic_Crisp to 0.5f,
-                R.string.st_Haptic_Strong to 1.0f,
-            ).forEach { (labelRes, target) ->
-                val isSelected = kotlin.math.abs(sliderValue - target) < 0.06f
-                Surface(
-                    onClick = {
-                        sliderValue = target
-                        lastDetent = (target * 20f).toInt()
-                        onIntensityChange(target)
-                        vibrationManager?.vibrateClickAt(target)
-                    },
-                    modifier = Modifier.weight(1f).height(44.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) cs.primaryContainer else cs.surfaceContainerHigh,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSelected) cs.primary.copy(alpha = 0.45f)
-                        else cs.outlineVariant.copy(alpha = 0.2f),
-                    ),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            stringResource(labelRes),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-
-        if (noAmplitudeControl) {
-            Text(
-                stringResource(R.string.st_Settings_HapticTuner_NoAmplitude),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
-    }
 }
 
 @Preview(showBackground = true)

@@ -22,6 +22,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import com.frerox.toolz.data.dashboard.DashboardDensity
 import com.frerox.toolz.data.developer.DevToolId
+import com.frerox.toolz.util.haptics.HapticMapping
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -1098,7 +1099,10 @@ class SettingsRepository @Inject constructor(
 
     // New Flows
     val hapticFeedback: Flow<Boolean> = dataStore.data.map { it[HAPTIC_FEEDBACK] ?: true }
-    val hapticIntensity: Flow<Float> = dataStore.data.map { it[HAPTIC_INTENSITY] ?: 0.5f }
+    // Coerce on read: values persisted before clamping existed may be out of range.
+    val hapticIntensity: Flow<Float> = dataStore.data.map {
+        HapticMapping.coerceIntensity(it[HAPTIC_INTENSITY] ?: HapticMapping.DEFAULT_INTENSITY)
+    }
     val showQibla: Flow<Boolean> = dataStore.data.map { it[SHOW_QIBLA] ?: false }
 
     // Music Flows
@@ -1832,7 +1836,9 @@ class SettingsRepository @Inject constructor(
 
     // New Setters
     suspend fun setHapticFeedback(enabled: Boolean) { dataStore.edit { it[HAPTIC_FEEDBACK] = enabled } }
-    suspend fun setHapticIntensity(intensity: Float) { dataStore.edit { it[HAPTIC_INTENSITY] = intensity } }
+    suspend fun setHapticIntensity(intensity: Float) {
+        dataStore.edit { it[HAPTIC_INTENSITY] = HapticMapping.coerceIntensity(intensity) }
+    }
     suspend fun setShowQibla(enabled: Boolean) { dataStore.edit { it[SHOW_QIBLA] = enabled } }
 
     // Music Setters
