@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import com.frerox.toolz.R
 import com.frerox.toolz.data.livingframes.LivingFrame
 import com.frerox.toolz.data.livingframes.LivingFrameCorners
@@ -44,6 +46,7 @@ import com.frerox.toolz.data.livingframes.LivingFramesRepository
 import com.frerox.toolz.data.livingframes.LivingFramesStorage
 import com.frerox.toolz.widget.livingframes.LivingFramesSlideshow
 import com.frerox.toolz.widget.livingframes.LivingFramesWidgetHelper
+import com.frerox.toolz.worker.LivingFramesImportWorker
 import com.frerox.toolz.worker.LivingFramesRenderWorker
 import com.frerox.toolz.worker.LivingFramesWatchdogWorker
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -139,12 +142,20 @@ class LivingFramesViewModel @Inject constructor(
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
-    private var importJob: Job? = null
     private var retryJob: Job? = null
     private var probeJob: Job? = null
-    private var lastImport: Pair<String, suspend ((Float) -> Unit) -> LivingFrameImportResult>? = null
 
-    @Volatile private var importCancelRequested = false
+    // Imports run in LivingFramesImportWorker (survives this screen, app
+    // backgrounding and process death); the ViewModel only observes them.
+    // WorkInfo exposes no input data, so the active id + full import spec
+    // (for Retry) live in SavedStateHandle, surviving process death too.
+    private var activeImportWorkId: String? =
+        savedStateHandle.get<String>("lw_active_import_id")
+    private val handledImportIds = mutableSetOf<String>().also { set ->
+        savedStateHandle.get<String>("lw_handled_imports")
+            ?.split(',')?.mapNotNull { it.trim().takeIf { s -> s.isNotEmpty() } }
+            ?.let(set::addAll)
+    }
 
     init {
         viewModelScope.launch {
@@ -165,8 +176,9 @@ class LivingFramesViewModel @Inject constructor(
                 }
             }
         }
-        // An import notification left by a dead process would never be dismissed.
-        LivingFramesImportNotifications.cancel(context)
+        // Reattach to any import the worker already runs (screen/process
+        // death no longer loses it; WorkManager reschedules after a kill).
+        viewModelScope.launch { observeImports() }
         val widgetIds = runCatching {
             LivingFramesWidgetHelper.allWidgetIdsOrNull(context)
         }.getOrNull()
@@ -277,12 +289,23 @@ class LivingFramesViewModel @Inject constructor(
 
     // -- import -----------------------------------------------------------------------
 
-    private fun runImport(
-        label: String,
-        onAccepted: () -> Unit = {},
-        block: suspend ((Float) -> Unit) -> LivingFrameImportResult
+    /**
+     * Enqueues an import in the worker (the durable home for decoding).
+     * Returns false with a user message when an import is already running,
+     * the library is still loading, or the library failed to load.
+     */
+    private fun startImport(
+        kind: String,
+        uris: List<Uri>,
+        labelRes: Int,
+        quality: LivingFrameQuality,
+        startMs: Long = 0L,
+        lengthMs: Long = 0L,
+        targetFps: Int = 0,
+        includeAudio: Boolean = true,
+        onAccepted: () -> Unit = {}
     ): Boolean {
-        if (importJob?.isActive == true || _ui.value.import != null) {
+        if (activeImportWorkId != null || _ui.value.import != null) {
             _messages.tryEmit(context.getString(R.string.lw_already_importing))
             return false
         }
@@ -294,69 +317,209 @@ class LivingFramesViewModel @Inject constructor(
             _messages.tryEmit(context.getString(R.string.lw_library_failed))
             return false
         }
-        importJob = viewModelScope.launch {
-            LivingFramesImportCancellation.reset()
-            _ui.update { it.copy(import = ImportState(label, 0f), importHidden = false, importError = null) }
-            LivingFramesImportNotifications.start(context, label)
-            var lastNotifiedPct = -1
-            try {
-                val res = block { p ->
-                    // The notification's Cancel action cannot cancel a
-                    // coroutine directly; it raises this flag and the next
-                    // progress callback aborts through the normal cleanup path.
-                    if (LivingFramesImportCancellation.consume()) {
-                        importCancelRequested = true
-                        throw CancellationException("Import cancelled")
-                    }
-                    val progress = p.coerceIn(0f, 1f)
-                    _ui.update { s ->
-                        s.copy(import = s.import?.copy(progress = progress))
-                    }
-                    val pct = (progress * 100).toInt()
-                    if (pct / 5 != lastNotifiedPct / 5) {
-                        lastNotifiedPct = pct
-                        LivingFramesImportNotifications.update(context, label, progress)
-                    }
-                }
-                savedStateHandle["lw_selected_id"] = res.frame.id
-                _ui.update { it.copy(selectedId = res.frame.id) }
-                _messages.emit(
-                    res.note ?: context.getString(R.string.lw_import_ready, res.frame.name)
-                )
-            } catch (e: CancellationException) {
-                val wasCancelled = importCancelRequested || LivingFramesImportCancellation.peek()
-                if (wasCancelled) {
-                    _messages.tryEmit(context.getString(R.string.lw_import_cancelled))
-                }
-                throw e
-            } catch (e: Throwable) {
-                if (e is CancellationException) throw e
-                val message = when (e) {
-                    is OutOfMemoryError -> context.getString(R.string.lw_import_oom)
-                    is IllegalArgumentException, is IOException ->
-                        e.message ?: context.getString(R.string.lw_import_failed)
-                    else -> context.getString(R.string.lw_import_failed)
-                }
-                _ui.update { it.copy(importError = message) }
-            } finally {
-                importCancelRequested = false
-                LivingFramesImportCancellation.reset()
-                LivingFramesImportNotifications.cancel(context)
-                _ui.update { it.copy(import = null, importHidden = false) }
-                refreshStorage()
-            }
+        LivingFramesImportCancellation.reset()
+        val id = LivingFramesImportWorker.enqueue(
+            context, kind, uris, labelRes, quality, startMs, lengthMs, targetFps, includeAudio
+        )
+        if (id == null) {
+            _ui.update { it.copy(importError = context.getString(R.string.lw_import_failed_detail)) }
+            return false
+        }
+        activeImportWorkId = id.toString()
+        // Persist id + full spec: WorkInfo carries no input data, and both
+        // reattachment after process death and Retry need them.
+        savedStateHandle["lw_active_import_id"] = id.toString()
+        savedStateHandle["lw_imp_kind"] = kind
+        savedStateHandle["lw_imp_uris"] = uris.joinToString("\n") { it.toString() }
+        savedStateHandle["lw_imp_quality"] = quality.name
+        savedStateHandle["lw_imp_label"] = labelRes
+        savedStateHandle["lw_imp_start"] = startMs
+        savedStateHandle["lw_imp_len"] = lengthMs
+        savedStateHandle["lw_imp_fps"] = targetFps
+        savedStateHandle["lw_imp_audio"] = includeAudio
+        // Indeterminate (null progress) until the worker reports its first
+        // frame: a hard 0% reads as stuck.
+        _ui.update {
+            it.copy(
+                import = ImportState(context.getString(labelRes), null),
+                importHidden = false,
+                importError = null
+            )
         }
         onAccepted()
-        lastImport = label to block
         return true
+    }
+
+    /** Records a terminal WorkInfo id once (survives process death via SavedStateHandle). */
+    private fun markImportHandled(workId: String): Boolean {
+        if (!handledImportIds.add(workId)) return false
+        val trimmed = handledImportIds.toList().takeLast(8)
+        handledImportIds.clear()
+        handledImportIds.addAll(trimmed)
+        savedStateHandle["lw_handled_imports"] = trimmed.joinToString(",")
+        return true
+    }
+
+    private fun mapImportError(info: WorkInfo): String {
+        val kind = info.outputData.getString(LivingFramesImportWorker.KEY_ERROR_KIND)
+        return when (kind) {
+            LivingFramesImportWorker.ERROR_OOM ->
+                context.getString(R.string.lw_import_oom)
+            LivingFramesImportWorker.ERROR_SOURCE_GONE ->
+                context.getString(R.string.lw_import_source_gone)
+            else -> {
+                val msg = info.outputData.getString(LivingFramesImportWorker.KEY_ERROR)
+                    ?.takeIf { it.isNotBlank() }
+                // Localized importer strings pass through; anything that
+                // looks like framework/native text collapses to the one
+                // clear sentence (the worker logs the raw cause).
+                val technical = msg == null || msg.length > 160 ||
+                    listOf("android.", "java.", "Codec", "Decoder", "Partial").any {
+                        msg.contains(it, ignoreCase = true)
+                    }
+                if (technical) {
+                    context.getString(R.string.lw_import_failed_detail)
+                } else {
+                    msg
+                }
+            }
+        }
+    }
+
+    /**
+     * Mirrors the worker's state into the UI. WorkInfo carries no input
+     * data, so the current import is identified by the persisted active
+     * id (falling back to any running work, then any unhandled terminal
+     * work); terminal outcomes are announced exactly once per work id.
+     */
+    private suspend fun observeImports() {
+        runCatching {
+            WorkManager.getInstance(context)
+                .getWorkInfosByTagFlow(LivingFramesImportWorker.TAG_IMPORT)
+                .collect { infos ->
+                    fun clearActive(idStr: String) {
+                        if (activeImportWorkId == idStr) activeImportWorkId = null
+                        if (savedStateHandle.get<String>("lw_active_import_id") == idStr) {
+                            savedStateHandle["lw_active_import_id"] = null
+                        }
+                    }
+                    val byId = infos.associateBy { it.id.toString() }
+                    val current = activeImportWorkId?.let { byId[it] }
+                        ?: infos.firstOrNull {
+                            it.state == WorkInfo.State.ENQUEUED ||
+                                it.state == WorkInfo.State.RUNNING ||
+                                it.state == WorkInfo.State.BLOCKED
+                        }
+                        ?: infos.firstOrNull {
+                            it.state.isFinished && it.id.toString() !in handledImportIds
+                        }
+                    if (current == null) {
+                        // Nothing tracked or running: forget a stale active
+                        // id (its WorkInfo was pruned or never existed).
+                        activeImportWorkId = null
+                        savedStateHandle["lw_active_import_id"] = null
+                        _ui.update { it.copy(import = null) }
+                        return@collect
+                    }
+                    val idStr = current.id.toString()
+                    when (current.state) {
+                        WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED -> {
+                            if (activeImportWorkId != idStr) {
+                                activeImportWorkId = idStr
+                                savedStateHandle["lw_active_import_id"] = idStr
+                                _ui.update { it.copy(importHidden = false, importError = null) }
+                            }
+                            val specLabel = savedStateHandle.get<Int>("lw_imp_label")
+                            val labelRes = if (idStr == activeImportWorkId && specLabel != null) {
+                                specLabel
+                            } else {
+                                R.string.lw_notification_title
+                            }
+                            val p = current.progress.getFloat(
+                                LivingFramesImportWorker.KEY_PROGRESS, -1f
+                            )
+                            _ui.update {
+                                it.copy(
+                                    import = ImportState(
+                                        context.getString(labelRes),
+                                        if (p < 0f) null else p.coerceIn(0f, 1f)
+                                    )
+                                )
+                            }
+                        }
+                        WorkInfo.State.SUCCEEDED -> {
+                            clearActive(idStr)
+                            _ui.update { it.copy(import = null, importHidden = false) }
+                            if (markImportHandled(idStr)) {
+                                val frameId = current.outputData.getString(
+                                    LivingFramesImportWorker.KEY_FRAME_ID
+                                )
+                                val name = current.outputData.getString(
+                                    LivingFramesImportWorker.KEY_FRAME_NAME
+                                ).orEmpty()
+                                if (frameId != null) {
+                                    savedStateHandle["lw_selected_id"] = frameId
+                                    _ui.update { it.copy(selectedId = frameId) }
+                                }
+                                val note = current.outputData.getString(
+                                    LivingFramesImportWorker.KEY_NOTE
+                                )
+                                _messages.emit(
+                                    note ?: context.getString(R.string.lw_import_ready, name)
+                                )
+                                refreshStorage()
+                            }
+                        }
+                        WorkInfo.State.FAILED -> {
+                            clearActive(idStr)
+                            _ui.update { it.copy(import = null, importHidden = false) }
+                            if (markImportHandled(idStr)) {
+                                _ui.update { it.copy(importError = mapImportError(current)) }
+                                refreshStorage()
+                            }
+                        }
+                        WorkInfo.State.CANCELLED -> {
+                            clearActive(idStr)
+                            _ui.update { it.copy(import = null, importHidden = false) }
+                            if (markImportHandled(idStr)) {
+                                _messages.tryEmit(context.getString(R.string.lw_import_cancelled))
+                            }
+                        }
+                    }
+                }
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            android.util.Log.w("LivingFramesVM", "Import observation stopped", e)
+        }
     }
 
     fun clearImportError() = _ui.update { it.copy(importError = null) }
 
     fun retryImport() {
-        val last = lastImport ?: return
-        if (importJob?.isActive == true || _ui.value.import != null) return
-        runImport(last.first, block = last.second)
+        if (activeImportWorkId != null || _ui.value.import != null) return
+        // The spec persisted at enqueue time (survives process death, unlike
+        // the old in-memory lambda): rebuild the same import from it.
+        val kind = savedStateHandle.get<String>("lw_imp_kind") ?: return
+        val uris = savedStateHandle.get<String>("lw_imp_uris")
+            ?.split('\n')
+            ?.mapNotNull { it.trim().takeIf { s -> s.isNotEmpty() } }
+            ?.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
+            ?: return
+        if (uris.isEmpty()) return
+        val quality = runCatching {
+            LivingFrameQuality.valueOf(savedStateHandle.get<String>("lw_imp_quality").orEmpty())
+        }.getOrDefault(_ui.value.importQuality)
+        startImport(
+            kind = kind,
+            uris = uris,
+            labelRes = savedStateHandle.get<Int>("lw_imp_label")
+                ?: R.string.lw_notification_title,
+            quality = quality,
+            startMs = savedStateHandle.get<Long>("lw_imp_start") ?: 0L,
+            lengthMs = savedStateHandle.get<Long>("lw_imp_len") ?: 0L,
+            targetFps = savedStateHandle.get<Int>("lw_imp_fps") ?: 0,
+            includeAudio = savedStateHandle.get<Boolean>("lw_imp_audio") ?: true
+        )
     }
 
     fun hideImport() = _ui.update { it.copy(importHidden = true) }
@@ -364,9 +527,7 @@ class LivingFramesViewModel @Inject constructor(
     fun showImport() = _ui.update { it.copy(importHidden = false) }
 
     fun cancelImport() {
-        importCancelRequested = true
-        LivingFramesImportCancellation.request()
-        importJob?.cancel()
+        LivingFramesImportWorker.cancel(context)
     }
 
     fun setImportQuality(quality: LivingFrameQuality) {
@@ -375,28 +536,28 @@ class LivingFramesViewModel @Inject constructor(
     }
 
     fun importGif(uri: Uri) {
-        val quality = _ui.value.importQuality
-        runImport(context.getString(R.string.lw_import_reading_gif)) { p ->
-            importer.importGif(uri, quality, p)
-        }
+        startImport(
+            LivingFramesImportWorker.KIND_GIF, listOf(uri),
+            R.string.lw_import_reading_gif, _ui.value.importQuality
+        )
     }
 
     fun importPhoto(uri: Uri) {
-        val quality = _ui.value.importQuality
-        runImport(context.getString(R.string.lw_import_adding_photo)) { p ->
-            importer.importPhoto(uri, quality, p)
-        }
+        startImport(
+            LivingFramesImportWorker.KIND_PHOTO, listOf(uri),
+            R.string.lw_import_adding_photo, _ui.value.importQuality
+        )
     }
 
     fun importSlideshow(uris: List<Uri>) {
-        val quality = _ui.value.importQuality
-        runImport(context.getString(R.string.lw_import_adding_photos)) { p ->
-            importer.importSlideshow(uris, quality, p)
-        }
+        startImport(
+            LivingFramesImportWorker.KIND_SLIDESHOW, uris,
+            R.string.lw_import_adding_photos, _ui.value.importQuality
+        )
     }
 
     fun onVideoPicked(uri: Uri) {
-        if (importJob?.isActive == true || _ui.value.import != null) {
+        if (activeImportWorkId != null || _ui.value.import != null) {
             _messages.tryEmit(context.getString(R.string.lw_already_importing))
             return
         }
@@ -442,12 +603,17 @@ class LivingFramesViewModel @Inject constructor(
         includeAudio: Boolean = true
     ) {
         val pv = _ui.value.pendingVideo ?: return
-        runImport(
-            context.getString(R.string.lw_import_decoding_video),
+        startImport(
+            kind = LivingFramesImportWorker.KIND_VIDEO,
+            uris = listOf(pv.uri),
+            labelRes = R.string.lw_import_decoding_video,
+            quality = quality,
+            startMs = startMs,
+            lengthMs = lengthMs,
+            targetFps = fps,
+            includeAudio = includeAudio,
             onAccepted = { _ui.update { it.copy(pendingVideo = null) } }
-        ) { p ->
-            importer.importVideo(pv.uri, startMs, lengthMs, quality, fps, includeAudio = includeAudio, onProgress = p)
-        }
+        )
     }
 
     suspend fun videoThumb(uri: Uri, atMs: Long): ImageBitmap? =

@@ -21,16 +21,18 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.frerox.toolz.ui.screens.livingframes.LivingFramesImportCancellation
+import com.frerox.toolz.worker.LivingFramesImportWorker
 
 /**
- * Notification "Cancel" action. The import is a ViewModel coroutine, so this
- * only raises a flag; the per-frame progress callback observes it and cancels
- * the job, which runs the importer's cleanup path.
+ * Notification "Cancel" action. Imports run in
+ * [LivingFramesImportWorker], so cancel the unique work by tag (works even
+ * if this process was restarted) and raise the in-process flag as a
+ * belt-and-braces signal for the worker's progress loop.
  */
 class LivingFramesImportCancelReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_CANCEL) return
-        LivingFramesImportCancellation.request()
+        LivingFramesImportWorker.cancel(context)
     }
 
     companion object {

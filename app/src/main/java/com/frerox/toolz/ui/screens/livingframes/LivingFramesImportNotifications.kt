@@ -17,14 +17,9 @@
 
 package com.frerox.toolz.ui.screens.livingframes
 
-import android.Manifest
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import com.frerox.toolz.MainActivity
 import com.frerox.toolz.R
 import com.frerox.toolz.ui.navigation.Screen
@@ -66,18 +61,7 @@ object LivingFramesImportCancellation {
  */
 object LivingFramesImportNotifications {
 
-    private fun canNotify(context: Context): Boolean = try {
-        val permission = Build.VERSION.SDK_INT < 33 ||
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-        permission && NotificationManagerCompat.from(context).areNotificationsEnabled()
-    } catch (_: Exception) {
-        false
-    }
-
-    private fun contentIntent(context: Context): PendingIntent =
+    fun contentIntent(context: Context): PendingIntent =
         PendingIntent.getActivity(
             context,
             0x1F1,
@@ -98,44 +82,29 @@ object LivingFramesImportNotifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-    fun start(context: Context, label: String) {
+    /**
+     * The ongoing progress notification (content intent + Cancel action)
+     * for the import worker's foreground service.
+     */
+    fun progressNotification(context: Context, label: String, pct: Int): android.app.Notification {
         try {
             NotificationHelper.createAllChannels(context)
         } catch (_: Exception) {
         }
-        update(context, label, 0f)
-    }
-
-    fun update(context: Context, label: String, progress: Float) {
-        if (!canNotify(context)) return
-        try {
-            val pct = (progress.coerceIn(0f, 1f) * 100).toInt()
-            val notification = NotificationHelper.progressBuilder(
-                context,
-                NotificationHelper.CHANNEL_LIVING_FRAMES_IMPORT,
-                context.getString(R.string.lw_notification_title),
-                label,
-                pct
+        return NotificationHelper.progressBuilder(
+            context,
+            NotificationHelper.CHANNEL_LIVING_FRAMES_IMPORT,
+            context.getString(R.string.lw_notification_title),
+            label,
+            pct.coerceIn(0, 100)
+        )
+            .setOngoing(true)
+            .setContentIntent(contentIntent(context))
+            .addAction(
+                0,
+                context.getString(R.string.lw_notification_cancel),
+                cancelIntent(context)
             )
-                .setOngoing(true)
-                .setContentIntent(contentIntent(context))
-                .addAction(
-                    0,
-                    context.getString(R.string.lw_notification_cancel),
-                    cancelIntent(context)
-                )
-                .build()
-            NotificationManagerCompat.from(context)
-                .notify(NotificationHelper.ID_LIVING_FRAMES_IMPORT, notification)
-        } catch (_: Exception) {
-        }
-    }
-
-    fun cancel(context: Context) {
-        try {
-            NotificationManagerCompat.from(context)
-                .cancel(NotificationHelper.ID_LIVING_FRAMES_IMPORT)
-        } catch (_: Exception) {
-        }
+            .build()
     }
 }

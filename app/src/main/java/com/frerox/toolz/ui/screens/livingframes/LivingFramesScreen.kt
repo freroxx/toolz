@@ -310,13 +310,18 @@ fun LivingWidgetsScreen(
     LaunchedEffect(ui.importError) {
         val error = ui.importError
         if (error != null) {
+            // Persistent until acted on: a timed-out error used to vanish
+            // with no way back to Retry.
             val result = snackbar.showSnackbar(
                 message = error,
                 actionLabel = context.getString(R.string.lw_import_retry),
-                duration = SnackbarDuration.Long
+                duration = SnackbarDuration.Indefinite
             )
-            if (result == SnackbarResult.ActionPerformed) viewModel.retryImport()
-            viewModel.clearImportError()
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.retryImport()
+            } else {
+                viewModel.clearImportError()
+            }
         }
     }
 
@@ -342,6 +347,14 @@ fun LivingWidgetsScreen(
 
     fun pick(source: Source) {
         showSources = false
+        // Don't let the user pick media that will only be rejected: an
+        // import (or a video probe) is already running.
+        if (ui.import != null || ui.probingVideo) {
+            scope.launch {
+                snackbar.showSnackbar(context.getString(R.string.lw_already_importing))
+            }
+            return
+        }
         when (source) {
             Source.GIF -> gifPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             Source.VIDEO -> videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
@@ -378,16 +391,24 @@ fun LivingWidgetsScreen(
                 },
                 content = {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "${((imp.progress ?: 0f) * 100).roundToInt()}%",
-                                style = MaterialTheme.typography.titleMedium
-                            )
+                        // Null progress = worker hasn't reported a frame
+                        // yet: indeterminate, not a stuck-looking 0%.
+                        imp.progress?.let { p ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "${(p * 100).roundToInt()}%",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                            }
                         }
-                        LinearProgressIndicator(
-                            progress = { imp.progress ?: 0f },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        if (imp.progress != null) {
+                            LinearProgressIndicator(
+                                progress = { imp.progress ?: 0f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
                         Text(
                             stringResource(R.string.lw_import_keep_using),
                             style = MaterialTheme.typography.bodySmall,
@@ -642,7 +663,11 @@ fun LivingWidgetsScreen(
                 subtitle = stringResource(R.string.lw_subtitle),
                 navigationIcon = {
                     IconButton(
-                        onClick = { onBack() },
+                        // Same leave flow as system Back: the toolbar arrow
+                        // must not bypass the "keep importing?" choice.
+                        onClick = {
+                            if (ui.import != null) showLeaveDialog = true else onBack()
+                        },
                         modifier = Modifier
                             .padding(8.dp)
                             .clip(SmallExpressiveShape)
@@ -964,15 +989,21 @@ private fun ImportProgressCard(
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
-                Text(
-                    "${((state.progress ?: 0f) * 100).roundToInt()}%",
-                    style = MaterialTheme.typography.titleSmall
-                )
+                state.progress?.let { p ->
+                    Text(
+                        "${(p * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                }
             }
-            LinearProgressIndicator(
-                progress = { state.progress ?: 0f },
-                modifier = Modifier.fillMaxWidth()
-            )
+            if (state.progress != null) {
+                LinearProgressIndicator(
+                    progress = { state.progress ?: 0f },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.lw_cancel)) }
                 Spacer(Modifier.width(8.dp))
@@ -1127,12 +1158,17 @@ private fun StageSection(
                                     prepared = false
                                     runCatching { errMp.release() }
                                     if (player === errMp) onPlayerChange(null)
+                                    // Broken audio must stop here: leaving
+                                    // soundOn set recreated a player every
+                                    // tick and looped the failure forever.
+                                    soundOn = false
                                     return true
                                 }
                             })
                         }
                     } catch (t: Throwable) {
                         runCatching { mpRef?.release() }
+                        soundOn = false
                         null
                     }
                 }
@@ -1144,6 +1180,7 @@ private fun StageSection(
                     } catch (t: Throwable) {
                         runCatching { created.release() }
                         onPlayerChange(null)
+                        soundOn = false
                     }
                 }
             } else if (prepared) {

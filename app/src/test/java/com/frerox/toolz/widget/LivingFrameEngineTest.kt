@@ -1008,6 +1008,18 @@ class LivingFrameEngineTest {
     }
 
     @Test
+    fun meanAbsDiff_detectsRealChangeAndIgnoresIdentical() {
+        val a = IntArray(64) { 100 }
+        assertEquals(0, LivingFrameEngine.meanAbsDiff(a, a.copyOf()))
+        val moved = a.copyOf().also { it[10] = 200; it[20] = 0 }
+        // 2 of 64 cells change by 100 -> mean 200/64 = 3 (consecutive threshold)
+        assertEquals(3, LivingFrameEngine.meanAbsDiff(a, moved))
+        val faded = IntArray(64) { 60 }
+        assertEquals(40, LivingFrameEngine.meanAbsDiff(a, faded))
+        assertEquals(0, LivingFrameEngine.meanAbsDiff(intArrayOf(), a))
+    }
+
+    @Test
     fun layoutParity_everyStepHasStaticAndStreamFlipper() {
         val roots = listOf(
             java.io.File("src/main/res/layout"),
