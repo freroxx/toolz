@@ -17,7 +17,12 @@ import java.net.URI
  * Completely replaces external favicon proxy dependencies (such as DuckDuckGo).
  */
 object FaviconResolver {
-    private val iconCache = LruCache<String, Bitmap>(100)
+    // Size-bounded (KB), not count-bounded: 100 unscaled 512px icons could
+    // otherwise pin roughly 100MB.
+    private val iconCache = object : LruCache<String, Bitmap>(2 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            (value.byteCount / 1024).coerceAtLeast(1)
+    }
 
     fun cacheIcon(url: String, icon: Bitmap) {
         val host = extractHost(url)

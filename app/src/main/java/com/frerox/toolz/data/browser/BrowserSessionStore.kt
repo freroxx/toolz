@@ -33,7 +33,15 @@ class BrowserSessionStore @Inject constructor(@ApplicationContext context: Conte
     fun restoreActiveTabId(): String? = prefs.getString("active", null)
 
     fun save(tabs: List<TabEntry>, activeTabId: String?) {
-        val storedTabs = tabs.filterNot { it.isPrivate || it.url.equals("about:blank", ignoreCase = true) }.takeLast(30)
+        // Keep the 30 most recently *accessed* tabs (not last-created), then
+        // store them in creation order. The persisted active id must point at
+        // a tab that survives the filter, or restore silently picks another.
+        val eligible = tabs.filterNot { it.isPrivate || it.url.equals("about:blank", ignoreCase = true) }
+        val storedTabs = eligible.sortedBy { it.lastAccessed }.takeLast(30).sortedBy { it.createdAt }
+        val storedActive = when {
+            storedTabs.any { it.id == activeTabId } -> activeTabId
+            else -> storedTabs.maxByOrNull { it.lastAccessed }?.id
+        }
         val array = JSONArray()
         storedTabs.forEach { tab ->
             array.put(JSONObject().apply {
@@ -42,7 +50,7 @@ class BrowserSessionStore @Inject constructor(@ApplicationContext context: Conte
                 put("desktop", tab.isDesktopMode); put("created", tab.createdAt); put("accessed", tab.lastAccessed)
             })
         }
-        prefs.edit().putString("tabs", array.toString()).putString("active", activeTabId).apply()
+        prefs.edit().putString("tabs", array.toString()).putString("active", storedActive).apply()
     }
 
     fun clear() = prefs.edit().clear().apply()

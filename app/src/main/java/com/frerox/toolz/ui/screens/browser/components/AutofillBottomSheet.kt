@@ -56,6 +56,7 @@ fun AutofillBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
                 .navigationBarsPadding()
                 .padding(bottom = 32.dp)
         ) {

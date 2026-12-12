@@ -113,24 +113,54 @@ class WebViewViewModel @Inject constructor(
         cleanOrphanPreviews()
     }
 
+    /**
+     * Brings the requested [url] into the tab set exactly once: switches to an
+     * existing tab already showing it, retargets a blank start tab, or creates
+     * one new tab. Re-entering the browser with the same link never piles up
+     * duplicate tabs (the old unconditional addTab did).
+     */
     fun ensureTabExists(url: String) {
-        if (url.equals("about:blank", ignoreCase = true)) return
-        val active = tabManager.activeTabId.value?.let { id -> tabManager.tabs.value.find { it.id == id } }
-        if (active?.url == url) return
-        if (tabManager.tabs.value.isEmpty() || url.isNotBlank()) {
-            tabManager.addTab(url)
+        if (url.isBlank() || url.equals("about:blank", ignoreCase = true)) return
+        val tabs = tabManager.tabs.value
+        tabs.firstOrNull { it.url == url }?.let { existing ->
+            if (tabManager.activeTabId.value != existing.id) tabManager.switchTab(existing.id)
+            return
+        }
+        val active = tabManager.activeTabId.value?.let { id -> tabs.find { it.id == id } }
+        when {
+            tabs.isEmpty() -> tabManager.addTab(url)
+            active != null && active.url.equals("about:blank", ignoreCase = true) ->
+                tabManager.updateTab(active.id, url = url)
+            active?.url != url -> tabManager.addTab(url)
         }
     }
+
+    /** Points the active tab at [url] directly, including the internal start page. */
+    fun navigateActiveTab(url: String) {
+        val activeId = tabManager.activeTabId.value ?: run {
+            tabManager.addTab(url)
+            return
+        }
+        tabManager.updateTab(activeId, url = url)
+    }
+
+    private var lastAutofillHost: String? = null
+    private var lastAutofillAtMs: Long = 0L
 
     fun findAutofillSuggestions(url: String, force: Boolean = false) {
         viewModelScope.launch {
             if (!settingsRepository.searchAutofillEnabled.first()) return@launch
             val host = try { java.net.URI(url).host } catch (_: Exception) { null } ?: return@launch
+            // MutationObserver-driven detection can fire in bursts; coalesce
+            // identical-host lookups inside 500ms into one DAO round-trip.
+            val nowMs = System.currentTimeMillis()
+            if (host == lastAutofillHost && nowMs - lastAutofillAtMs < 500) return@launch
+            lastAutofillHost = host
+            lastAutofillAtMs = nowMs
             val normHost = if (host.startsWith("www.")) host.substring(4) else host
-            // REWRITE: remove URL keyword gate — trust JS detection force flag; if force==false we still query when DOM reports password fields.
-            // Only skip when not forced and host empty — otherwise show candidates (fixes "isAuthPage false" bug where login forms on non-login URLs never surface)
-            val shouldQuery = force || url.contains("login", true) || url.contains("signin", true) || url.contains("auth", true) || true // always query when JS says true, otherwise still try matching
-            if (!shouldQuery) { _autofillSuggestions.value = emptyList(); return@launch }
+            // Callers only invoke this after JS detected credential fields on
+            // the page, so there is no URL-keyword gate here: login forms live
+            // on arbitrary URLs. [force] is kept for call-site clarity.
             // Use precise matcher via DAO — fallback to LIKE for compat but de-duplicate with registrable domain walk
             val exactMatch = passwordDao.getPasswordsByDomain(host)
             val baseMatch = if (normHost != host) passwordDao.getPasswordsByDomain(normHost) else emptyList()
@@ -168,53 +198,37 @@ class WebViewViewModel @Inject constructor(
         _manualPasswords.value = emptyList()
     }
 
+    /**
+     * Every credential reveal prompts biometrics. The old 5-minute shared
+     * cooldown meant one unlock exposed every site's passwords for five
+     * minutes with no further prompt.
+     */
     fun verifyBiometric(activity: AppCompatActivity, onSuccess: () -> Unit) {
-        viewModelScope.launch {
-            val lastVerification = settingsRepository.lastBiometricVerificationTime.first()
-            val now = System.currentTimeMillis()
-            val cooldown = 5 * 60 * 1000L
-
-            if (now - lastVerification > cooldown) {
-                BiometricPromptUtils.showBiometricPrompt(
-                    activity = activity,
-                    onSuccess = {
-                        viewModelScope.launch {
-                            settingsRepository.setLastBiometricVerificationTime(now)
-                            onSuccess()
-                        }
-                    }
-                )
-            } else {
+        BiometricPromptUtils.showBiometricPrompt(
+            activity = activity,
+            onSuccess = {
+                viewModelScope.launch {
+                    settingsRepository.setLastBiometricVerificationTime(System.currentTimeMillis())
+                }
                 onSuccess()
             }
-        }
+        )
     }
 
     fun onCredentialSelected(activity: AppCompatActivity, password: PasswordEntity, onCredentials: (String, String) -> Unit) {
-        viewModelScope.launch {
-            val lastVerification = settingsRepository.lastBiometricVerificationTime.first()
-            val now = System.currentTimeMillis()
-            val cooldown = 5 * 60 * 1000L // 5 minutes
-            suspend fun doFill(){
-                try{ passwordDao.updateLastUsed(password.id, now) }catch(_:Exception){}
-                onCredentials(password.username, password.password)
-                _autofillSuccess.value = true
-                _autofillSuggestions.value = emptyList()
+        BiometricPromptUtils.showBiometricPrompt(
+            activity = activity,
+            onSuccess = {
+                viewModelScope.launch {
+                    val now = System.currentTimeMillis()
+                    settingsRepository.setLastBiometricVerificationTime(now)
+                    try { passwordDao.updateLastUsed(password.id, now) } catch (_: Exception) {}
+                    onCredentials(password.username, password.password)
+                    _autofillSuccess.value = true
+                    _autofillSuggestions.value = emptyList()
+                }
             }
-            if (now - lastVerification > cooldown) {
-                BiometricPromptUtils.showBiometricPrompt(
-                    activity = activity,
-                    onSuccess = {
-                        viewModelScope.launch {
-                            settingsRepository.setLastBiometricVerificationTime(now)
-                            doFill()
-                        }
-                    }
-                )
-            } else {
-                doFill()
-            }
-        }
+        )
     }
 
     fun updateTab(url: String? = null, title: String? = null, faviconUrl: String? = null, previewPath: String? = null, isDesktopMode: Boolean? = null) {
@@ -259,7 +273,14 @@ class WebViewViewModel @Inject constructor(
     }
 
     fun saveTabPreview(tabId: String, bitmap: Bitmap) {
-        viewModelScope.launch {
+        // Private tabs never persist screenshots, and JPEG work stays off the
+        // main thread (it previously ran in viewModelScope's Main dispatcher).
+        val isPrivate = tabManager.tabs.value.find { it.id == tabId }?.isPrivate == true
+        if (isPrivate) {
+            bitmap.recycle()
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
             try {
                 val previewDir = File(application.cacheDir, "tab_previews")
                 if (!previewDir.exists()) previewDir.mkdirs()
@@ -323,6 +344,7 @@ class WebViewViewModel @Inject constructor(
             onResolved(BrowserAddressResolver.resolve(
                 raw = input,
                 engine = settingsRepository.searchEngine.first(),
+                customUrlTemplate = settingsRepository.searchCustomEngineUrl.first(),
             ))
         }
     }
@@ -395,8 +417,8 @@ class WebViewViewModel @Inject constructor(
         }
     }
 
-    fun startDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
-        downloadManager.startDownload(url, userAgent, contentDisposition, mimeType)
+    fun startDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?, isPrivate: Boolean = false) {
+        downloadManager.startDownload(url, userAgent, contentDisposition, mimeType, isPrivate)
     }
 
     fun refreshDownloads() {

@@ -17,9 +17,15 @@
 
 package com.frerox.toolz.data.browser
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -75,19 +81,36 @@ class TabManager @Inject constructor(
         }
     }
 
+    private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var pendingPersist: Job? = null
+
     fun updateTab(tabId: String, url: String? = null, title: String? = null, faviconUrl: String? = null, previewPath: String? = null, isDesktopMode: Boolean? = null) {
+        var changed = false
         _tabs.value = _tabs.value.map {
             if (it.id == tabId) {
-                it.copy(
+                val updated = it.copy(
                     url = url ?: it.url,
                     title = title ?: it.title,
                     faviconUrl = faviconUrl ?: it.faviconUrl,
                     previewPath = previewPath ?: it.previewPath,
                     isDesktopMode = isDesktopMode ?: it.isDesktopMode
                 )
+                if (updated != it) changed = true
+                updated
             } else it
         }
-        persist()
+        // Title/URL writes fire repeatedly on SPA-heavy pages. No-op writes
+        // skip entirely; real changes persist conflated on IO after 300ms
+        // instead of re-serializing the whole session on the main thread.
+        if (changed) persistDebounced()
+    }
+
+    private fun persistDebounced() {
+        pendingPersist?.cancel()
+        pendingPersist = persistScope.launch {
+            delay(300)
+            persist()
+        }
     }
 
     fun removeTabs(tabIds: Set<String>) {

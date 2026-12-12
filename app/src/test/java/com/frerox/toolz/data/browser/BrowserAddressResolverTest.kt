@@ -55,6 +55,35 @@ class BrowserAddressResolverTest {
     }
 
     @Test
+    fun `custom engine template wins over the built-in engines`() {
+        assertEquals(
+            "https://search.example.org/find?q=privacy+browser",
+            BrowserAddressResolver.resolve(
+                "privacy browser", "YAHOO",
+                customUrlTemplate = "https://search.example.org/find?q=%s",
+            ),
+        )
+        assertEquals(
+            "https://search.example.org/find?q=privacy+browser",
+            BrowserAddressResolver.resolve(
+                "privacy browser", "CUSTOM",
+                customUrlTemplate = "https://search.example.org/find?q={query}",
+            ),
+        )
+    }
+
+    @Test
+    fun `custom template without placeholder gets the query appended`() {
+        assertEquals(
+            "https://search.example.org/find?q=privacy+browser",
+            BrowserAddressResolver.resolve(
+                "privacy browser", "CUSTOM",
+                customUrlTemplate = "https://search.example.org/find?q=",
+            ),
+        )
+    }
+
+    @Test
     fun `legacy engines fallback to Meta without DDG`() {
         val resolved = BrowserAddressResolver.resolve("test query", "DUCKDUCKGO")
         assertTrue(resolved.contains("yahoo.com") || resolved.contains("qwant.com") || resolved.contains("bing.com"))

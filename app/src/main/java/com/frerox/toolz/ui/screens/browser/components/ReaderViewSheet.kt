@@ -42,7 +42,11 @@ import com.frerox.toolz.ui.components.MarkdownContent
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReaderViewSheet(article: BrowserReaderArticle, onDismiss: () -> Unit) {
+fun ReaderViewSheet(
+    article: BrowserReaderArticle,
+    onDismiss: () -> Unit,
+    onLinkClick: (String) -> Unit = {},
+) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val markdown = article.markdown.ifBlank { article.text }
@@ -73,18 +77,21 @@ fun ReaderViewSheet(article: BrowserReaderArticle, onDismiss: () -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         IconButton(onClick = {
                             clipboard.setText(AnnotatedString(markdown))
+                            android.widget.Toast
+                                .makeText(context, "Article copied", android.widget.Toast.LENGTH_SHORT)
+                                .show()
                         }) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy article text", modifier = Modifier.size(20.dp))
                         }
                         IconButton(onClick = {
                             val send = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_SUBJECT, article.title)
-                                putExtra(Intent.EXTRA_TEXT, "${article.title}\n\n$markdown\n\n— ${article.source}")
+                                putExtra(Intent.EXTRA_TEXT, "${article.title}\n\n$markdown\n\nSource: ${article.source}")
                             }
                             context.startActivity(Intent.createChooser(send, "Share article"))
                         }) {
-                            Icon(Icons.Rounded.Share, contentDescription = "Share", modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.Share, contentDescription = "Share article", modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -100,9 +107,7 @@ fun ReaderViewSheet(article: BrowserReaderArticle, onDismiss: () -> Unit) {
                     markdown = markdown,
                     baseFontSize = 16.sp,
                     textColor = MaterialTheme.colorScheme.onSurface,
-                    onLinkClick = { url ->
-                        // Links handled within markdown, could open externally
-                    }
+                    onLinkClick = onLinkClick,
                 )
             }
         }

@@ -81,13 +81,18 @@ open class AdBlockWebViewClient(
     private fun intercept(url: String): WebResourceResponse? {
         if (url.isBlank() || url.startsWith("data:") || url.startsWith("blob:")) return null
 
+        // Fast path first: with both toggles off, skip the full-URL lowercase,
+        // URI parse, and pattern scans for every subresource on the page.
+        val mainOn = adBlockEnabled()
+        val scriptOn = AdBlockList.isAdScriptBlockingEnabled
+        if (!mainOn && !scriptOn) return null
+
         // Independent toggles: main blocker guards domain/pattern/path, script toggle guards script paths
-        val isMainBlocked = AdBlockList.isMainBlocked(url)
-        val isScriptBlocked = AdBlockList.isAdScriptBlockingEnabled && AdBlockList.isAdScriptUrl(url)
-        val shouldBlock = (adBlockEnabled() && isMainBlocked) || isScriptBlocked
+        val isMainBlocked = mainOn && AdBlockList.isMainBlocked(url)
+        val isScriptBlocked = scriptOn && AdBlockList.isAdScriptUrl(url)
+        val shouldBlock = isMainBlocked || isScriptBlocked
 
         if (shouldBlock) {
-            android.util.Log.d("AdBlock", "Blocked: $url")
             onBlockedRequest()
             return WebResourceResponse("text/plain", "UTF-8", 404, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
         }
@@ -119,109 +124,15 @@ open class AdBlockWebViewClient(
      */
     private fun injectCosmeticFilter(view: WebView?) {
         view ?: return
-        val js = """
-(function() {
-  if (window.__adblockInjected) return;
-  window.__adblockInjected = true;
-
-  var ID_PATTERNS = [
-    'google_ads_', 'google_ad', 'div-gpt-ad', 'dfp-ad-', 'gpt-ad', 'ad-', '-ad-',
-    '_ad_', 'ad_', '_ads', '-ads', 'ads-', 'adsense', 'adv-', '-adv', 'adbox',
-    'advert', 'banner-ad', 'banner_ad', 'adbanner', 'ad-slot', 'ad_slot',
-    'adzone', 'ad-unit', 'adunit', 'taboola-', 'outbrain-', 'rc-widget',
-    'mgid-', 'revcontent', 'onetrust-banner', 'onetrust-consent',
-    'cybotcookiebot', 'cookie-law-info', 'qc-cmp2'
-  ];
-  var CLASS_PATTERNS = [
-    'adsbygoogle', 'ad-container', 'ad-wrapper', 'ad-banner', 'ad-slot', 'ad_slot',
-    'advertisement', 'advert-', '-advert', 'banner-ad', 'banner_ad', 'adbanner',
-    'sponsored-post', 'sponsored-ad', 'sponsored-', 'native-ad', 'ad-box', 'adbox',
-    'ad-unit', 'adunit', 'ad-zone', 'adzone', 'ad-label', 'ad-frame', 'adiframe',
-    'taboola', 'OUTBRAIN', 'outbrain', 'trc_rbox', 'revcontent', 'mgid',
-    'google-ad', 'googlead', 'dfp-', 'gpt-', 'ad-placeholder', 'adspace',
-    'ad-sticky', 'sticky-ad', 'floating-ad', 'interstitial-ad', 'preroll',
-    'promo-box', 'promobox', 'commercial-unit'
-  ];
-  var SAFE_TAGS = { body:1, html:1, head:1, main:1, article:1, header:1, nav:1, section:1, form:1 };
-
-  function looksLikeAd(attr) {
-    if (!attr) return false;
-    var a = attr.toLowerCase();
-    for (var i = 0; i < ID_PATTERNS.length; i++) if (a.indexOf(ID_PATTERNS[i]) !== -1) return true;
-    return false;
-  }
-  function looksLikeAdClass(cls) {
-    if (!cls) return false;
-    var parts = cls.toLowerCase().split(/\s+/);
-    for (var p = 0; p < parts.length; p++) {
-      var c = parts[p];
-      if (!c) continue;
-      for (var i = 0; i < CLASS_PATTERNS.length; i++) if (c.indexOf(CLASS_PATTERNS[i]) !== -1) return true;
-    }
-    return false;
-  }
-  function isAdElement(el) {
-    if (!el || el.nodeType !== 1) return false;
-    var tag = (el.tagName || '').toLowerCase();
-    if (SAFE_TAGS[tag]) return false;
-    if (looksLikeAd(el.id)) return true;
-    if (looksLikeAdClass(el.className)) return true;
-    if (el.tagName === 'INS' && /\badsbygoogle\b/.test(el.className || '')) return true;
-    return false;
-  }
-  function hide(el) {
-    try {
-      // "display:none" on ads inside test iframes still counts as blocked.
-      if (el.style.display !== 'none') el.style.setProperty('display', 'none', 'important');
-      // Empty obvious ad containers so layout collapses too.
-      var kids = el.querySelectorAll('iframe,img,ins');
-      for (var k = 0; k < kids.length; k++) {
-        try { kids[k].src = 'about:blank'; } catch (e) {}
-      }
-    } catch (e) {}
-  }
-  function sweep(root) {
-    try {
-      var candidates = (root || document).querySelectorAll('div,ins,iframe,section,aside,span,img,a,ul,li');
-      for (var i = 0; i < candidates.length; i++) {
-        if (isAdElement(candidates[i])) hide(candidates[i]);
-      }
-      // Dedicated ad scripts always render into these.
-      var ins = (root || document).querySelectorAll('ins.adsbygoogle');
-      for (var j = 0; j < ins.length; j++) hide(ins[j]);
-    } catch (e) {}
-  }
-
-  sweep(document);
-
-  // Extra CSS fallback — ensures hidden even if JS sweep misses due to shadowRoot
-  try {
-    var style = document.createElement('style');
-    style.textContent = 'ins.adsbygoogle, .adsbygoogle, [id*="google_ads_"], [id*="div-gpt-ad"], .ad-container, .ad-wrapper, .ad-banner, .ad-slot, .advertisement { display:none !important; visibility:hidden !important; }';
-    (document.head || document.documentElement).appendChild(style);
-  } catch(e) {}
-
-  // Second sweep after 1s catches SPA delayed injections
-  setTimeout(function(){ try{ sweep(document); }catch(e){} }, 1200);
-
-  var observer = new MutationObserver(function(mutations) {
-    for (var m = 0; m < mutations.length; m++) {
-      var added = mutations[m].addedNodes;
-      if (!added) continue;
-      for (var n = 0; n < added.length; n++) {
-        var node = added[n];
-        if (node.nodeType !== 1) continue;
-        if (isAdElement(node)) hide(node);
-        if (node.querySelectorAll) sweep(node);
-      }
-    }
-  });
-  if (document.documentElement) {
-    observer.observe(document.documentElement, { childList: true, subtree: true });
-  }
-})();
-""".trimIndent()
-        view.evaluateJavascript(js, null)
+        // Static CSS applied once at page finish. The previous whole-DOM
+        // sweep plus a permanent subtree MutationObserver re-scanned every
+        // mutation forever and reflowed feeds post-paint; declarative CSS
+        // hiding of the common ad containers costs no per-mutation JS time.
+        val css = "ins.adsbygoogle,.adsbygoogle,.ad-container,.ad-wrapper,.ad-banner,.ad-slot,.advertisement,[id*=\"google_ads_\"],[id*=\"div-gpt-ad\"],[data-ad-slot],[data-google-query-id]{display:none!important;visibility:hidden!important}"
+        view.evaluateJavascript(
+            "(function(){var s=document.getElementById('toolz-adblock-css');if(!s){s=document.createElement('style');s.id='toolz-adblock-css';s.textContent='" + css + "';(document.head||document.documentElement).appendChild(s);}})();",
+            null
+        )
     }
 
     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {

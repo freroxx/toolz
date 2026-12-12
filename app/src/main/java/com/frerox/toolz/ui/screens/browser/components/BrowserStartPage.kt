@@ -11,24 +11,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BrokenImage
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -45,9 +38,15 @@ import com.frerox.toolz.data.browser.BrowserHistoryItem
 import com.frerox.toolz.data.browser.BrowserReadingItem
 import com.frerox.toolz.data.browser.FaviconResolver
 import com.frerox.toolz.data.search.BookmarkEntry
+import com.frerox.toolz.ui.screens.dashboard.DashShape
+import com.frerox.toolz.ui.screens.dashboard.DashSpace
 import com.frerox.toolz.ui.screens.search.components.PrivacyFaviconImage
 
-/** A first-class internal new-tab page; it never relies on a remote web start page. */
+/**
+ * Internal new-tab page. The omnibox pill is the search box; this page only
+ * gets the user somewhere fast (saved sites, recent pages, read-later).
+ * Private tabs show a single explanatory header and no rails.
+ */
 @Composable
 fun BrowserStartPage(
     isPrivate: Boolean,
@@ -60,67 +59,107 @@ fun BrowserStartPage(
 ) {
     val colors = MaterialTheme.colorScheme
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(colors.surface),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 32.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        modifier = Modifier.fillMaxSize().statusBarsPadding().background(colors.surface),
+        contentPadding = PaddingValues(
+            start = DashSpace.Xl, end = DashSpace.Xl,
+            top = DashSpace.Section, bottom = 96.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(DashSpace.Xxl),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(
-                    onClick = onFocusAddress,
-                    shape = RoundedCornerShape(28.dp),
-                    color = if (isPrivate) colors.inverseSurface else colors.primaryContainer,
-                    contentColor = if (isPrivate) colors.inverseOnSurface else colors.onPrimaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClickLabel = "Edit address", onClick = onFocusAddress),
+                verticalArrangement = Arrangement.spacedBy(DashSpace.S),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DashSpace.S),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Surface(shape = CircleShape, color = if (isPrivate) colors.inversePrimary.copy(alpha = .18f) else colors.primary.copy(alpha = .16f), modifier = Modifier.size(48.dp)) {
-                            Icon(if (isPrivate) Icons.Rounded.VisibilityOff else Icons.Rounded.Language, null, modifier = Modifier.padding(12.dp), tint = if (isPrivate) colors.inversePrimary else colors.primary)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(if (isPrivate) "Private tab" else "Toolz Browser", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
-                            Text(if (isPrivate) "Nothing from this tab goes into history" else "Search or enter a web address", style = MaterialTheme.typography.bodyMedium, color = LocalContentColor.current.copy(alpha = .72f))
-                        }
-                        Icon(Icons.Rounded.Search, null)
+                    if (isPrivate) {
+                        Icon(
+                            Icons.Rounded.VisibilityOff, null,
+                            Modifier.size(20.dp),
+                            tint = colors.primary,
+                        )
                     }
+                    Text(
+                        if (isPrivate) "Private tab" else "Toolz Browser",
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
                 }
-                if (!isPrivate) {
-                    Text("Built for a quieter, more intentional web.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                }
+                Text(
+                    if (isPrivate) "Nothing from this tab goes into history"
+                    else "Search or enter a web address",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
             }
-        }
-
-        if (!isPrivate) item {
-            StartPageActionRow(onFocusAddress = onFocusAddress, onNewPrivateTab = onNewPrivateTab)
         }
 
         if (!isPrivate && bookmarks.isNotEmpty()) item {
             StartPageRail(
                 heading = "Saved sites",
-                icon = Icons.Rounded.Bookmark,
                 entries = bookmarks.take(10).map { it.title to it.url },
                 onOpenUrl = onOpenUrl,
             )
         }
 
-        if (!isPrivate && history.isNotEmpty()) item {
-            StartPageRail(
-                heading = "Pick up where you left off",
-                icon = Icons.Rounded.AutoStories,
-                // Only the single most recent visit
-                entries = history.take(1).map { it.title to it.url },
-                onOpenUrl = onOpenUrl,
-            )
+        if (!isPrivate && history.isNotEmpty()) {
+            if (history.size >= 2) {
+                item {
+                    StartPageRail(
+                        heading = "Pick up where you left off",
+                        entries = history.take(6).map { it.title to it.url },
+                        onOpenUrl = onOpenUrl,
+                    )
+                }
+            } else {
+                item {
+                    val visit = history.first()
+                    Column(verticalArrangement = Arrangement.spacedBy(DashSpace.M)) {
+                        Text(
+                            "Pick up where you left off",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        Surface(
+                            onClick = { onOpenUrl(visit.url) },
+                            shape = DashShape.Tile,
+                            color = colors.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = DashSpace.M, vertical = DashSpace.S),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(DashSpace.M),
+                            ) {
+                                PrivacyFaviconImage(url = visit.url, size = 20.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        visit.title.ifBlank { BrowserAddressResolver.displayHost(visit.url) },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        BrowserAddressResolver.displayHost(visit.url),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         if (!isPrivate && readingList.isNotEmpty()) item {
             StartPageRail(
                 heading = "Read later",
-                icon = Icons.Rounded.AutoStories,
                 entries = readingList.take(10).map { it.title to it.url },
                 onOpenUrl = onOpenUrl,
             )
@@ -129,41 +168,23 @@ fun BrowserStartPage(
 }
 
 @Composable
-private fun StartPageActionRow(onFocusAddress: () -> Unit, onNewPrivateTab: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-        StartPageAction("Search the web", Icons.Rounded.Search, onFocusAddress, Modifier.weight(1f))
-        StartPageAction("Private tab", Icons.Rounded.VisibilityOff, onNewPrivateTab, Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun StartPageAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.height(88.dp)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
-private fun StartPageRail(heading: String, icon: androidx.compose.ui.graphics.vector.ImageVector, entries: List<Pair<String, String>>, onOpenUrl: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, modifier = Modifier.size(19.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(8.dp))
-            Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
-        }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun StartPageRail(
+    heading: String,
+    entries: List<Pair<String, String>>,
+    onOpenUrl: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(DashSpace.M)) {
+        Text(heading, style = MaterialTheme.typography.labelLarge)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(DashSpace.M)) {
             items(entries, key = { it.second }) { (title, url) ->
                 Surface(
                     onClick = { onOpenUrl(url) },
-                    shape = RoundedCornerShape(20.dp),
+                    shape = DashShape.Card,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.width(176.dp).height(132.dp),
+                    modifier = Modifier.width(176.dp).heightIn(min = 132.dp),
                 ) {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        // Thumbnail preview (176dp) — uses site preview if cached, else favicon background
+                        // Thumbnail proxy: the site favicon, cropped to the card top.
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -177,41 +198,30 @@ private fun StartPageRail(heading: String, icon: androidx.compose.ui.graphics.ve
                                     model = thumbUrl,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
+                                    modifier = Modifier.fillMaxSize()
+                                        .clip(DashShape.Card),
                                 )
-                            }
-                            // Favicon overlay fallback / indicator
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).size(28.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    PrivacyFaviconImage(url, 18.dp)
-                                }
+                            } else {
+                                PrivacyFaviconImage(url, 28.dp)
                             }
                         }
-                        Row(
-                            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Column(
+                            Modifier.padding(horizontal = DashSpace.M, vertical = DashSpace.S),
+                            verticalArrangement = Arrangement.spacedBy(DashSpace.Xs),
                         ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    title.ifBlank { BrowserAddressResolver.displayHost(url) },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    BrowserAddressResolver.displayHost(url),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                            Text(
+                                title.ifBlank { BrowserAddressResolver.displayHost(url) },
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                BrowserAddressResolver.displayHost(url),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
@@ -221,12 +231,10 @@ private fun StartPageRail(heading: String, icon: androidx.compose.ui.graphics.ve
 }
 
 @Composable
-private fun rememberThumbUrl(url: String): String? {
-    // Use FaviconResolver's direct favicon as lightweight thumbnail; if site provides preview image via cache, prefer it
-    // For true thumbnail, attempt to load a 176px preview via thum.io fallback or cached site icon — keep privacy-respecting
-    return try {
-        val host = java.net.URI(url).host ?: return null
-        // Use favicon as thumbnail proxy; larger preview could be https://$host/favicon.ico scaled, or placeholder
+private fun rememberThumbUrl(url: String): String? =
+    try {
+        java.net.URI(url).host ?: return null
         FaviconResolver.directFaviconUrl(url)
-    } catch (_: Exception) { null }
-}
+    } catch (_: Exception) {
+        null
+    }

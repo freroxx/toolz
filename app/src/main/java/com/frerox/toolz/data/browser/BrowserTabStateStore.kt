@@ -12,7 +12,16 @@ import javax.inject.Singleton
  */
 @Singleton
 class BrowserTabStateStore @Inject constructor() {
-    private val states = mutableMapOf<String, Bundle>()
+    // Bounded LRU: unbounded bundles retained a full history stack per tab
+    // for the process lifetime (100 tabs = 100 retained stacks).
+    private val states = object : LinkedHashMap<String, Bundle>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bundle>?): Boolean =
+            size > MAX_RETAINED
+    }
+
+    private companion object {
+        const val MAX_RETAINED = 5
+    }
 
     fun capture(tabId: String, webView: WebView) {
         states[tabId] = Bundle().also(webView::saveState)

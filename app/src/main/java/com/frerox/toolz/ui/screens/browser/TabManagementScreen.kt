@@ -29,6 +29,13 @@ import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil3.compose.AsyncImage
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.frerox.toolz.R
 import com.frerox.toolz.data.browser.BrowserAddressResolver
 import com.frerox.toolz.data.browser.TabEntry
@@ -105,7 +112,7 @@ fun TabManagementScreen(
                         IconButton(onClick = if (isMultiSelect) { { selectedIds = emptySet() } } else onBack) {
                             Icon(
                                 if (isMultiSelect) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Back"
+                                contentDescription = if (isMultiSelect) "Cancel selection" else "Back"
                             )
                         }
                         Spacer(Modifier.width(4.dp))
@@ -123,7 +130,7 @@ fun TabManagementScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("Open Tabs", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                                Text("Open Tabs", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, modifier = Modifier.semantics { heading() })
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.primaryContainer,
@@ -163,17 +170,22 @@ fun TabManagementScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Surface(
-                                modifier = Modifier.fillMaxWidth().height(44.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(22.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh
                             ) {
                                 Row(modifier = Modifier.fillMaxSize().padding(3.dp)) {
                                     Surface(
                                         onClick = { showPrivateTabs = false },
+                                        modifier = Modifier.weight(1f).fillMaxHeight()
+                                            .semantics {
+                                                role = Role.Tab
+                                                selected = !showPrivateTabs
+                                                contentDescription = "Tabs, $normalCount tabs"
+                                            },
                                         shape = RoundedCornerShape(19.dp),
                                         color = if (!showPrivateTabs) MaterialTheme.colorScheme.surface else Color.Transparent,
-                                        shadowElevation = if (!showPrivateTabs) 1.dp else 0.dp,
-                                        modifier = Modifier.weight(1f).fillMaxHeight()
+                                        shadowElevation = if (!showPrivateTabs) 1.dp else 0.dp
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -197,10 +209,15 @@ fun TabManagementScreen(
                                     }
                                     Surface(
                                         onClick = { showPrivateTabs = true },
+                                        modifier = Modifier.weight(1f).fillMaxHeight()
+                                            .semantics {
+                                                role = Role.Tab
+                                                selected = showPrivateTabs
+                                                contentDescription = "Private tabs, $privateCount tabs"
+                                            },
                                         shape = RoundedCornerShape(19.dp),
                                         color = if (showPrivateTabs) MaterialTheme.colorScheme.surface else Color.Transparent,
-                                        shadowElevation = if (showPrivateTabs) 1.dp else 0.dp,
-                                        modifier = Modifier.weight(1f).fillMaxHeight()
+                                        shadowElevation = if (showPrivateTabs) 1.dp else 0.dp
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -227,19 +244,6 @@ fun TabManagementScreen(
                         }
                     }
                 }
-            }
-        },
-        floatingActionButton = {
-            if (!isMultiSelect) {
-                ExtendedFloatingActionButton(
-                    onClick = openNewTab,
-                    shape = RoundedCornerShape(20.dp),
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp),
-                    icon = { Icon(Icons.Rounded.Add, null, modifier = Modifier.size(24.dp)) },
-                    text = { Text("New Tab", fontWeight = FontWeight.Bold) }
-                )
             }
         },
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -287,7 +291,7 @@ fun TabManagementScreen(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Adaptive(minSize = 160.dp),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
@@ -360,7 +364,16 @@ private fun TabCard(
         border = BorderStroke(if (isActive || isSelected) 2.dp else 1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
-            .height(200.dp)
+            .heightIn(min = 200.dp)
+            .semantics {
+                selected = isSelected
+                stateDescription = when {
+                    isSelected -> "Selected"
+                    isActive -> "Active tab"
+                    tab.isPrivate -> "Private tab"
+                    else -> ""
+                }
+            }
     ) {
         Column(
             modifier = Modifier
@@ -391,13 +404,10 @@ private fun TabCard(
                     )
                 }
                 if (!isMultiSelect) {
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.size(24.dp)
-                    ) {
+                    IconButton(onClick = onClose) {
                         Icon(
                             Icons.Rounded.Close,
-                            contentDescription = "Close tab",
+                            contentDescription = "Close ${tab.title.ifBlank { BrowserAddressResolver.displayHost(tab.url) }}",
                             modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -420,7 +430,7 @@ private fun TabCard(
                 if (tab.previewPath != null) {
                     AsyncImage(
                         model = tab.previewPath,
-                        contentDescription = tab.title,
+                        contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -452,7 +462,7 @@ private fun TabCard(
                     )
                     Text(
                         "Active",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )

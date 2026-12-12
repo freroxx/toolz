@@ -34,17 +34,34 @@ object BrowserAddressResolver {
         return AddressDestination.SearchQuery(input)
     }
 
-    fun resolve(raw: String, engine: String): String {
+    /**
+     * Resolves omnibox input to a loadable URL. [customUrlTemplate] is the
+     * user's CUSTOM engine template (e.g. `https://example.com/s?q=%s`); it
+     * wins over [engine] when non-blank. `%s` and `{query}` are both accepted
+     * placeholders; a template without either gets the encoded query appended
+     * (templates conventionally end at the query parameter). META has no
+     * public search URL, so it falls back to Yahoo here; the Search tab keeps
+     * its own in-app META results screen.
+     */
+    fun resolve(raw: String, engine: String, customUrlTemplate: String? = null): String {
         return when (val dest = resolveDestination(raw)) {
             is AddressDestination.DirectUrl -> dest.url
             is AddressDestination.SearchQuery -> {
                 val encoded = URLEncoder.encode(dest.query, "UTF-8")
-                when (engine.uppercase()) {
-                    "YAHOO" -> "https://search.yahoo.com/search?p=$encoded"
-                    "QWANT" -> "https://www.qwant.com/?q=$encoded&t=web"
-                    "MARGINALIA" -> "https://search.marginalia.nu/search?query=$encoded"
-                    "BING" -> "https://www.bing.com/search?q=$encoded"
-                    else -> "https://search.yahoo.com/search?p=$encoded"
+                val template = customUrlTemplate?.trim().orEmpty()
+                when {
+                    template.isNotEmpty() && template.contains("%s") ->
+                        template.replace("%s", encoded)
+                    template.isNotEmpty() && template.contains("{query}") ->
+                        template.replace("{query}", encoded)
+                    template.isNotEmpty() -> template + encoded
+                    else -> when (engine.uppercase()) {
+                        "YAHOO" -> "https://search.yahoo.com/search?p=$encoded"
+                        "QWANT" -> "https://www.qwant.com/?q=$encoded&t=web"
+                        "MARGINALIA" -> "https://search.marginalia.nu/search?query=$encoded"
+                        "BING" -> "https://www.bing.com/search?q=$encoded"
+                        else -> "https://search.yahoo.com/search?p=$encoded"
+                    }
                 }
             }
         }

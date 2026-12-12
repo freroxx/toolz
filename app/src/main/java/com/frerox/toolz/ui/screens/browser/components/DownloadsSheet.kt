@@ -31,6 +31,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.browser.DownloadItem
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import com.frerox.toolz.ui.screens.dashboard.DashShape
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import java.util.Locale
 
@@ -46,7 +51,7 @@ fun DownloadsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         dragHandle = { BottomSheetDefaults.DragHandle() },
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = DashShape.Sheet,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
@@ -59,7 +64,7 @@ fun DownloadsSheet(
                 "Downloads",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp).semantics { heading() }
             )
 
             if (downloads.isEmpty()) {
@@ -102,10 +107,19 @@ fun DownloadItemRow(
     onShare: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val isDownloading = item.status == android.app.DownloadManager.STATUS_RUNNING ||
+        item.status == android.app.DownloadManager.STATUS_PENDING
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        shape = DashShape.Tile,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.semantics {
+            stateDescription = when {
+                isDownloading -> "Downloading, ${(item.progress * 100).toInt()}%"
+                item.status == android.app.DownloadManager.STATUS_SUCCESSFUL -> "Download complete"
+                else -> "Download failed"
+            }
+        }
     ) {
         Row(
             modifier = Modifier
@@ -136,7 +150,8 @@ fun DownloadItemRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    formatSize(item.totalSize),
+                    if (isDownloading) "Downloading \u00B7 ${(item.progress * 100).toInt()}% of ${formatSize(item.totalSize)}"
+                    else formatSize(item.totalSize),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -151,10 +166,10 @@ fun DownloadItemRow(
             }
 
             IconButton(onClick = onShare) {
-                Icon(Icons.Rounded.Share, null, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.Share, "Share ${item.fileName}", modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = onDelete) {
-                Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
+                Icon(Icons.Rounded.Delete, "Delete ${item.fileName}", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
             }
         }
     }
