@@ -2,6 +2,7 @@
 .gradle
 /local.properties
 .env
+.vapid-jwk.local
 .idea/
 .DS_Store
 /build

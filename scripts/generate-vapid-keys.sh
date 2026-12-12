@@ -16,8 +16,8 @@ PRIV_PEM=$(mktemp)
 trap 'rm -f "$PRIV_PEM"' EXIT
 openssl ecparam -name prime256v1 -genkey -noout -out "$PRIV_PEM"
 
-PRIV_HEX=$(openssl ec -in "$PRIV_PEM" -noout -text 2>/dev/null | sed -n '/priv:/,/pub:/p' | grep -E '^[[:space:]]*[0-9a-f]{2}:' | tr -d ' :\n')
-PUB_HEX=$(openssl ec -in "$PRIV_PEM" -noout -text 2>/dev/null | sed -n '/pub:/,$p'    | grep -E '^[[:space:]]*[0-9a-f]{2}:' | tr -d ' :\n')
+PRIV_HEX=$(openssl ec -in "$PRIV_PEM" -noout -text 2>/dev/null | sed -n '/priv:/,/pub:/p' | grep -E '^[[:space:]]*[0-9a-f]{2}' | tr -d ' :\n')
+PUB_HEX=$(openssl ec -in "$PRIV_PEM" -noout -text 2>/dev/null | sed -n '/pub:/,$p'    | grep -E '^[[:space:]]*[0-9a-f]{2}' | tr -d ' :\n')
 
 python3 - "$PRIV_HEX" "$PUB_HEX" <<'PY'
 import base64, json, sys
@@ -30,7 +30,6 @@ assert len(pub) == 130 and pub.startswith("04"), "unexpected public point encodi
 before = base64.urlsafe_b64encode(bytes.fromhex(pub)).rstrip(b"=").decode()
 jwk = {"kty": "EC", "crv": "P-256", "x": u(pub[2:66]), "y": u(pub[66:130]), "d": u(priv)}
 
-after = bytes([0] + bytes.fromhex(pub[2:])).hex()
 print("-- Run me again if you lose any half; nothing is stored. --")
 print("WHISPER_VAPID_PUBLIC_KEY=" + before)
 print("WHISPER_VAPID_JWK=" + json.dumps(jwk, separators=(",", ":")))

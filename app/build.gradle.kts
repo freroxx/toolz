@@ -73,7 +73,7 @@ android {
         // This is the PUBLIC half — safe to commit; the private JWK lives only in the
         // whisper-push-send Edge Function env (WHISPER_VAPID_JWK). Override in
         // local.properties to rotate; regenerate with scripts/generate-vapid-keys.sh.
-        buildConfigField("String", "WHISPER_VAPID_PUBLIC_KEY", "\"${localProperties.getProperty("WHISPER_VAPID_PUBLIC_KEY", "BOFnJVEbMTa7oYlXtSI1ZBSeDufH4uTXNCHj9Wl4Aagdi8Lh_fnQcYGVCMqlSOX6WHAT_YBCEfrFbi3XjzBg9YI")}\"")
+        buildConfigField("String", "WHISPER_VAPID_PUBLIC_KEY", "\"${localProperties.getProperty("WHISPER_VAPID_PUBLIC_KEY", "BLaklbGms3XKUZBSK0bvtRamb9pR49VN_VIeoZ0JnFyyZIEhNJh9ZiZzrx3KemYKyhoSSG5IDR4F5RAcXTwclAY")}\"")
     }
 
     splits {
