@@ -28,6 +28,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -96,6 +98,7 @@ import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.ui.components.*
 import com.frerox.toolz.ui.liquidglass.LiquidGlassIconButton
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.components.expressivePillBorder
 import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
 import com.frerox.toolz.ui.navigation.Screen
@@ -148,11 +151,13 @@ import kotlinx.coroutines.launch
  *
  * Plays exactly ONCE per item: the "already played" flag is rememberSaveable,
  * and LazyColumn keeps that state for keyed items that scroll off-screen, so
- * scrolling back never replays it. Skipped entirely in performance mode.
+ * scrolling back never replays it. Skipped entirely in performance mode
+ * or when reduced motion is enabled.
  */
 @Composable
 private fun Modifier.dashEntrance(index: Int): Modifier {
-    if (LocalPerformanceMode.current) return this
+    val reducedMotion = rememberReducedMotionEnabled()
+    if (LocalPerformanceMode.current || reducedMotion) return this
     var played by rememberSaveable { mutableStateOf(false) }
     val progress = remember { Animatable(if (played) 1f else 0f) }
     LaunchedEffect(Unit) {
@@ -175,10 +180,11 @@ private fun Modifier.dashEntrance(index: Int): Modifier {
     }
 }
 
-/** Gentle looping scale for "this is live" elements. No-op in performance mode. */
+/** Gentle looping scale for "this is live" elements. No-op in performance mode or reduced motion. */
 @Composable
 private fun Modifier.breathing(enabled: Boolean, amount: Float = 0.05f): Modifier {
-    if (!enabled || LocalPerformanceMode.current) return this
+    val reducedMotion = rememberReducedMotionEnabled()
+    if (!enabled || LocalPerformanceMode.current || reducedMotion) return this
     val t = rememberInfiniteTransition(label = "breath")
     val s by t.animateFloat(
         1f, 1f + amount,
@@ -202,8 +208,8 @@ private fun PopVisibility(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = scaleIn(DashMotion.spatial()) + fadeIn(),
-        exit = scaleOut() + fadeOut(),
+        enter = scaleIn(DashMotion.spatial()) + fadeIn(tween(220)),
+        exit = scaleOut(DashMotion.spatial()) + fadeOut(tween(160)),
     ) { content() }
 }
 
@@ -304,6 +310,18 @@ private fun PillPage.orderKey(): String = when (this) {
     is PillPage.CustomAction -> PillPageId.ACTIONS
     is PillPage.BatteryAlert -> PillPageId.BATTERY
     is PillPage.FeaturedTip, is PillPage.Tip -> "fill"
+}
+
+/**
+ * Stable pager identity per page: type-only for singleton pages (volatile
+ * payloads like track uri / battery level / download progress must NOT churn
+ * the key), per-entity for the multi-instance pages.
+ */
+private fun PillPage.stableId(): String = when (this) {
+    is PillPage.CustomAction -> "action:${action.id}"
+    is PillPage.FeaturedTip -> "featured:${suggestion.tool.route}"
+    is PillPage.Tip -> "tip:${tip.route}"
+    else -> orderKey()
 }
 
 /** Route each pill page opens — feeds the sandbox star via [isRouteSandboxed]. */
@@ -412,6 +430,7 @@ fun DashboardScreen(
     val isAiThinking   by viewModel.isAiThinking.collectAsStateWithLifecycle()
     val aiResponse     by viewModel.aiResponse.collectAsStateWithLifecycle()
     val aiRoutes       by viewModel.aiSuggestedRoutes.collectAsStateWithLifecycle()
+    val aiSearchChatEnabled by viewModel.aiSearchChatEnabled.collectAsStateWithLifecycle()
     val stats          by viewModel.dashboardStats.collectAsStateWithLifecycle()
     val updateVersion  by viewModel.updateAvailableVersion.collectAsStateWithLifecycle(null)
     val offlineState   by viewModel.offlineState.collectAsStateWithLifecycle()
@@ -669,6 +688,7 @@ fun DashboardScreen(
                 isAiThinking        = isAiThinking,
                 aiResponse          = aiResponse,
                 aiSuggestedRoutes   = aiRoutes,
+                isAiChatEnabled     = aiSearchChatEnabled,
                 onSearchChange      = viewModel::updateSearchQuery,
                 onTransferToAi      = { viewModel.transferToAiAssistant { onNavigate(Screen.AiAssistant.createRoute(chatId = it)) } },
                 updateVersion       = updateVersion,
@@ -759,8 +779,8 @@ fun DashboardScreen(
             ) + fadeIn(tween(180)),
             exit = slideOutVertically(
                 targetOffsetY = { it },
-                animationSpec = tween(220),
-            ) + fadeOut(tween(140)),
+                animationSpec = spring(dampingRatio = 0.92f, stiffness = 220f),
+            ) + fadeOut(tween(160)),
         ) {
             ToolzFloatingToolbar(
                 homes = homes,
@@ -1083,6 +1103,7 @@ fun DashboardContent(
     controlBarIds: List<String> = com.frerox.toolz.data.settings.SettingsRepository.DEFAULT_CONTROL_BAR_IDS,
     updateAvailable: Boolean = false,
     developerModeActive: Boolean = false,
+    isAiChatEnabled: Boolean = true,
     onHideStatus: () -> Unit = {},
     onShowStatus: () -> Unit = {},
     onOpenPrivilegedAccess: () -> Unit = {},
@@ -1113,6 +1134,17 @@ fun DashboardContent(
         if (homes.isNotEmpty()) homesResolved = true
     }
 
+    // Loaded-content fade-in: the homes spinner shows at full alpha while
+    // the stream resolves; once content branches in it fades up over
+    // 200ms instead of popping. Remembered here (above the branch) so the
+    // animation state survives the spinner -> content composition switch.
+    val homesLoading = homes.isEmpty() && !homesResolved
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (homesLoading) 0f else 1f,
+        animationSpec = tween(durationMillis = if (performanceMode) 0 else 200),
+        label = "dashboardContentAlpha",
+    )
+
     val pagerPositionState = remember { mutableFloatStateOf(0f) }
 
     // Stable identity for HomeGridPage: the lambda only forwards to the
@@ -1141,6 +1173,7 @@ fun DashboardContent(
                 onTransferToAi = onTransferToAi,
                 categories     = categories,
                 offlineState   = offlineState,
+                isAiChatEnabled = isAiChatEnabled,
                 onSettingsClick = { onNavigate(Screen.Settings.route) },
                 onToolLongClick = { toolForDetail = it },
                 customActions = customActions,
@@ -1211,7 +1244,10 @@ fun DashboardContent(
                                 try {
                                     pagerState.animateScrollToPage(
                                         page = targetPage,
-                                        animationSpec = tween(300, easing = FastOutSlowInEasing),
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = 420f,
+                                        ),
                                     )
                                 } finally {
                                     if (switchJob === launchedJob) {
@@ -1254,27 +1290,48 @@ fun DashboardContent(
                 // overlays the pager instead of taking layout space, so this
                 // padding slides pager content down just enough (~80dp clears
                 // the bar's bottom) to keep the hero edit row reachable.
+                // Spring (1f, 240f) matches HomeEditTopBar's morph curve so
+                // bar and inset move in lockstep; performance mode snaps.
                 val topBarInset by animateDpAsState(
                     targetValue = if (isEditMode) 80.dp else 0.dp,
-                    animationSpec = tween(
-                        durationMillis = if (performanceMode) 0 else 240,
-                        easing = FastOutSlowInEasing,
-                    ),
+                    animationSpec = if (performanceMode) snap()
+                    else spring(dampingRatio = 1f, stiffness = 240f),
                     label = "pagerTopBarInset",
                 )
 
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                // Delayed edit-mode warm-up: widening beyondViewport the
+                // frame edit mode flips would hitch edit entry, so compose
+                // every home a beat later (450ms) and narrow again a beat
+                // after exit (600ms). Drag/drop below still widen instantly.
+                var warmedPages by remember { mutableStateOf(false) }
+                LaunchedEffect(isEditMode) {
+                    if (isEditMode) {
+                        delay(450)
+                        warmedPages = true
+                    } else {
+                        delay(600)
+                        warmedPages = false
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .graphicsLayer { alpha = contentAlpha },
+                ) {
                     HorizontalPager(
                         state = pagerState,
                         // Keep origin pages composed during cross-home drags so
                         // the held cell is not disposed mid-traverse.
-                        // Idle keeps a single neighbor page. Edit mode also
-                        // composes every home: the compose cost lands on the
-                        // edit-entry frame (already animating with the top-bar
-                        // morph) instead of the first drag frame, and `dropping`
-                        // keeps pages alive through the post-release settle
-                        // instead of disposing them mid-animation.
-                        beyondViewportPageCount = if (isEditMode || dragCoordinator.item != null || dragCoordinator.dropping) {
+                        // Idle keeps a single neighbor page. Warmed-up edit
+                        // mode (warmedPages, delayed above so the compose
+                        // cost misses the edit-entry frame) composes every
+                        // home instead of the first drag frame, and
+                        // `dropping` keeps pages alive through the
+                        // post-release settle instead of disposing them
+                        // mid-animation.
+                        beyondViewportPageCount = if (warmedPages || dragCoordinator.item != null || dragCoordinator.dropping) {
                             (homes.size - 1).coerceAtLeast(1)
                         } else {
                             1
@@ -1374,7 +1431,14 @@ fun DashboardContent(
                             onReorderSections = onReorderSectionsForHome,
                             topChrome = if (home.id == com.frerox.toolz.data.dashboard.DashboardLayoutRepository.HOME_ID_MAIN) {
                                 {
-                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                    // animateContentSize so hero show/hide
+                                    // (early-return in DashboardStatusHero)
+                                    // glides height instead of snapping.
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .animateContentSize(DashMotion.settled()),
+                                    ) {
                                         DashboardStatusHero(
                                             visible = statusVisible,
                                             evidenceContext = statusEvidence,
@@ -1457,37 +1521,43 @@ fun DashboardContent(
                     }
                 }
             } else {
-                HomeTabContent(
-                    onNavigate = onNavigate,
-                    onTogglePin = onTogglePin,
-                    userName = userName,
-                    pinnedTools = pinnedTools,
-                    recentTools = recentTools,
-                    recentToolsRows = recentToolsRows,
-                    showRecentTools = showRecentTools,
-                    showQuickNotes = showQuickNotes,
-                    showDashboardStats = showDashboardStats,
-                    showToolLabels = showToolLabels,
-                    statusEvidence = statusEvidence,
-                    onOpenPrivilegedAccess = onOpenPrivilegedAccess,
-                    stats = stats,
-                    spotlightTool = spotlightTool,
-                    featuredSuggestions = featuredSuggestions,
-                    showFeaturedReasons = showFeaturedReasons,
-                    notes = notes,
-                    categories = categories,
-                    tabCategories = tabCategories,
-                    updateVersion = updateVersion,
-                    onDismissUpdate = onDismissUpdate,
-                    onToggleOffline = onToggleOffline,
-                    onTogglePerformance = onTogglePerformance,
-                    offlineState = offlineState,
-                    searchQuery = searchQuery,
-                    musicViewModel = musicViewModel,
-                    pdfViewModel = pdfViewModel,
-                    newsUnread = newsUnread,
-                    onNewsClick = onNewsClick,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = contentAlpha },
+                ) {
+                    HomeTabContent(
+                        onNavigate = onNavigate,
+                        onTogglePin = onTogglePin,
+                        userName = userName,
+                        pinnedTools = pinnedTools,
+                        recentTools = recentTools,
+                        recentToolsRows = recentToolsRows,
+                        showRecentTools = showRecentTools,
+                        showQuickNotes = showQuickNotes,
+                        showDashboardStats = showDashboardStats,
+                        showToolLabels = showToolLabels,
+                        statusEvidence = statusEvidence,
+                        onOpenPrivilegedAccess = onOpenPrivilegedAccess,
+                        stats = stats,
+                        spotlightTool = spotlightTool,
+                        featuredSuggestions = featuredSuggestions,
+                        showFeaturedReasons = showFeaturedReasons,
+                        notes = notes,
+                        categories = categories,
+                        tabCategories = tabCategories,
+                        updateVersion = updateVersion,
+                        onDismissUpdate = onDismissUpdate,
+                        onToggleOffline = onToggleOffline,
+                        onTogglePerformance = onTogglePerformance,
+                        offlineState = offlineState,
+                        searchQuery = searchQuery,
+                        musicViewModel = musicViewModel,
+                        pdfViewModel = pdfViewModel,
+                        newsUnread = newsUnread,
+                        onNewsClick = onNewsClick,
+                    )
+                }
             }
         }
     }
@@ -1601,10 +1671,12 @@ fun HomeTabContent(
         }
 
         item(key = "privileged_setup_warning") {
-            PrivilegedSetupWarningRow(
-                evidenceContext = statusEvidence,
-                onOpenPrivilegedAccess = onOpenPrivilegedAccess,
-            )
+            Box(Modifier.animateItem()) {
+                PrivilegedSetupWarningRow(
+                    evidenceContext = statusEvidence,
+                    onOpenPrivilegedAccess = onOpenPrivilegedAccess,
+                )
+            }
         }
 
         if (showDashboardStats) {
@@ -1825,6 +1897,7 @@ fun DashboardTopBar(
     categories: List<ToolCategory>,
     offlineState: OfflineState,
     onSettingsClick: () -> Unit,
+    isAiChatEnabled: Boolean = true,
     onToolLongClick: (ToolItem) -> Unit = {},
     customActions: List<com.frerox.toolz.data.dashboard.CustomActionEntity> = emptyList(),
     onActionClick: (com.frerox.toolz.data.dashboard.CustomActionEntity) -> Unit = {},
@@ -1849,6 +1922,7 @@ fun DashboardTopBar(
                 onTransferToAi = onTransferToAi,
                 categories = categories,
                 offlineState = offlineState,
+                isAiChatEnabled = isAiChatEnabled,
                 onToolLongClick = onToolLongClick,
                 customActions = customActions,
                 onActionClick = onActionClick,
@@ -1884,6 +1958,8 @@ private fun TopBarButton(icon: ImageVector, description: String, onClick: () -> 
 // SMART SEARCH BAR
 // ─────────────────────────────────────────────────────────────────────────────
 
+private enum class SearchSuggestionKind { None, Local, Url, AiRoutes, Response }
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SmartSearchBar(
@@ -1897,6 +1973,7 @@ fun SmartSearchBar(
     onTransferToAi: () -> Unit,
     categories: List<ToolCategory>,
     offlineState: OfflineState,
+    isAiChatEnabled: Boolean = true,
     onToolLongClick: (ToolItem) -> Unit = {},
     modifier: Modifier = Modifier,
     customActions: List<com.frerox.toolz.data.dashboard.CustomActionEntity> = emptyList(),
@@ -1936,38 +2013,65 @@ fun SmartSearchBar(
     }
 
     val isAiActive = isAiSearching || isAiThinking || aiResponse != null || aiRoutes.isNotEmpty()
-    val showGlow = isAiActive && !performanceMode
+    val busy = isAiSearching || isAiThinking
 
-    val glowPrimary = MaterialTheme.colorScheme.primary
-    val glowTertiary = MaterialTheme.colorScheme.tertiary
+    val suggestionKind = when {
+        aiResponse != null -> SearchSuggestionKind.Response
+        aiRoutes.isNotEmpty() -> SearchSuggestionKind.AiRoutes
+        isUrl -> SearchSuggestionKind.Url
+        localHits.isNotEmpty() || actionHits.isNotEmpty() -> SearchSuggestionKind.Local
+        else -> SearchSuggestionKind.None
+    }
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+
+    val cs = MaterialTheme.colorScheme
+    val surfaceColor by animateColorAsState(
+        targetValue = lerp(
+            cs.surfaceContainerHigh,
+            cs.primary,
+            if (focused || busy) 0.09f else 0.02f,
+        ).copy(alpha = 0.96f),
+        animationSpec = tween(durationMillis = if (performanceMode) 0 else 350, easing = FastOutSlowInEasing),
+        label = "smartSearchSurface",
+    )
+    val leadingTint by animateColorAsState(
+        targetValue = if (isAiActive) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.4f),
+        animationSpec = DashMotion.effects(),
+        label = "smartSearchLeadTint",
+    )
 
     Column(modifier = modifier) {
         Box(modifier = Modifier.fillMaxWidth()) {
             ExpressiveSearchField(
                 query = query,
                 onQueryChange = onQueryChange,
+                interactionSource = interactionSource,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (showGlow) Modifier
-                            .clip(DashShape.Card)
-                            // AI-active cue is the border only: the animated
-                            // radial wash + shadow halo marked nothing the
-                            // border/spinner/primary icon don't already say.
-                            .drawBehind {
-                                drawRect(
-                                    brush = Brush.sweepGradient(
-                                        listOf(
-                                            glowPrimary.copy(alpha = 0.6f),
-                                            glowTertiary.copy(alpha = 0.4f),
-                                            glowPrimary.copy(alpha = 0.6f),
-                                        ),
-                                    ),
-                                    style = Stroke(width = 1.5.dp.toPx()),
-                                )
-                            }
-                        else Modifier
+                    .clip(DashShape.Pill)
+                    .background(surfaceColor)
+                    .expressivePillBorder(
+                        shape = DashShape.Pill,
+                        accentColors = listOf(
+                            cs.primary,
+                            cs.secondary,
+                            cs.tertiary,
+                            lerp(cs.primary, cs.tertiary, 0.5f),
+                        ),
+                        isActive = focused || busy,
+                        isPaused = false,
+                        performanceMode = performanceMode,
+                        activeWidth = 2.6.dp,
+                        idleWidth = 1.2.dp,
                     ),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent,
+                    errorContainerColor = Color.Transparent,
+                ),
                 onSearch = {
                     if (isUrl) {
                         val trimmedQuery = query.trim()
@@ -1981,7 +2085,7 @@ fun SmartSearchBar(
                 },
                 placeholder = {
                     Text(
-                        text = if (offlineState == OfflineState.OFFLINE) stringResource(R.string.st_DashboardScreen_a1b2)
+                        text = if (offlineState == OfflineState.OFFLINE || !isAiChatEnabled) stringResource(R.string.st_DashboardScreen_a1b2)
                         else stringResource(R.string.st_DashboardScreen_c3d4),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
@@ -1989,8 +2093,8 @@ fun SmartSearchBar(
                     )
                 },
                 leadingIcon = {
-                    Crossfade(targetState = isAiSearching || isAiThinking, label = "searchLead") { busy ->
-                        if (busy) {
+                    Crossfade(targetState = busy, label = "searchLead") { isBusy ->
+                        if (isBusy) {
                             ExpressiveCircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
                                 color = MaterialTheme.colorScheme.primary,
@@ -1999,81 +2103,69 @@ fun SmartSearchBar(
                         } else {
                             Icon(
                                 Icons.Rounded.Search, null,
-                                tint = if (isAiActive) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                tint = leadingTint,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
                     }
                 },
                 trailingIcon = {
-                    PopVisibility(visible = query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Rounded.Close, stringResource(R.string.cd_Whisper_ClearSearch), modifier = Modifier.size(20.dp))
+                    Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        PopVisibility(visible = query.isNotEmpty()) {
+                            IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Rounded.Close, stringResource(R.string.cd_Whisper_ClearSearch), modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
                 }
             )
         }
 
-        // Local dropdown
+        // Suggestions: exactly one kind at a time (priority in
+        // suggestionKind above), in-flow below the field.
         AnimatedVisibility(
-            visible = (localHits.isNotEmpty() || actionHits.isNotEmpty()) &&
-                aiRoutes.isEmpty() && aiResponse == null,
-            enter = DashMotion.expandIn,
-            exit = DashMotion.shrinkOut,
+            visible = suggestionKind != SearchSuggestionKind.None,
+            enter = expandVertically(DashMotion.spatial()) + fadeIn(tween(220)),
+            exit = shrinkVertically(DashMotion.spatial()) + fadeOut(tween(160)),
         ) {
-            SearchDropdown(
-                tools = localHits,
-                onNavigate = onNavigate,
-                onLongClick = onToolLongClick,
-                actions = actionHits,
-                executingActionIds = executingActionIds,
-                onActionClick = { action ->
-                    if (!executingActionIds.contains(action.id)) {
-                        focusManager.clearFocus()
-                        onActionClick(action)
-                        onQueryChange("")
+            when (suggestionKind) {
+                SearchSuggestionKind.Response -> {
+                    aiResponse?.let { response ->
+                        AiSearchResponseDropdown(
+                            response = response,
+                            isThinking = isAiThinking,
+                            onTransfer = onTransferToAi,
+                            onNavigate = onNavigate
+                        )
                     }
-                },
-            )
-        }
-
-        // AI dropdown (routes)
-        AnimatedVisibility(
-            visible = aiRoutes.isNotEmpty() && aiResponse == null,
-            enter = DashMotion.expandIn,
-            exit = DashMotion.shrinkOut,
-        ) {
-            val aiTools = remember(aiRoutes, allTools) {
-                aiRoutes.mapNotNull { r -> allTools.find { it.route == r } }
+                }
+                SearchSuggestionKind.AiRoutes -> {
+                    val aiTools = remember(aiRoutes, allTools) {
+                        aiRoutes.mapNotNull { r -> allTools.find { it.route == r } }
+                    }
+                    SearchDropdown(tools = aiTools, onNavigate = onNavigate, isAi = true, onLongClick = onToolLongClick)
+                }
+                SearchSuggestionKind.Url -> {
+                    UrlSuggestionRow(query = query, onNavigate = onNavigate)
+                }
+                SearchSuggestionKind.Local -> {
+                    SearchDropdown(
+                        tools = localHits,
+                        onNavigate = onNavigate,
+                        onLongClick = onToolLongClick,
+                        actions = actionHits,
+                        executingActionIds = executingActionIds,
+                        onActionClick = { action ->
+                            if (!executingActionIds.contains(action.id)) {
+                                focusManager.clearFocus()
+                                onActionClick(action)
+                                onQueryChange("")
+                            }
+                        },
+                    )
+                }
+                SearchSuggestionKind.None -> {}
             }
-            SearchDropdown(tools = aiTools, onNavigate = onNavigate, isAi = true, onLongClick = onToolLongClick)
-        }
-
-        // AI conversational response
-        AnimatedVisibility(
-            visible = aiResponse != null,
-            enter = DashMotion.expandIn,
-            exit = DashMotion.shrinkOut,
-        ) {
-            aiResponse?.let { response ->
-                AiSearchResponseDropdown(
-                    response = response,
-                    isThinking = isAiThinking,
-                    onTransfer = onTransferToAi,
-                    onNavigate = onNavigate
-                )
-            }
-        }
-
-        // URL suggestion
-        AnimatedVisibility(
-            visible = isUrl && aiResponse == null,
-            enter = DashMotion.expandIn,
-            exit = DashMotion.shrinkOut,
-        ) {
-            UrlSuggestionRow(query = query, onNavigate = onNavigate)
         }
     }
 }
@@ -2327,7 +2419,7 @@ private fun ActionSearchRow(
         modifier = Modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {}
-            .bouncyClick(enabled = !isExecuting) { vibrationManager?.vibrateTick(); onClick() }
+            .bouncyClick(enabled = !isExecuting, haptic = false) { vibrationManager?.vibrateTick(); onClick() }
             .padding(horizontal = DashSpace.L, vertical = DashSpace.M),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2383,6 +2475,7 @@ private fun SearchRow(
             // One merged TalkBack node: title + description + click action.
             .semantics(mergeDescendants = true) {}
             .bouncyClick(
+                haptic = false,
                 onLongClick = onLongClick?.let { longClick ->
                     { vibrationManager?.vibrateLongClick(); longClick() }
                 },
@@ -2436,49 +2529,66 @@ private fun PrivilegedSetupWarningRow(
 ) {
     val candidate = remember(evidenceContext) {
         com.frerox.toolz.data.dashboard.DashboardStatusEngine.privilegedSetupCandidate(evidenceContext)
-    } ?: return
+    }
+    // Retained for the exit transition: AnimatedVisibility re-runs its
+    // content with visible=false, when candidate is already null, so
+    // gating the content on candidate itself would vanish it instantly
+    // instead of shrinking it out.
+    var lastCandidate by remember { mutableStateOf(candidate) }
+    SideEffect {
+        if (candidate != null) lastCandidate = candidate
+    }
+    val shownCandidate = candidate ?: lastCandidate
     val cs = MaterialTheme.colorScheme
     val vibrationManager = LocalVibrationManager.current
-    Surface(
-        onClick = {
-            vibrationManager?.vibrateTick()
-            onOpenPrivilegedAccess()
-        },
-        shape = DashShape.Tile,
-        color = cs.tertiaryContainer,
-        contentColor = cs.onTertiaryContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = DashSpace.L),
+    AnimatedVisibility(
+        visible = candidate != null,
+        enter = DashMotion.expandIn,
+        exit = DashMotion.shrinkOut,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = DashSpace.L, vertical = DashSpace.M),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.AdminPanelSettings,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(DashSpace.M))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = candidate.eyebrow,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = candidate.headline,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        shownCandidate?.let { shown ->
+            Surface(
+                onClick = {
+                    vibrationManager?.vibrateTick()
+                    onOpenPrivilegedAccess()
+                },
+                shape = DashShape.Tile,
+                color = cs.tertiaryContainer,
+                contentColor = cs.onTertiaryContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = DashSpace.L),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = DashSpace.L, vertical = DashSpace.M),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AdminPanelSettings,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(DashSpace.M))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = shown.eyebrow,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = shown.headline,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.st_Privileged_Action_Setup),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
-            Text(
-                text = stringResource(R.string.st_Privileged_Action_Setup),
-                style = MaterialTheme.typography.labelLarge,
-            )
         }
     }
 }
@@ -2903,6 +3013,7 @@ private fun RecentCard(
                 if (!showToolLabels) contentDescription = title
             }
             .bouncyClick(
+                haptic = false,
                 onLongClick = onLongClick?.let { longClick ->
                     { vibrationManager?.vibrateLongClick(); longClick() }
                 },
@@ -3785,6 +3896,43 @@ fun UpdateBannerRich(
 // UNIVERSAL PILL
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * True while the pill pager is scrolling. Provided per page in the pager so
+ * [PillRow]'s bouncyClick can gate its press scale/click during a swipe
+ * without threading pager state through every page content.
+ */
+private val LocalPillPagerScrolling = staticCompositionLocalOf { false }
+
+/**
+ * Standalone-only accent/pulse/surface animations, composed solely from the
+ * non-embedded branch of [UniversalPill] so the production embedded pill
+ * (whose toolbar owns surface + border) never pays for an infinite pulse
+ * transition or two color tweens nobody reads.
+ */
+@Composable
+private fun rememberStandalonePillVisuals(
+    targetAccent: Color,
+    isActive: Boolean,
+    performanceMode: Boolean,
+): Triple<Color, Float, Color> {
+    val primary by animateColorAsState(
+        targetAccent, tween(350, easing = FastOutSlowInEasing), label = "pillAccent",
+    )
+    val pulseTransition = rememberInfiniteTransition(label = "pulse")
+    val pulseScale by pulseTransition.animateFloat(
+        initialValue = 1f, targetValue = 1.015f,
+        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "pulseScale",
+    )
+    val surfaceBase = MaterialTheme.colorScheme.surface
+    val pillSurface by animateColorAsState(
+        targetValue = lerp(surfaceBase, primary, if (isActive) 0.09f else 0.03f).copy(alpha = 0.97f),
+        animationSpec = tween(durationMillis = if (performanceMode) 0 else 350, easing = FastOutSlowInEasing),
+        label = "pillSurfaceColor",
+    )
+    return Triple(primary, pulseScale, pillSurface)
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UniversalPill(
@@ -3818,6 +3966,10 @@ fun UniversalPill(
     settingsRepository: SettingsRepository,
     isEmbedded: Boolean = false,
     onPillVisualStateChanged: (colors: List<Color>, isActive: Boolean, isPaused: Boolean) -> Unit = { _, _, _ -> },
+    // Hoisted artwork colors from ToolzFloatingToolbar (the only embedded
+    // caller; it always passes non-null, standalone callers always null, so
+    // the conditional extraction below is stable per instance).
+    externalArtworkColors: List<Color>? = null,
 ) {
     val performanceMode  = LocalPerformanceMode.current
     val vibrationManager = LocalVibrationManager.current
@@ -3877,11 +4029,33 @@ fun UniversalPill(
         )
     }
 
+    // Bucketed/primitive keys for the pages list: exactly the decision values
+    // the builder reads (presence booleans, track uri, catalog count and a
+    // 5%-bucketed progress), never whole ticking state objects — a stopwatch
+    // or timer tick must not rebuild the page list (and re-key the pager).
+    val catalogIsDownloading = catalogState.downloadingTracks.isNotEmpty()
+    val catalogDownloadCount = catalogState.downloadingTracks.size
+    val catalogAvgProgress = if (catalogIsDownloading)
+        catalogState.downloadingTracks.values.average().toFloat() else 0f
+    val catalogProgressBucket = (catalogAvgProgress * 20f).toInt()
+    val musicTrackPresent = musicState.currentTrack != null
+    val musicTrackUri = musicState.currentTrack?.uri
+    val timerPillVisibleNow = timerState.isPillVisible
+    val stopwatchHasElapsed = stopwatchState.elapsedTime > 0L
+    val pomodoroPillVisibleNow = pomodoroState.isPomodoroPillVisible
+    val todoHasTasks = todoState.tasks.isNotEmpty()
+    val stepsSensorPresent = stepsState.isSensorPresent
+    val stepsEnabledNow = stepsState.isEnabledInSettings
+
     val pages = remember(
-        musicState, timerState, stopwatchState, pomodoroState, stepsState,
-        recordingState, todoState.tasks, isCaffeinated,
-        catalogState.downloadingTracks, fillThePill,
-        isFlashlightOn, focusScore, isFocusAuthorized, pillFocusEnabled, pillTodoEnabled,
+        musicState.isPlaying, musicTrackPresent, musicTrackUri,
+        timerPillVisibleNow,
+        stopwatchState.isRunning, stopwatchHasElapsed,
+        pomodoroPillVisibleNow,
+        recordingState.isRecording, recordingState.isPaused,
+        todoHasTasks, isCaffeinated,
+        catalogIsDownloading, catalogDownloadCount, catalogProgressBucket, fillThePill,
+        isFlashlightOn, isFocusAuthorized, pillFocusEnabled, pillTodoEnabled,
         pillMusicEnabled, pillTimerEnabled, pillStopwatchEnabled, pillPomodoroEnabled,
         pillStepsEnabled, pillRecorderEnabled, pillCaffeinateEnabled, pillFlashlightEnabled,
         pillCatalogDownloadEnabled, pillBatteryEnabled, pillActionsEnabled,
@@ -3889,20 +4063,18 @@ fun UniversalPill(
         offlineState, appTips, pillOrder
     ) {
         val built = buildList {
-            if (pillCatalogDownloadEnabled && catalogState.downloadingTracks.isNotEmpty())
-                add(PillPage.CatalogDownload(
-                    catalogState.downloadingTracks.values.average().toFloat(),
-                    catalogState.downloadingTracks.size))
-            if (pillMusicEnabled && (musicState.isPlaying || musicState.currentTrack != null)) add(PillPage.Music)
-            if (pillTimerEnabled && timerState.isPillVisible) add(PillPage.Timer)
-            if (pillStopwatchEnabled && (stopwatchState.isRunning || stopwatchState.elapsedTime > 0)) add(PillPage.Stopwatch)
-            if (pillPomodoroEnabled && pomodoroState.isPomodoroPillVisible) add(PillPage.Pomodoro)
+            if (pillCatalogDownloadEnabled && catalogIsDownloading)
+                add(PillPage.CatalogDownload(catalogAvgProgress, catalogDownloadCount))
+            if (pillMusicEnabled && (musicState.isPlaying || musicTrackPresent)) add(PillPage.Music)
+            if (pillTimerEnabled && timerPillVisibleNow) add(PillPage.Timer)
+            if (pillStopwatchEnabled && (stopwatchState.isRunning || stopwatchHasElapsed)) add(PillPage.Stopwatch)
+            if (pillPomodoroEnabled && pomodoroPillVisibleNow) add(PillPage.Pomodoro)
             if (pillRecorderEnabled && (recordingState.isRecording || recordingState.isPaused)) add(PillPage.Recorder)
-            if (pillTodoEnabled && todoState.tasks.isNotEmpty()) add(PillPage.Todo)
+            if (pillTodoEnabled && todoHasTasks) add(PillPage.Todo)
             if (pillCaffeinateEnabled && isCaffeinated) add(PillPage.Caffeinate)
             if (pillFlashlightEnabled && isFlashlightOn) add(PillPage.Flashlight)
             if (pillFocusEnabled && isFocusAuthorized) add(PillPage.Focus)
-            if (pillStepsEnabled && stepsState.isSensorPresent && stepsState.isEnabledInSettings) add(PillPage.Steps)
+            if (pillStepsEnabled && stepsSensorPresent && stepsEnabledNow) add(PillPage.Steps)
             if (pillBatteryEnabled && (isBatteryCharging || batteryLevel in 1..15)) add(PillPage.BatteryAlert(batteryLevel.coerceIn(0, 100), isBatteryCharging))
             if (pillActionsEnabled && pillCustomActions.isNotEmpty()) {
                 // distinctBy guards duplicate pager pages if a backup restore
@@ -3927,6 +4099,30 @@ fun UniversalPill(
 
     val pagerState = rememberPagerState(pageCount = { pages.size })
 
+    // Selected-by-id tracking: remember WHICH page is settled (stableId),
+    // not just its numeric index, so inserting/removing a page ahead of it
+    // re-seeks to the same page instead of silently landing on a neighbour.
+    val currentPages by rememberUpdatedState(pages)
+    var selectedPageId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { settled ->
+            selectedPageId = currentPages.getOrNull(settled)?.stableId()
+        }
+    }
+    LaunchedEffect(pages, pagerState) {
+        val targetId = selectedPageId ?: return@LaunchedEffect
+        val targetIndex = pages.indexOfFirst { it.stableId() == targetId }
+        if (targetIndex >= 0) {
+            if (targetIndex != pagerState.currentPage && !pagerState.isScrollInProgress) {
+                pagerState.scrollToPage(targetIndex)
+            }
+        } else {
+            // Selected page is gone; the clamp below settles on the last
+            // page and the settled-flow above adopts it as the new selection.
+            selectedPageId = null
+        }
+    }
+
     // Pages can shrink beneath the current index (e.g. the visible tool
     // finishes); clamp so the pager never rests on a blank out-of-range page.
     LaunchedEffect(pages.size, pagerState) {
@@ -3942,10 +4138,18 @@ fun UniversalPill(
         }
     }
 
-    // Auto-scroll to active/urgent tools when they start
-    LaunchedEffect(pages, timerState.isRinging, batteryLevel, isBatteryCharging) {
-        val importantIndex = pages.indexOfFirst {
-            when (it) {
+    // Auto-scroll to an active/urgent tool only when its page NEWLY appears
+    // (tracked via stableId set diff) and never while the user is swiping —
+    // the old version re-scrolled on every pages rebuild (battery/download
+    // ticks included), fighting the user's own page choice.
+    var previousPageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(pages) {
+        val currentIds = pages.map { it.stableId() }.toSet()
+        val appearedIds = currentIds - previousPageIds
+        previousPageIds = currentIds
+        if (appearedIds.isEmpty() || pagerState.isScrollInProgress) return@LaunchedEffect
+        val importantIndex = pages.indexOfFirst { page ->
+            page.stableId() in appearedIds && when (page) {
                 is PillPage.Timer -> timerState.isRunning || timerState.isRinging
                 is PillPage.Recorder -> recordingState.isRecording
                 is PillPage.Pomodoro -> pomodoroState.isRunning
@@ -3958,7 +4162,10 @@ fun UniversalPill(
             }
         }
         if (importantIndex != -1 && pagerState.currentPage != importantIndex) {
-            pagerState.animateScrollToPage(importantIndex)
+            pagerState.animateScrollToPage(
+                importantIndex,
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+            )
         }
     }
 
@@ -3974,39 +4181,64 @@ fun UniversalPill(
             (pillStepsEnabled && stepsState.isEnabledInSettings && stepsState.motionStatus != "IDLE")
 
     val scheme = MaterialTheme.colorScheme
-    val artworkColors = rememberTrackArtworkColors(
+    // Embedded production pill uses the toolbar's single hoisted extraction;
+    // only standalone callers (externalArtworkColors == null) extract here.
+    val artworkColors = externalArtworkColors ?: rememberTrackArtworkColors(
         trackKey = musicState.currentTrack?.uri,
         artworkUri = musicState.currentTrack?.thumbnailUri,
         fallbackPrimary = scheme.primary,
         fallbackSecondary = scheme.secondary,
         fallbackTertiary = scheme.tertiary,
     )
-    val currentPage = pages.getOrNull(pagerState.currentPage)
+    // Border colors follow the SETTLED page, so they glide once per page
+    // change instead of retargeting mid-swipe.
+    val settledPage = pages.getOrNull(pagerState.settledPage)
+    val settledPageId = settledPage?.stableId()
+    // Bucketed keys for pageVisualState: the exact branch-relevant buckets
+    // the `when` below reads (15s/10s/30s time buckets + boundary flags,
+    // 100-step bucket, custom-action color) instead of raw ticking values.
+    val timerRemainingBucket = timerState.remainingTime / 15_000L
+    val timerLowTime = timerState.remainingTime in 1L..10_000L
+    val timerHasRemaining = timerState.remainingTime > 0L
+    val stopwatchElapsedBucket = stopwatchState.elapsedTime / 10_000L
+    val pomodoroRemainingBucket = pomodoroState.remainingTime / 30_000L
+    val pomodoroHasRemaining = pomodoroState.remainingTime > 0L
+    val stepsBucket = stepsState.steps / 100
+    val caffeinateBucket = caffeinateMs / 60_000L
+    val customActionColorHex = (settledPage as? PillPage.CustomAction)?.action?.colorHex
     val pageVisualState = remember(
-        currentPage,
+        settledPageId,
         scheme,
         artworkColors,
+        musicTrackUri,
         musicState.isPlaying,
         timerState.isRunning,
         timerState.isRinging,
-        timerState.remainingTime,
+        timerRemainingBucket,
+        timerLowTime,
+        timerHasRemaining,
         stopwatchState.isRunning,
-        stopwatchState.elapsedTime,
+        stopwatchElapsedBucket,
+        stopwatchHasElapsed,
         pomodoroState.isRunning,
-        pomodoroState.remainingTime,
+        pomodoroRemainingBucket,
+        pomodoroHasRemaining,
         recordingState.isRecording,
         recordingState.isPaused,
         isCaffeinated,
+        caffeinateBucket,
         isFlashlightOn,
         flashlightMode,
         flashlightBrightness,
         focusScore,
-        stepsState.steps,
+        stepsBucket,
         stepsState.goal,
         stepsState.motionStatus,
         todoState.tasks.size,
         batteryLevel,
         isBatteryCharging,
+        catalogProgressBucket,
+        customActionColorHex,
     ) {
         // Deterministic organic mix factor from integration state so colors evolve
         // across sessions/values instead of repeating an identical static loop.
@@ -4023,10 +4255,10 @@ fun UniversalPill(
         val indigo = Color(0xFF5E5CE6)
         val espressoGold = Color(0xFFFFB300)
 
-        when (currentPage) {
+        when (settledPage) {
             is PillPage.BatteryAlert -> {
-                val lvl = currentPage.level
-                val charging = currentPage.isCharging
+                val lvl = settledPage.level
+                val charging = settledPage.isCharging
                 val colors = when {
                     charging && lvl >= 90 -> listOf(emerald, scheme.primary, electricCyan, scheme.tertiary)
                     charging && lvl >= 40 -> listOf(electricCyan, emerald, scheme.primary, mixAngle(lvl, scheme.tertiary, emerald, 0.45f))
@@ -4138,26 +4370,26 @@ fun UniversalPill(
                 Triple(colors, false, count > 0)
             }
             is PillPage.CatalogDownload -> {
-                val pct = (currentPage.progress * 100).toInt()
+                val pct = (settledPage.progress * 100).toInt()
                 val colors = listOf(
                     electricCyan,
-                    lerp(electricCyan, emerald, currentPage.progress.coerceIn(0f, 1f)),
+                    lerp(electricCyan, emerald, settledPage.progress.coerceIn(0f, 1f)),
                     scheme.primary,
                     mixAngle(pct, scheme.tertiary, electricCyan, 0.5f),
                 )
                 Triple(colors, true, false)
             }
             is PillPage.CustomAction -> {
-                val base = resolvedAccent(currentPage.action.colorHex)
+                val base = resolvedAccent(settledPage.action.colorHex)
                 val colors = listOf(base, scheme.primary, lerp(base, scheme.tertiary, 0.45f), scheme.secondary)
                 Triple(colors, true, false)
             }
             is PillPage.FeaturedTip -> {
-                val base = currentPage.suggestion.tool.color
+                val base = settledPage.suggestion.tool.color
                 Triple(listOf(base, scheme.primary, scheme.secondary, scheme.tertiary), false, true)
             }
             is PillPage.Tip -> {
-                val base = currentPage.tip.color
+                val base = settledPage.tip.color
                 Triple(listOf(base, scheme.primary, scheme.secondary, scheme.tertiary), false, true)
             }
             null -> Triple(listOf(scheme.primary, scheme.secondary, scheme.tertiary, scheme.primary), isActive, false)
@@ -4172,30 +4404,9 @@ fun UniversalPill(
     }
 
     val targetAccent = pillBorderColors.firstOrNull() ?: scheme.primary
-    // Accent glides between pages instead of snapping.
-    val primary by animateColorAsState(targetAccent, tween(350), label = "pillAccent")
-    val secondary = pillBorderColors.getOrElse(1) { scheme.secondary }
-    val tertiary = pillBorderColors.getOrElse(2) { scheme.tertiary }
-
-    val pulseTransition = rememberInfiniteTransition(label = "pulse")
-    val pulseScale by pulseTransition.animateFloat(
-        initialValue = 1f, targetValue = 1.015f,
-        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "pulseScale"
-    )
-    val glowAlpha by pulseTransition.animateFloat(
-        initialValue = 0.3f, targetValue = 0.6f,
-        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "glowAlpha"
-    )
-
-    // Surface smoothly morphs tint toward the current event accent so the whole pill feels alive.
-    val surfaceBase = MaterialTheme.colorScheme.surface
-    val pillSurface by animateColorAsState(
-        targetValue = lerp(surfaceBase, primary, if (isActive) 0.09f else 0.03f).copy(alpha = 0.97f),
-        animationSpec = tween(durationMillis = if (performanceMode) 0 else 320),
-        label = "pillSurfaceColor",
-    )
+    // Standalone-only accent/pulse/surface animations live in
+    // rememberStandalonePillVisuals, composed only in the non-embedded
+    // branch below — the embedded pill must not pay for them.
 
     val renderPage: @Composable (PillPage) -> Unit = { page ->
         when (page) {
@@ -4225,26 +4436,38 @@ fun UniversalPill(
     // Pages fade + shrink slightly as they swipe away: reads as one surface
     // morphing, not a strip sliding.
     val pagerContent: @Composable (Modifier) -> Unit = { pagerModifier ->
-        HorizontalPager(state = pagerState, modifier = pagerModifier) { pi ->
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val offset = ((pagerState.currentPage - pi) + pagerState.currentPageOffsetFraction)
-                            .absoluteValue.coerceIn(0f, 1f)
-                        alpha = 1f - offset * 0.7f
-                        val s = 1f - offset * 0.08f
-                        scaleX = s
-                        scaleY = s
-                        translationX = offset * 12.dp.toPx() * (if (pagerState.currentPage > pi) -1f else 1f)
+        HorizontalPager(
+            state = pagerState,
+            modifier = pagerModifier,
+            beyondViewportPageCount = 1,
+        ) { pi ->
+            val page = pages.getOrNull(pi)
+            // Keyed by stableId so inserting/removing a sibling page keeps
+            // this page's composition (and its child animations) intact.
+            key(page?.stableId() ?: "page$pi") {
+                CompositionLocalProvider(
+                    LocalPillPagerScrolling provides !pagerState.isScrollInProgress,
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val offset = ((pagerState.currentPage - pi) + pagerState.currentPageOffsetFraction)
+                                    .absoluteValue.coerceIn(0f, 1f)
+                                alpha = 1f - offset * 0.7f
+                                val s = 1f - offset * 0.08f
+                                scaleX = s
+                                scaleY = s
+                                translationX = offset * 12.dp.toPx() * (if (pagerState.currentPage > pi) -1f else 1f)
+                            }
+                    ) {
+                        page?.let { renderPage(it) }
+                        if (page != null && isRouteSandboxed(page.toolRoute())) {
+                            SpoofSandboxStar(
+                                Modifier.align(Alignment.TopEnd).padding(end = DashSpace.M, top = 2.dp),
+                            )
+                        }
                     }
-            ) {
-                val page = pages.getOrNull(pi)
-                page?.let { renderPage(it) }
-                if (page != null && isRouteSandboxed(page.toolRoute())) {
-                    SpoofSandboxStar(
-                        Modifier.align(Alignment.TopEnd).padding(end = DashSpace.M, top = 2.dp),
-                    )
                 }
             }
         }
@@ -4253,6 +4476,8 @@ fun UniversalPill(
     if (isEmbedded) {
         Box(modifier = modifier) { pagerContent(Modifier.fillMaxSize()) }
     } else {
+        val (standalonePrimary, standalonePulseScale, standaloneSurface) =
+            rememberStandalonePillVisuals(targetAccent, isActive, performanceMode)
         Surface(
             modifier = modifier
                 .padding(horizontal = 16.dp)
@@ -4260,8 +4485,8 @@ fun UniversalPill(
                 .height(76.dp)
                 .graphicsLayer {
                     if ((pageIsActive || isActive) && !performanceMode) {
-                        scaleX = pulseScale
-                        scaleY = pulseScale
+                        scaleX = standalonePulseScale
+                        scaleY = standalonePulseScale
                     }
                 }
                 .expressivePillBorder(
@@ -4274,23 +4499,36 @@ fun UniversalPill(
                     idleWidth = 1.2.dp,
                 ),
             shape = DashShape.Pill,
-            color = pillSurface,
+            color = standaloneSurface,
             tonalElevation = 6.dp,
             shadowElevation = if (performanceMode) 0.dp else 12.dp,
         ) {
             val pagerPositionState = remember { mutableFloatStateOf(0f) }
 
     Box(modifier = Modifier.fillMaxSize()) {
+                // 8dp reserved for the dots whenever there is more than one
+                // page — animated (settled spring), never flipped, so the
+                // pager height doesn't jump when the 2nd page arrives/leaves.
+                val dotsBottomPadding by animateDpAsState(
+                    targetValue = if (pages.size > 1) DashSpace.S else 0.dp,
+                    animationSpec = spring(dampingRatio = 1f, stiffness = 240f),
+                    label = "pillDotsPadding",
+                )
                 pagerContent(
                     Modifier
                         .fillMaxSize()
-                        .padding(bottom = if (pages.size > 1) DashSpace.S else 0.dp)
+                        .padding(bottom = dotsBottomPadding)
                 )
 
                 // Capsule indicator: active page stretches, springs between pages.
-                if (pages.size > 1) {
+                AnimatedVisibility(
+                    visible = pages.size > 1,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    enter = fadeIn(tween(220, easing = FastOutSlowInEasing)),
+                    exit = fadeOut(tween(160, easing = FastOutSlowInEasing)),
+                ) {
                     Row(
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp),
+                        modifier = Modifier.padding(bottom = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(DashSpace.Xs),
                     ) {
                         // Window of ≤6 dots that always contains the current
@@ -4306,7 +4544,7 @@ fun UniversalPill(
                                 label = "dotW$i",
                             )
                             val dotColor by animateColorAsState(
-                                targetValue = if (active) primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+                                targetValue = if (active) standalonePrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
                                 animationSpec = tween(260),
                                 label = "dotC$i",
                             )
@@ -4344,7 +4582,12 @@ private fun PillRow(
             .fillMaxSize()
             .then(
                 if (onClick != null || onLongClick != null) {
-                    Modifier.bouncyClick(onLongClick = onLongClick) { onClick?.invoke() }
+                    // No press scale (or click) while the pager is scrolling:
+                    // a swipe starting on the row must not shrink it first.
+                    Modifier.bouncyClick(
+                        enabled = !LocalPillPagerScrolling.current,
+                        onLongClick = onLongClick,
+                    ) { onClick?.invoke() }
                 } else {
                     Modifier
                 },
@@ -4407,11 +4650,14 @@ private fun PillPlayPause(
     container: Color,
     tint: Color,
     size: Dp = 48.dp,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     FilledTonalIconButton(
         onClick = onClick,
-        modifier = Modifier.size(size),
+        modifier = modifier.size(size),
+        enabled = enabled,
         shape = CircleShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = container, contentColor = tint),
     ) {
@@ -4561,19 +4807,25 @@ fun CustomActionPillContent(
             }
         },
         trailing = {
-            if (isExecuting) {
-                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = glyphTint,
-                        strokeWidth = 2.dp,
-                    )
+            Crossfade(
+                targetState = isExecuting,
+                animationSpec = tween(200, easing = FastOutSlowInEasing),
+                label = "customActionTrailing",
+            ) { executing ->
+                if (executing) {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = glyphTint,
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                } else {
+                    PillAction(Icons.Rounded.PlayArrow, accent.copy(alpha = 0.16f), glyphTint, {
+                        vibrationManager?.vibrateClick()
+                        onExecute(action)
+                    }, contentDescription = stringResource(R.string.st_Dashboard_RunAction, action.title))
                 }
-            } else {
-                PillAction(Icons.Rounded.PlayArrow, accent.copy(alpha = 0.16f), glyphTint, {
-                    vibrationManager?.vibrateClick()
-                    onExecute(action)
-                }, contentDescription = stringResource(R.string.st_Dashboard_RunAction, action.title))
             }
         }
     ) {
@@ -4597,7 +4849,11 @@ fun CustomActionPillContent(
 @Composable
 fun BatteryPillContent(level: Int, isCharging: Boolean, onNavigate: (String) -> Unit) {
     val vibrationManager = LocalVibrationManager.current
-    val accent = if (isCharging) Color(0xFF43A047) else Color(0xFFE53935)
+    val accent by animateColorAsState(
+        targetValue = if (isCharging) Color(0xFF43A047) else Color(0xFFE53935),
+        animationSpec = DashMotion.effects(),
+        label = "batteryAccent",
+    )
     PillRow(
         onClick = { vibrationManager?.vibrateTick(); onNavigate(Screen.BatteryInfo.route) },
         leading = {
@@ -4606,10 +4862,16 @@ fun BatteryPillContent(level: Int, isCharging: Boolean, onNavigate: (String) -> 
                 DashShape.Tile, color = accent.copy(alpha = 0.16f)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        if (isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryAlert,
-                        null, tint = accent, modifier = Modifier.size(21.dp),
-                    )
+                    Crossfade(
+                        targetState = isCharging,
+                        animationSpec = tween(200, easing = FastOutSlowInEasing),
+                        label = "batteryIcon",
+                    ) { charging ->
+                        Icon(
+                            if (charging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryAlert,
+                            null, tint = accent, modifier = Modifier.size(21.dp),
+                        )
+                    }
                 }
             }
         }
@@ -4687,16 +4949,34 @@ fun TipPillContent(tip: AppTip, onNavigate: (String) -> Unit) {
 fun MusicPillContent(state: MusicUiState, vm: MusicPlayerViewModel, onNavigate: (String) -> Unit) {
     val performanceMode = LocalPerformanceMode.current
     val shouldRotate = state.isPlaying && state.rotationEnabled && !performanceMode
-    val rot = if (shouldRotate) {
-        val tr = rememberInfiniteTransition(label = "albumRot")
-        val r by tr.animateFloat(
-            0f, 360f,
-            infiniteRepeatable(tween(12000, easing = LinearEasing), RepeatMode.Restart), label = "rot"
-        )
-        r
-    } else {
-        0f
+    // One Animatable remembered across pause AND track changes (never
+    // disposed/reset): while playing it loops 0->360; when playback pauses
+    // the effect glides to the NEXT multiple of 360 (nearest upright) instead
+    // of snapping to 0 the way the conditionally-mounted infinite
+    // transition did.
+    val rotation = remember { Animatable(0f) }
+    LaunchedEffect(shouldRotate) {
+        if (shouldRotate) {
+            while (true) {
+                val startAngle = rotation.value % 360f
+                if (startAngle != rotation.value) rotation.snapTo(startAngle)
+                rotation.animateTo(
+                    startAngle + 360f,
+                    tween(12000, easing = LinearEasing),
+                )
+            }
+        } else {
+            val current = rotation.value
+            val remainder = current % 360f
+            if (remainder != 0f) {
+                rotation.animateTo(
+                    current - remainder + 360f,
+                    tween(400, easing = FastOutSlowInEasing),
+                )
+            }
+        }
     }
+    val rot = rotation.value
     val c = MaterialTheme.colorScheme
     val artShape = if (state.artShape == "CIRCLE") CircleShape else DashShape.Tile
     val title = state.currentTrack?.title ?: stringResource(R.string.st_Music_NotPlaying)
@@ -4707,17 +4987,29 @@ fun MusicPillContent(state: MusicUiState, vm: MusicPlayerViewModel, onNavigate: 
         onClick = { onNavigate(Screen.MusicPlayer.route) },
         leading = {
             Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                AsyncImage(
-                    model = state.currentTrack?.thumbnailUri,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { rotationZ = rot }
-                        .clip(artShape),
-                    contentScale = ContentScale.Crop,
-                )
+                Crossfade(
+                    targetState = state.currentTrack?.thumbnailUri,
+                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    label = "musicArtwork",
+                ) { uri ->
+                    AsyncImage(
+                        model = uri,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { rotationZ = rot }
+                            .clip(artShape),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
                 Box(Modifier.fillMaxSize().clip(artShape).background(Color.Black.copy(alpha = scrimAlpha)))
-                if (state.isPlaying) MiniEqualizer(color = Color.White)
+                AnimatedVisibility(
+                    visible = state.isPlaying,
+                    enter = fadeIn(tween(220, easing = FastOutSlowInEasing)),
+                    exit = fadeOut(tween(160, easing = FastOutSlowInEasing)),
+                ) {
+                    MiniEqualizer(color = Color.White)
+                }
             }
         },
         trailing = {
@@ -4846,15 +5138,26 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
             )
         }
 
+        AnimatedContent(
+            targetState = isRinging,
+            transitionSpec = {
+                (fadeIn(tween(160, easing = FastOutSlowInEasing)) +
+                    scaleIn(
+                        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+                        initialScale = 0.96f,
+                    )).togetherWith(fadeOut(tween(120, easing = FastOutSlowInEasing)))
+            },
+            label = "timerRinging",
+        ) { ringing ->
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = DashSpace.M),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier.size(44.dp).breathing(isRinging, 0.08f),
+                modifier = Modifier.size(44.dp).breathing(ringing, 0.08f),
                 contentAlignment = Alignment.Center
             ) {
-                if (isRinging) {
+                if (ringing) {
                     Surface(Modifier.fillMaxSize(), DashShape.Tile, color = c.error) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.NotificationsActive, null, tint = c.onError, modifier = Modifier.size(22.dp))
@@ -4875,7 +5178,7 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
             Spacer(Modifier.width(DashSpace.M))
 
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                if (isRinging) {
+                if (ringing) {
                     Text(
                         stringResource(R.string.st_Dashboard_TimerTimesUp),
                         style = MaterialTheme.typography.titleSmall,
@@ -4898,10 +5201,17 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
                 }
             }
 
-            if (!isRinging) {
-                Spacer(Modifier.width(DashSpace.S))
-                PillPlayPause(state.isRunning, pillContainer, pillAccent) { vm.toggleStartStop() }
+            // Trailing slot is reserved in both states (48dp either way) so
+            // the text column never reflows when ringing starts/stops; the
+            // button stays composed but invisible + disabled while ringing.
+            Spacer(Modifier.width(DashSpace.S))
+            Box(Modifier.alpha(if (ringing) 0f else 1f)) {
+                PillPlayPause(
+                    state.isRunning, pillContainer, pillAccent,
+                    enabled = !ringing,
+                ) { vm.toggleStartStop() }
             }
+        }
         }
     }
 }
@@ -4914,14 +5224,12 @@ fun StopwatchPillContent(state: StopwatchState, vm: StopwatchViewModel, onNaviga
         leading = { PillIcon(c.tertiaryContainer, c.tertiary, Icons.Rounded.Timer, pulse = state.isRunning) },
         trailing = { PillPlayPause(state.isRunning, c.tertiaryContainer, c.onTertiaryContainer) { vm.toggleStartStop() } }
     ) {
-        Text(
-            String.format(
+        RollingText(
+            text = String.format(
                 "%02d:%02d.%01d",
                 state.elapsedTime / 60000, (state.elapsedTime % 60000) / 1000, (state.elapsedTime % 1000) / 100
             ),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
         )
     }
 }
@@ -4940,11 +5248,13 @@ fun PomodoroPillContent(state: PomodoroState, vm: PomodoroViewModel, onNavigate:
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             countsUp = false,
         )
-        Text(
-            stringResource(if (state.mode != PomodoroMode.WORK) R.string.st_Dashboard_PomodoroBreak else R.string.st_PomodoroScreen_g3h4),
-            style = MaterialTheme.typography.bodySmall,
-            color = c.onSurfaceVariant,
-        )
+        Crossfade(targetState = state.mode, animationSpec = DashMotion.effects(), label = "pomodoroMode") { mode ->
+            Text(
+                stringResource(if (mode != PomodoroMode.WORK) R.string.st_Dashboard_PomodoroBreak else R.string.st_PomodoroScreen_g3h4),
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -4963,11 +5273,17 @@ fun StepsPillContent(state: StepState, vm: StepCounterViewModel, onNavigate: (St
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 countsUp = true,
             )
-            Text(
-                String.format(Locale.US, "%.1f %s", state.distanceDisplay, state.distanceUnit),
-                style = MaterialTheme.typography.bodySmall,
-                color = c.onSurfaceVariant,
-            )
+            Crossfade(
+                targetState = String.format(Locale.US, "%.1f %s", state.distanceDisplay, state.distanceUnit),
+                animationSpec = DashMotion.effects(),
+                label = "stepsDistance",
+            ) { distance ->
+                Text(
+                    distance,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.onSurfaceVariant,
+                )
+            }
         }
         Spacer(Modifier.height(DashSpace.Xs))
         ExpressiveLinearProgressIndicator(
@@ -4982,16 +5298,22 @@ fun StepsPillContent(state: StepState, vm: StepCounterViewModel, onNavigate: (St
 fun RecorderPillContent(state: RecordingState, vm: VoiceRecorderViewModel, onNavigate: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
     val performanceMode = LocalPerformanceMode.current
-    val bAlpha = if (state.isRecording && !performanceMode) {
-        val tr = rememberInfiniteTransition(label = "recBlip")
-        val a by tr.animateFloat(
-            1f, 0.25f,
-            infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "blip"
-        )
-        a
-    } else {
-        1f
+    // Blip alpha lives in one Animatable that is never disposed on pause:
+    // recording pulses it, pausing glides it back to 1 instead of the
+    // conditionally-mounted infinite transition snapping the dot opaque.
+    val blipAlpha = remember { Animatable(1f) }
+    val blipActive = state.isRecording && !performanceMode
+    LaunchedEffect(blipActive) {
+        if (blipActive) {
+            while (true) {
+                blipAlpha.animateTo(0.25f, tween(900, easing = LinearEasing))
+                blipAlpha.animateTo(1f, tween(900, easing = LinearEasing))
+            }
+        } else {
+            blipAlpha.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
+        }
     }
+    val bAlpha = blipAlpha.value
     PillRow(
         onClick = { onNavigate(Screen.VoiceRecorder.route) },
         leading = {
@@ -5008,11 +5330,13 @@ fun RecorderPillContent(state: RecordingState, vm: VoiceRecorderViewModel, onNav
         },
         trailing = { PillAction(Icons.Rounded.Stop, c.errorContainer, c.onErrorContainer, { vm.stopRecording() }, contentDescription = stringResource(R.string.st_Dashboard_StopRecording)) }
     ) {
-        Text(
-            stringResource(if (state.isRecording) R.string.st_VoiceRecorderScreen_r1e3 else R.string.st_VoiceRecorderScreen_p9a0),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Crossfade(targetState = state.isRecording, animationSpec = DashMotion.effects(), label = "recorderState") { recording ->
+            Text(
+                stringResource(if (recording) R.string.st_VoiceRecorderScreen_r1e3 else R.string.st_VoiceRecorderScreen_p9a0),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }
 
@@ -5057,14 +5381,22 @@ fun TodoPillContent(tasks: List<com.frerox.toolz.data.todo.TaskEntry>, onNavigat
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(label, style = MaterialTheme.typography.bodySmall, color = labelColor)
+        Crossfade(targetState = label, animationSpec = DashMotion.effects(), label = "todoLabel") { l ->
+            Text(l, style = MaterialTheme.typography.bodySmall, color = labelColor)
+        }
     }
 }
 
 @Composable
 fun CatalogDownloadPillContent(progress: Float, count: Int, onNavigate: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
-    val animated by animateFloatAsState(progress.coerceIn(0f, 1f), tween(300), label = "dlProgress")
+    // Progress retargets every download tick: a settled spring absorbs the
+    // churn smoothly instead of restarting a fixed 300ms tween per tick.
+    val animated by animateFloatAsState(
+        progress.coerceIn(0f, 1f),
+        spring(dampingRatio = 1f, stiffness = Spring.StiffnessLow),
+        label = "dlProgress",
+    )
     PillRow(
         onClick = { onNavigate(Screen.MusicPlayer.route) },
         leading = {
@@ -5083,11 +5415,17 @@ fun CatalogDownloadPillContent(progress: Float, count: Int, onNavigate: (String)
             }
         }
     ) {
-        Text(
-            stringResource(R.string.st_Dashboard_Downloading, (progress * 100).toInt()),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Crossfade(
+            targetState = (progress * 100).toInt(),
+            animationSpec = tween(200, easing = FastOutSlowInEasing),
+            label = "dlPercent",
+        ) { pct ->
+            Text(
+                stringResource(R.string.st_Dashboard_Downloading, pct),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
         Spacer(Modifier.height(DashSpace.Xs))
         ExpressiveLinearProgressIndicator(
             { animated },
