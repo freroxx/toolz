@@ -27,7 +27,13 @@ class DuckDuckGoParser @Inject constructor() : EngineParser {
     override val id = EngineId.DUCKDUCKGO
 
     override fun buildRequestUrls(query: String, offset: Int, category: SearchCategory, safeSearch: Boolean): List<String> =
-        listOf("https://html.duckduckgo.com/html/")
+        // Two candidate hosts: html walls (anomaly challenge) independently
+        // of lite, so the repository's URL rotation can fall through to lite
+        // when html is rate-limited instead of cooling the engine down.
+        listOf(
+            "https://html.duckduckgo.com/html/",
+            "https://lite.duckduckgo.com/lite/",
+        )
 
     override fun buildRequestFormFields(query: String, offset: Int, category: SearchCategory, safeSearch: Boolean): Map<String, String> {
         val fields = mutableMapOf(
@@ -74,6 +80,24 @@ class DuckDuckGoParser @Inject constructor() : EngineParser {
             )
         }
 
+        // Lite endpoint markup (lite.duckduckgo.com, used when the html host
+        // walls): flat rows of a.result-link + .result-snippet, no div.result.
+        if (results.isEmpty() && category == SearchCategory.ALL) {
+            doc.select("a.result-link").forEachIndexed { rank, link ->
+                val cleanUrl = unwrapDdgRedirect(link.attr("href")) ?: return@forEachIndexed
+                if (adBlockEnabled && AdBlockList.isBlocked(cleanUrl)) return@forEachIndexed
+                val title = link.text().trim().ifBlank { return@forEachIndexed }
+                results += SearchResult(
+                    title = title,
+                    snippet = liteSnippet(link),
+                    url = cleanUrl,
+                    displayUrl = ParserSupport.safeHost(cleanUrl),
+                    source = id.label,
+                    engineRank = rank,
+                )
+            }
+        }
+
         // Media results (images/videos come back as tile grids on the same endpoint)
         if (results.isEmpty() && (category == SearchCategory.IMAGES || category == SearchCategory.VIDEOS)) {
             doc.select(".tile--img, .tile--vid, .result--media, .tile").forEachIndexed { rank, el ->
@@ -95,6 +119,22 @@ class DuckDuckGoParser @Inject constructor() : EngineParser {
             }
         }
         return results
+    }
+
+    /**
+     * Snippet for a lite result link. The snippet element sits next to (or
+     * just after) the link inside the same row cell; search a few ancestor
+     * levels, then following siblings, so both nestings work.
+     */
+    private fun liteSnippet(link: org.jsoup.nodes.Element): String {
+        var container = link.parent()
+        repeat(3) {
+            val found = container?.selectFirst(".result-snippet")
+            if (found != null) return found.text().trim()
+            container = container?.parent()
+        }
+        return link.nextElements().firstOrNull { it.hasClass("result-snippet") }
+            ?.text()?.trim() ?: ""
     }
 
     /** Resolves DDG's `//duckduckgo.com/l/?uddg=<encoded>` link wrapper to the real target. */
