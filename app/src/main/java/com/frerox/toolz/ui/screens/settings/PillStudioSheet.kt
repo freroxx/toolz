@@ -495,8 +495,9 @@ private fun PillStage(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .toggleable(value = showPill, role = Role.Switch, onValueChange = onShowPillChange),
+                    .clip(SettingsShape.Inner)
+                    .toggleable(value = showPill, role = Role.Switch, onValueChange = onShowPillChange)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -1083,7 +1084,7 @@ private fun ToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(24.dp))
             .toggleable(
                 value = checked,
                 role = Role.Switch,

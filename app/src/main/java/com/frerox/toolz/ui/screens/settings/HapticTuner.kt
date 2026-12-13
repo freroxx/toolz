@@ -17,24 +17,25 @@
 
 package com.frerox.toolz.ui.screens.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -120,6 +121,7 @@ fun HapticTuner(
                 vibrationManager?.preview(HapticKind.CLICK, sliderValue)
             },
             valueRange = 0.1f..1f,
+            steps = 17,
             colors = SliderDefaults.colors(
                 thumbColor = cs.primary,
                 activeTrackColor = cs.primary,
@@ -142,7 +144,7 @@ fun HapticTuner(
                 R.string.st_Haptic_Strong to 1.0f,
             ).forEach { (labelRes, target) ->
                 val isSelected = abs(sliderValue - target) < 0.06f
-                Surface(
+                TextButton(
                     onClick = {
                         sliderValue = target
                         lastDetent = (target * 20f).toInt()
@@ -153,38 +155,35 @@ fun HapticTuner(
                         .weight(1f)
                         .height(48.dp)
                         .semantics(mergeDescendants = true) { selected = isSelected },
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) cs.primaryContainer else cs.surfaceContainerHigh,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSelected) cs.primary.copy(alpha = 0.45f)
-                        else cs.outlineVariant.copy(alpha = 0.2f),
-                    ),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            stringResource(labelRes),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        stringResource(labelRes),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                    )
                 }
             }
         }
 
-        Surface(
+        TextButton(
             onClick = { vibrationManager?.preview(HapticKind.CLICK, sliderValue) },
             enabled = hasVibrator,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(76.dp)
-                .semantics(mergeDescendants = true) {},
-            shape = MaterialTheme.shapes.medium,
-            color = cs.surfaceContainerHigh,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+                .height(48.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Rounded.Vibration,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(12.dp))
                 Text(
                     stringResource(R.string.st_Haptic_PreviewPad),
                     style = MaterialTheme.typography.titleSmall,
@@ -204,24 +203,20 @@ fun HapticTuner(
                 R.string.st_Haptic_Preview_Success to HapticKind.SUCCESS,
                 R.string.st_Haptic_Preview_Error to HapticKind.ERROR,
             ).forEach { (labelRes, kind) ->
-                Surface(
+                TextButton(
                     onClick = { vibrationManager?.preview(kind, sliderValue) },
                     enabled = hasVibrator,
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = cs.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.2f)),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            stringResource(labelRes),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        stringResource(labelRes),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                    )
                 }
             }
         }

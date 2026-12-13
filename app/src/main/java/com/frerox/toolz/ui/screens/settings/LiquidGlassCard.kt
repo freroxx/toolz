@@ -16,6 +16,10 @@ import androidx.compose.ui.res.stringResource
 import com.frerox.toolz.R
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -31,12 +35,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -95,10 +102,35 @@ fun LiquidGlassCard(
         drawRect(surfaceColor)
     }
 
+    // The slider section only animates when this card's own toggle flips it:
+    // opening the screen with Liquid Glass already on must land settled, not
+    // play the expand once behind the listener's back.
+    var animateOnToggle by remember { mutableStateOf(false) }
+    fun handleToggle(next: Boolean) {
+        animateOnToggle = true
+        vibrationManager?.vibrateClick()
+        onToggle(next)
+        if (onToggleAnimation != null) {
+            onToggleAnimation(next)
+        } else if (next) {
+            onEnableAnimation()
+        }
+    }
+
+    val cardTint by animateColorAsState(
+        targetValue = if (enabled) {
+            scheme.surfaceVariant.copy(alpha = 0.35f)
+        } else {
+            scheme.surfaceVariant.copy(alpha = 0.20f)
+        },
+        animationSpec = tween(320, easing = FastOutSlowInEasing),
+        label = "liquidGlassCardTint",
+    )
+
     GlassCard(
         backdrop = backdrop,
-        shape = RoundedCornerShape(28.dp),
-        tint = if (enabled) scheme.surfaceVariant.copy(alpha = 0.35f) else scheme.surfaceVariant.copy(alpha = 0.20f),
+        shape = SettingsShape.Section,
+        tint = cardTint,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -107,16 +139,7 @@ fun LiquidGlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .bouncyClick(
-                        onClick = {
-                            vibrationManager?.vibrateClick()
-                            val next = !enabled
-                            onToggle(next)
-                            if (onToggleAnimation != null) {
-                                onToggleAnimation(next)
-                            } else if (next) {
-                                onEnableAnimation()
-                            }
-                        },
+                        onClick = { handleToggle(!enabled) },
                     )
                     .padding(horizontal = 18.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -126,7 +149,7 @@ fun LiquidGlassCard(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(16.dp)),
+                        .clip(SettingsShape.Item),
                     contentAlignment = Alignment.Center,
                 ) {
                     ToolzMarkGlass(
@@ -186,15 +209,7 @@ fun LiquidGlassCard(
                 // ── 1-to-1 Kyant LiquidToggle ───────────────────────────────
                 LiquidToggle(
                     selected = { enabled },
-                    onSelect = { next ->
-                        vibrationManager?.vibrateClick()
-                        onToggle(next)
-                        if (onToggleAnimation != null) {
-                            onToggleAnimation(next)
-                        } else if (next) {
-                            onEnableAnimation()
-                        }
-                    },
+                    onSelect = { next -> handleToggle(next) },
                     backdrop = effectiveBackdrop,
                 )
             }
@@ -202,8 +217,18 @@ fun LiquidGlassCard(
             // ── Expandable Customization Sliders ──────────────────────────────
             AnimatedVisibility(
                 visible = enabled,
-                enter = if (reducedMotion) fadeIn(tween(1)) else expandVertically() + fadeIn(),
-                exit = if (reducedMotion) fadeOut(tween(1)) else shrinkVertically() + fadeOut(),
+                enter = when {
+                    reducedMotion -> fadeIn(tween(1))
+                    animateOnToggle -> expandVertically(tween(380, easing = FastOutSlowInEasing)) +
+                        fadeIn(tween(300, easing = FastOutSlowInEasing))
+                    else -> EnterTransition.None
+                },
+                exit = when {
+                    reducedMotion -> fadeOut(tween(1))
+                    animateOnToggle -> shrinkVertically(tween(260, easing = FastOutSlowInEasing)) +
+                        fadeOut(tween(200, easing = FastOutSlowInEasing))
+                    else -> ExitTransition.None
+                },
             ) {
                 Column(
                     modifier = Modifier

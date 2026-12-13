@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -88,6 +87,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import com.frerox.toolz.R
 import com.frerox.toolz.data.skin.IconCatalog
+import com.frerox.toolz.data.skin.SkinDto
 import com.frerox.toolz.data.skin.PinResult
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
@@ -149,6 +149,10 @@ fun AppSkinScreen(
     var pendingIconUndo by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     // New Liquid Glass state awaiting the restart prompt (null = no prompt).
     var pendingLiquidGlass by remember { mutableStateOf<Boolean?>(null) }
+    // Applied skin awaiting the same restart prompt; remembers how to undo
+    // (previous active skin, else previous preset) because swapping the
+    // launcher alias can close this task on some devices.
+    var pendingSkinUndo by remember { mutableStateOf<Triple<SkinDto, String, String?>?>(null) }
 
     val isDark = when (themeMode) {
         "DARK" -> true
@@ -230,6 +234,27 @@ fun AppSkinScreen(
         )
     }
 
+    pendingSkinUndo?.let { (skin, prevPreset, prevSkinId) ->
+        IconChangeRestartDialog(
+            title = stringResource(R.string.st_AppSkin_SkinApplied),
+            message = stringResource(R.string.st_AppSkin_RestartIconMessage),
+            onConfirmRestart = {
+                pendingSkinUndo = null
+                scope.launch { restartToolzApp(pinContext) }
+            },
+            onCancelUndo = {
+                pendingSkinUndo = null
+                val previous = skins.firstOrNull { it.id == prevSkinId }
+                if (previous != null) {
+                    viewModel.applySkin(previous)
+                } else {
+                    viewModel.setAppIconPresetId(prevPreset)
+                }
+                Toast.makeText(pinContext, pinContext.getString(R.string.st_Onboarding_IconUndone), Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
     if (showGraySuggestion) {
         AlertDialog(
             onDismissRequest = { showGraySuggestion = false },
@@ -242,7 +267,7 @@ fun AppSkinScreen(
                         viewModel.setCustomPrimaryColor(0xFF1A1C1E.toInt())
                         showGraySuggestion = false
                     },
-                    shape = RoundedCornerShape(16.dp)
+                    shape = SettingsShape.Item
                 ) {
                     @Suppress("DEPRECATION")
                     Text(stringResource(R.string.st_SettingsScreen_e5f6), fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium)
@@ -257,7 +282,7 @@ fun AppSkinScreen(
                     Text(stringResource(R.string.st_SettingsScreen_g7h8), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                 }
             },
-            shape = RoundedCornerShape(28.dp),
+            shape = SettingsShape.Section,
             containerColor = MaterialTheme.colorScheme.surface
         )
     }
@@ -286,7 +311,7 @@ fun AppSkinScreen(
                             vibrationManager?.vibrateClick()
                             onBack()
                         },
-                        modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(16.dp))
+                        modifier = Modifier.padding(8.dp).clip(SettingsShape.Item)
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.st_SettingsScreen_u1v2))
@@ -322,7 +347,7 @@ fun AppSkinScreen(
                 if (heroGlassActive && heroBackdrop != null) {
                     com.frerox.toolz.ui.liquidglass.GlassCard(
                         backdrop = heroBackdrop,
-                        shape = RoundedCornerShape(36.dp),
+                        shape = SettingsShape.Section,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
@@ -369,7 +394,7 @@ fun AppSkinScreen(
                     }
                 } else {
                     Surface(
-                        shape = RoundedCornerShape(36.dp),
+                        shape = SettingsShape.Section,
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.12f)),
                         modifier = Modifier.fillMaxWidth(),
@@ -470,7 +495,7 @@ fun AppSkinScreen(
 
                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(76.dp)) {
                                 Surface(
-                                    shape = RoundedCornerShape(20.dp),
+                                    shape = SettingsShape.Item,
                                     color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                                     border = BorderStroke(
                                         if (selected) 2.dp else 1.dp,
@@ -588,7 +613,7 @@ fun AppSkinScreen(
                                         viewModel.setAppIconShape(s)
                                     },
                                     modifier = Modifier.weight(1f).height(46.dp).bouncyClick {},
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = SettingsShape.Inner,
                                     color = if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f),
                                     border = BorderStroke(if (sel) 1.5.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.18f)),
                                 ) {
@@ -603,7 +628,7 @@ fun AppSkinScreen(
                                         viewModel.setAppIconShape(s)
                                     },
                                     modifier = Modifier.weight(1f).height(46.dp).bouncyClick {},
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = SettingsShape.Inner,
                                     color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -688,7 +713,7 @@ fun AppSkinScreen(
                                         showAdvancedThemeDialog = true
                                     },
                                     modifier = Modifier.fillMaxWidth().height(48.dp),
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = SettingsShape.Item,
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
                                         contentColor = MaterialTheme.colorScheme.primary
@@ -811,7 +836,7 @@ fun AppSkinScreen(
                             mySubmissions.forEach { sub ->
                                 val st = submissionStatuses[sub.id]
                                 Surface(
-                                    shape = RoundedCornerShape(20.dp),
+                                    shape = SettingsShape.Item,
                                     color = if (liquidGlassModeEnabled) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
                                     border = BorderStroke(1.dp, if (liquidGlassModeEnabled) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)),
                                     modifier = Modifier.fillMaxWidth(),
@@ -851,6 +876,7 @@ fun AppSkinScreen(
                                 iconGradient = iconGradient,
                                 onApply = {
                                     vibrationManager?.vibrateClick()
+                                    pendingSkinUndo = Triple(skin, presetId, activeSkinId)
                                     viewModel.applySkin(skin)
                                 },
                             )
@@ -906,7 +932,7 @@ fun AppSkinScreen(
         var author by remember(userName) { mutableStateOf(userName) }
         var submitting by remember { mutableStateOf(false) }
         androidx.compose.ui.window.Dialog(onDismissRequest = { if (!submitting) showShare = false }) {
-            Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface) {
+            Surface(shape = SettingsShape.Section, color = MaterialTheme.colorScheme.surface) {
                 Column(
                     modifier = Modifier
                         .verticalScroll(rememberScrollState())
@@ -961,7 +987,7 @@ fun AppSkinScreen(
                         onValueChange = { name = it.take(32) },
                         placeholder = { Text(stringResource(R.string.st_AppSkin_share_name_hint)) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = SettingsShape.Item,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
@@ -969,7 +995,7 @@ fun AppSkinScreen(
                         onValueChange = { author = it.take(32) },
                         placeholder = { Text(stringResource(R.string.st_AppSkin_share_author_hint)) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = SettingsShape.Item,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -987,7 +1013,7 @@ fun AppSkinScreen(
                                 }
                             },
                             enabled = name.trim().length >= 3 && !submitting,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = SettingsShape.Item,
                         ) {
                             Text(
                                 stringResource(
@@ -1005,7 +1031,7 @@ fun AppSkinScreen(
 
     shareResult?.let { r ->
         androidx.compose.ui.window.Dialog(onDismissRequest = { shareResult = null }) {
-            Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface) {
+            Surface(shape = SettingsShape.Section, color = MaterialTheme.colorScheme.surface) {
                 Column(
                     modifier = Modifier.padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1031,7 +1057,7 @@ fun AppSkinScreen(
                     )
                     androidx.compose.material3.Button(
                         onClick = { shareResult = null },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = SettingsShape.Item,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.st_AiAssistantScreen_u7v9), fontWeight = FontWeight.Black) }
                 }
@@ -1091,7 +1117,7 @@ private fun SkinMiniAction(title: String, desc: String, onClick: () -> Unit) {
     val glassInMiniAction = LocalLiquidGlassEnabled.current
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = SettingsShape.Inner,
         color = if (glassInMiniAction) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
         border = if (glassInMiniAction) BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)) else null,
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -1124,7 +1150,7 @@ private fun IconPackInfoCard() {
     val glassEnabled = LocalLiquidGlassEnabled.current
     if (glassEnabled) {
         GlassCard(
-            shape = RoundedCornerShape(18.dp),
+            shape = SettingsShape.Item,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -1154,7 +1180,7 @@ private fun IconPackInfoCard() {
         }
     } else {
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = SettingsShape.Item,
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f)),
             modifier = Modifier.fillMaxWidth(),
@@ -1224,7 +1250,7 @@ private fun PhotoIconCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = SettingsShape.Section,
         color = scheme.surfaceVariant.copy(alpha = 0.2f),
         border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.12f)),
         modifier = Modifier.fillMaxWidth(),
@@ -1238,7 +1264,7 @@ private fun PhotoIconCard(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = SettingsShape.Item,
                     color = if (isActive) scheme.primary.copy(alpha = 0.14f)
                     else scheme.surface.copy(alpha = 0.55f),
                     border = if (isActive) BorderStroke(1.dp, scheme.primary.copy(alpha = 0.35f)) else null,

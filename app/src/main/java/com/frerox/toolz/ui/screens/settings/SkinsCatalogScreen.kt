@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
@@ -55,7 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.frerox.toolz.R
+import android.widget.Toast
 import com.frerox.toolz.data.skin.IconCatalog
+import com.frerox.toolz.data.skin.SkinDto
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzMarkThemed
@@ -95,6 +96,12 @@ fun SkinsCatalogScreen(
     val userName by viewModel.userName.collectAsState(initial = "")
     val mySubmissions by viewModel.mySubmissions.collectAsState(initial = emptyList())
     val submissionStatuses by viewModel.submissionStatuses.collectAsState(initial = emptyMap())
+
+    val pinContext = androidx.compose.ui.platform.LocalContext.current
+
+    // Applied skin awaiting the restart prompt; undo restores the previous
+    // active skin, else the previous preset (alias swaps can close the task).
+    var pendingSkinUndo by remember { mutableStateOf<Triple<SkinDto, String, String?>?>(null) }
 
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("All") }
@@ -147,7 +154,7 @@ fun SkinsCatalogScreen(
                             vibrationManager?.vibrateClick()
                             onBack()
                         },
-                        modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(16.dp))
+                        modifier = Modifier.padding(8.dp).clip(SettingsShape.Item)
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.st_SettingsScreen_u1v2))
@@ -171,7 +178,7 @@ fun SkinsCatalogScreen(
                 onValueChange = { query = it },
                 placeholder = { Text(stringResource(R.string.st_AppSkin_search_skins)) },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = SettingsShape.Item,
                 leadingIcon = { Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
@@ -201,7 +208,7 @@ fun SkinsCatalogScreen(
                             vibrationManager?.vibrateClick()
                             filter = f
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = SettingsShape.Inner,
                         color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
                         modifier = Modifier.bouncyClick {},
                     ) {
@@ -232,7 +239,7 @@ fun SkinsCatalogScreen(
                     }
                     items(mySubmissions, key = { "mine-${it.id}" }) { sub ->
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = SettingsShape.Item,
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)),
                             modifier = Modifier.fillMaxWidth(),
@@ -290,6 +297,7 @@ fun SkinsCatalogScreen(
                         schemeSecondary = scheme.secondary,
                         onApply = {
                             vibrationManager?.vibrateClick()
+                            pendingSkinUndo = Triple(skin, presetId, activeSkinId)
                             viewModel.applySkin(skin)
                         },
                     )
@@ -322,12 +330,33 @@ fun SkinsCatalogScreen(
         }
     }
 
+    pendingSkinUndo?.let { (skin, prevPreset, prevSkinId) ->
+        IconChangeRestartDialog(
+            title = stringResource(R.string.st_AppSkin_SkinApplied),
+            message = stringResource(R.string.st_AppSkin_RestartIconMessage),
+            onConfirmRestart = {
+                pendingSkinUndo = null
+                scope.launch { restartToolzApp(pinContext) }
+            },
+            onCancelUndo = {
+                pendingSkinUndo = null
+                val previous = skins.firstOrNull { it.id == prevSkinId }
+                if (previous != null) {
+                    viewModel.applySkin(previous)
+                } else {
+                    viewModel.setAppIconPresetId(prevPreset)
+                }
+                Toast.makeText(pinContext, pinContext.getString(R.string.st_Onboarding_IconUndone), Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
     if (showShare) {
         var name by remember { mutableStateOf("") }
         var author by remember(userName) { mutableStateOf(userName) }
         var submitting by remember { mutableStateOf(false) }
         androidx.compose.ui.window.Dialog(onDismissRequest = { if (!submitting) showShare = false }) {
-            Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface) {
+            Surface(shape = SettingsShape.Section, color = MaterialTheme.colorScheme.surface) {
                 Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.st_AppSkin_share_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
                     // Live preview of exactly what gets packaged.
@@ -378,7 +407,7 @@ fun SkinsCatalogScreen(
                         onValueChange = { name = it.take(32) },
                         placeholder = { Text(stringResource(R.string.st_AppSkin_share_name_hint)) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = SettingsShape.Item,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
@@ -386,7 +415,7 @@ fun SkinsCatalogScreen(
                         onValueChange = { author = it.take(32) },
                         placeholder = { Text(stringResource(R.string.st_AppSkin_share_author_hint)) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = SettingsShape.Item,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -403,7 +432,7 @@ fun SkinsCatalogScreen(
                                 }
                             },
                             enabled = name.trim().length >= 3 && !submitting,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = SettingsShape.Item,
                         ) {
                             Text(
                                 stringResource(
@@ -421,7 +450,7 @@ fun SkinsCatalogScreen(
 
     shareResult?.let { r ->
         androidx.compose.ui.window.Dialog(onDismissRequest = { shareResult = null }) {
-            Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface) {
+            Surface(shape = SettingsShape.Section, color = MaterialTheme.colorScheme.surface) {
                 Column(
                     modifier = Modifier.padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -446,7 +475,7 @@ fun SkinsCatalogScreen(
                     )
                     androidx.compose.material3.Button(
                         onClick = { shareResult = null },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = SettingsShape.Item,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.st_AiAssistantScreen_u7v9), fontWeight = FontWeight.Black) }
                 }

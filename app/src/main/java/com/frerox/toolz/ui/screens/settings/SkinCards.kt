@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -41,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import com.frerox.toolz.R
 import com.frerox.toolz.data.skin.SkinDto
-import com.frerox.toolz.ui.components.ExtraLargeExpressiveShape
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzMarkThemed
 import com.frerox.toolz.ui.liquidglass.LiquidGlassDialogContainer
@@ -104,7 +102,7 @@ fun SubmissionStatusChip(status: String?) {
         "archived", "removed" -> Color.Gray.copy(alpha = 0.15f) to Color.Gray
         else -> Color(0xFFFF8A3D).copy(alpha = 0.15f) to Color(0xFFCC5A17)
     }
-    Surface(shape = RoundedCornerShape(10.dp), color = container) {
+    Surface(shape = SettingsShape.Inner, color = container) {
         Text(
             stringResource(labelRes),
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -130,7 +128,7 @@ fun SkinRowCard(
 ) {
     Surface(
         onClick = onApply,
-        shape = RoundedCornerShape(20.dp),
+        shape = SettingsShape.Item,
         color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
         border = BorderStroke(
             if (selected) 2.dp else 1.dp,
@@ -276,12 +274,12 @@ fun IconChangeRestartDialog(
         if (liquidGlass) {
             LiquidGlassDialogContainer(
                 backdrop = backdrop,
-                shape = ExtraLargeExpressiveShape,
+                shape = SettingsShape.Section,
                 content = body,
             )
         } else {
             Surface(
-                shape = ExtraLargeExpressiveShape,
+                shape = SettingsShape.Section,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 content = { Column(content = body) },
             )

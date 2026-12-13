@@ -70,6 +70,11 @@ import com.frerox.toolz.data.dashboard.DashboardDensity
 import com.frerox.toolz.ui.components.*
 import com.frerox.toolz.ui.screens.AppLanguages
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.graphics.lerp
+import com.frerox.toolz.ui.screens.dashboard.DashShape
+import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
@@ -86,6 +91,19 @@ import dagger.hilt.components.SingletonComponent
 @InstallIn(SingletonComponent::class)
 interface SettingsRepositoryEntryPoint {
     fun settingsRepository(): SettingsRepository
+}
+
+/**
+ * One corner scale for every settings surface, concentric with the padding
+ * around it: a 16dp item inside a section padded by 12dp sits flush inside
+ * the section's 28dp corner, and a 12dp tile inside an item padded by 16dp
+ * never has to fight the item's own curve. Text always sits at least one
+ * padding step inside its card, so no glyph falls under the corner arc.
+ */
+internal object SettingsShape {
+    val Section = RoundedCornerShape(28.dp)
+    val Item = RoundedCornerShape(16.dp)
+    val Inner = RoundedCornerShape(12.dp)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -262,7 +280,19 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showResetDialog = false },
             title = { Text(stringResource(R.string.st_SettingsScreen_i9j0), fontWeight = FontWeight.Black, letterSpacing = 1.sp) },
-            text = { Text(stringResource(R.string.st_SettingsScreen_k1l2)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.st_SettingsScreen_k1l2))
+                    Text("- ${stringResource(R.string.st_Settings_Reset_ItemProfile)}", style = MaterialTheme.typography.bodyMedium)
+                    Text("- ${stringResource(R.string.st_Settings_Reset_ItemOnboarding)}", style = MaterialTheme.typography.bodyMedium)
+                    Text("- ${stringResource(R.string.st_Settings_Reset_ItemData)}", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        stringResource(R.string.st_Settings_Reset_Note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -285,7 +315,7 @@ fun SettingsScreen(
                     Text(stringResource(R.string.st_SettingsScreen_o5p6), fontWeight = FontWeight.Bold)
                 }
             },
-            shape = RoundedCornerShape(40.dp),
+            shape = SettingsShape.Section,
             containerColor = MaterialTheme.colorScheme.surface
         )
     }
@@ -332,7 +362,7 @@ fun SettingsScreen(
                     Text(stringResource(R.string.st_Common_Cancel), fontWeight = FontWeight.Medium)
                 }
             },
-            shape = RoundedCornerShape(40.dp),
+            shape = SettingsShape.Section,
             containerColor = MaterialTheme.colorScheme.surface
         )
     }
@@ -422,7 +452,7 @@ fun SettingsScreen(
                                         onValueChange = { userNameInput = it },
                                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                                         placeholder = { Text(stringResource(R.string.st_SettingsScreen_g3h4)) },
-                                        shape = RoundedCornerShape(20.dp),
+                                        shape = SettingsShape.Item,
                                         singleLine = true,
                                         colors = OutlinedTextFieldDefaults.colors(
                                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
@@ -480,7 +510,7 @@ fun SettingsScreen(
                                         peek.forEachIndexed { index, spec ->
                                             key(spec.id) {
                                                 Surface(
-                                                    shape = RoundedCornerShape(if (index == 0) 18.dp else 14.dp),
+                                                    shape = if (index == 0) SettingsShape.Item else SettingsShape.Inner,
                                                     color = if (index == 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                                                     else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                                                     border = BorderStroke(
@@ -662,8 +692,8 @@ fun SettingsScreen(
                                                     vibrationManager?.vibrateClick()
                                                     viewModel.setDashboardDensity(density)
                                                 },
-                                                modifier = Modifier.weight(1f).height(44.dp),
-                                                shape = RoundedCornerShape(14.dp),
+                                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                                shape = SettingsShape.Inner,
                                                 color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
                                                 else MaterialTheme.colorScheme.surfaceContainerHigh,
                                                 border = BorderStroke(
@@ -724,8 +754,8 @@ fun SettingsScreen(
                                                         vibrationManager?.vibrateClick()
                                                         viewModel.setRecentToolsRows(rows)
                                                     },
-                                                    modifier = Modifier.weight(1f).height(42.dp),
-                                                    shape = RoundedCornerShape(14.dp),
+                                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                                    shape = SettingsShape.Inner,
                                                     color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
                                                     else MaterialTheme.colorScheme.surfaceContainerHigh,
                                                     border = BorderStroke(
@@ -1121,33 +1151,6 @@ fun SettingsScreen(
                         }
                     }
 
-                    // 7. Section: WIDGETS SETTINGS
-                    if (
-                        matches(
-                            searchQuery,
-                            "widget", "home screen", "music", "pomodoro", "enable", "disable", "app widgets",
-                            "screen time", "toolbar", "appearance", "transparency", "accent", "color",
-                            "custom", "art", "cover", "album", "queue", "up next", "list", "haptic",
-                            "vibration", "feedback", "touch", "shortcut", "slot", "quick action", "search bar",
-                        )
-                    ) StaggeredEntrance(index = 6) {
-                        SettingsExpandableSection(
-                            title = stringResource(R.string.st_Settings_Section_Widgets),
-                            icon = Icons.Rounded.Widgets,
-                            isExpanded = expandedSection == "WIDGETS" || searchQuery.isNotEmpty(),
-                            onExpandToggle = { expandedSection = if (expandedSection == "WIDGETS") null else "WIDGETS" }
-                        ) {
-                            // App widgets are disabled entirely. One honest
-                            // Coming soon row replaces every widget toggle.
-                            SettingsItem(
-                                title = stringResource(R.string.st_Settings_AppWidgets_Title),
-                                subtitle = stringResource(R.string.st_Settings_ComingSoon),
-                                icon = Icons.Rounded.Widgets
-                            )
-                            return@SettingsExpandableSection
-                        }
-                    }
-
                     // 8. Section: NOTIFICATIONS — Master, background & per-tool alerts
                     if (
                         matches(
@@ -1399,7 +1402,7 @@ fun SettingsScreen(
                                             )
                                             TextButton(
                                                 onClick = { viewModel.setConverterCustomOutputPath(null) },
-                                                modifier = Modifier.height(32.dp),
+                                                modifier = Modifier.heightIn(min = 48.dp),
                                                 contentPadding = PaddingValues(horizontal = 8.dp)
                                             ) {
                                                 @Suppress("DEPRECATION")
@@ -1710,6 +1713,28 @@ fun SettingsScreen(
                         )
                     }
 
+                    if (searchQuery.isNotBlank() && !matches(searchQuery, *SETTINGS_ALL_KEYWORDS)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.SearchOff,
+                                null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(40.dp),
+                            )
+                            Text(
+                                stringResource(R.string.st_Settings_SearchNoResults),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(80.dp))
                 }
             }
@@ -1752,19 +1777,22 @@ fun AdvancedThemeDialog(
                 .fillMaxWidth(0.9f)
                 .wrapContentHeight()
                 .padding(16.dp),
-            shape = RoundedCornerShape(48.dp),
+            shape = SettingsShape.Section,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 12.dp
         ) {
             Column(
-                modifier = Modifier.padding(32.dp),
+                modifier = Modifier
+                    .heightIn(max = 560.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .size(64.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(SettingsShape.Item)
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1804,7 +1832,7 @@ fun AdvancedThemeDialog(
                             onDismiss()
                         },
                         modifier = Modifier.weight(1f).height(56.dp),
-                        shape = RoundedCornerShape(20.dp)
+                        shape = SettingsShape.Item
                     ) {
                         Text(stringResource(R.string.st_Common_Cancel), fontWeight = FontWeight.Black)
                     }
@@ -1818,7 +1846,7 @@ fun AdvancedThemeDialog(
                             onSave(p, s)
                         },
                         modifier = Modifier.weight(1f).height(56.dp),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = SettingsShape.Item,
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                     ) {
                         Text(stringResource(R.string.st_Settings_AdvancedTheme_Apply), fontWeight = FontWeight.Black)
@@ -1860,7 +1888,7 @@ fun ThemeHexInput(
                     if (it.length <= 7) onValueChange(it.uppercase())
                 },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = SettingsShape.Item,
                 singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(
                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
@@ -1888,9 +1916,12 @@ private fun parseHexSafe(hex: String, fallback: Color): Color {
     }
 }
 
+private val SETTINGS_ALL_KEYWORDS = arrayOf("profile", "name", "explorer", "identity", "skin", "app skin", "icon", "icons", "catalog", "appearance", "theme pack", "preset", "look", "visual", "visuals", "theme", "dark", "light", "mode", "dynamic", "color", "material", "wallpaper", "palette", "accent", "gradient", "background", "performance", "animations", "blur", "top bar", "description", "liquid", "glass", "liquid glass", "dark mode", "light mode", "performance mode", "offline", "local", "internet", "network", "privacy", "auto", "automatic", "connection", "ai", "search", "conversational", "smart", "chat", "clipboard", "monitoring", "summarize", "pdf", "tools", "extract", "notepad", "notes", "style", "now playing", "lyrics", "meaning", "web", "live", "sources", "home", "layout", "view", "dashboard", "grid", "list", "recent", "quick notes", "sections", "visibility", "pill", "overlay", "todo", "focus", "fill", "hud", "rows", "interaction", "stats", "battery", "storage", "info", "vibration", "haptic", "intensity", "feedback", "tuner", "online", "popup", "transition", "banner", "font", "text", "adaptive", "size", "scale", "density", "names", "labels", "featured", "for you", "recommendations", "homes", "status", "greeting", "hero", "control", "bar", "shake", "skip", "audio", "sensitivity", "gesture", "screen", "sleep", "awake", "pause", "ducking", "allow", "duck", "volume", "lower", "karaoke", "mic", "sing", "ringtone", "sound", "custom", "timer", "pomodoro", "step", "goal", "health", "tracker", "walking", "widget", "home screen", "music", "enable", "disable", "app widgets", "screen time", "toolbar", "transparency", "art", "cover", "album", "queue", "up next", "touch", "shortcut", "slot", "quick action", "search bar", "notification", "master", "switch", "alerts", "all", "ongoing", "persistent", "running", "purgeshot active", "caffeinate active", "toolz is running", "whisper", "message", "friend", "push", "vault", "history", "save", "retention", "days", "keep", "cleanup", "alert", "counter", "activity", "task", "countdown", "alarm", "session", "break", "voice", "recorder", "recording", "playback", "media", "player", "conversion", "file", "progress", "converter", "reminder", "deadline", "event", "calendar", "update", "app", "version", "upgrade", "backup", "restore", "export", "flashlight", "torch", "caffeinate", "coffee", "purgeshot", "screenshot", "delete", "scheduled", "data", "import", "pin", "tool shortcut", "launcher", "output", "path", "folder", "device", "cache", "reset", "specs", "market", "language", "idioma", "langue", "lingua", "언어", "English", "en", "Português (Brasil)", "pt-BR", "Español", "es", "Français", "fr", "Italiano", "it", "한국어", "ko", "patch", "check", "new", "news", "announcement", "changelog", "critical", "sync", "refresh", "developer", "dev", "debug", "fixture", "test", "sandbox", "console", "logcat", "shizuku", "sui", "root", "su", "privileged", "adb", "appops", "cleaner", "notifications")
+
 internal fun matches(query: String, vararg keywords: String): Boolean {
-    if (query.isEmpty()) return true
-    return keywords.any { it.contains(query, ignoreCase = true) }
+    val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (words.isEmpty()) return true
+    return words.all { word -> keywords.any { it.contains(word, ignoreCase = true) } }
 }
 
 @Composable
@@ -1910,7 +1941,7 @@ fun SettingsExpandableSection(
         GlassCard(
             backdrop = backdrop,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(32.dp),
+            shape = SettingsShape.Section,
         ) {
             Column {
                 Row(
@@ -1925,7 +1956,7 @@ fun SettingsExpandableSection(
                 ) {
                     Surface(
                         modifier = Modifier.size(44.dp),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = SettingsShape.Inner,
                         color = Color.White.copy(alpha = 0.12f)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -1956,7 +1987,7 @@ fun SettingsExpandableSection(
                     exit = shrinkVertically() + fadeOut()
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 20.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         content()
@@ -1967,7 +1998,7 @@ fun SettingsExpandableSection(
     } else {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(32.dp),
+            shape = SettingsShape.Section,
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f))
         ) {
@@ -1984,7 +2015,7 @@ fun SettingsExpandableSection(
                 ) {
                     Surface(
                         modifier = Modifier.size(44.dp),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = SettingsShape.Inner,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -2015,7 +2046,7 @@ fun SettingsExpandableSection(
                     exit = shrinkVertically() + fadeOut()
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 20.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         content()
@@ -2027,44 +2058,107 @@ fun SettingsExpandableSection(
 }
 
 @Composable
-fun SearchField(query: String, onQueryChange: (String) -> Unit) {
-    val isGlass = LocalLiquidGlassEnabled.current
+fun SearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholderText: String? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val performanceMode = LocalPerformanceMode.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    // Same treatment as the dashboard search field: pill clip, a surface that
+    // warms toward the primary while focused, and the animated pill border.
+    val surfaceColor by animateColorAsState(
+        targetValue = lerp(
+            cs.surfaceContainerHigh,
+            cs.primary,
+            if (focused) 0.09f else 0.02f,
+        ).copy(alpha = 0.96f),
+        animationSpec = tween(
+            durationMillis = if (performanceMode) 0 else 350,
+            easing = FastOutSlowInEasing,
+        ),
+        label = "settingsSearchSurface",
+    )
     ExpressiveSearchField(
         query = query,
         onQueryChange = onQueryChange,
+        interactionSource = interactionSource,
         placeholder = {
             Text(
-                stringResource(R.string.st_SettingsScreen_y5z6),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                text = placeholderText ?: stringResource(R.string.st_SettingsScreen_y5z6),
+                style = MaterialTheme.typography.bodyLarge,
+                color = cs.onSurfaceVariant.copy(alpha = 0.72f),
+                fontWeight = FontWeight.Medium,
             )
         },
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp, vertical = 12.dp)
-            .then(
-                if (isGlass) Modifier else Modifier.shadow(
-                    elevation = 20.dp,
-                    shape = RoundedCornerShape(28.dp),
-                    spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                )
+            .clip(DashShape.Pill)
+            .background(surfaceColor)
+            .expressivePillBorder(
+                shape = DashShape.Pill,
+                accentColors = listOf(
+                    cs.primary,
+                    cs.secondary,
+                    cs.tertiary,
+                    lerp(cs.primary, cs.tertiary, 0.5f),
+                ),
+                isActive = focused,
+                isPaused = false,
+                performanceMode = performanceMode,
+                activeWidth = 2.6.dp,
+                idleWidth = 1.2.dp,
             ),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+            errorContainerColor = Color.Transparent,
+        ),
         leadingIcon = {
             Icon(
                 Icons.Rounded.Search,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp)
+                tint = if (focused || query.isNotEmpty()) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.4f),
+                modifier = Modifier.size(20.dp),
             )
         },
         trailingIcon = {
             if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
+                IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.st_SettingsScreen_a7b8), modifier = Modifier.size(20.dp))
                 }
             }
-        }
+        },
     )
+}
+
+@Composable
+private fun AboutShareButton(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val vibrationManager = LocalVibrationManager.current
+    ToolzExpressiveButton(
+        onClick = {
+            vibrationManager?.vibrateClick()
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, context.getString(R.string.st_About_ShareText))
+            }
+            context.startActivity(Intent.createChooser(send, context.getString(R.string.st_About_Share)))
+        },
+        modifier = modifier.height(52.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
+            contentColor = MaterialTheme.colorScheme.primary,
+        ),
+    ) {
+        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(stringResource(R.string.st_About_Share), fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium)
+    }
 }
 
 @Composable
@@ -2084,24 +2178,17 @@ fun AboutSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 16.dp),
-            shape = RoundedCornerShape(40.dp),
+            shape = SettingsShape.Section,
             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
         ) {
             Column(
                 modifier = Modifier.padding(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Surface(
-                    modifier = Modifier.size(72.dp),
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.Transparent,
-                    shadowElevation = 0.dp
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        com.frerox.toolz.ui.components.CurrentToolzMark(
-                            modifier = Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)),
-                        )
-                    }
+                Box(contentAlignment = Alignment.Center) {
+                    com.frerox.toolz.ui.components.CurrentToolzMark(
+                        modifier = Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)),
+                    )
                 }
                 Spacer(modifier = Modifier.height(20.dp))
                 Text(stringResource(R.string.st_About_Toolz), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
@@ -2160,14 +2247,21 @@ fun AboutSection(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                ToolzExpressiveButton(
-                    onClick = onNewsClick,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f), contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Rounded.Newspaper, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(stringResource(R.string.st_News_settings_history), fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium)
+                    ToolzExpressiveButton(
+                        onClick = onNewsClick,
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f), contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
+                    ) {
+                        Icon(Icons.Rounded.Newspaper, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(stringResource(R.string.st_News_settings_history), fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium)
+                    }
+
+                    AboutShareButton(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -2176,7 +2270,7 @@ fun AboutSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 16.dp),
-            shape = RoundedCornerShape(40.dp),
+            shape = SettingsShape.Section,
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.05f),
             border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
         ) {
@@ -2184,17 +2278,10 @@ fun AboutSection(
                 modifier = Modifier.padding(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Surface(
-                    modifier = Modifier.size(72.dp),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    shadowElevation = 12.dp
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        com.frerox.toolz.ui.components.CurrentToolzMark(
-                            modifier = Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)),
-                        )
-                    }
+                Box(contentAlignment = Alignment.Center) {
+                    com.frerox.toolz.ui.components.CurrentToolzMark(
+                        modifier = Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)),
+                    )
                 }
                 Spacer(modifier = Modifier.height(20.dp))
                 Text(stringResource(R.string.st_About_Toolz), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
@@ -2253,14 +2340,21 @@ fun AboutSection(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                ToolzExpressiveButton(
-                    onClick = onNewsClick,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f), contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Rounded.Newspaper, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(stringResource(R.string.st_News_settings_history), fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium)
+                    ToolzExpressiveButton(
+                        onClick = onNewsClick,
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f), contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
+                    ) {
+                        Icon(Icons.Rounded.Newspaper, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(stringResource(R.string.st_News_settings_history), fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium)
+                    }
+
+                    AboutShareButton(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -2377,63 +2471,11 @@ fun SettingsItem(
     // Last so existing trailing-lambda call sites bind to extraContent.
     extraContent: @Composable (ColumnScope.() -> Unit)? = null
 ) {
-    val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
-    val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
-
-    if (liquidGlassEnabled && backdrop != null) {
-        com.frerox.toolz.ui.liquidglass.GlassCard(
-            backdrop = backdrop,
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Surface(
-                        modifier = Modifier.size(40.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color.White.copy(alpha = 0.12f)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            if (leadingEmoji != null) {
-                                Text(
-                                    leadingEmoji,
-                                    fontSize = 20.sp,
-                                    modifier = Modifier.clearAndSetSemantics {}
-                                )
-                            } else {
-                                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        @Suppress("DEPRECATION")
-                        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        @Suppress("DEPRECATION")
-                        Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), fontWeight = FontWeight.Medium)
-                    }
-                    if (selected) {
-                        Icon(Icons.Rounded.CheckCircle, selectedLabel, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    } else if (onClick != null) {
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
-                    }
-                }
-                extraContent?.let {
-                    Spacer(Modifier.height(4.dp))
-                    it()
-                }
-            }
-        }
-    } else {
-        Surface(
+    Surface(
             onClick = { onClick?.invoke() },
             modifier = Modifier.fillMaxWidth(),
             enabled = onClick != null,
-            shape = RoundedCornerShape(20.dp),
+            shape = SettingsShape.Item,
             color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                 else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
             border = BorderStroke(
@@ -2449,7 +2491,7 @@ fun SettingsItem(
                 ) {
                     Surface(
                         modifier = Modifier.size(40.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = SettingsShape.Inner,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -2482,7 +2524,6 @@ fun SettingsItem(
                 }
             }
         }
-    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -2496,84 +2537,43 @@ fun SettingsToggleItem(
     enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
-    val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
-
-    if (liquidGlassEnabled && backdrop != null) {
-        com.frerox.toolz.ui.liquidglass.GlassCard(
-            backdrop = backdrop,
-            shape = RoundedCornerShape(20.dp),
-            modifier = modifier
-                .fillMaxWidth()
-                .alpha(if (enabled) 1f else 0.6f)
-                .then(if (enabled) Modifier.clickable { onCheckedChange(!checked) } else Modifier),
+    Surface(
+        onClick = { if (enabled) onCheckedChange(!checked) },
+        modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.6f),
+        enabled = enabled,
+        shape = SettingsShape.Item,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f))
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Surface(
-                        modifier = Modifier.size(40.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color.White.copy(alpha = 0.12f)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                        }
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Column {
-                        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), fontWeight = FontWeight.Medium)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Surface(
+                    modifier = Modifier.size(40.dp),
+                    shape = SettingsShape.Inner,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                     }
                 }
-                ExpressiveSwitch(
-                    checked = checked,
-                    onCheckedChange = onCheckedChange,
-                    enabled = enabled
-                )
-            }
-        }
-    } else {
-        Surface(
-            onClick = { if (enabled) onCheckedChange(!checked) },
-            modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.6f),
-            enabled = enabled,
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f))
-        ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Surface(
-                        modifier = Modifier.size(40.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                        }
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Column {
-                        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), fontWeight = FontWeight.Medium)
-                    }
+                Spacer(Modifier.width(16.dp))
+                Column {
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), fontWeight = FontWeight.Medium)
                 }
-                ExpressiveSwitch(
-                    checked = checked,
-                    onCheckedChange = onCheckedChange,
-                    enabled = enabled
-                )
             }
+            ExpressiveSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                enabled = enabled
+            )
         }
     }
+
 }
 
 @Composable
@@ -2609,7 +2609,7 @@ fun PillTweaksPopup(
                 .fillMaxWidth(0.92f)
                 .fillMaxHeight(0.85f)
                 .padding(vertical = 24.dp),
-            shape = RoundedCornerShape(48.dp),
+            shape = SettingsShape.Section,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 8.dp
         ) {
