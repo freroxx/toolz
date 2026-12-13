@@ -101,6 +101,20 @@ data class DeviceInfoUiState(
     val highlightedSection: String? = null,
 )
 
+/** Trailing numeric GSMArena id of a payload's source page, if present. */
+internal fun payloadDevId(payload: DeviceSpecResponse): String? {
+    val segment = payload.sourceUrl.trim()
+        .substringBefore('?').substringBefore('#')
+        .trimEnd('/')
+        .substringAfterLast('/')
+    val slug = if (segment.endsWith(".php", ignoreCase = true)) {
+        segment.dropLast(4)
+    } else {
+        segment
+    }
+    return Regex("""\d+$""").find(slug)?.value
+}
+
 /** Stable identity shared by catalog de-duplication and the compare tray. */
 internal fun deviceIdentity(payload: DeviceSpecResponse): String {
     val name = payload.matchedDevice.trim().lowercase(java.util.Locale.ROOT)
@@ -138,6 +152,7 @@ class DeviceInfoViewModel @Inject constructor(
     private var indexOffset = 0
     private var indexMode = false
     private val enrichedKeys = mutableSetOf<String>()
+    private val enrichedDevIds = mutableSetOf<String>()
     private val indexKeys = mutableSetOf<String>()
 
     // On-demand enrichment.
@@ -490,6 +505,7 @@ class DeviceInfoViewModel @Inject constructor(
         indexOffset = 0
         indexMode = false
         enrichedKeys.clear()
+        enrichedDevIds.clear()
         indexKeys.clear()
     }
 
@@ -546,11 +562,12 @@ class DeviceInfoViewModel @Inject constructor(
                 val rows = mutableListOf<CatalogRow>()
                 resp.devices.forEach { payload ->
                     if (enrichedKeys.add(deviceIdentity(payload))) {
+                        payloadDevId(payload)?.let(enrichedDevIds::add)
                         rows.add(CatalogRow.Enriched(payload))
                     }
                 }
                 resp.indexDevices.forEach { entry ->
-                    if (entry.devId.isNotBlank() && indexKeys.add(entry.devId)) {
+                    if (entry.devId.isNotBlank() && entry.devId !in enrichedDevIds && indexKeys.add(entry.devId)) {
                         rows.add(CatalogRow.Index(entry))
                     }
                 }
@@ -616,7 +633,11 @@ class DeviceInfoViewModel @Inject constructor(
                     }
                     result.onSuccess { resp ->
                         val appended = resp.devices
-                            .filter { enrichedKeys.add(deviceIdentity(it)) }
+                            .filter {
+                                val added = enrichedKeys.add(deviceIdentity(it))
+                                if (added) payloadDevId(it)?.let(enrichedDevIds::add)
+                                added
+                            }
                             .map { CatalogRow.Enriched(it) }
                         devicesOffset += resp.devices.size
                         if (devicesOffset >= resp.total) indexMode = true
@@ -653,8 +674,13 @@ class DeviceInfoViewModel @Inject constructor(
                         return@launch
                     }
                     result.onSuccess { resp ->
+                        // Drop index entries whose sheet already loaded as
+                        // an enriched row in the specs phase (same device,
+                        // two lists). Without this the row count inflates
+                        // past the catalog total and duplicates linger
+                        // because enriched rows skip auto-enrichment.
                         val appended = resp.indexDevices
-                            .filter { it.devId.isNotBlank() && indexKeys.add(it.devId) }
+                            .filter { it.devId.isNotBlank() && it.devId !in enrichedDevIds && indexKeys.add(it.devId) }
                             .map { CatalogRow.Index(it) }
                         indexOffset += resp.indexDevices.size
                         val resolvedIndexTotal = resp.indexTotal ?: _uiState.value.indexTotal
@@ -773,6 +799,7 @@ class DeviceInfoViewModel @Inject constructor(
             result.onSuccess { payload ->
                 if (!isSandboxedNow()) {
                     enrichedKeys.add(deviceIdentity(payload))
+                    payloadDevId(payload)?.let(enrichedDevIds::add)
                     noteFreshIndexedSheet(payload, bumpMatching = true)
                     replaceIndexRow(devId, payload)
                     if (_uiState.value.detailEntry?.devId == devId) {
@@ -931,6 +958,7 @@ class DeviceInfoViewModel @Inject constructor(
                 if (isSandboxedNow()) return
                 if (devId != null) {
                     enrichedKeys.add(deviceIdentity(lookup.payload))
+                    payloadDevId(lookup.payload)?.let(enrichedDevIds::add)
                     noteFreshIndexedSheet(lookup.payload, bumpMatching = true)
                     replaceIndexRow(devId, lookup.payload)
                 }
