@@ -25,6 +25,9 @@ data class TabEntry(
     val title: String = "New Tab",
     val faviconUrl: String? = null,
     val previewPath: String? = null,
+    /** Bumped on every preview write so the tabs grid re-decodes even though
+     *  the preview file path (preview_<id>.jpg) never changes. */
+    val previewVersion: Long = 0,
     val isDesktopMode: Boolean = false,
     /** Private tabs are memory-only and excluded from session restore. */
     val isPrivate: Boolean = false,

@@ -93,6 +93,10 @@ class TabManager @Inject constructor(
                     title = title ?: it.title,
                     faviconUrl = faviconUrl ?: it.faviconUrl,
                     previewPath = previewPath ?: it.previewPath,
+                    // Every preview write bumps the version even when the
+                    // path string is unchanged, so TabCard's remember key
+                    // changes and the fresh bitmap is actually decoded.
+                    previewVersion = if (previewPath != null) System.currentTimeMillis() else it.previewVersion,
                     isDesktopMode = isDesktopMode ?: it.isDesktopMode
                 )
                 if (updated != it) changed = true

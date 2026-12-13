@@ -22,6 +22,7 @@ class BrowserSessionStore @Inject constructor(@ApplicationContext context: Conte
                     title = item.optString("title", "New tab"),
                     faviconUrl = item.optString("favicon").takeIf { it.isNotBlank() },
                     previewPath = item.optString("preview").takeIf { it.isNotBlank() },
+                    previewVersion = item.optLong("previewv"),
                     isDesktopMode = item.optBoolean("desktop"),
                     createdAt = item.optLong("created", System.currentTimeMillis()),
                     lastAccessed = item.optLong("accessed", System.currentTimeMillis()),
@@ -46,7 +47,7 @@ class BrowserSessionStore @Inject constructor(@ApplicationContext context: Conte
         storedTabs.forEach { tab ->
             array.put(JSONObject().apply {
                 put("id", tab.id); put("url", tab.url); put("title", tab.title)
-                put("favicon", tab.faviconUrl ?: ""); put("preview", tab.previewPath ?: "")
+                put("favicon", tab.faviconUrl ?: ""); put("preview", tab.previewPath ?: ""); put("previewv", tab.previewVersion)
                 put("desktop", tab.isDesktopMode); put("created", tab.createdAt); put("accessed", tab.lastAccessed)
             })
         }

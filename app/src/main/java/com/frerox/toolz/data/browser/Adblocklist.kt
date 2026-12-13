@@ -124,14 +124,44 @@ object AdBlockList {
     @Volatile
     var isAdScriptBlockingEnabled: Boolean = false
 
-    private val adScriptPaths: Set<String> = setOf(
-        // Path-boundary patterns: leading "/" or ".js" ensures query-aware matching (e.g. /ad.js?ver=1)
-        "/ad.js", "/ads.js", "/pagead.js", "/pagead/", "adsbygoogle.js", "/adsbygoogle", "googlesyndication.com/pagead", "/gpt.js", "/gpt/", "apstag.js", "/apstag/", "prebid.js", "/prebid", "/adframe", "/showad", "show_ads", "/adserver", "/adservice", "/adsystem", "/advertising.js", "advertising.js", "fbevents.js", "pixel.js", "/banner.ad", "doubleclick.net", "/doubleclick/", "/pubads", "pubads_impl", "/pagead2", "/amazon-adsystem", "/moatad", "/scorecardresearch", "/quantserve", "/criteo", "/taboola", "/outbrain", "/prebid/"
+    // Dedicated ad-serving hosts: these are blocked even when first-party
+    // (a page cannot legitimately be served from them). Everything else
+    // path-based is third-party only (see AdBlockWebViewClient same-host guard).
+    val dedicatedAdHosts: Set<String> = setOf(
+        "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+        "googletagservices.com", "googletagmanager.com", "pagead2.googlesyndication.com",
+        "amazon-adsystem.com", "adservice.google.com"
+    )
+
+    // Exact file names (last path segment) of known ad scripts. Segment-exact
+    // matching: "loads.js"/"headers.js" contain "ad" but are NOT ad scripts —
+    // the old substring list blocked them and broke pages' own JS.
+    private val adScriptFileNames: Set<String> = setOf(
+        "ad.js", "ads.js", "pagead.js", "adsbygoogle.js", "gpt.js", "gtm.js", "apstag.js",
+        "prebid.js", "advertising.js", "fbevents.js", "pubads_impl.js"
+    )
+
+    // Path segments that mark an ad endpoint (segment-exact, query ignored).
+    private val adScriptPathSegments: Set<String> = setOf(
+        "pagead", "pagead2", "gpt", "apstag", "prebid", "adframe", "adserver",
+        "adservice", "adsystem", "showad", "pubads", "doubleclick", "moatad",
+        "scorecardresearch", "quantserve", "criteo", "taboola", "outbrain",
+        "amazon-adsystem", "adsbygoogle", "banner.ad"
     )
 
     fun isAdScriptUrl(url: String): Boolean {
-        val lower = url.lowercase()
-        return adScriptPaths.any { lower.contains(it) }
+        val path = try {
+            URI(if (url.startsWith("//")) "https:$url" else url).path?.lowercase().orEmpty()
+        } catch (_: Exception) {
+            url.lowercase().substringAfter("://").substringAfter("/", "")
+        }
+        if (path.isBlank()) return false
+        val segments = path.split('/').filter { it.isNotBlank() }
+        if (segments.isEmpty()) return false
+        if (segments.last() in adScriptFileNames) return true
+        if (segments.any { it in adScriptPathSegments }) return true
+        // show_ads appears as a file stem (show_ads.js / show_ads_impl.js).
+        return segments.any { it.startsWith("show_ads") }
     }
 
     init { refreshIndex() }
@@ -229,10 +259,11 @@ object AdBlockList {
         if (lower.startsWith("*.") || lower.startsWith("/*.") || (lower.startsWith("*") && !lower.contains("/"))) {
             val ext = lower.substringAfterLast(".")
             if (ext in setOf("css", "js", "png", "jpg", "jpeg", "gif", "svg", "woff", "woff2", "ttf", "eot", "ico", "json")) {
-                val hasAdKeyword = lower.contains("ad") || lower.contains("track") || lower.contains("pixel") ||
-                                   lower.contains("telemetry") || lower.contains("banner") || lower.contains("analytics") ||
-                                   lower.contains("doubleclick") || lower.contains("pagead")
-                if (!hasAdKeyword) return false
+                // Reject ALL bare extension wildcards. The previous exception
+                // ("keep it if it contains an ad keyword") let *ad*.js-style
+                // rules through, blocking loads.js/headers.js site-wide.
+                // Real ad rules anchor to a host or a multi-segment path.
+                return false
             }
         }
 
@@ -449,13 +480,19 @@ object AdBlockList {
 
     // ────────────────────────────────────────────────────────── Static Data
     
+    // NOTE: deliberately narrow. Generic fragments (/collect, /analytics,
+    // /ads/, /tracker, /telemetry) matched first-party app endpoints and
+    // broke forms/dashboards, so they are gone. What remains is either a
+    // dedicated ad network name or a sentinel pixel pattern. The
+    // WebViewClient additionally exempts same-host (first-party) requests,
+    // so these only fire cross-origin.
     private val blockedPaths: Set<String> = setOf(
-        "/pagead/", "/ads/", "/adserv", "/adsystem", "/tracker", "/pixel.", "/beacon.",
-        "/telemetry", "/analytics", "/collect", "/gtm.js", "/clarity.", "/heatmap",
+        "/pagead/", "/adserv", "/adsystem", "/pixel.", "/beacon.",
+        "/gtm.js", "/clarity.", "/heatmap",
         "/adserver", "/ad-frame", "/adframe", "/adplayer", "/advertising.js",
         "/showad", "/banner.ad", "/bannerad", "/adbrite", "/adindex", "/adimage",
-        "/adclick", "/adview", "/2x2.gif", "/1x1.gif", "/adx/", "/sponsored/",
-        "/adrotation", "/aff-ad", "/banner468", "/banner728", "/popunder",
+        "/adclick", "/adview", "/2x2.gif", "/1x1.gif", "/adx/",
+        "/adrotation", "/banner468", "/banner728", "/popunder",
         "/prebid", "/gpt.js", "/apstag", "/amazon-adsystem", "/moatad",
         "/scorecardresearch", "/quantserve", "/doubleclick", "/adform",
         "/criteo", "/taboola", "/outbrain", "/pubmatic", "/rubicon", "/openx",

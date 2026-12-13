@@ -33,6 +33,7 @@ open class AdBlockWebViewClient(
     private val onPageStarted: (String?) -> Unit = {},
     private val onPageFinished: (String?) -> Unit = {},
     private val onBlockedRequest: () -> Unit = {},
+    private val onVisitedHistory: (canGoBack: Boolean, canGoForward: Boolean) -> Unit = { _, _ -> },
     private val shouldOverrideUrl: (String?) -> Boolean = { false },
     /** DEV-SPOOF: while sandboxed every request (incl. main frame + redirects) is refused. */
     private val sandboxed: () -> Boolean = { false }
@@ -78,8 +79,35 @@ open class AdBlockWebViewClient(
         return if (hasPath) intercept(u) else null
     }
 
+    /**
+     * First-party requests are never blocked (unless the host is a dedicated
+     * ad server). Blocking a site's own /collect, /analytics, or app JS is
+     * what made "Block ads and trackers" break pages: the site's own code
+     * paths share names with ad endpoints. Host comparison is registrable-
+     * domain aware (www.example.com page vs api.example.com subresource).
+     */
+    private fun isFirstParty(url: String): Boolean {
+        val page = currentPageUrl ?: return false
+        fun hostOf(u: String): String = try {
+            java.net.URI(if (u.startsWith("//")) "https:$u" else u).host?.lowercase().orEmpty()
+        } catch (_: Exception) { "" }
+        val pageHost = hostOf(page)
+        val reqHost = hostOf(url)
+        if (pageHost.isBlank() || reqHost.isBlank()) return false
+        if (AdBlockList.dedicatedAdHosts.any { reqHost == it || reqHost.endsWith(".$it") }) return false
+        fun registrable(h: String): String {
+            val parts = h.split(".").filter { it.isNotBlank() }
+            if (parts.size <= 2) return h
+            // co.uk-style suffixes: keep last 3 labels when second-last is a known SLD shape.
+            return if (parts[parts.size - 2].length <= 3 && parts.last().length == 2) parts.takeLast(3).joinToString(".")
+            else parts.takeLast(2).joinToString(".")
+        }
+        return registrable(reqHost) == registrable(pageHost)
+    }
+
     private fun intercept(url: String): WebResourceResponse? {
         if (url.isBlank() || url.startsWith("data:") || url.startsWith("blob:")) return null
+        if (isFirstParty(url)) return null
 
         // Fast path first: with both toggles off, skip the full-URL lowercase,
         // URI parse, and pattern scans for every subresource on the page.
@@ -133,6 +161,13 @@ open class AdBlockWebViewClient(
             "(function(){var s=document.getElementById('toolz-adblock-css');if(!s){s=document.createElement('style');s.id='toolz-adblock-css';s.textContent='" + css + "';(document.head||document.documentElement).appendChild(s);}})();",
             null
         )
+    }
+
+    override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+        super.doUpdateVisitedHistory(view, url, isReload)
+        // SPA pushState/replaceState navigations never fire page-finished
+        // callbacks; keep chrome back/forward state live from here instead.
+        onVisitedHistory(view?.canGoBack() == true, view?.canGoForward() == true)
     }
 
     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
