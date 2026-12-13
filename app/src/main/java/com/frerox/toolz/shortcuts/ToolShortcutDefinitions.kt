@@ -7,7 +7,7 @@ import com.frerox.toolz.ui.navigation.Screen
 
 /**
  * Central definitions for Tool Shortcuts.
- * Derived from DashboardViewModel.getDashboardCategories() – 50 tools.
+ * Derived from DashboardViewModel.getDashboardCategories() – 51 tools.
  * This is the single source of truth for shortcuts (static + pinned).
  *
  * Each shortcut maps to a route understood by MainActivity.resolveExternalNavigationRoute
@@ -28,7 +28,7 @@ object ToolShortcutDefinitions {
     const val EXTRA_FROM_SHORTCUT = "from_shortcut"
     const val EXTRA_SHORTCUT_ID = "shortcut_id"
 
-    // All 50 tools in dashboard order (6+5+7+8+11+13)
+    // All 51 tools in dashboard order (6+5+7+9+11+13)
     val all: List<ToolShortcutDef> = listOf(
         // SmartFlow & AI (6)
         ToolShortcutDef(
@@ -267,6 +267,15 @@ object ToolShortcutDefinitions {
             iconRes = R.drawable.ic_shortcut_ruler,
             route = Screen.Ruler.route,
             rank = 24
+        ),
+        ToolShortcutDef(
+            id = "shortcut_web_to_app",
+            labelRes = R.string.st_Tool_WebToApp,
+            shortLabelRes = R.string.st_Tool_WebToApp,
+            descriptionRes = R.string.st_Tool_WebToApp_Desc,
+            iconRes = R.drawable.ic_shortcut_web_to_app,
+            route = Screen.WebToApp.route,
+            rank = 50
         ),
         // Sensors & Vision (11)
         ToolShortcutDef(

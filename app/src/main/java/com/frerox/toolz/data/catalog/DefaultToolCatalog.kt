@@ -115,7 +115,7 @@ object DefaultToolCatalog {
                     ToolItem(R.string.st_Tool_PasswordVault, Icons.Rounded.Security, Screen.PasswordVault.route, R.string.st_Tool_PasswordVault_Desc, Color(0xFF2E7D32), webSlug = "password-vault"),
                     ToolItem(R.string.st_Tool_NetworkTweaks, Icons.Rounded.NetworkCheck, Screen.WifiTweaks.route, R.string.st_Tool_NetworkTweaks_Desc, Color(0xFF1976D2), webSlug = "network-tweaks"),
                     ToolItem(R.string.st_Tool_RandomGen, Icons.Rounded.Key, Screen.PasswordGenerator.route, R.string.st_Tool_RandomGen_Desc, Color(0xFF455A64), webSlug = "password-generator"),
-                    ToolItem(R.string.st_Tool_DeviceInfo, Icons.Rounded.Info, Screen.DeviceInfo.route, R.string.st_Tool_DeviceInfo_Desc, Color(0xFF757575), webSlug = "device-info"),
+                    ToolItem(R.string.st_Tool_DeviceInfo, Icons.Rounded.PhoneAndroid, Screen.DeviceInfo.route, R.string.st_Tool_DeviceInfo_Desc, Color(0xFF757575), webSlug = "device-info"),
                     ToolItem(R.string.st_Tool_BatteryInfo, Icons.Rounded.BatteryChargingFull, Screen.BatteryInfo.route, R.string.st_Tool_BatteryInfo_Desc, Color(0xFF2E7D32), webSlug = "battery-info"),
                     ToolItem(R.string.st_Tool_FileCleaner, Icons.Rounded.CleaningServices, Screen.FileCleaner.route, R.string.st_Tool_FileCleaner_Desc, Color(0xFFD81B60), webSlug = "file-cleaner"),
                     ToolItem(R.string.st_Tool_StepCounter, Icons.AutoMirrored.Rounded.DirectionsRun, Screen.StepCounter.route, R.string.st_Tool_StepCounter_Desc, Color(0xFF43A047), webSlug = "step-counter"),
