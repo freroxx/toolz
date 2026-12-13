@@ -682,6 +682,62 @@ For a full build check:
   intervals now run from 1 minute to daily and use scrollable choice chips
   instead of a squashed connected button group.
 
+### Living Widgets playback smoothness pass
+
+- Widget flips are capped at 30 fps (`MAX_WIDGET_FLIP_FPS`). A 17 ms
+  flipInterval is at/below one vsync period and the launcher flipper
+  (post-delayed handler plus a full bitmap swap per flip) cannot hold
+  that cadence — flips coalesce irregularly, reading as stutter that
+  grows with requested fps. At 33 ms every host keeps up; resampling
+  preserves loop duration, so 60 fps sources simply show every other
+  frame evenly. The in-app preview (canvas, not a flipper) still plays
+  the full rate.
+- Smooth-cadence playback: when the flipper rate is within ~3% of the
+  content rate and no synced audio loop has to be honoured, frames play
+  1:1 (uniform ≤2% rate error) instead of exact-duration resampling,
+  which spent the integer-ms rate error as a periodic dropped/doubled
+  frame — a hitch every 0.85 s at 60 fps. Audio sets keep exact
+  resampling so picture stays married to sound.
+- Codec capture is sample-and-hold: stale-skipped and conversion-failed
+  slots now repeat the previous picture instead of dropping, and the
+  tolerance is half the LOCAL (adaptive EMA) source period clamped to
+  half a slot. Dropping slots made VFR stretches play fast and
+  everything else slow to compensate. Target clamping now stays in one
+  time domain (offset containers no longer collapse tail targets into
+  duplicates).
+- Stored exact rate is computed over the COVERED SPAN (first/last
+  landed slot) on both decode paths and after encode-failure
+  compaction, so partial head/tail coverage can no longer stretch the
+  surviving motion slow at 1.0×. `fps` now stores the display ceiling
+  (MAX at import) instead of the captured rate, so speed >1 can
+  actually raise the flipper; legacy GIF sets (capturedFps=0) no longer
+  fall back to a 15 fps assumption that played them at half speed;
+  sub-1fps milli rates survive consistently.
+- Seam transitions walk the reserved tail frames as blend sources
+  instead of dropping them; the closing-tick dedup keys on loop
+  position, not source index (boomerang endpoints legitimately match).
+- Streaming factory: host loader thread never waits on a miss when a
+  frame is available to show, failed steps are negative-cached per
+  session, work the playhead already passed is abandoned instead of
+  decoded, unchanged sessions are reused across data-set changes
+  (no more cold restart from frame 0 on every re-push), and the static
+  planner prices RemoteViews parcels per child (what the host actually
+  receives) instead of per unique picture.
+- `settingsHash` is process-stable (enum names + milli/createdAt fields
+  + CRC32; enum identity hashes changed per process and made the
+  watchdog re-render everything hourly), render enqueues REPLACE
+  instead of chaining identical full renders that each reset the
+  flipper, slideshow catch-up preserves phase and advances all missed
+  photos, and tap-position reconstruction falls back to the wall clock
+  when the stored uptime anchor is from a previous boot.
+- UI: consistent Squircle/Large radii (no more 22/24/26/30dp literals),
+  Play demoted to tonal so Pin is the only filled primary, LoopMode
+  segmented like Framing (≤3 options segmented, ≥4 chips — clip
+  capture-fps became chips), preview-shape control moved under the
+  canvas, divider diet in Customize, clip-audio reuses SwitchRow,
+  sound toggle/stable slider/disclosure accessibility semantics,
+  neutral SourceGrid containers with hue kept in icon tints.
+
 ### Living Widgets persistent imports + decode reliability pass
 
 - Imports now run in an expedited WorkManager worker
