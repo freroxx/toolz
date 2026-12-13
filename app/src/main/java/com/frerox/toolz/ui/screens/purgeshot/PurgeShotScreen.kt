@@ -75,6 +75,7 @@ fun PurgeShotScreen(
     val totalDeleted by viewModel.totalDeleted.collectAsStateWithLifecycle()
     val nextPurge by viewModel.nextPurgeEntity.collectAsStateWithLifecycle()
     val undoItem by viewModel.undoAvailable.collectAsStateWithLifecycle()
+    val startError by viewModel.startError.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val performanceMode = LocalPerformanceMode.current
     val coroutineScope = rememberCoroutineScope()
@@ -88,6 +89,13 @@ fun PurgeShotScreen(
     var showClearConfirm by remember { mutableStateOf(false) }
     var showPermissionsSheet by remember { mutableStateOf(false) }
     val snackbarHost = remember { SnackbarHostState() }
+
+    LaunchedEffect(startError) {
+        startError?.let {
+            snackbarHost.showSnackbar(it)
+            viewModel.consumeStartError()
+        }
+    }
 
     LaunchedEffect(reconciledMissing) {
         if (reconciledMissing > 0) {
@@ -289,6 +297,7 @@ fun PurgeShotScreen(
                 item {
                     ExpressiveCard(
                         onClick = {},
+                        enabled = false,
                         shape = RoundedCornerShape(28.dp),
                         containerColor = MaterialTheme.colorScheme.primaryContainer
                     ) {
@@ -370,7 +379,7 @@ fun PurgeShotScreen(
 
                 // Timers — clear M3 Expressive grid, fixed (no bugged sheet height)
                 item {
-                    ExpressiveCard(onClick = {}, shape = RoundedCornerShape(24.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    ExpressiveCard(onClick = {}, enabled = false, shape = RoundedCornerShape(24.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(stringResource(R.string.st_PurgeShot_Timers), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black)
@@ -411,7 +420,7 @@ fun PurgeShotScreen(
 
                 if (pending.isEmpty()) {
                     item {
-                        ExpressiveCard(onClick = {}, shape = RoundedCornerShape(24.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        ExpressiveCard(onClick = {}, enabled = false, shape = RoundedCornerShape(24.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                             Column(Modifier.padding(28.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Surface(modifier = Modifier.size(64.dp), shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)) {
                                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.AutoDelete, null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer) }
@@ -523,7 +532,7 @@ fun PurgeShotScreen(
                     viewModel.forceGrantAllPermissionsViaShizuku { ok ->
                         refreshAllStates()
                         coroutineScope.launch {
-                            snackbarHost.showSnackbar(if (ok) "⚡ All permissions force-granted via Shizuku!" else "Shizuku grant failed")
+                            snackbarHost.showSnackbar(if (ok) "All permissions force-granted via Shizuku!" else "Shizuku grant failed")
                         }
                     }
                 }
@@ -611,7 +620,7 @@ private fun QueueCard(entry: PurgeShotEntity, onKeep: () -> Unit, onDeleteNow: (
         if (entry.durationMillis <= 0) 0f else (1f - (remaining.toFloat() / entry.durationMillis.toFloat())).coerceIn(0f, 1f)
     }
     val overdue = remaining <= 0
-    ExpressiveCard(onClick = {}, shape = RoundedCornerShape(20.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    ExpressiveCard(onClick = {}, enabled = false, shape = RoundedCornerShape(20.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(Modifier.padding(14.dp).animateContentSize(spring(dampingRatio = 0.8f, stiffness = 380f)), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Thumbnail preview — fluid
@@ -733,6 +742,7 @@ private fun PresetSheet(
     val scrollState = rememberScrollState()
 
     ModalBottomSheet(
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1079,6 +1089,7 @@ private fun AutoPickerSheet(
     val haptic = rememberToolzHapticFeedback()
     val scrollState = rememberScrollState()
     ModalBottomSheet(
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1254,6 +1265,7 @@ private fun PermissionsSheet(
     val scrollState = rememberScrollState()
 
     ModalBottomSheet(
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1332,7 +1344,7 @@ private fun PermissionsSheet(
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                "⚡ Force Grant All Permissions",
+                                "Force Grant All Permissions",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Black,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer

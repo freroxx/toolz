@@ -5,6 +5,8 @@
 package com.frerox.toolz.ui.screens.purgeshot
 
 import android.content.Context
+import kotlinx.coroutines.flow.asStateFlow
+import com.frerox.toolz.R
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -93,6 +95,13 @@ class PurgeShotViewModel @Inject constructor(
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing
+
+    private val _startError = MutableStateFlow<String?>(null)
+    val startError: StateFlow<String?> = _startError.asStateFlow()
+
+    fun consumeStartError() {
+        _startError.value = null
+    }
 
     // Polished stats — computed from queues (10x: storage saved, next purge, deleted count).
     // EXPIRED rows are files that are gone (deleted outside Toolz or already
@@ -377,7 +386,11 @@ class PurgeShotViewModel @Inject constructor(
         try {
             val svc = Intent(context, PurgeShotService::class.java).apply { action = PurgeShotService.ACTION_START }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(svc) else context.startService(svc)
-        } catch (_: Exception) {}
+            _startError.value = null
+        } catch (e: Exception) {
+            android.util.Log.e("PurgeShotVM", "startService failed", e)
+            _startError.value = context.getString(R.string.st_PurgeShot_service_failed)
+        }
     }
 
     private fun stopService() {

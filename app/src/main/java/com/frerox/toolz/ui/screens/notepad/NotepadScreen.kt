@@ -516,6 +516,13 @@ fun NotepadScreen(
     }
 
     val snackbar = remember { SnackbarHostState() }
+    val notepadError by viewModel.error.collectAsStateWithLifecycle()
+    LaunchedEffect(notepadError) {
+        notepadError?.let { res ->
+            snackbar.showSnackbar(context.getString(res))
+            viewModel.consumeError()
+        }
+    }
     val scope    = rememberCoroutineScope()
     var hasEntered by remember { mutableStateOf(false) }
     

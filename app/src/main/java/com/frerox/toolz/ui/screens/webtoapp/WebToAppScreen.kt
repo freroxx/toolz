@@ -103,6 +103,7 @@ import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ExpressiveFilterChip
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
+import com.frerox.toolz.ui.components.ToolzLoadingIndicator
 import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.screens.webtoapp.components.BuildSettingsSheet
@@ -122,6 +123,7 @@ fun WebToAppScreen(
     viewModel: WebToAppViewModel = hiltViewModel(),
 ) {
     val projects by viewModel.projects.collectAsStateWithLifecycle()
+    val isLoaded by viewModel.isLoaded.collectAsStateWithLifecycle()
     val detectedApps by viewModel.detectedApps.collectAsStateWithLifecycle()
     val activeProject by viewModel.activeProject.collectAsStateWithLifecycle()
     val buildEvent by viewModel.buildEvent.collectAsStateWithLifecycle()
@@ -360,7 +362,11 @@ fun WebToAppScreen(
                         )
                     }
 
-                    if (projects.isEmpty()) {
+                    if (!isLoaded) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            ToolzLoadingIndicator()
+                        }
+                    } else if (projects.isEmpty()) {
                         EmptyStudioCard(
                             title = stringResource(R.string.w2a_empty_projects_title),
                             subtitle = stringResource(R.string.w2a_empty_projects_desc),

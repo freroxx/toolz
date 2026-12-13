@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,6 +83,16 @@ class WebToAppViewModel @Inject constructor(
 
     val projects: StateFlow<List<WebAppProjectEntity>> = projectDao.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _isLoaded = MutableStateFlow(false)
+    val isLoaded: StateFlow<Boolean> = _isLoaded.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            projectDao.observeAll().first()
+            _isLoaded.value = true
+        }
+    }
 
     private val _detectedApps = MutableStateFlow<List<DetectedWebApp>>(emptyList())
     val detectedApps: StateFlow<List<DetectedWebApp>> = _detectedApps.asStateFlow()

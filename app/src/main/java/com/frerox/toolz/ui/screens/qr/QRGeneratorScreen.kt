@@ -610,10 +610,12 @@ fun QRGeneratorScreen(
                         Button(
                             onClick = {
                                 val b = qrBitmap ?: return@Button
-                                viewModel.saveQrCode(context, b, { 
+                                viewModel.saveQrCode(context, b, {
                                     vibrationManager?.vibrateSuccess()
                                     scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.snackbar_saved_gallery)) }
-                                }, {})
+                                }, {
+                                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.st_QRGeneratorScreen_save_failed)) }
+                                })
                             },
                             modifier = Modifier.weight(1.2f).height(68.dp),
                             shape = RoundedCornerShape(24.dp),
@@ -633,7 +635,9 @@ fun QRGeneratorScreen(
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
                                     context.startActivity(Intent.createChooser(intent, "Share SVG"))
-                                }, {})
+                                }, {
+                                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.st_QRGeneratorScreen_share_failed)) }
+                                })
                             },
                             modifier = Modifier.size(68.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(24.dp))
                         ) {

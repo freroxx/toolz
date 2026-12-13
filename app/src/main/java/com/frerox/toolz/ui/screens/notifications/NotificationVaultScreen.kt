@@ -638,7 +638,7 @@ fun NotificationVaultScreen(
                 state = state,
                 onGrantPrivileged = viewModel::grantListenerViaPrivileged,
                 onOpenSystemSettings = {
-                    runCatching { context.startActivity(viewModel.listenerSettingsIntent()) }
+                    runCatching { context.startActivity(viewModel.listenerSettingsIntent()) }.onFailure { android.widget.Toast.makeText(context, context.getString(R.string.st_NotificationVaultScreen_open_failed), android.widget.Toast.LENGTH_SHORT).show() }
                 },
                 onResumeVault = { viewModel.setVaultEnabled(true) },
                 onOpenStatus = { showStatus = true },
@@ -803,12 +803,12 @@ fun NotificationVaultScreen(
             onOpenApp = {
                 val launch = context.packageManager.getLaunchIntentForPackage(entry.packageName)
                 if (launch != null) {
-                    runCatching { context.startActivity(launch) }
+                    runCatching { context.startActivity(launch) }.onFailure { android.widget.Toast.makeText(context, context.getString(R.string.st_NotificationVaultScreen_open_failed), android.widget.Toast.LENGTH_SHORT).show() }
                 } else {
                     val settingsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                         data = Uri.fromParts("package", entry.packageName, null)
                     }
-                    runCatching { context.startActivity(settingsIntent) }
+                    runCatching { context.startActivity(settingsIntent) }.onFailure { android.widget.Toast.makeText(context, context.getString(R.string.st_NotificationVaultScreen_open_failed), android.widget.Toast.LENGTH_SHORT).show() }
                 }
             },
             onShare = {
@@ -822,7 +822,7 @@ fun NotificationVaultScreen(
                     type = "text/plain"
                     putExtra(Intent.EXTRA_TEXT, shareBody)
                 }
-                runCatching { context.startActivity(Intent.createChooser(intent, "Share notification")) }
+                runCatching { context.startActivity(Intent.createChooser(intent, "Share notification")) }.onFailure { android.widget.Toast.makeText(context, context.getString(R.string.st_NotificationVaultScreen_open_failed), android.widget.Toast.LENGTH_SHORT).show() }
             },
             onDelete = {
                 viewModel.deleteEntry(entry)
@@ -846,10 +846,10 @@ fun NotificationVaultScreen(
             onGrantPrivileged = viewModel::grantListenerViaPrivileged,
             onRequestShizuku = viewModel::requestShizukuAuthorization,
             onOpenSystemSettings = {
-                runCatching { context.startActivity(viewModel.listenerSettingsIntent()) }
+                runCatching { context.startActivity(viewModel.listenerSettingsIntent()) }.onFailure { android.widget.Toast.makeText(context, context.getString(R.string.st_NotificationVaultScreen_open_failed), android.widget.Toast.LENGTH_SHORT).show() }
             },
             onInstallShizuku = {
-                runCatching { context.startActivity(viewModel.shizukuInstallIntent()) }
+                runCatching { context.startActivity(viewModel.shizukuInstallIntent()) }.onFailure { android.widget.Toast.makeText(context, context.getString(R.string.st_NotificationVaultScreen_open_failed), android.widget.Toast.LENGTH_SHORT).show() }
             },
             onSyncNow = { viewModel.syncActiveNotifications(notify = true) },
         )
@@ -2579,7 +2579,7 @@ private fun CategoryManagerSheet(
                             if (removable) {
                                 IconButton(
                                     onClick = { haptic.tick(); onRemoveCategory(cat) },
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(48.dp),
                                 ) {
                                     Icon(Icons.Rounded.Clear, contentDescription = "Remove $cat", modifier = Modifier.size(16.dp))
                                 }

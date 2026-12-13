@@ -45,6 +45,7 @@ import com.frerox.toolz.data.notepad.NoteRepository
 import com.frerox.toolz.data.notepad.PdfAttachResult
 import com.frerox.toolz.data.pdf.PdfRepository
 import com.frerox.toolz.data.settings.SettingsRepository
+import com.frerox.toolz.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -176,10 +177,18 @@ class NotepadViewModel @Inject constructor(
 
     // ── AI state ───────────────────────────────────────────────────────────
 
+    private val _error = MutableStateFlow<Int?>(null)
+    val error: StateFlow<Int?> = _error.asStateFlow()
+
+    fun consumeError() {
+        _error.value = null
+    }
+
+
+    /** Which note the cached summary/style belongs to — prevents cross-note leaks. */
     private val _aiSummary       = MutableStateFlow<String?>(null)
     val aiSummary: StateFlow<String?> = _aiSummary.asStateFlow()
 
-    /** Which note the cached summary/style belongs to — prevents cross-note leaks. */
     private val _aiSummaryNoteId = MutableStateFlow<Int?>(null)
     val aiSummaryNoteId: StateFlow<Int?> = _aiSummaryNoteId.asStateFlow()
 
@@ -454,7 +463,7 @@ class NotepadViewModel @Inject constructor(
                     )
                 )
             } catch (e: Exception) {
-                Log.e(TAG, "updateNote failed", e)
+                _error.value = R.string.st_NotepadScreen_save_failed
             }
         }
     }
@@ -468,7 +477,7 @@ class NotepadViewModel @Inject constructor(
             try {
                 noteDao.insertNote(note.copy(cardSize = cardSize, updatedAt = System.currentTimeMillis()))
             } catch (e: Exception) {
-                Log.e(TAG, "updateNoteCardSize failed", e)
+                _error.value = R.string.st_NotepadScreen_save_failed
             }
         }
     }
@@ -501,7 +510,7 @@ class NotepadViewModel @Inject constructor(
                         noteDao.insertNote(note.copy(color = color, updatedAt = System.currentTimeMillis()))
                     }
             } catch (e: Exception) {
-                Log.e(TAG, "assignAutoColor failed", e)
+                _error.value = R.string.st_NotepadScreen_save_failed
             }
         }
     }
@@ -517,7 +526,11 @@ class NotepadViewModel @Inject constructor(
         viewModelScope.launch {
             lastDeletedNote = note
             lastDeletedNotes = null
-            noteDao.moveToTrash(note.id, System.currentTimeMillis())
+            try {
+                noteDao.moveToTrash(note.id, System.currentTimeMillis())
+            } catch (e: Exception) {
+                _error.value = R.string.st_NotepadScreen_save_failed
+            }
         }
     }
 
@@ -531,7 +544,11 @@ class NotepadViewModel @Inject constructor(
         viewModelScope.launch {
             lastDeletedNotes = notes
             lastDeletedNote = null
-            noteDao.moveMultipleToTrash(notes.map { it.id }, System.currentTimeMillis())
+            try {
+                noteDao.moveMultipleToTrash(notes.map { it.id }, System.currentTimeMillis())
+            } catch (e: Exception) {
+                _error.value = R.string.st_NotepadScreen_save_failed
+            }
         }
     }
 
@@ -544,11 +561,11 @@ class NotepadViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 // Delete children first so FK cascade never orphans, then clean files.
-                try { attachmentDao.deleteForNote(note.id) } catch (_: Exception) { }
+                try { attachmentDao.deleteForNote(note.id) } catch (e: Exception) { _error.value = R.string.st_NotepadScreen_save_failed }
                 noteDao.permanentlyDeleteNote(note)
                 fileJanitor.onNotePermanentlyDeleted(note)
             } catch (e: Exception) {
-                Log.e(TAG, "permanentlyDeleteNote failed", e)
+                _error.value = R.string.st_NotepadScreen_save_failed
             }
         }
     }
@@ -561,12 +578,12 @@ class NotepadViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 notes.forEach { n ->
-                    try { attachmentDao.deleteForNote(n.id) } catch (_: Exception) { }
+                    try { attachmentDao.deleteForNote(n.id) } catch (e: Exception) { _error.value = R.string.st_NotepadScreen_save_failed }
                 }
                 noteDao.permanentlyDeleteNotes(notes)
                 notes.forEach { fileJanitor.onNotePermanentlyDeleted(it) }
             } catch (e: Exception) {
-                Log.e(TAG, "permanentlyDeleteNotes failed", e)
+                _error.value = R.string.st_NotepadScreen_save_failed
             }
         }
     }
@@ -576,7 +593,13 @@ class NotepadViewModel @Inject constructor(
             FakeNotepadSandbox.restore(note.id)
             return
         }
-        viewModelScope.launch { noteDao.restoreFromTrash(note.id) }
+        viewModelScope.launch {
+            try {
+                noteDao.restoreFromTrash(note.id)
+            } catch (e: Exception) {
+                _error.value = R.string.st_NotepadScreen_save_failed
+            }
+        }
     }
 
     fun emptyTrash() {
@@ -592,7 +615,7 @@ class NotepadViewModel @Inject constructor(
                 trashed.forEach { fileJanitor.onNotePermanentlyDeleted(it) }
                 fileJanitor.sweepOrphans()
             } catch (e: Exception) {
-                Log.e(TAG, "emptyTrash failed", e)
+                _error.value = R.string.st_NotepadScreen_save_failed
             }
         }
     }

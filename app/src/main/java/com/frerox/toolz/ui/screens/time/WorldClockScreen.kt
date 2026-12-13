@@ -346,7 +346,16 @@ fun WorldClockScreen(
                         }
 
                         // Saved clocks list
-                        if (uiState.clocks.isEmpty()) {
+                        if (!uiState.isLoaded) {
+                            item {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(48.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    ToolzLoadingIndicator()
+                                }
+                            }
+                        } else if (uiState.clocks.isEmpty()) {
                             item {
                                 EmptyClockDeck(onPick = { viewModel.selectLocation(viewModel.locations.first()) })
                             }
@@ -489,7 +498,16 @@ fun WorldClockScreen(
                     }
 
                     // ── Saved clocks list ────────────────────────────────────────────
-                    if (uiState.clocks.isEmpty()) {
+                    if (!uiState.isLoaded) {
+                            item {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(48.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    ToolzLoadingIndicator()
+                                }
+                            }
+                        } else if (uiState.clocks.isEmpty()) {
                         item {
                             EmptyClockDeck(onPick = { viewModel.selectLocation(viewModel.locations.first()) })
                         }
@@ -854,6 +872,7 @@ private fun SelectedTimePanel(
 ) {
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = Modifier.fillMaxWidth(),
         shape = SquircleShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

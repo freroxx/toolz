@@ -103,6 +103,7 @@ data class WorldClockUiState(
     val userLatLon: Pair<Double, Double>? = null,
     val mapMode: MapMode = MapMode.NORMAL,
     val locationGranted: Boolean = false,
+    val isLoaded: Boolean = false,
 )
 
 @HiltViewModel
@@ -270,6 +271,7 @@ class WorldClockViewModel @Inject constructor(
         _uiState.update { current ->
             val selectedLocation = current.selected?.location
             current.copy(
+                isLoaded = true,
                 clocks = buildClockItems(instant),
                 selected = selectedLocation?.let {
                     runCatching { createSelection(it, instant) }.getOrNull()
