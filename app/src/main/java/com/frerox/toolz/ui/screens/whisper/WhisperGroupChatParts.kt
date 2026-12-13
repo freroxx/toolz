@@ -147,6 +147,7 @@ import com.frerox.toolz.data.whisper.GroupPoll
 import com.frerox.toolz.data.whisper.GroupReplyRef
 import com.frerox.toolz.data.whisper.WhisperGroupChatMessage
 import com.frerox.toolz.data.whisper.WhisperRepository
+import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ExpressiveTypingDots
 import com.frerox.toolz.ui.components.ExpressiveLinearProgressIndicator
@@ -1465,11 +1466,7 @@ internal fun GroupComposer(
                                     modifier = Modifier.size(38.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        strokeWidth = 2.5.dp,
-                                        color = scheme.primary,
-                                    )
+                                    ToolzWavyCircularProgressIndicator(modifier = Modifier.size(20.dp), color = scheme.primary)
                                 }
                             } else {
                                 IconButton(

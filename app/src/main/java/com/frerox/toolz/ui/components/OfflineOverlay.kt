@@ -18,6 +18,7 @@
 package com.frerox.toolz.ui.components
 
 import androidx.compose.animation.*
+import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -147,10 +148,7 @@ fun OfflineTransitionOverlay(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 } else {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(24.dp),
-                                        strokeWidth = 3.dp
-                                    )
+                                    ExpressiveContainedLoadingIndicator(modifier = Modifier.size(40.dp))
                                 }
                             }
                         }

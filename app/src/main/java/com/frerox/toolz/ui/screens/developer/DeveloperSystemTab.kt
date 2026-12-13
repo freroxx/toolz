@@ -8,6 +8,7 @@
 package com.frerox.toolz.ui.screens.developer
 
 import android.os.Build
+import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -310,10 +311,7 @@ fun DeveloperSystemTab(
                     supporting = "Private app directories",
                     action = if (storageState.loading) {
                         {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
+                            ToolzWavyCircularProgressIndicator(modifier = Modifier.size(18.dp))
                         }
                     } else {
                         null
@@ -397,10 +395,7 @@ fun DeveloperSystemTab(
                     },
                     action = if (tableState.loading) {
                         {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
+                            ToolzWavyCircularProgressIndicator(modifier = Modifier.size(18.dp))
                         }
                     } else {
                         null
@@ -473,10 +468,7 @@ fun DeveloperSystemTab(
                     supporting = "${prefsState.values.size} keys · sensitive values redacted",
                     action = if (prefsState.loading) {
                         {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
+                            ToolzWavyCircularProgressIndicator(modifier = Modifier.size(18.dp))
                         }
                     } else {
                         null

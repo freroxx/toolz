@@ -254,7 +254,7 @@ fun PomodoroSettingsBottomSheet(
                                 shape = SmallExpressiveShape
                             ) {
                                 if (state.isFormattingQuotes) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    ToolzWavyCircularProgressIndicator(modifier = Modifier.size(18.dp))
                                 } else {
                                     Text("AI Format")
                                 }

@@ -86,6 +86,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.frerox.toolz.data.notepad.Note
 import com.frerox.toolz.data.notepad.PdfAttachResult
 import com.frerox.toolz.data.pdf.PdfFile
+import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
@@ -307,7 +308,7 @@ fun ToolzPdfScreen(
                                 Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center
                             ) {
-                                CircularProgressIndicator()
+                                ExpressiveContainedLoadingIndicator()
                             }
                         }
 

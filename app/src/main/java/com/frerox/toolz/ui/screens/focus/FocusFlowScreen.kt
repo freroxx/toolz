@@ -2301,7 +2301,7 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         if (isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            ToolzWavyCircularProgressIndicator(modifier = Modifier.size(20.dp))
                         } else {
                             Icon(Icons.Rounded.Refresh, "Refresh tips")
                         }

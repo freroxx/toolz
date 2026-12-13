@@ -82,6 +82,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.frerox.toolz.R
+import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzTonalExpressiveButton
 import com.frerox.toolz.ui.screens.light.ScannerOverlay
@@ -218,7 +219,7 @@ internal fun WhisperVerifyQrDialog(
                     Box(modifier = Modifier.padding(12.dp), contentAlignment = Alignment.Center) {
                         val bmp = qrBitmap
                         if (bmp == null) {
-                            CircularProgressIndicator(modifier = Modifier.size(48.dp))
+                            ExpressiveContainedLoadingIndicator(modifier = Modifier.size(48.dp))
                         } else {
                             Image(
                                 bitmap = bmp.asImageBitmap(),

@@ -93,6 +93,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
+import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import com.frerox.toolz.ui.components.fadingEdges
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -1340,11 +1342,7 @@ private fun StoryViewerOverlay(
                                             style = MaterialTheme.typography.bodySmall,
                                             textAlign = TextAlign.Center,
                                         )
-                                        stats == null -> CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            color = Color.White.copy(alpha = 0.85f),
-                                            strokeWidth = 2.dp,
-                                        )
+                                        stats == null -> ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White.copy(alpha = 0.85f))
                                         else -> {
                                             Icon(
                                                 Icons.Rounded.Visibility,
@@ -1594,7 +1592,7 @@ private fun StoryPage(
                     }
                 }
             }
-            else -> CircularProgressIndicator(color = Color.White)
+            else -> ExpressiveContainedLoadingIndicator(color = Color.White, containerColor = Color.Black.copy(alpha = 0.45f))
         }
     }
 }

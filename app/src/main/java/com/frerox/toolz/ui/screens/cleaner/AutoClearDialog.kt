@@ -7,6 +7,7 @@
 package com.frerox.toolz.ui.screens.cleaner
 
 import androidx.compose.foundation.layout.*
+import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,7 +74,7 @@ fun AutoClearProgressDialog(
             Column(Modifier.padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     when {
-                        state.running -> CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp)
+                        state.running -> ExpressiveContainedLoadingIndicator(modifier = Modifier.size(40.dp))
                         state.done && state.failedApps.isEmpty() -> Icon(
                             Icons.Rounded.CheckCircle, null,
                             Modifier.size(26.dp),

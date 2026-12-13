@@ -1102,7 +1102,7 @@ internal fun ProfileTab(
                     enabled = canSubmit
                 ) {
                     if (isCreating) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                        ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.onPrimary)
                     } else {
                         Text(stringResource(R.string.st_Whisper_Aubup_CreateBackup), fontWeight = FontWeight.Bold)
                     }
@@ -1165,7 +1165,7 @@ internal fun ProfileTab(
                     enabled = !isRotatingKey
                 ) {
                     if (isRotatingKey) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                        ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.onPrimary)
                     } else {
                         Text(stringResource(R.string.st_Whisper_RotateKey_Action), fontWeight = FontWeight.Bold)
                     }
@@ -1386,7 +1386,7 @@ internal fun ProfileTab(
                     enabled = (isTokenUser || passwordInput.isNotBlank()) && !isDeletingAccount,
                 ) {
                     if (isDeletingAccount) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                        ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.onPrimary)
                     } else {
                         Text(stringResource(R.string.st_Whisper_DeleteAccount), fontWeight = FontWeight.Bold)
                     }

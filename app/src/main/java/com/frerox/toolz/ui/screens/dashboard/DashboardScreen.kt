@@ -2453,11 +2453,7 @@ private fun ActionSearchRow(
             )
         }
         if (isExecuting) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(16.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                strokeWidth = 2.dp,
-            )
+            ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
         } else {
             Icon(
                 Icons.Rounded.PlayArrow, null,
@@ -4826,11 +4822,7 @@ fun CustomActionPillContent(
             ) { executing ->
                 if (executing) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = glyphTint,
-                            strokeWidth = 2.dp,
-                        )
+                        ToolzWavyCircularProgressIndicator(modifier = Modifier.size(20.dp), color = glyphTint)
                     }
                 } else {
                     PillAction(Icons.Rounded.PlayArrow, accent.copy(alpha = 0.16f), glyphTint, {

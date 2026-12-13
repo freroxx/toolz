@@ -122,6 +122,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.frerox.toolz.data.pdf.PdfTocEntry
+import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
+import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
 import com.frerox.toolz.ui.components.MarkdownContent
 import com.frerox.toolz.ui.components.fadingEdges
@@ -245,7 +247,7 @@ fun PdfReaderScreen(
         when {
             doc.isLoading -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                    ExpressiveContainedLoadingIndicator()
                 }
             }
 
@@ -748,7 +750,7 @@ private fun PdfPage(
                     colorFilter = filter
                 )
             } else {
-                CircularProgressIndicator(modifier = Modifier.size(32.dp))
+                ExpressiveContainedLoadingIndicator(modifier = Modifier.size(40.dp))
             }
         }
     }
@@ -825,7 +827,7 @@ private fun SearchPanel(
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 trailingIcon = {
                     if (searching) {
-                        CircularProgressIndicator(Modifier.size(20.dp))
+                        ToolzWavyCircularProgressIndicator(modifier = Modifier.size(20.dp))
                     } else {
                         androidx.compose.material3.IconButton(onClick = onClose) {
                             Icon(Icons.Rounded.Close, contentDescription = "Close search")
@@ -1242,7 +1244,7 @@ private fun AiSheet(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.padding(vertical = 8.dp)
                         ) {
-                            CircularProgressIndicator(Modifier.size(20.dp))
+                            ToolzWavyCircularProgressIndicator(modifier = Modifier.size(20.dp))
                             Text(
                                 "Reading the document…",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -1281,7 +1283,7 @@ private fun AiSheet(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.padding(vertical = 8.dp)
                         ) {
-                            CircularProgressIndicator(Modifier.size(20.dp))
+                            ToolzWavyCircularProgressIndicator(modifier = Modifier.size(20.dp))
                             Text(
                                 "Structuring the text…",
                                 style = MaterialTheme.typography.bodyMedium,

@@ -20,6 +20,7 @@
 package com.frerox.toolz.ui.screens.light
 
 import androidx.compose.ui.res.stringResource
+import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
 import com.frerox.toolz.R
 import android.Manifest
 import android.content.Context
@@ -252,7 +253,7 @@ fun ScannerScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator()
+                        ExpressiveContainedLoadingIndicator()
                     }
                 }
 

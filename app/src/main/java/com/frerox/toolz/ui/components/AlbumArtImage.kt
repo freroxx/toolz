@@ -18,6 +18,7 @@
 package com.frerox.toolz.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -166,11 +167,7 @@ fun AlbumArtImage(
                 modifier = base.background(Color.Black.copy(alpha = 0.35f)),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(iconSize * 1.6f),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = Color.Transparent
-                )
+                ExpressiveContainedLoadingIndicator(modifier = Modifier.size(iconSize * 1.6f), color = MaterialTheme.colorScheme.primary, containerColor = Color.Transparent)
             }
         }
     }

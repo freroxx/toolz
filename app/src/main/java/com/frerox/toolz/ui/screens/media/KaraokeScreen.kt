@@ -77,6 +77,7 @@ import com.frerox.toolz.R
 import com.frerox.toolz.data.catalog.CatalogTrack
 import com.frerox.toolz.ui.screens.media.ai.*
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
+import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
 import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.components.AlbumArtImage
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
@@ -1348,11 +1349,7 @@ private fun KaraokeLoadingLyrics() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            CircularProgressIndicator(
-                modifier    = Modifier.size(36.dp),
-                color       = MaterialTheme.colorScheme.primary,
-                strokeWidth = 3.dp
-            )
+            ExpressiveContainedLoadingIndicator(modifier = Modifier.size(40.dp), color = MaterialTheme.colorScheme.primary)
             Text(
                 stringResource(R.string.st_KaraokeScreen_ll36),
                 style   = MaterialTheme.typography.bodyMedium,

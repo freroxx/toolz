@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.frerox.toolz.data.music.MusicTrack
+import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import com.frerox.toolz.ui.components.AlbumArtImage
 import com.frerox.toolz.ui.components.StaggeredEntrance
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
@@ -343,7 +344,7 @@ fun TagEditorSheet(
                 shape = RoundedCornerShape(20.dp)
             ) {
                 if (isSaving) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = onAccent)
+                    ToolzWavyCircularProgressIndicator(modifier = Modifier.size(20.dp), color = onAccent)
                     Spacer(Modifier.width(12.dp))
                     Text("Saving…", fontWeight = FontWeight.Black)
                 } else {

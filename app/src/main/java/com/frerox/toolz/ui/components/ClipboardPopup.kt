@@ -10,6 +10,8 @@
 package com.frerox.toolz.ui.components
 
 import android.content.Context
+import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
+import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import android.content.ContextWrapper
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -333,10 +335,7 @@ fun ClipboardPopup(
                                 .padding(vertical = 18.dp),
                             horizontalArrangement = Arrangement.Center,
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp,
-                            )
+                            ExpressiveContainedLoadingIndicator(modifier = Modifier.size(40.dp))
                         }
                     }
                     recent.isEmpty() -> {
@@ -379,11 +378,7 @@ fun ClipboardPopup(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     if (state.busy || awaitingPaste) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        ToolzWavyCircularProgressIndicator(modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         Icon(
                             Icons.Rounded.ContentPaste,

@@ -1,6 +1,7 @@
 package com.frerox.toolz.ui.components.cleaner
 
 import android.graphics.drawable.Drawable
+import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -65,7 +66,7 @@ fun CleanerThumb(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
-                    loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp) } },
+                    loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ToolzWavyCircularProgressIndicator(modifier = Modifier.size(14.dp)) } },
                     error = { TypeTile(e) }
                 )
             } else {

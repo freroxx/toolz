@@ -525,7 +525,7 @@ fun WhisperChatScreen(
                 if (!uiState.isKeyTrustLoaded) {
                     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                         Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                             Text(
                                 stringResource(R.string.st_Whisper_Chat_TrustChecking),
                                 style = MaterialTheme.typography.bodySmall,
@@ -706,7 +706,7 @@ fun WhisperChatScreen(
                                         modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                                        ToolzWavyCircularProgressIndicator(modifier = Modifier.size(22.dp))
                                     }
                                 }
                             }
@@ -1739,7 +1739,7 @@ private fun KeyVerifyDialog(
                 }
                 TextButton(onClick = onVerify, enabled = !verifying && verifyDisabledReason == null) {
                     if (verifying) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                     }
                     Text(stringResource(R.string.st_Whisper_Verify), fontWeight = FontWeight.Bold)
@@ -2395,11 +2395,7 @@ private fun MessageInputBar(
                         modifier = Modifier.size(38.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.5.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        ToolzWavyCircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.primary)
                     }
                 } else {
                     IconButton(

@@ -1026,7 +1026,7 @@ fun ScanButton(
         modifier = Modifier.heightIn(min = 48.dp),
     ) {
         if (isScanning) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            ToolzWavyCircularProgressIndicator(modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(
                 scanProgress?.let { "${it.first}/${it.second}" }
@@ -1731,10 +1731,7 @@ fun CredentialCard(
                                     contentPadding = PaddingValues(vertical = 14.dp),
                                 ) {
                                     if (isCheckingPwned) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                        )
+                                        ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                                     } else {
                                         Icon(Icons.Rounded.Security, null, modifier = Modifier.size(16.dp))
                                     }
@@ -2721,7 +2718,7 @@ fun AppPickerDialog(
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
+                    ExpressiveContainedLoadingIndicator()
                 }
             } else if (filtered.isEmpty()) {
                 Box(

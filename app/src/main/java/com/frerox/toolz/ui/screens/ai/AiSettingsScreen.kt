@@ -553,7 +553,7 @@ private fun SettingsModelSection(
                         when (availability) {
                             ModelAvailability.AVAILABLE -> Icon(Icons.Rounded.CheckCircle, stringResource(R.string.st_AiAssistantScreen_a1b3), tint = Color(0xFF4CAF50))
                             ModelAvailability.UNAVAILABLE -> Icon(Icons.Rounded.Error, stringResource(R.string.st_AiAssistantScreen_c3d5), tint = MaterialTheme.colorScheme.error)
-                            ModelAvailability.CHECKING -> CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            ModelAvailability.CHECKING -> ToolzWavyCircularProgressIndicator(modifier = Modifier.size(20.dp))
                             ModelAvailability.UNKNOWN -> {}
                         }
                     }
@@ -1006,7 +1006,7 @@ private fun SettingsAdvancedSection(
                         )
                     }
                     if (isRefreshingCatalog) {
-                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                        ToolzWavyCircularProgressIndicator(modifier = Modifier.size(22.dp))
                     } else {
                         IconButton(onClick = onRefreshCatalog, modifier = Modifier.size(40.dp)) {
                             Icon(Icons.Rounded.Refresh, "Refresh model catalog", tint = MaterialTheme.colorScheme.primary)

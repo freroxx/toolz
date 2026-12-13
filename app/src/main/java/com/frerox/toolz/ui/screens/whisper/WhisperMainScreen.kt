@@ -1371,7 +1371,7 @@ private fun DiscoverTab(
                 // inline progress ring only while a search query is actually in flight.
                 trailingIcon = {
                     if (uiState.isLoading && searchQuery.isNotBlank()) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        ToolzWavyCircularProgressIndicator(modifier = Modifier.size(18.dp))
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),

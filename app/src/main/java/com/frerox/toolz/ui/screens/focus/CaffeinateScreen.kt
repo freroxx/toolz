@@ -1445,7 +1445,7 @@ private fun AutoCoffeeAppsBottomSheet(
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
+                    ExpressiveContainedLoadingIndicator()
                 }
             } else if (filteredApps.isEmpty()) {
                 Box(

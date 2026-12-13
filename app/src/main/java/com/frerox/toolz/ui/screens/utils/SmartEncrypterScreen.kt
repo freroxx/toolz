@@ -1167,7 +1167,7 @@ private fun EncFilePickerBottomSheet(
             Box(modifier = Modifier.weight(1f, fill = false)) {
                 if (uiState.isSearchingEncFiles) {
                     Box(modifier = Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                        ExpressiveContainedLoadingIndicator()
                     }
                 } else if (uiState.foundEncFiles.isEmpty()) {
                     Box(modifier = Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
@@ -1476,7 +1476,7 @@ fun ActionButton(
         enabled = !isLoading
     ) {
         if (isLoading) {
-            CircularProgressIndicator(modifier = Modifier.size(22.dp), color = contentColor, strokeWidth = 2.dp)
+            ToolzWavyCircularProgressIndicator(modifier = Modifier.size(22.dp), color = contentColor)
         } else {
             Icon(icon, null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
@@ -1884,7 +1884,7 @@ fun FullScreenQrDialog(
                         )
                     }
                     if (isLoading) {
-                        CircularProgressIndicator(modifier = Modifier.size(48.dp), color = Color(foreColor), strokeWidth = 4.dp)
+                        ExpressiveContainedLoadingIndicator(modifier = Modifier.size(48.dp), color = Color(foreColor))
                     }
                 }
 

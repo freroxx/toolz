@@ -1,5 +1,6 @@
 package com.frerox.toolz.ui.components.cleaner
 import com.frerox.toolz.R
+import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -170,7 +171,7 @@ fun CleanerMediaViewer(
                                             translationY = offset.y
                                         ),
                                     contentScale = ContentScale.Fit,
-                                    loading = { CircularProgressIndicator(Modifier.size(28.dp), color = Color.White.copy(alpha = 0.8f), strokeWidth = 3.dp) },
+                                    loading = { ExpressiveContainedLoadingIndicator(modifier = Modifier.size(40.dp), color = Color.White.copy(alpha = 0.8f), containerColor = Color.Black.copy(alpha = 0.45f)) },
                                     error = { Text("Couldn't load image", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall) }
                                 )
                             }

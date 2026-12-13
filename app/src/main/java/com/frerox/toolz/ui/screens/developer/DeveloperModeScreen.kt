@@ -83,6 +83,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.frerox.toolz.data.developer.DevToolId
+import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
@@ -243,7 +244,7 @@ private fun DeveloperLoadingPanel() {
             .semantics { contentDescription = "Loading Developer Mode" },
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator()
+        ExpressiveContainedLoadingIndicator()
     }
 }
 

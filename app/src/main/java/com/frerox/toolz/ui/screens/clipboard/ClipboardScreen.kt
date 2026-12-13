@@ -209,6 +209,7 @@ import com.frerox.toolz.data.clipboard.ClipboardGate
 import com.frerox.toolz.data.clipboard.ClipboardSource
 import com.frerox.toolz.data.clipboard.ClipboardType
 import com.frerox.toolz.service.PurgeShotDetector
+import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ExpressiveFilterChip
 import com.frerox.toolz.ui.components.ExpressiveLoadingWheel
@@ -2893,7 +2894,7 @@ private fun AiSection(
                         modifier = Modifier.weight(1f),
                     )
                     if (running) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        ToolzWavyCircularProgressIndicator(modifier = Modifier.size(20.dp))
                     } else {
                         ToolzTonalExpressiveButton(
                             onClick = onRun,

@@ -61,6 +61,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.frerox.toolz.data.network.*
 import com.frerox.toolz.ui.theme.LocalVibrationManager
+import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
 import com.frerox.toolz.ui.components.ToolzConnectedButtonGroup
 import com.frerox.toolz.ui.components.ExpressiveCard
@@ -381,7 +382,7 @@ internal fun OverviewTab(
                         modifier = Modifier.weight(1f)
                     ) {
                         if (state.isScanning) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                         } else {
                             Icon(Icons.Rounded.Radar, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
@@ -700,7 +701,7 @@ internal fun AnalyzerTab(
                 icon = Icons.Rounded.Wifi,
                 trailing = {
                     FilledTonalButton(onClick = onScan, shape = RoundedCornerShape(50), enabled = !state.isScanning) {
-                        if (state.isScanning) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        if (state.isScanning) ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                         else Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(if (state.isScanning) stringResource(R.string.st_Net_Scanning) else stringResource(R.string.st_Net_Scan))
@@ -1169,7 +1170,7 @@ internal fun DnsEngineTab(
                             shape = RoundedCornerShape(50)
                         ) {
                             if (state.isBenchmarkingDns) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                             } else {
                                 Text("Run")
                             }
@@ -1454,7 +1455,7 @@ internal fun DiagnosticsTab(
                 trailing = {
                     if (state.isTracing) {
                         FilledTonalButton(onClick = {}, enabled = false, shape = RoundedCornerShape(50)) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Tracing")
                         }

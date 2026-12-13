@@ -701,7 +701,7 @@ private fun UsernameAuthForm(
             trailingIcon = {
                 if (isRegister) {
                     when (usernameAvailability) {
-                        is UsernameAvailability.Checking -> CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        is UsernameAvailability.Checking -> ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                         is UsernameAvailability.Available -> Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
                         is UsernameAvailability.Taken -> Icon(Icons.Rounded.Cancel, null, tint = MaterialTheme.colorScheme.error)
                         is UsernameAvailability.Invalid -> Icon(Icons.Rounded.Error, null, tint = MaterialTheme.colorScheme.error)
@@ -1404,7 +1404,7 @@ fun WhisperAubupRecoveryModalSheet(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        ExpressiveContainedLoadingIndicator(color = MaterialTheme.colorScheme.primary)
                         Text(
                             stringResource(R.string.st_Whisper_Aubup_Scanning),
                             style = MaterialTheme.typography.bodyMedium,

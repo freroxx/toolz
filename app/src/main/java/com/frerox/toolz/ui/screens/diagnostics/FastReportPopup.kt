@@ -73,6 +73,7 @@ import com.frerox.toolz.R
 import com.frerox.toolz.data.developer.CapturedCrash
 import com.frerox.toolz.data.developer.DevUiOverrider
 import com.frerox.toolz.data.developer.formatAbsoluteTime
+import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
@@ -299,11 +300,7 @@ fun FastReportCrashPopup(
                         shape = RoundedCornerShape(20.dp),
                     ) {
                         if (busy) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
+                            ToolzWavyCircularProgressIndicator(modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.onPrimary)
                         } else {
                             Icon(
                                 Icons.Rounded.Description,

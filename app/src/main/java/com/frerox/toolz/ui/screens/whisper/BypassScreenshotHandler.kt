@@ -5,6 +5,7 @@
 package com.frerox.toolz.ui.screens.whisper
 
 import androidx.compose.foundation.gestures.awaitFirstDown
+import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -97,11 +98,7 @@ fun WhisperScreenshotBypassDialog(
                 enabled = password.isNotEmpty() && !isVerifying
             ) {
                 if (isVerifying) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
+                    ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.onPrimary)
                 } else {
                     Text(stringResource(R.string.st_Whisper_Verify))
                 }

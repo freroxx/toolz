@@ -18,6 +18,7 @@
 package com.frerox.toolz.ui.components
 
 import androidx.compose.animation.*
+import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -150,11 +151,7 @@ fun KaraokeMicIcon(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(iconSize + 6.dp),
-                        color = dynamicColors.primary,
-                        strokeWidth = 2.5.dp
-                    )
+                    ExpressiveContainedLoadingIndicator(modifier = Modifier.size(iconSize + 6.dp), color = dynamicColors.primary)
                 } else {
                     // Waveform bars alongside icon when active
                     if (isActive) {

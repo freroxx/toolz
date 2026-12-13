@@ -51,6 +51,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CardDefaults
+import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
+import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import com.frerox.toolz.ui.components.ExpressiveCard
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -433,7 +435,7 @@ fun ToolzNewsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                                     Text(
                                         stringResource(R.string.st_News_searching),
                                         style = MaterialTheme.typography.labelMedium,
@@ -673,7 +675,7 @@ fun ToolzNewsScreen(
                     if (!end && searchResults == null) {
                         item(key = "load_more") {
                             Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                                if (loading) CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                                if (loading) ExpressiveContainedLoadingIndicator(modifier = Modifier.size(40.dp))
                                 else ToolzExpressiveTextButton(onClick = { viewModel.loadMore() }) {
                                     Text(stringResource(R.string.st_News_load_more), fontWeight = FontWeight.SemiBold)
                                 }

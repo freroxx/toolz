@@ -593,12 +593,7 @@ fun MiniPlayer(
                                     .background(Color.Black.copy(alpha = 0.45f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(28.dp),
-                                    color = Color.White,
-                                    strokeWidth = 3.dp,
-                                    strokeCap = StrokeCap.Round
-                                )
+                                ExpressiveContainedLoadingIndicator(modifier = Modifier.size(40.dp), color = Color.White, containerColor = Color.Black.copy(alpha = 0.45f))
                             }
                         }
 
@@ -712,11 +707,7 @@ fun MiniPlayer(
                         )
                     ) {
                         if (isResolving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                color = if (isDark) Color(0xFF111111) else Color.White,
-                                strokeWidth = 3.dp
-                            )
+                            ExpressiveContainedLoadingIndicator(modifier = Modifier.size(40.dp), color = if (isDark) Color(0xFF111111) else Color.White, containerColor = Color.Black.copy(alpha = 0.45f))
                         } else if (performanceMode) {
                             Icon(
                                 if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,

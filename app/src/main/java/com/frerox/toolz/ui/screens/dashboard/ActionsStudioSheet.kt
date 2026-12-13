@@ -88,6 +88,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.horizontalFadingEdges
@@ -2104,11 +2105,7 @@ fun ActionsStudioSheet(
                                                 enabled = !isExecuting,
                                             ) {
                                                 if (isExecuting) {
-                                                    CircularProgressIndicator(
-                                                        modifier = Modifier.size(20.dp),
-                                                        color = accent,
-                                                        strokeWidth = 2.dp,
-                                                    )
+                                                    ToolzWavyCircularProgressIndicator(modifier = Modifier.size(20.dp), color = accent)
                                                 } else {
                                                     Icon(
                                                         Icons.Rounded.PlayArrow,

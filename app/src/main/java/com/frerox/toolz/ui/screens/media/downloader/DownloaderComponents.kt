@@ -79,6 +79,7 @@ import coil3.size.Size
 import coil3.video.VideoFrameDecoder
 import com.frerox.toolz.R
 import com.frerox.toolz.data.downloader.MediaDownloaderRepository
+import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ExpressiveFilterChip
 import com.frerox.toolz.ui.components.ExpressiveLinearProgressIndicator
@@ -923,7 +924,7 @@ private fun DownloadThumb(
                                 Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                             }
                         },
                         error = { RemoteThumbOrIcon(remoteThumb, isAudio, isImage) },
@@ -940,7 +941,7 @@ private fun DownloadThumb(
                                 Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                             }
                         },
                         error = { RemoteThumbOrIcon(null, isAudio, isImage) },

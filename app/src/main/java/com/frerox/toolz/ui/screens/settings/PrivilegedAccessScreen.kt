@@ -97,6 +97,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.frerox.toolz.R
+import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import com.frerox.toolz.ui.components.ExpressiveFilterChip
 import com.frerox.toolz.ui.components.ExpressiveSwitch
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
@@ -572,7 +573,7 @@ private fun BackendHero(
                             shape = SmallExpressiveShape,
                         ) {
                             if (state.testingShell) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                             } else {
                                 Icon(Icons.Rounded.Terminal, null, Modifier.size(16.dp))
                             }
@@ -731,7 +732,7 @@ private fun ToolSegmentRow(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                 ) {
                     if (inlineActionBusy) {
-                        CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp)
+                        ToolzWavyCircularProgressIndicator(modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(

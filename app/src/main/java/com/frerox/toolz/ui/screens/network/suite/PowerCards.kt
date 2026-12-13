@@ -1,6 +1,7 @@
 package com.frerox.toolz.ui.screens.network.suite
 
 import androidx.compose.foundation.layout.Arrangement
+import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -87,7 +88,7 @@ internal fun PublicIpCard(
         icon = Icons.Rounded.Public,
         trailing = {
             FilledTonalIconButton(onClick = onRefresh, enabled = !isLoading, shape = RoundedCornerShape(50)) {
-                if (isLoading) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                if (isLoading) ToolzWavyCircularProgressIndicator(modifier = Modifier.size(18.dp))
                 else Icon(Icons.Rounded.CloudSync, contentDescription = "Refresh")
             }
         }
@@ -156,7 +157,7 @@ internal fun DeviceMeshCard(
         trailing = {
             Button(onClick = onScanDevices, enabled = !state.isScanningDevices, shape = RoundedCornerShape(50)) {
                 if (state.isScanningDevices) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                 } else {
                     Text("Scan")
                 }
@@ -308,7 +309,7 @@ internal fun DeviceMeshCard(
                 val ports = hostPortResults[dev.ip]
                 OutlinedButton(onClick = { onScanPortsForHost(dev.ip) }, enabled = !scanning, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth()) {
                     if (scanning) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Scanning ports…")
                     } else {
@@ -400,7 +401,7 @@ internal fun PortScanCard(
     NetCard(title = "Gateway ports", icon = Icons.Rounded.Security, subtitle = "Quick check for open services on your router") {
         OutlinedButton(onClick = onScanPorts, enabled = !state.isScanningPorts, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth()) {
             if (state.isScanningPorts) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Scanning…")
             } else {
