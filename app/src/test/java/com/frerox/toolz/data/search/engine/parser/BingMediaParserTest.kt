@@ -33,6 +33,24 @@ class BingMediaParserTest {
         </body></html>
     """.trimIndent()
 
+    // Live-verified (2026): Bing web hrefs are ck/a redirects; u=a1 carries
+    // base64url(real URL). u payload below decodes to
+    // https://kotlinlang.org/docs/coroutines-overview.html
+    private val webHtml = """
+        <html><body>
+        <li class="b_algo"><h2><a href="https://www.bing.com/ck/a?!&amp;&amp;p=abc&amp;u=a1aHR0cHM6Ly9rb3RsaW5sYW5nLm9yZy9kb2NzL2Nvcm91dGluZXMtb3ZlcnZpZXcuaHRtbA&amp;ntb=1">Coroutines overview</a></h2><div class="b_caption"><p>Official Kotlin coroutines docs.</p></div></li>
+        <li class="b_algo"><h2><a href="https://developer.android.com/kotlin/coroutines">Android coroutines</a></h2><p>Direct link stays.</p></li>
+        </body></html>
+    """.trimIndent()
+
+    @Test
+    fun `web results decode ck redirect hrefs`() {
+        val results = parser.parseHtml(Jsoup.parse(webHtml), SearchCategory.ALL, adBlockEnabled = false)
+        assertEquals(2, results.size)
+        assertEquals("https://kotlinlang.org/docs/coroutines-overview.html", results[0].url)
+        assertEquals("https://developer.android.com/kotlin/coroutines", results[1].url)
+    }
+
     @Test
     fun `image results parsed from escaped m-attribute blobs`() {
         val doc = Jsoup.parse(imagesHtml)

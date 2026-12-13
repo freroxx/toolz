@@ -53,11 +53,20 @@ class MetaMerger @Inject constructor() {
         private fun mergeBest(current: SearchResult?, candidate: SearchResult): SearchResult {
             if (current == null) return candidate
                 return current.copy(
-                    snippet = current.snippet.ifBlank { candidate.snippet },
+                    // Longest snippet wins: engines truncate differently, and
+                    // first-non-blank made the richest text a fan-out coin flip.
+                    snippet = listOf(current.snippet, candidate.snippet).maxByOrNull { it.length }.orEmpty(),
                     date = current.date ?: candidate.date,
                     breadcrumb = current.breadcrumb ?: candidate.breadcrumb,
                     imageUrl = current.imageUrl ?: candidate.imageUrl,
                 )
+        }
+
+        private fun enginePrior(engine: EngineId): Double = when (engine) {
+            EngineId.DUCKDUCKGO, EngineId.BRAVE -> 1.0
+            EngineId.MOJEEK -> 0.6
+            EngineId.MARGINALIA -> 0.45
+            else -> 0.8
         }
 
         private data class Scored(val result: SearchResult, val score: Double)
@@ -65,16 +74,21 @@ class MetaMerger @Inject constructor() {
             private fun score(result: SearchResult, appearances: List<Appearance>): Scored {
                 val engines = appearances.map { it.engine }.distinct()
 
-                // Sum of 1/(rank+1) across every engine that surfaced this URL — an engine's
-                // #1 result contributes 1.0, its #10 result contributes ~0.09.
-                val rankScore = appearances.sumOf { 1.0 / (it.rank + 1) }
+                // Sum of prior/(rank+1) across every engine that surfaced this URL.
+                // Priors encode index quality: DDG/Brave are full web indexes,
+                // Mojeek is thinner, Marginalia is a small-web index whose #1
+                // must not outrank DDG/Brave top hits on rank alone.
+                val rankScore = appearances.sumOf { enginePrior(it.engine) / (it.rank + 1) }
 
                 // Independent-engine agreement is the strongest freshness/relevance signal
                 // META has over a single engine — weight it more heavily than rank alone.
+                // Granular steps (META has 4 members): 2 agreeing engines beat a
+                // lone #1, 3-4 agreeing engines beat everything.
                 val consensusBonus = when (engines.size) {
                     1 -> 1.0
-                    2 -> 2.0
-                    else -> 3.0
+                    2 -> 1.9
+                    3 -> 2.7
+                    else -> 3.4
                 }
 
                 val snippetBonus = if (result.snippet.isNotBlank()) 1.15 else 1.0
@@ -113,7 +127,10 @@ class MetaMerger @Inject constructor() {
                 } else if (port != -1) {
                     host = "$host:$port"
                 }
-                val path = (uri.path ?: "").removeSuffix("/").lowercase().ifEmpty { "" }
+                // Path case is significant (GitHub-style URLs differ by case);
+                // only the host is case-insensitive. Lowercasing paths merged
+                // distinct pages into one row.
+                val path = (uri.path ?: "").removeSuffix("/").ifEmpty { "" }
                 val query = uri.query
                 ?.split("&")
                 ?.mapNotNull { param ->
@@ -126,6 +143,8 @@ class MetaMerger @Inject constructor() {
                         )
                     ) null else param
                 }
+                // Sort remaining params: same page with reordered query must dedupe.
+                ?.sorted()
                 ?.joinToString("&")
                 ?.takeIf { it.isNotEmpty() }
                 ?.let { "?$it" }

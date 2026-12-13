@@ -19,18 +19,36 @@ enum class EngineId(val label: String) {
     CUSTOM("Custom"),
     META("Meta");
     companion object {
-        fun fromString(raw: String): EngineId = entries.find { it.name == raw.uppercase() } ?: DUCKDUCKGO
+        /**
+         * Engine classification (live-verified 2026-12 against real endpoints):
+         *  - TIER A / META: independent indexes serving SSR HTML keylessly —
+         *    DuckDuckGo (POST html/lite), Brave (full web/news/images/videos),
+         *    Marginalia (old-search small-web), Mojeek (independent, walls on
+         *    flagged IPs then cools down).
+         *  - TIER B single-engine only: Bing (works, ck/a-redirect links
+         *    decoded by its parser). Excluded from META web: syndicated
+         *    results add no diversity. Still last-resort for media/AI top-up.
+         *  - REMOVED: Yahoo (500/bot-wall + Bing-syndicated), Qwant
+         *    (DataDome-walled on every surface), Presearch (redirects to
+         *    account signup), Ecosia (Cloudflare 403), Startpage (Anubis
+         *    proof-of-work wall), Swisscows (JS-only embedded search).
+         *    Enum entries stay so persisted settings remain readable;
+         *    [fromString] remaps them to META instead of dead-ending.
+         */
+        private val REMOVED = setOf(YAHOO, QWANT, PRESEARCH, ECOSIA, SWISSCOWS, STARTPAGE)
 
-        /** Real, queryable engines — excludes virtual META and user-defined CUSTOM. */
-        val CONCRETE: List<EngineId> = entries.filter { it != META && it != CUSTOM }
+        fun fromString(raw: String): EngineId {
+            val parsed = entries.find { it.name == raw.uppercase() } ?: return META
+            return if (parsed in REMOVED) META else parsed
+        }
 
-        /** Engines fanned out for META mode (mirrors EngineRegistry.resolve("META")).
-         *  Only engines with a registered [EngineParser] may be listed here —
-         *  Brave/Mojeek/Presearch have no parser yet (see EngineParserRegistry),
-         *  so listing them wastes a fan-out slot and yields zero results. */
-        val META_MEMBERS: List<EngineId> = listOf(BING, YAHOO, QWANT, DUCKDUCKGO)
+        /** Engines with a registered parser that actually returns results. */
+        val CONCRETE: List<EngineId> = listOf(DUCKDUCKGO, BRAVE, MARGINALIA, MOJEEK, BING)
 
-        /** Dedicated AI set: diverse, parseable, independent of the user's Search-tab setting. */
-        val AI_META_MEMBERS: List<EngineId> = listOf(BING, YAHOO, QWANT, DUCKDUCKGO)
+        /** META web/AI fan-out: Tier A only, no Bing/Yahoo syndication. */
+        val META_MEMBERS: List<EngineId> = listOf(DUCKDUCKGO, BRAVE, MARGINALIA, MOJEEK)
+
+        /** Dedicated AI set: same independent Tier A fan-out as META web. */
+        val AI_META_MEMBERS: List<EngineId> = META_MEMBERS
     }
 }

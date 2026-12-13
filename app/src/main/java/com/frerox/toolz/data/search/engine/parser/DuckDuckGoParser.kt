@@ -51,6 +51,12 @@ class DuckDuckGoParser @Inject constructor() : EngineParser {
 
         // Web results: div.result / div.web-result with .result__a title link
         doc.select("div.result, div.web-result").forEachIndexed { rank, el ->
+            // Sponsored slots on the html endpoint are ad rows, not results:
+            // they carry result--ad classes and a dedicated ad label.
+            val cls = el.attr("class")
+            if (cls.contains("result--ad") || cls.contains("result__ad") ||
+                el.selectFirst(".result__ad, .ad-label, [class~=sponsored]") != null
+            ) return@forEachIndexed
             val titleEl = el.select("a.result__a, h2 a").firstOrNull() ?: return@forEachIndexed
             val rawUrl = titleEl.attr("href")
             // DDG wraps outbound links in //duckduckgo.com/l/?uddg=<encoded>&rut=...

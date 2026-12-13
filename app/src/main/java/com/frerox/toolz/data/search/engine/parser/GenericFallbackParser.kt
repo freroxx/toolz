@@ -26,17 +26,18 @@ import javax.inject.Singleton
 class GenericFallbackParser @Inject constructor() {
 
     private val ownSearchUrlMarkers = listOf(
-        "yahoo.com/search", "bing.com/search", "qwant.com", "marginalia.nu",
+        "yahoo.com/search", "r.search.yahoo.com", "bing.com/search", "qwant.com",
+        "marginalia.nu", "search.brave.com", "duckduckgo.com", "mojeek.com",
     )
 
     fun parse(doc: Document, engine: EngineId, category: SearchCategory, adBlockEnabled: Boolean): List<SearchResult> {
         if (category != SearchCategory.ALL) return emptyList()
 
         val results = mutableListOf<SearchResult>()
-        for (anchor in doc.select("a[href^=http]")) {
+        for (anchor in doc.select("a[href^=http], a[href^=//]")) {
             if (results.size >= 15) break
 
-            val href = anchor.attr("href").trim()
+            val href = unwrap(anchor.attr("href").trim())
             if (href.isBlank() || ownSearchUrlMarkers.any { href.contains(it) }) continue
             // Yahoo sponsored-click redirect paths — never organic results.
             if (href.contains("/rdclks/") || href.contains("/secclk/")) continue
@@ -49,6 +50,7 @@ class GenericFallbackParser @Inject constructor() {
             if (title.length !in 8..200) continue
 
             val parentBlock = anchor.parents().firstOrNull { it.select("p, div, span").isNotEmpty() } ?: anchor.parent()
+            // (href already unwrapped above)
             val snippet = parentBlock?.select("p, .snippet, .desc, .compText")?.firstOrNull()?.text()?.trim() ?: ""
             // Once we already have a handful of results, prefer entries that actually
             // have a snippet — early candidates with no snippet are more likely noise
@@ -64,4 +66,19 @@ class GenericFallbackParser @Inject constructor() {
         }
         return results
     }
+    /** Unwraps DDG `uddg=` and Yahoo `RU=` redirect wrappers; normalizes protocol-relative hrefs. */
+    private fun unwrap(raw: String): String {
+        val abs = if (raw.startsWith("//")) "https:$raw" else raw
+        if (abs.contains("uddg=")) {
+            val decoded = ParserSupport.decodeUrl(abs.substringAfter("uddg=").substringBefore("&"))
+            if (decoded.startsWith("http")) return decoded
+        }
+        if (abs.contains("RU=")) {
+            val encoded = abs.substringAfter("RU=").substringBefore("&").substringBefore("/")
+            val decoded = ParserSupport.decodeUrl(encoded)
+            if (decoded.startsWith("http")) return decoded
+        }
+        return abs
+    }
+
 }

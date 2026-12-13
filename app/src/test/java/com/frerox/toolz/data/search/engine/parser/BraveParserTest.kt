@@ -11,14 +11,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Fixture tests for the Brave-backed Qwant-slot parser — markup mirrors live
+ * Fixture tests for the Brave parser — markup mirrors live
  * 2026 search.brave.com HTML (`div.snippet[data-type=web]`, `.title`,
- * `.generic-snippet`). Verifies the slot still labels results "Qwant" so META
- * consensus badges and engine settings stay coherent.
+ * `.generic-snippet`). Verifies results are labelled Brave for META consensus badges.
  */
-class QwantParserTest {
+class BraveParserTest {
 
-    private val parser = QwantParser()
+    private val parser = BraveParser()
 
     private val html = """
         <html><body><section id="mixed-main">
@@ -43,13 +42,45 @@ class QwantParserTest {
     """.trimIndent()
 
     @Test
-    fun `web results parsed with Qwant slot label`() {
+    fun `web results parsed with Brave label`() {
         val doc = Jsoup.parse(html)
         val results = parser.parseHtml(doc, SearchCategory.ALL, adBlockEnabled = false)
         assertEquals(listOf("Kotlin Programming Language", "Android Kotlin docs"), results.map { it.title })
-        assertEquals("Qwant", results[0].source)
+        assertEquals("Brave", results[0].source)
         assertEquals("https://kotlinlang.org/", results[0].url)
         assertTrue(results[0].snippet.contains("multiplatform"))
+    }
+
+    @Test
+    fun `go redirect hrefs are absolutized not skipped`() {
+        // Live Brave markup: result anchors carry relative /go/v1/<token>
+        // hrefs only. The parser must keep them (repository resolves the
+        // interstitial); requiring http here silently dropped every result.
+        val goHtml = html.replace("https://kotlinlang.org/", "/go/v1/TOKEN123")
+        val results = parser.parseHtml(Jsoup.parse(goHtml), SearchCategory.ALL, adBlockEnabled = false)
+        assertEquals(2, results.size)
+        assertEquals("https://search.brave.com/go/v1/TOKEN123", results[0].url)
+    }
+
+    @Test
+    fun `news results parsed from data-type news blocks`() {
+        // Live Brave news surface uses data-type="news" (not "web") with
+        // direct http links; routing NEWS to the web parser returned zero.
+        val newsHtml = """
+            <html><body>
+              <div class="snippet svelte-x" data-type="news">
+                <div class="result-content">
+                  <a href="https://example.com/news-story"><div class="title">Kotlin release news</div></a>
+                  <div class="generic-snippet">Something shipped today.</div>
+                </div>
+              </div>
+            </body></html>
+        """.trimIndent()
+        val results = parser.parseHtml(Jsoup.parse(newsHtml), SearchCategory.NEWS, adBlockEnabled = false)
+        assertEquals(1, results.size)
+        assertEquals("Kotlin release news", results[0].title)
+        assertEquals("https://example.com/news-story", results[0].url)
+        assertEquals("Brave", results[0].source)
     }
 
     @Test

@@ -148,20 +148,23 @@ class WebSearchRepository @Inject constructor(
 
     fun isAdDomain(url: String): Boolean = AdBlockList.isBlocked(url)
 
-    // ─── Suggestions (Bing / Qwant OpenSearch) ─────────────────────────────────
+    // ─── Suggestions (DuckDuckGo autocomplete, Bing OpenSearch fallback) ───────
 
     suspend fun fetchSuggestions(query: String): List<String> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()
         val encoded = URLEncoder.encode(query, StandardCharsets.UTF_8.name())
+        // DDG autocomplete returns the OpenSearch shape [[query],[suggestions]]
+        // keylessly; Qwant suggest is DataDome-walled (dead). Bing osjson is
+        // kept only as fallback.
+        val ddgUrl = "https://duckduckgo.com/ac/?q=$encoded&type=list"
         val bingUrl = "https://api.bing.com/osjson.aspx?query=$encoded"
-        val qwantUrl = "https://api.qwant.com/v3/suggest?q=$encoded&client=opensearch"
 
         coroutineScope {
+            val ddgDeferred = async { fetchSuggestionsFrom(ddgUrl) }
             val bingDeferred = async { fetchSuggestionsFrom(bingUrl) }
-            val qwantDeferred = async { fetchSuggestionsFrom(qwantUrl) }
-            val bingRes = bingDeferred.await()
-            if (bingRes.isNotEmpty()) return@coroutineScope bingRes
-            qwantDeferred.await()
+            val ddgRes = ddgDeferred.await()
+            if (ddgRes.isNotEmpty()) return@coroutineScope ddgRes
+            bingDeferred.await()
         }
     }
 
@@ -276,7 +279,18 @@ class WebSearchRepository @Inject constructor(
             .associate { (eng, attempt) -> eng to attempt.results }
         if (resultsByEngine.isNotEmpty()) {
             // MetaMerger.merge already dedupes by canonical URL + merges richest fields.
-            return AiSearchOutcome.Success(metaMerger.merge(resultsByEngine).take(cap))
+            val merged = metaMerger.merge(resultsByEngine).take(cap)
+            if (merged.size >= 3) return AiSearchOutcome.Success(merged)
+            // Thin AI context is worse than none: top up from Bing (labelled by
+            // its own source tag in the citation list, generic scrape disabled
+            // so a wall page cannot inject junk) when independents gave <3.
+            val bing = fetchFromEngineOutcome(
+                EngineId.BING, encodedQuery, 0, SearchCategory.ALL, safeSearch, adBlockEnabled,
+                allowGenericFallback = false,
+            ).results
+            val seen = merged.mapTo(HashSet()) { metaMerger.canonicalUrl(it.url) }
+            val topped = (merged + bing.filter { seen.add(metaMerger.canonicalUrl(it.url)) }).take(cap)
+            return AiSearchOutcome.Success(topped)
         }
         val kinds = attempts.map { it.second.kind }.toSet()
         return when {
@@ -322,20 +336,21 @@ class WebSearchRepository @Inject constructor(
             }
         }
 
-        // Restrict video clicks to playable embeddable domains, but never let the
-        // filter wipe out the whole result set: if nothing survived (e.g. the engine
-        // returned non-allowlisted hosts), show the unfiltered list rather than a
-        // dead "no videos" tab. Image searches bypass this filter entirely.
+        // Videos/Images tabs must only show actual media: playable video
+        // targets / real images. Random web pages an engine mixed into a
+        // media query are dropped, even if that leaves the tab empty.
         val filtered = filterMediaResults(category, results)
         filtered.distinctBy { metaMerger.canonicalUrl(it.url) }.take(500)
     }
 
     /** Engines that support returning images/videos for the user's selected engine setting, in fallback order. */
     private fun mediaEnginesFor(engine: EngineId): List<EngineId> = when (engine) {
-        // Bing last: its image/video quality is the weakest of the media engines.
-        EngineId.META -> listOf(EngineId.QWANT, EngineId.YAHOO, EngineId.DUCKDUCKGO, EngineId.BING)
-        // Marginalia has no media search — fall straight to the non-Bing media engines.
-        EngineId.MARGINALIA -> listOf(EngineId.QWANT, EngineId.YAHOO, EngineId.DUCKDUCKGO, EngineId.BING)
+        // Web META excludes Bing (syndication + walls); for media, Bing stays
+        // as the last-resort fallback because its video index is the deepest
+        // keyless source. Brave/DDG lead.
+        EngineId.META -> listOf(EngineId.BRAVE, EngineId.DUCKDUCKGO, EngineId.BING)
+        // Marginalia has no media search — fall straight to the media engines.
+        EngineId.MARGINALIA -> listOf(EngineId.BRAVE, EngineId.DUCKDUCKGO, EngineId.BING)
         else -> listOf(engine) + EngineId.CONCRETE.filter { it != engine && it != EngineId.MARGINALIA }
     }
 
@@ -360,21 +375,42 @@ class WebSearchRepository @Inject constructor(
         .toMap()
         .toMutableMap()
 
-        // Single-engine mode: if the chosen engine came back empty, rotate through the
-        // other maintained engines rather than showing the user a dead search.
-        // Only for initial page (offset==0); for load-more (offset>0) do not mix engines mid-pagination.
+        // Single-engine mode: if the chosen engine came back empty, fan out to
+        // the other working engines in parallel (priority order) rather than
+        // the old sequential chain that could take 4 slow fetches to recover.
+        // Only for initial page (offset==0); for load-more do not mix mid-pagination.
         if (offset == 0 && engine != EngineId.META && resultsByEngine[engine].isNullOrEmpty()) {
-            val fallbackEngine = EngineId.CONCRETE
-            .filter { it != engine && healthTracker.isAvailable(it) }
-            .firstNotNullOfOrNull { alt ->
-                val altResults = fetchFromEngine(alt, encodedQuery, offset, category, safeSearch, adBlockEnabled)
-                (alt to altResults).takeIf { altResults.isNotEmpty() }
-            }
-            fallbackEngine?.let { (alt, altResults) -> resultsByEngine[alt] = altResults }
+            val alts = listOf(EngineId.DUCKDUCKGO, EngineId.BRAVE, EngineId.MARGINALIA, EngineId.MOJEEK, EngineId.BING)
+                .filter { it != engine && healthTracker.isAvailable(it) }
+            val altResults = alts
+                .map { alt -> async { alt to fetchFromEngine(alt, encodedQuery, offset, category, safeSearch, adBlockEnabled) } }
+                .awaitAll()
+            altResults.firstOrNull { (_, results) -> results.isNotEmpty() }
+                ?.let { (alt, results) -> resultsByEngine[alt] = results }
         }
 
         if (engine == EngineId.META) {
-            metaMerger.merge(resultsByEngine).take(500)
+            var merged = metaMerger.merge(resultsByEngine)
+            if (merged.size < 5 && offset == 0) {
+                // Thin META: one retry round for members that came back empty
+                // (transient walls/rate limits) instead of topping up from
+                // Bing — META web results stay independent-engine only.
+                val silent = queryEngines.filter {
+                    resultsByEngine[it].isNullOrEmpty() && healthTracker.isAvailable(it)
+                }
+                if (silent.isNotEmpty()) {
+                    val retried = silent
+                        .map { eng -> async { eng to fetchFromEngineOutcome(eng, encodedQuery, perEngineOffset, category, safeSearch, adBlockEnabled).results } }
+                        .awaitAll()
+                        .filter { (_, results) -> results.isNotEmpty() }
+                        .toMap()
+                    if (retried.isNotEmpty()) {
+                        resultsByEngine.putAll(retried)
+                        merged = metaMerger.merge(resultsByEngine)
+                    }
+                }
+            }
+            merged.take(500)
         } else {
             resultsByEngine.values.flatten().distinctBy { metaMerger.canonicalUrl(it.url) }.take(500)
         }
@@ -393,6 +429,34 @@ class WebSearchRepository @Inject constructor(
         engine, encodedQuery, offset, category, safeSearch, adBlockEnabled
     ).results
 
+    /**
+     * Brave wraps result links in /go/v1/<token> interstitials whose body
+     * carries the real destination in an anchor labelled with the URL
+     * itself. Resolve the first [BRAVE_GO_RESOLVE_LIMIT] in parallel and
+     * drop any that stay unresolved (a search.brave.com row is junk here).
+     */
+    private suspend fun resolveBraveGoUrls(results: List<SearchResult>): List<SearchResult> = coroutineScope {
+        results.mapIndexed { index, result ->
+            async {
+                if (index >= BRAVE_GO_RESOLVE_LIMIT || !result.url.contains("/go/v1/")) {
+                    result.takeUnless { it.url.contains("/go/v1/") }
+                } else {
+                    val body = when (val fetch = httpClient.fetch(result.url, timeoutMs = 6_000, retries = 0)) {
+                        is FetchResult.Success -> fetch.body
+                        is FetchResult.BotChallenge -> fetch.body
+                        else -> ""
+                    }
+                    val dest = BRAVE_DESTINATION_REGEX.find(body)?.groupValues?.getOrNull(1)
+                        ?: BRAVE_FALLBACK_LINK_REGEX.find(body)?.groupValues?.getOrNull(1)
+                    dest?.let { url ->
+                        val host = runCatching { java.net.URI(url).host?.lowercase()?.removePrefix("www.") }.getOrNull().orEmpty()
+                        result.copy(url = url, displayUrl = host)
+                    }
+                }
+            }
+        }.awaitAll().filterNotNull()
+    }
+
     private suspend fun fetchFromEngineOutcome(
         engine: EngineId,
         encodedQuery: String,
@@ -400,6 +464,7 @@ class WebSearchRepository @Inject constructor(
         category: SearchCategory,
         safeSearch: Boolean,
         adBlockEnabled: Boolean,
+        allowGenericFallback: Boolean = true,
     ): EngineAttempt {
         if (!healthTracker.isAvailable(engine)) {
             return EngineAttempt(emptyList(), EngineAttemptKind.UNAVAILABLE)
@@ -409,17 +474,20 @@ class WebSearchRepository @Inject constructor(
 
         var lastKind = EngineAttemptKind.NO_RESULTS
         for (url in parser.buildRequestUrls(encodedQuery, offset, category, safeSearch)) {
-            val outcome = tryFetchAndParse(parser, engine, url, encodedQuery, offset, category, safeSearch, adBlockEnabled)
+            val outcome = tryFetchAndParse(parser, engine, url, encodedQuery, offset, category, safeSearch, adBlockEnabled, allowGenericFallback)
             when (outcome) {
                 EngineFetchOutcome.RateLimited -> {
                     healthTracker.recordRateLimited(engine)
-                    // This engine is cooling down; its other candidate URLs will not help.
-                    return EngineAttempt(emptyList(), EngineAttemptKind.RATE_LIMITED)
+                    // Wall on this host: try the next candidate URL (hosts wall
+                    // independently, e.g. DDG html vs lite). Cooldown still
+                    // applies to future searches of this engine.
+                    lastKind = EngineAttemptKind.RATE_LIMITED
                 }
                 is EngineFetchOutcome.Results -> {
                     if (outcome.results.isNotEmpty()) {
-                        healthTracker.recordSuccess(engine, outcome.results.size)
-                        return EngineAttempt(outcome.results, EngineAttemptKind.RESULTS)
+                        val resolved = if (engine == EngineId.BRAVE) resolveBraveGoUrls(outcome.results) else outcome.results
+                        healthTracker.recordSuccess(engine, resolved.size)
+                        return EngineAttempt(resolved, EngineAttemptKind.RESULTS)
                     }
                     lastKind = EngineAttemptKind.NO_RESULTS
                 }
@@ -449,6 +517,7 @@ class WebSearchRepository @Inject constructor(
         category: SearchCategory,
         safeSearch: Boolean,
         adBlockEnabled: Boolean,
+        allowGenericFallback: Boolean = true,
     ): EngineFetchOutcome {
         // Engines that bot-challenge GET-with-query (DuckDuckGo) declare POST form
         // fields — issue the request as a form POST instead of a GET.
@@ -461,7 +530,14 @@ class WebSearchRepository @Inject constructor(
         val body = when (fetch) {
             is FetchResult.Success -> fetch.body
             FetchResult.RateLimited -> return EngineFetchOutcome.RateLimited
-            FetchResult.BotChallenge -> {
+            is FetchResult.BotChallenge -> {
+                // Parse-before-cooldown: marker substrings also appear on
+                // otherwise-valid pages. Only cool the engine down when the
+                // body truly yields no results.
+                val rescued = fetch.body.takeIf { it.isNotBlank() }?.let { body ->
+                    parseFetchBody(body, parser, engine, url, category, adBlockEnabled, allowGenericFallback)
+                }.orEmpty()
+                if (rescued.isNotEmpty()) return EngineFetchOutcome.Results(rescued)
                 android.util.Log.w("WebSearchRepository", "[$engine] bot challenge at $url — cooling down")
                 healthTracker.recordRateLimited(engine)
                 return EngineFetchOutcome.RateLimited
@@ -476,19 +552,35 @@ class WebSearchRepository @Inject constructor(
             }
         }
 
+        val parsed = parseFetchBody(body, parser, engine, url, category, adBlockEnabled, allowGenericFallback)
+        return if (parsed.isNotEmpty()) EngineFetchOutcome.Results(parsed) else EngineFetchOutcome.NoResults
+    }
+
+    private fun parseFetchBody(
+        body: String,
+        parser: EngineParser,
+        engine: EngineId,
+        url: String,
+        category: SearchCategory,
+        adBlockEnabled: Boolean,
+        allowGenericFallback: Boolean = true,
+    ): List<SearchResult> {
         if (parser.looksLikeJson(body)) {
             val jsonResults = parser.parseJson(body, category, adBlockEnabled)
-            if (jsonResults.isNotEmpty()) return EngineFetchOutcome.Results(jsonResults)
+            if (jsonResults.isNotEmpty()) return jsonResults
         }
-
         val doc = Jsoup.parse(body, url)
         val parsed = parser.parseHtml(doc, category, adBlockEnabled)
-        if (parsed.isNotEmpty()) return EngineFetchOutcome.Results(parsed)
-
-            // Specific parser yielded nothing — the engine likely changed its markup.
-            // Try a lenient generic scrape before giving up on this URL entirely.
-            val fallback = genericFallback.parse(doc, engine, category, adBlockEnabled)
-            return if (fallback.isNotEmpty()) EngineFetchOutcome.Results(fallback) else EngineFetchOutcome.NoResults
+        if (parsed.isNotEmpty()) return parsed
+        // Specific parser yielded nothing — the engine likely changed its markup.
+        // Try a lenient generic scrape before giving up on this URL entirely.
+        // Skipped for last-resort top-ups: anchor-scraping a wall page
+        // produces unrelated junk labelled with the engine's name.
+        return if (allowGenericFallback) {
+            genericFallback.parse(doc, engine, category, adBlockEnabled)
+        } else {
+            emptyList()
+        }
     }
 
     // ─── Page content ───────────────────────────────────────────────────────────
@@ -542,6 +634,10 @@ class WebSearchRepository @Inject constructor(
     suspend fun updateQuickLinks(entries: List<QuickLinkEntry>) = searchDao.updateQuickLinks(entries)
 
     companion object {
+        private const val BRAVE_GO_RESOLVE_LIMIT = 16
+        private val BRAVE_DESTINATION_REGEX = Regex("href=\"(https?://[^\"]+)\"[^>]*>\\s*https?://")
+        private val BRAVE_FALLBACK_LINK_REGEX = Regex("href=\"((?:https?://)(?![^\"]*brave\\.com)[^\"]+)\"")
+
         val ALLOWED_VIDEO_DOMAINS = listOf(
             "youtube.com", "youtu.be",
             "tiktok.com",
@@ -557,12 +653,51 @@ class WebSearchRepository @Inject constructor(
             return ALLOWED_VIDEO_DOMAINS.any { domain -> host == domain || host.endsWith(".$domain") }
         }
 
+        /** Hosts whose result pages are playable videos by construction (watch/video URLs). */
+        private val STRONG_VIDEO_HOSTS = listOf("youtube.com", "youtu.be", "vimeo.com", "tiktok.com", "dailymotion.com", "odysee.com")
+
+        /**
+         * A Videos-tab row must be an actually playable video page: an
+         * allowlisted video host, and for mixed hosts (twitch/reddit) a
+         * /video(s)/ or /watch path. Articles that merely mention a topic
+         * never qualify, even when no allowlisted result exists.
+         */
+        fun isPlayableVideo(result: SearchResult): Boolean {
+            val host = try { java.net.URI(result.url).host?.lowercase().orEmpty() } catch (_: Exception) { "" }
+            fun matches(domain: String) = host == domain || host.endsWith(".$domain")
+            if (ALLOWED_VIDEO_DOMAINS.none { matches(it) }) return false
+            if (STRONG_VIDEO_HOSTS.any { matches(it) }) return true
+            return hasVideoEvidence(result)
+        }
+
+        private val VIDEO_EXTENSIONS = listOf(".mp4", ".webm", ".mov", ".m3u8", ".mkv")
+        private val DURATION_REGEX = Regex("\\b\\d{1,2}:\\d{2}(:\\d{2})?\\b")
+
+        private fun urlPath(url: String): String = try {
+            java.net.URI(url).path?.lowercase().orEmpty()
+        } catch (_: Exception) { "" }
+
+        /** Strong evidence the target itself is a video page/file (not an article about one). */
+        fun hasVideoEvidence(result: SearchResult): Boolean {
+            val path = urlPath(result.url)
+            return VIDEO_EXTENSIONS.any { path.endsWith(it) } ||
+                path.contains("/video") || path.contains("/watch") ||
+                DURATION_REGEX.containsMatchIn(result.snippet)
+        }
+
+        private val IMAGE_EXTENSIONS = listOf(".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".svg", ".bmp")
+
+        /** The parser resolved an actual image for this result (file URL, or a distinct thumbnail). */
+        fun hasImageEvidence(result: SearchResult): Boolean {
+            if (IMAGE_EXTENSIONS.any { urlPath(result.url).endsWith(it) }) return true
+            return result.imageUrl?.startsWith("http") == true
+        }
+
         fun filterMediaResults(category: SearchCategory, results: List<SearchResult>): List<SearchResult> {
-            return if (category == SearchCategory.VIDEOS) {
-                val allowed = results.filter { isAllowedVideoTarget(it.url) }
-                if (allowed.isNotEmpty() || results.isEmpty()) allowed else results
-            } else {
-                results
+            return when (category) {
+                SearchCategory.VIDEOS -> results.filter { isPlayableVideo(it) }
+                SearchCategory.IMAGES -> results.filter { hasImageEvidence(it) }
+                else -> results
             }
         }
     }

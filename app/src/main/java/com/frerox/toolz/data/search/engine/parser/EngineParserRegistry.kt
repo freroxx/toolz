@@ -16,17 +16,17 @@ import javax.inject.Singleton
 @Singleton
 class EngineParserRegistry @Inject constructor(
     bing: BingParser,
-    yahoo: YahooParser,
-    qwant: QwantParser,
+    brave: BraveParser,
     marginalia: MarginaliaParser,
     duckduckgo: DuckDuckGoParser,
+    mojeek: MojeekParser,
 ) {
     private val parsers: Map<EngineId, EngineParser> = mapOf(
         EngineId.BING to bing,
-        EngineId.YAHOO to yahoo,
-        EngineId.QWANT to qwant,
+        EngineId.BRAVE to brave,
         EngineId.MARGINALIA to marginalia,
         EngineId.DUCKDUCKGO to duckduckgo,
+        EngineId.MOJEEK to mojeek,
     )
 
     /** Returns the parser for [engine], or null for [EngineId.META] (which has no parser of its own). */

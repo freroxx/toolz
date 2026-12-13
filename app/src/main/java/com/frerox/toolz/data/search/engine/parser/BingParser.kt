@@ -156,7 +156,12 @@ class BingParser @Inject constructor() : EngineParser {
         val results = mutableListOf<SearchResult>()
         doc.select("li.b_algo, div.b_algo").forEachIndexed { rank, el ->
             val titleEl = el.select("h2 a, h3 a").firstOrNull() ?: return@forEachIndexed
-            val cleanUrl = titleEl.attr("href").takeIf { it.startsWith("http") } ?: return@forEachIndexed
+            // Live Bing wraps result hrefs in ck/a redirects whose u=a1 payload
+            // is the real URL; passing the redirect through broke every click.
+            val rawHref = titleEl.attr("href")
+            val cleanUrl = ParserSupport.decodeBingCkUrl(rawHref)
+                ?: rawHref.takeIf { it.startsWith("http") && !it.contains("bing.com/ck/a") }
+                ?: return@forEachIndexed
             if (adBlockEnabled && AdBlockList.isBlocked(cleanUrl)) return@forEachIndexed
             val snippetText = el.select("p, div.b_caption p, .b_algoSlug").firstOrNull()?.text()?.trim() ?: ""
             val (date, cleanSnippet) = ParserSupport.extractLeadingDate(snippetText)

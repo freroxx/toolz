@@ -14,19 +14,18 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Qwant-slot engine parser.
+ * Brave Search parser.
  *
- * Live-verified (2026): Qwant's own surfaces are unusable for scraping —
- * api.qwant.com/v3 is behind a DataDome JS challenge (403 + captcha-delivery on
- * every request, all header/UA variants) and www.qwant.com renders client-side
- * behind the same wall. Rather than keep a dead slot in the META fan-out, this
- * parser queries **Brave Search** — an independent, privacy-first index, unlike
- * Yahoo/Bing — and labels results with [EngineId.QWANT]'s slot so engine
- * settings, health tracking, and META consensus keep working unchanged.
+ * Brave serves full server-rendered result HTML to a plain browser UA
+ * (independent index, unlike Yahoo/Bing syndication). It was previously
+ * reached through the Qwant slot because Qwant's own surfaces are
+ * DataDome-walled; Brave now has its own id and META slot. On flagged IPs
+ * Brave answers 429/captcha, which the repository turns into a cooldown —
+ * other META members carry those searches.
  */
 @Singleton
-class QwantParser @Inject constructor() : EngineParser {
-    override val id = EngineId.QWANT
+class BraveParser @Inject constructor() : EngineParser {
+    override val id = EngineId.BRAVE
 
     override fun buildRequestUrls(query: String, offset: Int, category: SearchCategory, safeSearch: Boolean): List<String> {
         val offsetParam = OffsetBasedPagination.offsetParam(offset, id)
@@ -50,7 +49,7 @@ class QwantParser @Inject constructor() : EngineParser {
     override fun parseHtml(doc: Document, category: SearchCategory, adBlockEnabled: Boolean): List<SearchResult> = when (category) {
         SearchCategory.IMAGES -> parseImages(doc, adBlockEnabled)
         SearchCategory.VIDEOS -> parseVideos(doc, adBlockEnabled)
-        SearchCategory.NEWS -> parseWeb(doc, adBlockEnabled)
+        SearchCategory.NEWS -> parseNews(doc, adBlockEnabled)
         SearchCategory.ALL -> parseWeb(doc, adBlockEnabled)
     }
 
@@ -63,8 +62,16 @@ class QwantParser @Inject constructor() : EngineParser {
         val results = mutableListOf<SearchResult>()
         doc.select("div.snippet[data-type=web]").forEachIndexed { rank, el ->
             val linkEl = el.select("a[href]").firstOrNull() ?: return@forEachIndexed
-            val cleanUrl = linkEl.attr("href").takeIf { it.startsWith("http") } ?: return@forEachIndexed
-            if (cleanUrl.contains("search.brave.com") || cleanUrl.contains("brave.com/search")) return@forEachIndexed
+            // Live Brave wraps result links in relative /go/v1/<token>
+            // redirects (no direct URL in the HTML). Keep them absolutized;
+            // WebSearchRepository resolves the interstitial to the real URL.
+            val rawHref = linkEl.attr("href")
+            val cleanUrl = when {
+                rawHref.startsWith("http") -> rawHref
+                rawHref.startsWith("/go/") -> "https://search.brave.com$rawHref"
+                else -> return@forEachIndexed
+            }
+            if ((cleanUrl.contains("search.brave.com") && !cleanUrl.contains("/go/v1/")) || cleanUrl.contains("brave.com/search")) return@forEachIndexed
             if (adBlockEnabled && AdBlockList.isBlocked(cleanUrl)) return@forEachIndexed
             val title = el.select(".title").firstOrNull()?.text()?.trim()
                 ?: linkEl.select("[class~=title]").firstOrNull()?.text()?.trim()
@@ -125,7 +132,12 @@ class QwantParser @Inject constructor() : EngineParser {
         val results = mutableListOf<SearchResult>()
         doc.select("div.snippet[data-type=videos]").forEachIndexed { rank, el ->
             val linkEl = el.select("a[href*=watch], a.result-content a, a[href]").firstOrNull() ?: return@forEachIndexed
-            val cleanUrl = linkEl.attr("href").takeIf { it.startsWith("http") } ?: return@forEachIndexed
+            val rawHref = linkEl.attr("href")
+            val cleanUrl = when {
+                rawHref.startsWith("http") -> rawHref
+                rawHref.startsWith("/go/") -> "https://search.brave.com$rawHref"
+                else -> return@forEachIndexed
+            }
             if (adBlockEnabled && AdBlockList.isBlocked(cleanUrl)) return@forEachIndexed
             val title = el.select(".result-content .title, div.title").firstOrNull()?.text()?.trim()
                 ?: linkEl.attr("title").trim().ifBlank { return@forEachIndexed }
@@ -140,6 +152,43 @@ class QwantParser @Inject constructor() : EngineParser {
                 url = cleanUrl,
                 displayUrl = ParserSupport.safeHost(cleanUrl),
                 source = id.label,
+                imageUrl = thumb,
+                engineRank = rank,
+            )
+        }
+        return results
+    }
+
+    /**
+     * Live-verified (2026) Brave news markup: div.snippet[data-type="news"]
+     * blocks (NOT data-type=web, which is why news returned zero results),
+     * direct http result links (no /go/ interstitial on this surface),
+     * `.title` headline and a snippet-description summary.
+     */
+    private fun parseNews(doc: Document, adBlockEnabled: Boolean): List<SearchResult> {
+        val results = mutableListOf<SearchResult>()
+        doc.select("div.snippet[data-type=news]").forEachIndexed { rank, el ->
+            val linkEl = el.select("a[href]").firstOrNull() ?: return@forEachIndexed
+            val cleanUrl = linkEl.attr("href").takeIf { it.startsWith("http") } ?: return@forEachIndexed
+            if (cleanUrl.contains("search.brave.com")) return@forEachIndexed
+            if (adBlockEnabled && AdBlockList.isBlocked(cleanUrl)) return@forEachIndexed
+            val title = el.select(".title").firstOrNull()?.text()?.trim()
+                ?: linkEl.select("[class~=title]").firstOrNull()?.text()?.trim()
+                ?: return@forEachIndexed
+            val snippetText = el.select(".snippet-description, .generic-snippet, .description")
+                .firstOrNull()?.text()?.trim() ?: ""
+            val (date, cleanSnippet) = ParserSupport.extractLeadingDate(snippetText)
+            val age = el.select("time, .age, [class~=age]").firstOrNull()?.text()?.trim()
+            val thumbEl = el.select("img").firstOrNull()
+            val thumbSrc = thumbEl?.absUrl("src")?.takeIf { it.startsWith("http") }
+            val thumb = thumbSrc?.let { ParserSupport.decodeBraveThumb(it) ?: it }
+            results += SearchResult(
+                title = title,
+                snippet = cleanSnippet,
+                url = cleanUrl,
+                displayUrl = ParserSupport.safeHost(cleanUrl),
+                source = id.label,
+                date = age ?: date,
                 imageUrl = thumb,
                 engineRank = rank,
             )

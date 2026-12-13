@@ -23,8 +23,10 @@ sealed interface FetchResult {
     data class Success(val body: String) : FetchResult
     /** Engine returned a rate-limit / bot-block status (429/403) — caller should apply a cooldown. */
     data object RateLimited : FetchResult
-    /** Body looked successful but matched a known bot-challenge page (Cloudflare, PerimeterX, etc). */
-    data object BotChallenge : FetchResult
+    /** Body looked successful but matched a known bot-challenge page (Cloudflare, PerimeterX, etc).
+     *  Carries the body so callers can parse-before-cooldown: markers also appear
+     *  on otherwise-valid pages. */
+    data class BotChallenge(val body: String = "") : FetchResult
     data object Timeout : FetchResult
     data class Failure(val cause: Exception) : FetchResult
 }
@@ -77,7 +79,7 @@ class SearchHttpClient @Inject constructor(
         repeat(retries + 1) { attempt ->
             val outcome = attemptFetch(url, timeoutMs)
             when (outcome) {
-                is FetchResult.Success, FetchResult.RateLimited, FetchResult.BotChallenge -> return outcome
+                is FetchResult.Success, FetchResult.RateLimited, is FetchResult.BotChallenge -> return outcome
                 is FetchResult.Failure -> lastFailure = outcome.cause
                 FetchResult.Timeout -> lastFailure = null
             }
@@ -102,7 +104,7 @@ class SearchHttpClient @Inject constructor(
         repeat(retries + 1) { attempt ->
             val outcome = attemptFetch(url, timeoutMs, formFields)
             when (outcome) {
-                is FetchResult.Success, FetchResult.RateLimited, FetchResult.BotChallenge -> return outcome
+                is FetchResult.Success, FetchResult.RateLimited, is FetchResult.BotChallenge -> return outcome
                 is FetchResult.Failure -> lastFailure = outcome.cause
                 FetchResult.Timeout -> lastFailure = null
             }
@@ -167,7 +169,7 @@ class SearchHttpClient @Inject constructor(
             return FetchResult.Failure(e)
         }
         if (body.isNullOrBlank()) return FetchResult.Failure(java.io.IOException("Empty body"))
-        if (botChallengeMarkers.any { body.contains(it, ignoreCase = true) }) return FetchResult.BotChallenge
+        if (botChallengeMarkers.any { body.contains(it, ignoreCase = true) }) return FetchResult.BotChallenge(body)
         return FetchResult.Success(body)
     }
 

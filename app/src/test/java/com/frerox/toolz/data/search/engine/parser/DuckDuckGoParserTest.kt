@@ -50,9 +50,34 @@ class DuckDuckGoParserTest {
     }
 
     @Test
+    fun `lite endpoint markup is parsed when html endpoint walls`() {
+        val liteHtml = """
+            <html><body>
+              <table>
+                <tr><td>
+                  <a class="result-link" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fkotlinlang.org%2F&amp;rut=xyz">Kotlin Language</a>
+                  <span class="result-snippet">Kotlin is a concise multiplatform language.</span>
+                </td></tr>
+                <tr><td>
+                  <a class="result-link" href="https://developer.android.com/kotlin">Android Kotlin docs</a>
+                  <span class="result-snippet">Official Android documentation.</span>
+                </td></tr>
+              </table>
+            </body></html>
+        """.trimIndent()
+        val results = parser.parseHtml(Jsoup.parse(liteHtml), SearchCategory.ALL, adBlockEnabled = false)
+        assertEquals(listOf("Kotlin Language", "Android Kotlin docs"), results.map { it.title })
+        assertEquals("https://kotlinlang.org/", results[0].url)
+        assertTrue(results[0].snippet.contains("multiplatform"))
+    }
+
+    @Test
     fun `request targets bare html endpoint with POST form fields`() {
         val urls = parser.buildRequestUrls("kotlin", 0, SearchCategory.ALL, safeSearch = true)
-        assertEquals(listOf("https://html.duckduckgo.com/html/"), urls)
+        assertEquals(
+            listOf("https://html.duckduckgo.com/html/", "https://lite.duckduckgo.com/lite/"),
+            urls,
+        )
         val fields = parser.buildRequestFormFields("kotlin", 0, SearchCategory.ALL, safeSearch = true)
         assertEquals("kotlin", fields["q"])
         // Live-verified: GET is anomaly-challenged; results only come via POST form.

@@ -23,13 +23,17 @@ enum class EngineHealth { OK, COOLDOWN, FAILING }
 @Singleton
 class EngineHealthTracker @Inject constructor() {
 
-    private data class Cooldown(val until: Long)
+    private data class Cooldown(val until: Long, val strikes: Int)
     private data class Stats(val lastSuccessAt: Long, val lastResultCount: Int)
 
     private val cooldowns = ConcurrentHashMap<EngineId, Cooldown>()
     private val stats = ConcurrentHashMap<EngineId, Stats>()
 
-    private val cooldownDurationMs = TimeUnit.SECONDS.toMillis(30)
+    // Escalating cooldown: a walled engine is retried after 30s once, then
+    // backed off harder (60s, 120s, ... capped at 5min) instead of being
+    // hammered with a fresh wall on every search. Success resets strikes.
+    private val baseCooldownMs = TimeUnit.SECONDS.toMillis(30)
+    private val maxCooldownMs = TimeUnit.MINUTES.toMillis(5)
 
     fun isAvailable(engine: EngineId): Boolean {
         val cooldown = cooldowns[engine] ?: return true
@@ -38,7 +42,9 @@ class EngineHealthTracker @Inject constructor() {
 
     /** Puts [engine] on cooldown after a rate-limit signal (429/403 or bot challenge). */
     fun recordRateLimited(engine: EngineId) {
-        cooldowns[engine] = Cooldown(until = System.currentTimeMillis() + cooldownDurationMs)
+        val strikes = (cooldowns[engine]?.strikes ?: 0) + 1
+        val backoff = (baseCooldownMs shl (strikes - 1).coerceAtMost(4)).coerceAtMost(maxCooldownMs)
+        cooldowns[engine] = Cooldown(until = System.currentTimeMillis() + backoff, strikes = strikes)
     }
 
     fun recordSuccess(engine: EngineId, resultCount: Int) {

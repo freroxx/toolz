@@ -66,6 +66,20 @@ class MetaMergerTest {
     }
 
     @Test
+    fun `merged result keeps the longest snippet across engines`() {
+        val short = SearchResult(
+            title = "T", snippet = "short", url = "https://x.com/a",
+            displayUrl = "x.com", source = "DuckDuckGo", engineRank = 0,
+        )
+        val long = SearchResult(
+            title = "T", snippet = "a much longer and richer snippet from another engine",
+            url = "https://x.com/a", displayUrl = "x.com", source = "Brave", engineRank = 2,
+        )
+        val out = merger.merge(mapOf(EngineId.DUCKDUCKGO to listOf(short), EngineId.BRAVE to listOf(long))).single()
+        assertEquals("a much longer and richer snippet from another engine", out.snippet)
+    }
+
+    @Test
     fun `canonical url dedupes tracking params and www variants`() {
         val a = merger.canonicalUrl("https://www.example.com/Page/?utm_source=x&id=5")
         val b = merger.canonicalUrl("https://example.com/Page?id=5")

@@ -23,7 +23,7 @@ class EngineRegistry @Inject constructor(
     private val cooldowns = ConcurrentHashMap<EngineId, Cooldown>()
     private val COOLDOWN_MS = 30_000L
     // Kept in sync with EngineId.META_MEMBERS (parseable engines only).
-    private val FALLBACK_ORDER = listOf(EngineId.BING, EngineId.YAHOO, EngineId.QWANT, EngineId.DUCKDUCKGO)
+    private val FALLBACK_ORDER = listOf(EngineId.DUCKDUCKGO, EngineId.BRAVE, EngineId.MARGINALIA, EngineId.MOJEEK)
 
     fun isAvailable(id: EngineId): Boolean {
         val c = cooldowns[id] ?: return true

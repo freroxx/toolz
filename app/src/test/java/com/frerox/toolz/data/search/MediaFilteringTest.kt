@@ -92,7 +92,7 @@ class MediaFilteringTest {
     }
 
     @Test
-    fun `video results fallback to unfiltered when no allowed domains survive`() {
+    fun `unknown-domain video pages never reach the videos tab`() {
         val unknownDomainVideos = listOf(
             SearchResult(
                 title = "Indie Video 1",
@@ -109,7 +109,71 @@ class MediaFilteringTest {
         )
 
         val filtered = WebSearchRepository.filterMediaResults(SearchCategory.VIDEOS, unknownDomainVideos)
-        org.junit.Assert.assertEquals(2, filtered.size)
-        org.junit.Assert.assertEquals(unknownDomainVideos, filtered)
+        assertTrue("No allowlisted host means no rows, not unfiltered rows", filtered.isEmpty())
+    }
+
+    @Test
+    fun `random websites with no video are excluded from videos tab`() {
+        val articles = listOf(
+            SearchResult(
+                title = "Best hiking trails in Nepal",
+                snippet = "A complete guide to trekking routes and seasons.",
+                url = "https://example-travel-blog.com/nepal-trekking-guide",
+                displayUrl = "example-travel-blog.com"
+            ),
+            SearchResult(
+                title = "How to make sourdough",
+                snippet = "Step by step instructions for home bakers.",
+                url = "https://recipes.example.org/sourdough-basics",
+                displayUrl = "recipes.example.org"
+            )
+        )
+
+        val filtered = WebSearchRepository.filterMediaResults(SearchCategory.VIDEOS, articles)
+        assertTrue("Expected no random articles on Videos tab", filtered.isEmpty())
+    }
+
+    @Test
+    fun `mixed hosts need a video path to reach the videos tab`() {
+        fun vr(title: String, url: String) = SearchResult(
+            title = title, snippet = "", url = url,
+            displayUrl = runCatching { java.net.URI(url).host }.getOrNull().orEmpty()
+        )
+        val rows = listOf(
+            vr("Twitch channel", "https://www.twitch.tv/shroud"),
+            vr("Twitch VOD", "https://www.twitch.tv/videos/123456789"),
+            vr("Reddit discussion", "https://www.reddit.com/r/Kotlin/comments/abc123/coroutines_question/"),
+            vr("Reddit video post", "https://www.reddit.com/r/videos/comments/xyz789/funny_clip/"),
+            vr("YouTube Short", "https://www.youtube.com/shorts/abc123"),
+            vr("Vimeo clip", "https://vimeo.com/12345678"),
+        )
+        val filtered = WebSearchRepository.filterMediaResults(SearchCategory.VIDEOS, rows)
+        org.junit.Assert.assertEquals(
+            listOf("Twitch VOD", "Reddit video post", "YouTube Short", "Vimeo clip"),
+            filtered.map { it.title }
+        )
+    }
+
+    @Test
+    fun `web pages without an image are excluded from images tab`() {
+        val mixed = listOf(
+            SearchResult(
+                title = "Plain article",
+                snippet = "Text only article with no resolved image.",
+                url = "https://example.com/some-article",
+                displayUrl = "example.com"
+            ),
+            SearchResult(
+                title = "Image page",
+                snippet = "",
+                url = "https://example.com/photos/cat",
+                displayUrl = "example.com",
+                imageUrl = "https://cdn.example.com/thumbs/cat-small.jpg"
+            )
+        )
+
+        val filtered = WebSearchRepository.filterMediaResults(SearchCategory.IMAGES, mixed)
+        org.junit.Assert.assertEquals(1, filtered.size)
+        org.junit.Assert.assertEquals("Image page", filtered.first().title)
     }
 }

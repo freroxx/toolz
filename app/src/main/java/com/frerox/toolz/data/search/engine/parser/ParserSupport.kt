@@ -64,6 +64,21 @@ object ParserSupport {
         }
     }
 
+    /**
+     * Bing wraps web-result links in ck/a redirects whose u=a1 payload is the
+     * real URL base64url-encoded (verified live 2026). Returns the decoded
+     * target, or null when [rawHref] is not a ck/a link so callers can skip.
+     */
+    fun decodeBingCkUrl(rawHref: String): String? {
+        if (!rawHref.contains("bing.com/ck/a")) return null
+        val encoded = Regex("[?&]u=a1([A-Za-z0-9_-]+)").find(rawHref)?.groupValues?.getOrNull(1) ?: return null
+        val padded = encoded + "=".repeat((4 - encoded.length % 4) % 4)
+        return try {
+            String(java.util.Base64.getUrlDecoder().decode(padded), Charsets.UTF_8)
+                .takeIf { it.startsWith("http") }
+        } catch (_: Exception) { null }
+    }
+
     fun safeHost(url: String): String = try {
         URI(url).host?.removePrefix("www.") ?: url
     } catch (_: Exception) {
