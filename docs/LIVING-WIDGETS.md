@@ -734,6 +734,28 @@ For a full build check:
   to launch during an import/probe, progress is indeterminate until the
   first frame lands, and a preview-audio error turns sound off instead
   of recreating a player every tick.
+- Root cause of the long-running "This job has not completed yet" /
+  "Import failed" reports: `Writer.add()` scanned frame-encode
+  `Deferred`s with `getCompletionExceptionOrNull()` unguarded. On a
+  still-running job, kotlinx `JobSupport` throws
+  `IllegalStateException("This job has not completed yet")`, aborting
+  the import whenever a frame encode was in flight at the next frame —
+  i.e. most videos, intermittently on faster ones. The scan now only
+  inspects completed jobs (regression test
+  `encodeJobScan_runningDeferredMustNotThrow` pins the semantics), and
+  the error filters treat that message as technical text, never shown.
+- The worker also gained a progress-stall watchdog (90 s without a
+  progress callback fails the job with a timeout result) and a 10-minute
+  overall deadline, a decoupled progress scope (a missed cancel can no
+  longer hold completion hostage via structured-concurrency join), a
+  distinct terminal-notification id (WorkManager removes the foreground
+  id on completion), and a single fixed unique-work name observed via
+  `getWorkInfosForUniqueWorkFlow` (timestamped names accumulated zombie
+  ENQUEUED works the UI re-adopted forever). The ViewModel distinguishes
+  waiting-to-start from decoding, offers Restart after 90 s stale, lets
+  a stale zombie be replaced instead of locking out all future imports,
+  clamps progress monotonic per work id, prunes finished work, and
+  resubscribes its observation flow on failure instead of freezing.
 
 ### Living Widgets hardening
 
