@@ -84,9 +84,11 @@ object LivingFramesSlideshow {
                 .putInt("mins_$appWidgetId", mins)
                 .putLong("next_$appWidgetId", next)
                 .commit()
-            armAt(context, appWidgetId, next)
         } catch (_: Exception) {
         }
+        // Arm even when the prefs write failed: a missing alarm defers
+        // every future tick indefinitely, a missing pref is recoverable.
+        armAt(context, appWidgetId, next)
     }
 
     /**
@@ -109,8 +111,20 @@ object LivingFramesSlideshow {
             return false
         }
         if (next <= now) {
-            advance(context, appWidgetId, frame)
-            schedule(context, appWidgetId, mins)
+            // Phase-preserved catch-up: if k intervals elapsed while alarms
+            // were dead (Doze, device off), advance k photos and keep the
+            // original phase (next += k*interval) instead of advancing once
+            // and re-anchoring to now — the old code lagged k-1 photos
+            // forever and absorbed every delivery delay into the period.
+            val intervalMs = mins * 60_000L
+            val missed = 1L + (now - next) / intervalMs
+            advanceBy(context, appWidgetId, frame, missed)
+            val repairedNext = next + missed * intervalMs
+            try {
+                prefs(context).edit().putLong("next_$appWidgetId", repairedNext).commit()
+            } catch (_: Exception) {
+            }
+            armAt(context, appWidgetId, repairedNext)
             return true
         }
         // AlarmManager may have dropped it during force-stop; re-arming
@@ -187,8 +201,12 @@ object LivingFramesSlideshow {
 
     /** Moves to the next photo and returns its index. */
     @Synchronized
-    fun advance(context: Context, appWidgetId: Int, frame: LivingFrame): Int {
-        val pos = prefs(context).getInt("pos_$appWidgetId", 0) + 1
+    fun advance(context: Context, appWidgetId: Int, frame: LivingFrame): Int =
+        advanceBy(context, appWidgetId, frame, 1L)
+
+    fun advanceBy(context: Context, appWidgetId: Int, frame: LivingFrame, steps: Long): Int {
+        val pos = (prefs(context).getInt("pos_$appWidgetId", 0) + steps.coerceAtLeast(0L))
+            .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
         prefs(context).edit().putInt("pos_$appWidgetId", pos).commit()
         return LivingFrameEngine.slideIndex(
             pos, frame.frameCount, frame.shuffle, seed(appWidgetId, frame)

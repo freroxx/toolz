@@ -414,6 +414,11 @@ fun LivingWidgetsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (ui.importStaleWaiting) {
+                            TextButton(onClick = viewModel::restartImport) {
+                                Text(stringResource(R.string.lw_import_restart))
+                            }
+                        }
                     }
                 },
                 confirm = {
@@ -610,7 +615,7 @@ fun LivingWidgetsScreen(
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 Column(
                     Modifier
-                        .widthIn(max = 640.dp)
+                        .widthIn(max = 680.dp)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp)
@@ -929,7 +934,7 @@ private fun LoadFailedCard(onRetry: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.errorContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     Icons.Rounded.Warning, null, Modifier.size(22.dp),
@@ -950,7 +955,8 @@ private fun LoadFailedCard(onRetry: () -> Unit) {
             )
             ToolzExpressiveButton(
                 onClick = onRetry,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                shape = LargeExpressiveShape
             ) { Text(stringResource(R.string.lw_try_again), fontWeight = FontWeight.SemiBold) }
         }
     }
@@ -965,13 +971,13 @@ private fun ImportProgressCard(
     onCancel: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = SquircleShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            Modifier.padding(18.dp),
+            Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1337,15 +1343,35 @@ private fun StageSection(
             }
         }
 
+        // Aspect sits directly under the canvas it reshapes (was below
+        // transport + scrub, separated from its preview by two rows).
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                stringResource(R.string.lw_preview_shape),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            ToolzConnectedButtonGroup(
+                selectedIndex = Aspect.entries.indexOf(aspect),
+                options = aspectLabels,
+                onOptionSelected = { onAspect(Aspect.entries[it]) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
         if (canPlay) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // Tonal, not filled: Pin (bottom bar) is the screen's only
+                // filled primary; Play is a local preview toggle.
                 ToolzExpressiveButton(
                     onClick = onTogglePlay,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    shape = LargeExpressiveShape
                 ) {
                     Icon(
                         if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -1367,11 +1393,13 @@ private fun StageSection(
                     )
                 }
                 if (frame.hasAudio && frame.loopMode == LivingFrameLoopMode.LOOP) {
-                    val soundDesc = stringResource(
-                        if (soundOn) R.string.lw_preview_audio_toggle else R.string.lw_clip_sound
-                    )
+                    // One stable description + selected state: TalkBack used
+                    // to hear a different action name depending on direction
+                    // and never learned whether sound was on.
+                    val soundDesc = stringResource(R.string.lw_preview_audio_toggle)
                     IconButton(
-                        onClick = { soundOn = !soundOn }
+                        onClick = { soundOn = !soundOn },
+                        modifier = Modifier.semantics { selected = soundOn }
                     ) {
                         Icon(
                             if (soundOn) Icons.AutoMirrored.Rounded.VolumeUp
@@ -1409,19 +1437,6 @@ private fun StageSection(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                stringResource(R.string.lw_preview_shape),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            ToolzConnectedButtonGroup(
-                selectedIndex = Aspect.entries.indexOf(aspect),
-                options = aspectLabels,
-                onOptionSelected = { onAspect(Aspect.entries[it]) },
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
     }
 }
 
@@ -1594,7 +1609,7 @@ private fun Library(
                 ) {
                     Surface(
                         onClick = onNew,
-                        shape = RoundedCornerShape(24.dp),
+                        shape = SquircleShape,
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(92.dp)
@@ -1621,7 +1636,7 @@ private fun Library(
 @Composable
 private fun LibraryTile(frame: LivingFrame, selected: Boolean, cover: java.io.File, onClick: () -> Unit) {
     val corner by animateDpAsState(
-        if (selected) 30.dp else 22.dp,
+        if (selected) 28.dp else 20.dp,
         tween(120),
         label = "tileShape"
     )
@@ -1689,16 +1704,14 @@ private fun LibraryTile(frame: LivingFrame, selected: Boolean, cover: java.io.Fi
 @Composable
 private fun SourceGrid(onPick: (Source) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val containers = listOf(
-        colors.primaryContainer,
-        colors.secondaryContainer,
-        colors.tertiaryContainer,
-        colors.surfaceContainerHighest
-    )
-    val onContainers = listOf(
-        colors.onPrimaryContainer,
-        colors.onSecondaryContainer,
-        colors.onTertiaryContainer,
+    // Neutral containers like every other card on this screen (stage,
+    // quality row, placed rows); the per-source hue lives only in the icon
+    // tint, where it identifies without turning the grid into four clashing
+    // fills.
+    val iconTints = listOf(
+        colors.primary,
+        colors.secondary,
+        colors.tertiary,
         colors.onSurface
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1708,27 +1721,26 @@ private fun SourceGrid(onPick: (Source) -> Unit) {
                     val i = row * 2 + col
                     ExpressiveCard(
                         onClick = { onPick(source) },
-                        shape = RoundedCornerShape(26.dp),
-                        containerColor = containers[i],
-                        border = BorderStroke(1.dp, colors.outlineVariant),
+                        shape = SquircleShape,
+                        containerColor = colors.surfaceContainerHigh,
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(
                             Modifier.fillMaxWidth().padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(source.icon, null, Modifier.size(30.dp), tint = onContainers[i])
+                            Icon(source.icon, null, Modifier.size(30.dp), tint = iconTints[i])
                             Column {
                                 Text(
                                     stringResource(source.titleRes),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = onContainers[i]
+                                    color = colors.onSurface
                                 )
                                 Text(
                                     stringResource(source.hintRes),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = onContainers[i]
+                                    color = colors.onSurfaceVariant
                                 )
                             }
                         }
@@ -2143,30 +2155,11 @@ private fun ClipSheet(
                 }
 
                 if (pending.hasAudio) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .toggleable(
-                                value = includeAudio,
-                                role = androidx.compose.ui.semantics.Role.Switch,
-                                onValueChange = { includeAudio = it }
-                            )
-                            .semantics(mergeDescendants = true) { },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            stringResource(R.string.lw_clip_sound),
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Box(Modifier.clearAndSetSemantics { }) {
-                            ExpressiveSwitch(
-                                checked = includeAudio,
-                                onCheckedChange = { includeAudio = it }
-                            )
-                        }
-                    }
+                    SwitchRow(
+                        title = stringResource(R.string.lw_clip_sound),
+                        checked = includeAudio,
+                        onChange = { includeAudio = it }
+                    )
                 } else {
                     Text(
                         stringResource(R.string.lw_no_audio),
@@ -2205,11 +2198,13 @@ private fun ClipSheet(
                             stringResource(R.string.lw_smoothness),
                             stringResource(R.string.lw_fps_value, effectiveFps)
                         ) {
-                            ToolzConnectedButtonGroup(
-                                selectedIndex = CAPTURE_FPS_CHOICES.indexOf(chosenFps).coerceAtLeast(0),
-                                options = CAPTURE_FPS_CHOICES.map { "$it" },
-                                onOptionSelected = { chosenFps = CAPTURE_FPS_CHOICES[it] },
-                                modifier = Modifier.fillMaxWidth()
+                            // 6 numeric options: chips wrap safely at 360 dp
+                            // where a 6-segment group ellipsised its labels.
+                            ChoiceChips(
+                                options = CAPTURE_FPS_CHOICES,
+                                selected = chosenFps,
+                                label = { "$it" },
+                                onSelect = { chosenFps = it }
                             )
                             if (effectiveFps < chosenFps) {
                                 Text(
@@ -2253,7 +2248,8 @@ private fun ClipSheet(
                 }
                 ToolzExpressiveButton(
                     onClick = { onConfirm(startMs, lengthMs, effectiveFps, sheetQuality, includeAudio) },
-                    modifier = Modifier.weight(1f).heightIn(min = 56.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                    shape = LargeExpressiveShape
                 ) {
                     Text(stringResource(R.string.lw_clip_create), fontWeight = FontWeight.SemiBold)
                 }

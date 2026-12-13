@@ -42,7 +42,7 @@ import androidx.compose.material.icons.rounded.Functions
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Laptop
 import androidx.compose.material.icons.rounded.LightMode
@@ -132,7 +132,7 @@ object LivingFrameTools {
         LivingFrameTool(R.string.st_Tool_PasswordVault, Screen.PasswordVault.route, Icons.Rounded.Security),
         LivingFrameTool(R.string.st_Tool_NetworkTweaks, Screen.WifiTweaks.route, Icons.Rounded.NetworkCheck),
         LivingFrameTool(R.string.st_Tool_RandomGen, Screen.PasswordGenerator.route, Icons.Rounded.Key),
-        LivingFrameTool(R.string.st_Tool_DeviceInfo, Screen.DeviceInfo.route, Icons.Rounded.Info),
+        LivingFrameTool(R.string.st_Tool_DeviceInfo, Screen.DeviceInfo.route, Icons.Rounded.PhoneAndroid),
         LivingFrameTool(R.string.st_Tool_BatteryInfo, Screen.BatteryInfo.route, Icons.Rounded.BatteryChargingFull),
         LivingFrameTool(R.string.st_Tool_FileCleaner, Screen.FileCleaner.route, Icons.Rounded.CleaningServices),
         LivingFrameTool(R.string.st_Tool_StepCounter, Screen.StepCounter.route, Icons.AutoMirrored.Rounded.DirectionsRun),

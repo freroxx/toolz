@@ -98,11 +98,7 @@ class LivingFramesActionReceiver : BroadcastReceiver() {
             )
             val interval = (if (intervalExtra > 0) intervalExtra
             else LivingFrameFps.intervalMs(info.fps)).coerceAtLeast(1)
-            val elapsed = if (info.uptimeMs > 0L) {
-                (SystemClock.uptimeMillis() - info.uptimeMs).coerceAtLeast(0L)
-            } else {
-                (System.currentTimeMillis() - info.atMs).coerceAtLeast(0L)
-            }
+            val elapsed = elapsedSincePush(info)
             val stepCount = intent.getIntExtra(
                 LivingFramesWidgetHelper.EXTRA_AUDIO_STEP_COUNT, 0
             )
@@ -245,6 +241,23 @@ class LivingFramesActionReceiver : BroadcastReceiver() {
      * this reconstructs the child that should be on screen now. Exact child
      * taps always win, and a pause never needs this path.
      */
+    /**
+     * Elapsed wall time since the push that wrote [info]. Uptime is the
+     * better clock (immune to wall-clock changes) but only while it is
+     * sane: after a reboot the stored uptime refers to the PREVIOUS boot
+     * and exceeds the new one, which used to freeze reconstruction at the
+     * start index until uptime caught up (potentially days). Fall back to
+     * the wall-clock anchor whenever the uptime anchor is impossible.
+     */
+    private fun elapsedSincePush(info: LivingFramesWidgetHelper.WidgetInfo): Long {
+        val nowUptime = SystemClock.uptimeMillis()
+        return if (info.uptimeMs > 0L && nowUptime >= info.uptimeMs) {
+            nowUptime - info.uptimeMs
+        } else {
+            (System.currentTimeMillis() - info.atMs).coerceAtLeast(0L)
+        }
+    }
+
     private fun approximateCurrentPoint(
         context: Context,
         appWidgetId: Int,
@@ -252,15 +265,16 @@ class LivingFramesActionReceiver : BroadcastReceiver() {
     ): LivingFramesPause.Point? {
         val info = LivingFramesWidgetHelper.readInfo(context, appWidgetId) ?: return null
         val fps = info.fps.takeIf { it > 0 } ?: LivingFrameEngine.playbackFps(frame)
-        val steps = LivingFrameEngine.displaySteps(frame, fps)
+        // Reconstruct with the PUSHED speed, not the live frame's: during
+        // the edit→re-render window the children on screen were built from
+        // the old frame, and mixing live speed in points at a step that
+        // was never displayed.
+        val pushedFrame = if (info.speed > 0f) frame.copy(speed = info.speed) else frame
+        val steps = LivingFrameEngine.displaySteps(pushedFrame, fps)
         if (steps.isEmpty()) return null
         val start = info.startIndex.coerceIn(0, steps.lastIndex)
         val interval = LivingFrameFps.intervalMs(fps).coerceAtLeast(1)
-        val elapsed = if (info.uptimeMs > 0L) {
-            (SystemClock.uptimeMillis() - info.uptimeMs).coerceAtLeast(0L)
-        } else {
-            (System.currentTimeMillis() - info.atMs).coerceAtLeast(0L)
-        }
+        val elapsed = elapsedSincePush(info)
         val index = ((start + elapsed / interval) % steps.size).toInt()
         val step = steps[index.coerceIn(0, steps.lastIndex)]
         return LivingFramesPause.Point(step.from, step.to, step.mix)

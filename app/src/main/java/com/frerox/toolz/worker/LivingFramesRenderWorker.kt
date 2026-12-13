@@ -86,11 +86,12 @@ class LivingFramesRenderWorker @AssistedInject constructor(
                         .setInputData(data)
                         .setInitialDelay(delayMs.coerceAtLeast(0L), java.util.concurrent.TimeUnit.MILLISECONDS)
                         .build()
-                    val policy = if (delayMs > 0L) {
-                        ExistingWorkPolicy.REPLACE
-                    } else {
-                        ExistingWorkPolicy.APPEND_OR_REPLACE
-                    }
+                    // REPLACE always: APPEND chained one full re-render per
+                    // enqueue while one was running, and every push resets
+                    // the flipper to frame 0 — coincident triggers (system
+                    // update + tap + watchdog) produced a staircase of
+                    // identical renders, each visibly restarting playback.
+                    val policy = ExistingWorkPolicy.REPLACE
                     WorkManager.getInstance(context).enqueueUniqueWork(
                         "$UNIQUE_PREFIX$id",
                         policy,

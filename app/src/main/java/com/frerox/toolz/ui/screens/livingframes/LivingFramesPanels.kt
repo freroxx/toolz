@@ -63,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.pluralStringResource
@@ -132,7 +133,12 @@ internal fun SettingBlock(title: String, value: String? = null, content: @Compos
 }
 
 @Composable
-internal fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(
+    title: String,
+    subtitle: String = "",
+    checked: Boolean,
+    onChange: (Boolean) -> Unit
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -142,11 +148,13 @@ internal fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChan
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (subtitle.isNotEmpty()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         Spacer(Modifier.width(12.dp))
         Box(Modifier.clearAndSetSemantics{}) {
@@ -160,12 +168,14 @@ internal fun StyledSlider(
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     onChange: (Float) -> Unit,
-    valueLabel: String? = null
+    valueLabel: String? = null,
+    title: String? = null
 ) {
-    val sliderModifier = if (valueLabel != null) {
-        Modifier.semantics { stateDescription = valueLabel }
-    } else {
-        Modifier
+    // The setting's header is a separate Text node; without this the
+    // slider announces only its value to TalkBack, never what it controls.
+    val sliderModifier = Modifier.semantics {
+        if (valueLabel != null) stateDescription = valueLabel
+        if (title != null) contentDescription = title
     }
     com.frerox.toolz.ui.components.ExpressiveSlider(
         value = value.coerceIn(range.start, range.endInclusive),
@@ -236,22 +246,25 @@ internal fun CustomizePanel(
                     onSelect = { vm.setSpeed(frame.id, it) }
                 )
             }
-            HorizontalDivider()
             SettingBlock(stringResource(R.string.lw_direction)) {
-                ChoiceChips(
-                    options = LivingFrameLoopMode.entries,
-                    selected = frame.loopMode,
-                    label = {
-                        stringResource(
-                            if (it == LivingFrameLoopMode.BOOMERANG) R.string.lw_back_and_forth
-                            else R.string.lw_loop
+                // Two-option choice: segmented, matching Framing below
+                // (rule: ≤3 options segmented, ≥4 chips).
+                ToolzConnectedButtonGroup(
+                    selectedIndex = if (frame.loopMode == LivingFrameLoopMode.LOOP) 0 else 1,
+                    options = listOf(
+                        stringResource(R.string.lw_loop),
+                        stringResource(R.string.lw_back_and_forth)
+                    ),
+                    onOptionSelected = {
+                        vm.setLoopMode(
+                            frame.id,
+                            if (it == 0) LivingFrameLoopMode.LOOP else LivingFrameLoopMode.BOOMERANG
                         )
                     },
-                    onSelect = { vm.setLoopMode(frame.id, it) }
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
             if (frame.loopMode != LivingFrameLoopMode.BOOMERANG) {
-                HorizontalDivider()
                 SettingBlock(stringResource(R.string.lw_loop_transition)) {
                     ChoiceChips(
                         options = LivingFrameLoopTransition.entries,
@@ -279,7 +292,6 @@ internal fun CustomizePanel(
                     onSelect = { vm.setSlideshowInterval(frame.id, it) }
                 )
             }
-            HorizontalDivider()
             SwitchRow(
                 title = stringResource(R.string.lw_shuffle),
                 subtitle = stringResource(R.string.lw_shuffle_desc),
@@ -306,9 +318,6 @@ internal fun CustomizePanel(
             }
         }
 
-        if (frame.isAnimated || frame.isSlideshow) {
-            HorizontalDivider()
-        }
         SettingBlock(stringResource(R.string.lw_framing)) {
             ToolzConnectedButtonGroup(
                 selectedIndex = if (frame.fit == LivingFrameFit.FILL) 0 else 1,
@@ -322,7 +331,6 @@ internal fun CustomizePanel(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-        HorizontalDivider()
         SettingBlock(
             stringResource(R.string.lw_corners),
             stringResource(R.string.lw_corner_value, frame.cornerRadiusDp)
@@ -331,10 +339,10 @@ internal fun CustomizePanel(
                 value = frame.cornerRadiusDp.toFloat(),
                 range = LivingFrameCorners.MIN.toFloat()..LivingFrameCorners.MAX.toFloat(),
                 valueLabel = stringResource(R.string.lw_corner_value, frame.cornerRadiusDp),
+                title = stringResource(R.string.lw_corners),
                 onChange = { vm.setCorner(frame.id, it.roundToInt()) }
             )
         }
-        HorizontalDivider()
         SettingBlock(
             stringResource(R.string.lw_opacity),
             stringResource(R.string.lw_opacity_value, (frame.opacity * 100).roundToInt())
@@ -343,10 +351,10 @@ internal fun CustomizePanel(
                 value = frame.opacity,
                 range = 0.4f..1f,
                 valueLabel = stringResource(R.string.lw_opacity_value, (frame.opacity * 100).roundToInt()),
+                title = stringResource(R.string.lw_opacity),
                 onChange = { vm.setOpacity(frame.id, it) }
             )
         }
-        HorizontalDivider()
         SwitchRow(
             title = stringResource(R.string.lw_show_name),
             subtitle = stringResource(R.string.lw_show_name_desc),
@@ -369,9 +377,14 @@ private fun AdvancedControls(frame: LivingFrame, vm: LivingFramesViewModel) {
     var showQualityDetails by rememberSaveable(frame.id) { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val advancedStateDesc = stringResource(
+            if (showQualityDetails) R.string.lw_fewer_options else R.string.lw_more_options
+        )
         TextButton(
             onClick = { showQualityDetails = !showQualityDetails },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics {
+                stateDescription = advancedStateDesc
+            }
         ) {
             Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
@@ -403,6 +416,7 @@ private fun AdvancedControls(frame: LivingFrame, vm: LivingFramesViewModel) {
                             value = LivingFrameFps.stepIndex(frame.fps).toFloat(),
                             range = 0f..LivingFrameFps.STEPS.lastIndex.toFloat(),
                             valueLabel = stringResource(R.string.lw_fps_value, displayFps),
+                            title = stringResource(R.string.lw_smoothness),
                             onChange = {
                                 val idx = it.roundToInt().coerceIn(0, LivingFrameFps.STEPS.lastIndex)
                                 if (idx != LivingFrameFps.stepIndex(frame.fps)) {
@@ -431,6 +445,7 @@ private fun AdvancedControls(frame: LivingFrame, vm: LivingFramesViewModel) {
                             .toFloat(),
                         range = 0f..LivingFrameResolution.STEPS.lastIndex.toFloat(),
                         valueLabel = "${frame.resolutionPercent}%",
+                        title = stringResource(R.string.lw_detail_detail),
                         onChange = {
                             val idx = it.roundToInt().coerceIn(0, LivingFrameResolution.STEPS.lastIndex)
                             val percent = LivingFrameResolution.STEPS[idx]
@@ -642,7 +657,13 @@ internal fun StoragePanel(storage: LivingFramesStorage, cleaning: Boolean, onCle
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            TextButton(onClick = { expanded = !expanded }) {
+            val storageStateDesc = stringResource(
+                if (expanded) R.string.lw_hide else R.string.lw_manage
+            )
+            TextButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier.semantics { stateDescription = storageStateDesc }
+            ) {
                 Text(
                     stringResource(
                         if (expanded) R.string.lw_hide else R.string.lw_manage

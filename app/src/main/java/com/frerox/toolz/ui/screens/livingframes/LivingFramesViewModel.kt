@@ -116,6 +116,10 @@ data class LivingFramesUiState(
     val cleaningStorage: Boolean = false,
     /** Last import failure, kept until dismissed or retried. */
     val importError: String? = null,
+    /** Work is enqueued but has not started running yet (quota/standby). */
+    val importWaiting: Boolean = false,
+    /** Waiting far too long: offer Restart instead of spinning forever. */
+    val importStaleWaiting: Boolean = false,
     val probingVideo: Boolean = false
 ) {
     val selected: LivingFrame? get() = frames.firstOrNull { it.id == selectedId } ?: frames.firstOrNull()
@@ -306,8 +310,20 @@ class LivingFramesViewModel @Inject constructor(
         onAccepted: () -> Unit = {}
     ): Boolean {
         if (activeImportWorkId != null || _ui.value.import != null) {
-            _messages.tryEmit(context.getString(R.string.lw_already_importing))
-            return false
+            // Escape hatch: a work stuck ENQUEUED past the stale threshold
+            // (expedited quota exhausted, zombie) must not lock out every
+            // future import forever. Cancel it and proceed with this one.
+            val enqueuedAt = savedStateHandle.get<Long>("lw_imp_enqueued_at") ?: 0L
+            val stale = _ui.value.importStaleWaiting ||
+                (enqueuedAt > 0L && System.currentTimeMillis() - enqueuedAt > STALE_WAITING_MS)
+            if (!stale || activeImportWorkId == null) {
+                _messages.tryEmit(context.getString(R.string.lw_already_importing))
+                return false
+            }
+            LivingFramesImportWorker.cancel(context)
+            activeImportWorkId = null
+            savedStateHandle["lw_active_import_id"] = null
+            _ui.update { it.copy(import = null, importWaiting = false, importStaleWaiting = false) }
         }
         if (!_ui.value.loaded) {
             _messages.tryEmit(context.getString(R.string.lw_library_loading))
@@ -337,6 +353,7 @@ class LivingFramesViewModel @Inject constructor(
         savedStateHandle["lw_imp_len"] = lengthMs
         savedStateHandle["lw_imp_fps"] = targetFps
         savedStateHandle["lw_imp_audio"] = includeAudio
+        savedStateHandle["lw_imp_enqueued_at"] = System.currentTimeMillis()
         // Indeterminate (null progress) until the worker reports its first
         // frame: a hard 0% reads as stuck.
         _ui.update {
@@ -367,6 +384,8 @@ class LivingFramesViewModel @Inject constructor(
                 context.getString(R.string.lw_import_oom)
             LivingFramesImportWorker.ERROR_SOURCE_GONE ->
                 context.getString(R.string.lw_import_source_gone)
+            LivingFramesImportWorker.ERROR_TIMEOUT ->
+                context.getString(R.string.lw_import_timed_out)
             else -> {
                 val msg = info.outputData.getString(LivingFramesImportWorker.KEY_ERROR)
                     ?.takeIf { it.isNotBlank() }
@@ -374,7 +393,10 @@ class LivingFramesViewModel @Inject constructor(
                 // looks like framework/native text collapses to the one
                 // clear sentence (the worker logs the raw cause).
                 val technical = msg == null || msg.length > 160 ||
-                    listOf("android.", "java.", "Codec", "Decoder", "Partial").any {
+                    listOf(
+                        "android.", "java.", "Codec", "Decoder", "Partial",
+                        "not completed", "This job"
+                    ).any {
                         msg.contains(it, ignoreCase = true)
                     }
                 if (technical) {
@@ -393,107 +415,163 @@ class LivingFramesViewModel @Inject constructor(
      * work); terminal outcomes are announced exactly once per work id.
      */
     private suspend fun observeImports() {
-        runCatching {
-            WorkManager.getInstance(context)
-                .getWorkInfosByTagFlow(LivingFramesImportWorker.TAG_IMPORT)
-                .collect { infos ->
-                    fun clearActive(idStr: String) {
-                        if (activeImportWorkId == idStr) activeImportWorkId = null
-                        if (savedStateHandle.get<String>("lw_active_import_id") == idStr) {
-                            savedStateHandle["lw_active_import_id"] = null
-                        }
-                    }
-                    val byId = infos.associateBy { it.id.toString() }
-                    val current = activeImportWorkId?.let { byId[it] }
-                        ?: infos.firstOrNull {
-                            it.state == WorkInfo.State.ENQUEUED ||
-                                it.state == WorkInfo.State.RUNNING ||
-                                it.state == WorkInfo.State.BLOCKED
-                        }
-                        ?: infos.firstOrNull {
-                            it.state.isFinished && it.id.toString() !in handledImportIds
-                        }
-                    if (current == null) {
-                        // Nothing tracked or running: forget a stale active
-                        // id (its WorkInfo was pruned or never existed).
-                        activeImportWorkId = null
-                        savedStateHandle["lw_active_import_id"] = null
-                        _ui.update { it.copy(import = null) }
-                        return@collect
-                    }
-                    val idStr = current.id.toString()
-                    when (current.state) {
-                        WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED -> {
-                            if (activeImportWorkId != idStr) {
-                                activeImportWorkId = idStr
-                                savedStateHandle["lw_active_import_id"] = idStr
-                                _ui.update { it.copy(importHidden = false, importError = null) }
-                            }
-                            val specLabel = savedStateHandle.get<Int>("lw_imp_label")
-                            val labelRes = if (idStr == activeImportWorkId && specLabel != null) {
-                                specLabel
-                            } else {
-                                R.string.lw_notification_title
-                            }
-                            val p = current.progress.getFloat(
-                                LivingFramesImportWorker.KEY_PROGRESS, -1f
-                            )
-                            _ui.update {
-                                it.copy(
-                                    import = ImportState(
-                                        context.getString(labelRes),
-                                        if (p < 0f) null else p.coerceIn(0f, 1f)
-                                    )
-                                )
+        // Resubscribe on any failure: a one-shot collect that dies leaves
+        // the optimistic UI frozen forever with the active id uncleared.
+        var emptySinceMs = 0L
+        var lastProgressId: String? = null
+        var lastProgressValue = 0f
+        while (true) {
+            try {
+                WorkManager.getInstance(context)
+                    .getWorkInfosForUniqueWorkFlow(LivingFramesImportWorker.UNIQUE_NAME)
+                    .collect { infos ->
+                        fun clearActive(idStr: String) {
+                            if (activeImportWorkId == idStr) activeImportWorkId = null
+                            if (savedStateHandle.get<String>("lw_active_import_id") == idStr) {
+                                savedStateHandle["lw_active_import_id"] = null
                             }
                         }
-                        WorkInfo.State.SUCCEEDED -> {
-                            clearActive(idStr)
-                            _ui.update { it.copy(import = null, importHidden = false) }
-                            if (markImportHandled(idStr)) {
-                                val frameId = current.outputData.getString(
-                                    LivingFramesImportWorker.KEY_FRAME_ID
-                                )
-                                val name = current.outputData.getString(
-                                    LivingFramesImportWorker.KEY_FRAME_NAME
-                                ).orEmpty()
-                                if (frameId != null) {
-                                    savedStateHandle["lw_selected_id"] = frameId
-                                    _ui.update { it.copy(selectedId = frameId) }
+                        val byId = infos.associateBy { it.id.toString() }
+                        val current = activeImportWorkId?.let { byId[it] }
+                            ?: infos.firstOrNull {
+                                it.state == WorkInfo.State.ENQUEUED ||
+                                    it.state == WorkInfo.State.RUNNING ||
+                                    it.state == WorkInfo.State.BLOCKED
+                            }
+                            ?: infos.firstOrNull {
+                                it.state.isFinished && it.id.toString() !in handledImportIds
+                            }
+                        if (current == null) {
+                            // Grace window: the enqueue insert may not be
+                            // visible yet on the first emissions. Only
+                            // forget the active id once the unique chain
+                            // has stayed empty for a while.
+                            val now = System.currentTimeMillis()
+                            if (emptySinceMs == 0L) emptySinceMs = now
+                            if (now - emptySinceMs > UNKNOWN_GRACE_MS) {
+                                activeImportWorkId = null
+                                savedStateHandle["lw_active_import_id"] = null
+                                _ui.update { it.copy(import = null, importWaiting = false, importStaleWaiting = false) }
+                            }
+                            return@collect
+                        }
+                        emptySinceMs = 0L
+                        val idStr = current.id.toString()
+                        when (current.state) {
+                            WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED -> {
+                                if (activeImportWorkId != idStr) {
+                                    activeImportWorkId = idStr
+                                    savedStateHandle["lw_active_import_id"] = idStr
+                                    lastProgressId = null
+                                    lastProgressValue = 0f
+                                    _ui.update { it.copy(importHidden = false, importError = null) }
                                 }
-                                val note = current.outputData.getString(
-                                    LivingFramesImportWorker.KEY_NOTE
+                                val waiting = current.state == WorkInfo.State.ENQUEUED
+                                val enqueuedAt = savedStateHandle.get<Long>("lw_imp_enqueued_at") ?: 0L
+                                val staleWaiting = waiting && enqueuedAt > 0L &&
+                                    System.currentTimeMillis() - enqueuedAt > STALE_WAITING_MS
+                                val specLabel = savedStateHandle.get<Int>("lw_imp_label")
+                                val labelRes = when {
+                                    waiting -> R.string.lw_import_waiting_start
+                                    idStr == activeImportWorkId && specLabel != null -> specLabel
+                                    else -> R.string.lw_notification_title
+                                }
+                                var p = current.progress.getFloat(
+                                    LivingFramesImportWorker.KEY_PROGRESS, -1f
                                 )
-                                _messages.emit(
-                                    note ?: context.getString(R.string.lw_import_ready, name)
-                                )
-                                refreshStorage()
+                                if (p >= 0f) {
+                                    // Monotonic per work id: a lower value
+                                    // (fallback pass restart) never moves
+                                    // the bar backwards.
+                                    if (lastProgressId == idStr && p < lastProgressValue) {
+                                        p = lastProgressValue
+                                    } else {
+                                        lastProgressId = idStr
+                                        lastProgressValue = p
+                                    }
+                                }
+                                _ui.update {
+                                    it.copy(
+                                        import = ImportState(
+                                            context.getString(labelRes),
+                                            if (p < 0f) null else p.coerceIn(0f, 1f)
+                                        ),
+                                        importWaiting = waiting,
+                                        importStaleWaiting = staleWaiting
+                                    )
+                                }
                             }
-                        }
-                        WorkInfo.State.FAILED -> {
-                            clearActive(idStr)
-                            _ui.update { it.copy(import = null, importHidden = false) }
-                            if (markImportHandled(idStr)) {
-                                _ui.update { it.copy(importError = mapImportError(current)) }
-                                refreshStorage()
+                            WorkInfo.State.SUCCEEDED -> {
+                                clearActive(idStr)
+                                _ui.update { it.copy(import = null, importHidden = false, importWaiting = false, importStaleWaiting = false) }
+                                if (markImportHandled(idStr)) {
+                                    runCatching { WorkManager.getInstance(context).pruneWork() }
+                                    val frameId = current.outputData.getString(
+                                        LivingFramesImportWorker.KEY_FRAME_ID
+                                    )
+                                    val name = current.outputData.getString(
+                                        LivingFramesImportWorker.KEY_FRAME_NAME
+                                    ).orEmpty()
+                                    if (frameId != null) {
+                                        savedStateHandle["lw_selected_id"] = frameId
+                                        _ui.update { it.copy(selectedId = frameId) }
+                                    }
+                                    val note = current.outputData.getString(
+                                        LivingFramesImportWorker.KEY_NOTE
+                                    )
+                                    _messages.emit(
+                                        note ?: context.getString(R.string.lw_import_ready, name)
+                                    )
+                                    refreshStorage()
+                                }
                             }
-                        }
-                        WorkInfo.State.CANCELLED -> {
-                            clearActive(idStr)
-                            _ui.update { it.copy(import = null, importHidden = false) }
-                            if (markImportHandled(idStr)) {
-                                _messages.tryEmit(context.getString(R.string.lw_import_cancelled))
+                            WorkInfo.State.FAILED -> {
+                                clearActive(idStr)
+                                _ui.update { it.copy(import = null, importHidden = false, importWaiting = false, importStaleWaiting = false) }
+                                if (markImportHandled(idStr)) {
+                                    runCatching { WorkManager.getInstance(context).pruneWork() }
+                                    _ui.update { it.copy(importError = mapImportError(current)) }
+                                    refreshStorage()
+                                }
+                            }
+                            WorkInfo.State.CANCELLED -> {
+                                clearActive(idStr)
+                                _ui.update { it.copy(import = null, importHidden = false, importWaiting = false, importStaleWaiting = false) }
+                                if (markImportHandled(idStr)) {
+                                    runCatching { WorkManager.getInstance(context).pruneWork() }
+                                    _messages.tryEmit(context.getString(R.string.lw_import_cancelled))
+                                }
                             }
                         }
                     }
-                }
-        }.onFailure { e ->
-            if (e is CancellationException) throw e
-            android.util.Log.w("LivingFramesVM", "Import observation stopped", e)
+                // Flow completed without error (should not happen): loop
+                // resubscribes rather than leaving the UI frozen.
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                android.util.Log.w("LivingFramesVM", "Import observation failed; resubscribing", t)
+                delay(1_000L)
+            }
         }
     }
 
     fun clearImportError() = _ui.update { it.copy(importError = null) }
+
+    /**
+     * Cancels the current (typically stale-waiting) import and re-enqueues
+     * the same persisted spec. The old work id is pre-marked handled so
+     * its CANCELLED state does not announce as a user cancellation.
+     */
+    fun restartImport() {
+        activeImportWorkId?.let { markImportHandled(it) }
+        LivingFramesImportWorker.cancel(context)
+        activeImportWorkId = null
+        savedStateHandle["lw_active_import_id"] = null
+        _ui.update {
+            it.copy(import = null, importWaiting = false, importStaleWaiting = false)
+        }
+        retryImport()
+    }
 
     fun retryImport() {
         if (activeImportWorkId != null || _ui.value.import != null) return
@@ -826,5 +904,11 @@ class LivingFramesViewModel @Inject constructor(
 
     private companion object {
         const val PREVIEW_CACHE_BUDGET_BYTES = 24L * 1024 * 1024
+
+        /** Enqueue-visibility grace before forgetting an unknown active id. */
+        const val UNKNOWN_GRACE_MS = 10_000L
+
+        /** ENQUEUED this long without starting counts as stale (restartable). */
+        const val STALE_WAITING_MS = 90_000L
     }
 }

@@ -78,6 +78,10 @@ object NotificationHelper {
     const val ID_MUSIC_DOWNLOAD_BASE = 9000
     const val ID_BACKUP_OPERATION = 10001
     const val ID_LIVING_FRAMES_IMPORT = 11001
+
+    /** Terminal import notification id: must differ from the foreground-service
+     * id, which WorkManager removes the moment doWork returns. */
+    const val ID_LIVING_FRAMES_IMPORT_DONE = 11002
     const val ID_NEWS_BASE = 8100
 
     // Non-overlapping download ID namespaces. Each band is 1000 wide so

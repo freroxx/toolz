@@ -43,6 +43,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -111,6 +112,9 @@ class LivingFramesImportWorker @AssistedInject constructor(
         }
     }
 
+    @Volatile private var lastProgressAtMs = 0L
+    @Volatile private var stallTimedOut = false
+
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val kind = inputData.getString(KEY_KIND) ?: return@withContext Result.failure()
         val quality = runCatching {
@@ -123,25 +127,34 @@ class LivingFramesImportWorker @AssistedInject constructor(
             )
         }
 
+        // Progress publishing and the stall watchdog live in their OWN
+        // scope: as children of this withContext they would be joined
+        // before doWork can return, so one missed cancel (or a wedged
+        // setForeground await) holds completion hostage forever. The
+        // finally below closes the channel and cancels the scope on
+        // EVERY exit path.
         val progressChannel = Channel<Float>(Channel.CONFLATED)
-        val progressJob = launch {
-            while (true) {
-                val p = withTimeoutOrNull(PROGRESS_POLL_MS) {
-                    progressChannel.receive()
-                } ?: run {
-                    // No frame landed recently (long decode stretch):
-                    // still observe notification-cancel promptly.
-                    if (LivingFramesImportCancellation.consume()) {
-                        throw CancellationException("Import cancelled")
-                    }
-                    currentCoroutineContext().ensureActive()
-                    continue
+        val progressScope = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + Dispatchers.IO
+        )
+        lastProgressAtMs = System.currentTimeMillis()
+        stallTimedOut = false
+        val progressJob = progressScope.launch {
+            loop@ while (true) {
+                val p = try {
+                    withTimeoutOrNull(PROGRESS_POLL_MS) { progressChannel.receive() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    if (progressChannel.isClosedForReceive) break@loop else continue@loop
                 }
-                if (LivingFramesImportCancellation.consume()) {
-                    throw CancellationException("Import cancelled")
+                if (p == null) {
+                    if (progressChannel.isClosedForReceive) break@loop else continue@loop
                 }
                 try {
                     setProgress(workDataOf(KEY_PROGRESS to p.coerceIn(0f, 1f)))
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (_: Exception) {
                 }
                 val pct = (p.coerceIn(0f, 1f) * 100).toInt()
@@ -173,40 +186,68 @@ class LivingFramesImportWorker @AssistedInject constructor(
                     } else {
                         setForeground(ForegroundInfo(NotificationHelper.ID_LIVING_FRAMES_IMPORT, n))
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (_: Exception) {
+                }
+            }
+        }
+        // Stall watchdog: no progress callback for STALL_MS (wedged native
+        // decode, dead provider, stuck encode permit) means this job will
+        // otherwise sit RUNNING forever, indistinguishable from working.
+        // Cancel the import cooperatively and report a timeout failure.
+        // The importer-side cancel flag is NOT consumed here: the
+        // importer's own progress callback is the single consumer, and
+        // WM cancelAllWorkByTag remains the hard stop.
+        val doWorkJob = currentCoroutineContext()[kotlinx.coroutines.Job]
+        val watchdogJob = progressScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(WATCHDOG_POLL_MS)
+                if (System.currentTimeMillis() - lastProgressAtMs > STALL_MS) {
+                    stallTimedOut = true
+                    Log.w(TAG, "Import stalled with no progress; timing out")
+                    doWorkJob?.cancel(CancellationException("Import stalled"))
+                    break
                 }
             }
         }
 
         try {
             val onProgress: (Float) -> Unit = { p ->
+                lastProgressAtMs = System.currentTimeMillis()
                 if (LivingFramesImportCancellation.consume()) {
                     throw CancellationException("Import cancelled")
                 }
                 progressChannel.trySend(p)
             }
-            val result = when (kind) {
-                KIND_GIF -> importer.importGif(uris.first(), quality, onProgress)
-                KIND_PHOTO -> importer.importPhoto(uris.first(), quality, onProgress)
-                KIND_SLIDESHOW -> importer.importSlideshow(uris, quality, onProgress)
-                KIND_VIDEO -> importer.importVideo(
-                    uri = uris.first(),
-                    startMs = inputData.getLong(KEY_START_MS, 0L),
-                    lengthMs = inputData.getLong(KEY_LENGTH_MS, 0L),
-                    quality = quality,
-                    targetFps = inputData.getInt(KEY_TARGET_FPS, 0),
-                    onProgress = onProgress,
-                    includeAudio = inputData.getBoolean(KEY_INCLUDE_AUDIO, true)
-                )
-                else -> return@withContext Result.failure()
-            }
-            progressJob.cancel()
+            // Hard overall deadline as backstop for cooperative-but-slow
+            // paths (e.g. a full retriever redo): better a clear timeout
+            // failure than a job that runs for half an hour.
+            val result = withTimeoutOrNull(OVERALL_DEADLINE_MS) {
+                when (kind) {
+                    KIND_GIF -> importer.importGif(uris.first(), quality, onProgress)
+                    KIND_PHOTO -> importer.importPhoto(uris.first(), quality, onProgress)
+                    KIND_SLIDESHOW -> importer.importSlideshow(uris, quality, onProgress)
+                    KIND_VIDEO -> importer.importVideo(
+                        uri = uris.first(),
+                        startMs = inputData.getLong(KEY_START_MS, 0L),
+                        lengthMs = inputData.getLong(KEY_LENGTH_MS, 0L),
+                        quality = quality,
+                        targetFps = inputData.getInt(KEY_TARGET_FPS, 0),
+                        onProgress = onProgress,
+                        includeAudio = inputData.getBoolean(KEY_INCLUDE_AUDIO, true)
+                    )
+                    else -> return@withTimeoutOrNull null
+                }
+            } ?: return@withContext timeoutFailure()
             // Only a successful import releases its URI staging file: a
             // failed job's file must survive so Retry can re-read it.
             cleanupUrisFile()
-            postTerminal(
-                applicationContext.getString(R.string.lw_import_ready, result.frame.name)
-            )
+            runCatching {
+                postTerminal(
+                    applicationContext.getString(R.string.lw_import_ready, result.frame.name)
+                )
+            }
             Result.success(
                 workDataOf(
                     KEY_FRAME_ID to result.frame.id,
@@ -215,28 +256,46 @@ class LivingFramesImportWorker @AssistedInject constructor(
                 )
             )
         } catch (e: CancellationException) {
-            progressJob.cancel()
-            throw e
+            if (stallTimedOut) {
+                timeoutFailure()
+            } else {
+                throw e
+            }
         } catch (e: OutOfMemoryError) {
-            progressJob.cancel()
             Log.w(TAG, "Import ran out of memory", e)
-            postTerminal(applicationContext.getString(R.string.lw_import_oom))
+            runCatching { postTerminal(applicationContext.getString(R.string.lw_import_oom)) }
             Result.failure(workDataOf(KEY_ERROR to "", KEY_ERROR_KIND to ERROR_OOM))
         } catch (t: Throwable) {
-            progressJob.cancel()
             val kindName = if (t is SecurityException) ERROR_SOURCE_GONE else ERROR_GENERIC
             Log.w(TAG, "Import failed", t)
-            postTerminal(
-                if (kindName == ERROR_SOURCE_GONE) {
-                    applicationContext.getString(R.string.lw_import_source_gone)
-                } else {
-                    applicationContext.getString(R.string.lw_import_failed_detail)
-                }
-            )
+            val detail = t.message?.take(200).orEmpty()
+            runCatching {
+                postTerminal(
+                    (if (kindName == ERROR_SOURCE_GONE) {
+                        applicationContext.getString(R.string.lw_import_source_gone)
+                    } else {
+                        applicationContext.getString(R.string.lw_import_failed_detail)
+                    }) + if (detail.isNotBlank()) "\n$detail" else ""
+                )
+            }
             Result.failure(
                 workDataOf(KEY_ERROR to (t.message.orEmpty()), KEY_ERROR_KIND to kindName)
             )
+        } finally {
+            progressChannel.close()
+            progressJob.cancel()
+            watchdogJob.cancel()
+            progressScope.cancel()
         }
+    }
+
+    private fun timeoutFailure(): Result {
+        runCatching {
+            postTerminal(applicationContext.getString(R.string.lw_import_timed_out))
+        }
+        return Result.failure(
+            workDataOf(KEY_ERROR to "timeout", KEY_ERROR_KIND to ERROR_TIMEOUT)
+        )
     }
 
     private fun label(): String {
@@ -277,7 +336,7 @@ class LivingFramesImportWorker @AssistedInject constructor(
                 .setContentIntent(LivingFramesImportNotifications.contentIntent(applicationContext))
                 .build()
             (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-                .notify(NotificationHelper.ID_LIVING_FRAMES_IMPORT, notification)
+                .notify(NotificationHelper.ID_LIVING_FRAMES_IMPORT_DONE, notification)
         } catch (_: Exception) {
         }
     }
@@ -286,7 +345,13 @@ class LivingFramesImportWorker @AssistedInject constructor(
         private const val TAG = "LivingFramesImport"
 
         const val TAG_IMPORT = "living_frames_import"
-        const val UNIQUE_PREFIX = "living_frames_import_"
+
+        /**
+         * Single fixed unique-work name: the UI observes exactly this chain
+         * via getWorkInfosForUniqueWorkFlow. Timestamped names accumulated
+         * zombie ENQUEUED works that the observer re-adopted forever.
+         */
+        const val UNIQUE_NAME = "living_frames_import_unique"
 
         const val KIND_GIF = "gif"
         const val KIND_VIDEO = "video"
@@ -313,8 +378,16 @@ class LivingFramesImportWorker @AssistedInject constructor(
         const val ERROR_GENERIC = "generic"
         const val ERROR_OOM = "oom"
         const val ERROR_SOURCE_GONE = "source_gone"
+        const val ERROR_TIMEOUT = "timeout"
 
         private const val PROGRESS_POLL_MS = 2_000L
+
+        /** No progress callback for this long = wedged decode, not slow decode. */
+        private const val STALL_MS = 90_000L
+        private const val WATCHDOG_POLL_MS = 15_000L
+
+        /** Hard cap for one import attempt (codec + fallback + encode). */
+        private const val OVERALL_DEADLINE_MS = 10 * 60_000L
 
         /** URI lists longer than this go to a staging file (Data cap is 10 KB). */
         private const val MAX_INLINE_URIS_CHARS = 8_000
@@ -375,7 +448,7 @@ class LivingFramesImportWorker @AssistedInject constructor(
                     .addTag(TAG_IMPORT)
                     .build()
                 WorkManager.getInstance(context).enqueueUniqueWork(
-                    UNIQUE_PREFIX + System.currentTimeMillis(),
+                    UNIQUE_NAME,
                     ExistingWorkPolicy.REPLACE,
                     request
                 )

@@ -84,11 +84,14 @@ object LivingFramesWidgetHelper {
     const val EXTRA_AUDIO_START_INDEX = "living_frame_audio_start_index"
     private const val TAG = "LivingFramesWidget"
 
+    /** See displayFps in push(): host flippers cannot hold sub-vsync cadence. */
+    const val MAX_WIDGET_FLIP_FPS = 30
+
     /**
      * Bump when rendering changes in a way that invalidates already-pushed
      * RemoteViews. The hourly watchdog re-renders older widgets once.
      */
-    const val RENDER_VERSION = 7
+    const val RENDER_VERSION = 8
 
     /**
      * Last-resort static floor for launchers that reject collection widgets.
@@ -470,8 +473,18 @@ object LivingFramesWidgetHelper {
         val animated = frame.isAnimated
         // Must match LivingFramesRemoteViewsService: the sequence is resampled
         // for this exact flipper rate, and the layout below is chosen from it.
+        //
+        // Widget flips are capped at 30 fps: a 17 ms flipInterval is at/below
+        // one vsync period, and the launcher's flipper (post-delayed handler
+        // + a full bitmap swap per flip through RemoteViews) cannot hold
+        // that cadence — flips coalesce irregularly, which reads as stutter
+        // that gets WORSE the higher the requested fps. At 33 ms the host
+        // keeps up on essentially every device; resampling preserves loop
+        // duration, so 60 fps sources simply show every other frame evenly.
+        // The in-app preview is a canvas, not a flipper, and still shows
+        // the full rate.
         val displayFps = if (animated) {
-            LivingFrameEngine.playbackFps(frame)
+            minOf(LivingFrameEngine.playbackFps(frame), MAX_WIDGET_FLIP_FPS)
         } else {
             LivingFrameFps.snap(frame.fps)
         }
@@ -551,7 +564,8 @@ object LivingFramesWidgetHelper {
                     loopMode = frame.loopMode,
                     transition = frame.loopTransition,
                     minScale = minScale,
-                    sourceMilli = LivingFrameEngine.sourceRateMilli(frame)
+                    sourceMilli = LivingFrameEngine.sourceRateMilli(frame),
+                    smoothCadence = !audioAvailable
                 ) ?: return false
                 // The planner may trade fps for sharpness. The children and
                 // the flipper layout must use the rate it actually chose, or
@@ -849,7 +863,8 @@ object LivingFramesWidgetHelper {
                 budgetBytes = budget,
                 loopMode = frame.loopMode,
                 transition = frame.loopTransition,
-                sourceMilli = LivingFrameEngine.sourceRateMilli(frame)
+                sourceMilli = LivingFrameEngine.sourceRateMilli(frame),
+                smoothCadence = !(frame.hasAudio && frame.loopMode == LivingFrameLoopMode.LOOP)
             ) ?: LivingFrameEngine.planStill(outW, outH, opaque, budget)
             val densityX = LivingFrameEngine.densityScale(density, plan.outW, w)
             val densityY = LivingFrameEngine.densityScale(density, plan.outH, h)
@@ -1288,13 +1303,27 @@ object LivingFramesWidgetHelper {
             get() = !streamed && (scalePct in 1..99 || step > 1 || rgb565)
     }
 
-    fun settingsHash(frame: LivingFrame): String = listOf(
-        frame.frameCount, frame.width, frame.height, frame.fps, frame.speed,
-        frame.resolutionPercent, frame.cornerRadiusDp, frame.fit,
-        frame.opacity.toBits(), frame.loopMode, frame.loopTransition,
-        frame.tapAction, frame.tapTargetRoute, frame.shuffle,
-        frame.slideshowIntervalMin, frame.showCaption, frame.name
-    ).hashCode().toString()
+    fun settingsHash(frame: LivingFrame): String {
+        // Stable across processes: enums by NAME (Enum.hashCode() is an
+        // identity hash that changes after process death, which made the
+        // watchdog re-render every widget hourly), and a content CRC over
+        // the joined fields instead of List.hashCode(). Rate fields that
+        // drive the flip interval (capturedFps/Milli) and createdAt (the
+        // slideshow seed) are included — their absence let a stale flip
+        // interval survive migration reconciliation unnoticed.
+        val joined = listOf(
+            frame.frameCount, frame.width, frame.height, frame.fps, frame.speed,
+            frame.resolutionPercent, frame.cornerRadiusDp, frame.fit.name,
+            frame.opacity.toBits(), frame.loopMode.name, frame.loopTransition.name,
+            frame.tapAction.name, frame.tapTargetRoute, frame.shuffle,
+            frame.slideshowIntervalMin, frame.showCaption, frame.name,
+            frame.capturedFps, frame.capturedFpsMilli, frame.createdAt,
+            frame.hasAudio
+        ).joinToString("|")
+        val crc = java.util.zip.CRC32()
+        crc.update(joined.toByteArray(Charsets.UTF_8))
+        return crc.value.toString()
+    }
 
     private fun infoPrefs(context: Context) =
         context.getSharedPreferences("living_frames_widget_info", Context.MODE_PRIVATE)

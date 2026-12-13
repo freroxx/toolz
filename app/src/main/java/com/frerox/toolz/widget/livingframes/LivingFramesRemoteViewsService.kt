@@ -112,6 +112,9 @@ private class Session(
     val changed = lock.newCondition()
     val cache = HashMap<LivingFrameEngine.DisplayStep, Bitmap>()
     val pending = HashSet<LivingFrameEngine.DisplayStep>()
+
+    /** Steps whose decode/render failed this session: never retry per loop. */
+    val failedSteps = HashSet<LivingFrameEngine.DisplayStep>()
     val cursor = AtomicInteger(0)
     val active = AtomicInteger(0)
 
@@ -306,6 +309,21 @@ private class LivingFramesFactory(
 
         val density = context.resources.displayMetrics.density
         cornerDp = current.cornerRadiusDp
+        // Reuse the live session when nothing that shapes decoding changed:
+        // a fresh Session per onDataSetChanged threw away the whole RAM
+        // cache and invalidated every host-loaded view, so any re-push of
+        // an unchanged widget (watchdog, resize settle, settings round
+        // trip) cold-restarted playback from frame 0 with a stutter burst.
+        session?.let { cur ->
+            if (cur.frame.id == current.id &&
+                cur.steps.contentEquals(steps) &&
+                cur.outW == outW && cur.outH == outH &&
+                cur.rgb565 == rgb565 && cur.proxyDir == proxyDir
+            ) {
+                schedule(cur)
+                return
+            }
+        }
         val s = Session(
             id = sessionIds.incrementAndGet(),
             frame = current,
@@ -324,6 +342,9 @@ private class LivingFramesFactory(
         val old = session
         session = s
         old?.release()
+        // A miss in the new session must not resurrect the previous
+        // session's last frame (different steps/size/speed).
+        if (old == null || !old.steps.contentEquals(steps)) last = null
 
         // The loading view and the first child should be ready before the
         // host asks, then the workers run ahead of the playhead.
@@ -347,7 +368,12 @@ private class LivingFramesFactory(
         s.cursor.set(pos)
         // Start the workers before we spend time on an inline decode.
         schedule(s)
-        val fresh = obtain(s, s.steps[pos], MISS_WAIT_MS, allowInline = last == null)
+        // Never block the host's loader thread when we have a frame to
+        // show: at 30 fps a 100 ms wait is three whole flip intervals, and
+        // serial waits compound into visible hitch far worse than showing
+        // the previous frame for one tick. Wait only with nothing to show.
+        val waitMs = if (last == null) MISS_WAIT_MS else 0L
+        val fresh = obtain(s, s.steps[pos], waitMs, allowInline = last == null)
         if (fresh == null) s.stats.stale.incrementAndGet()
         val bitmap = fresh ?: last
         if (bitmap != null) last = bitmap
@@ -370,6 +396,7 @@ private class LivingFramesFactory(
                 s.stats.hit.incrementAndGet()
                 return it
             }
+            if (step in s.failedSteps) return null
             if (step in s.pending) {
                 s.stats.waited.incrementAndGet()
                 var nanos = TimeUnit.MILLISECONDS.toNanos(waitMs)
@@ -391,6 +418,19 @@ private class LivingFramesFactory(
 
     /** Decode + render + store. The caller must own `pending[step]`. */
     private fun complete(s: Session, step: LivingFrameEngine.DisplayStep): Bitmap? {
+        // Abandon work the playhead has already passed: under lag the
+        // workers otherwise burn their whole budget producing frames the
+        // host stale-skipped, while frames ahead stay undecoded. A step
+        // whose next need is more than half a lap (and beyond the prefetch
+        // window) away will be reclaimed when it approaches again. This is
+        // NOT a failure: no negative-cache entry.
+        if (s.distance(step) > maxOf(s.ahead, s.steps.size / 2)) {
+            s.lock.withLock {
+                s.pending.remove(step)
+                s.changed.signalAll()
+            }
+            return null
+        }
         var bitmap: Bitmap? = null
         val startedAt = SystemClock.elapsedRealtimeNanos()
         try {
@@ -406,7 +446,13 @@ private class LivingFramesFactory(
             Log.w(TAG, "Couldn't render a Living Widget frame", t)
         } finally {
             s.lock.withLock {
-                if (bitmap != null) store(s, step, bitmap)
+                if (bitmap != null) {
+                    store(s, step, bitmap)
+                } else {
+                    // Remember the failure for this session: a corrupt frame
+                    // otherwise re-decodes (and re-logs) on every loop pass.
+                    s.failedSteps.add(step)
+                }
                 s.pending.remove(step)
                 s.changed.signalAll()
             }
@@ -593,7 +639,7 @@ private class LivingFramesFactory(
         s.lock.withLock {
             for (offset in 0..s.ahead) {
                 val step = s.steps[(c + offset) % n]
-                if (!s.cache.containsKey(step) && s.pending.add(step)) {
+                if (!s.cache.containsKey(step) && step !in s.failedSteps && s.pending.add(step)) {
                     return step
                 }
             }
