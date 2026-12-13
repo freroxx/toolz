@@ -512,11 +512,21 @@ fun WebViewScreen(
     // could save another tab's pixels under the wrong id). The reliable
     // capture point is onPageFinished while the page is visible; the
     // switch-away capture runs before the load below replaces the content.
-    fun captureTabPreview(wv: WebView, tabId: String, isPrivateTab: Boolean, allowWindowCopy: Boolean = true) {
-        if (isPrivateTab) return
+    fun captureTabPreview(
+        wv: WebView,
+        tabId: String,
+        isPrivateTab: Boolean,
+        allowWindowCopy: Boolean = true,
+        onDone: (() -> Unit)? = null,
+    ) {
+        val doneOnce = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun finish() {
+            if (onDone != null && doneOnce.compareAndSet(false, true)) onDone.invoke()
+        }
+        if (isPrivateTab) { finish(); return }
         val w = wv.width
         val h = wv.height
-        if (w < 1 || h < 1) return
+        if (w < 1 || h < 1) { finish(); return }
         // Crop the bottom strip so the floating pill does not appear in the thumbnail.
         val cropH = (h - (76f * wv.resources.displayMetrics.density).toInt()).coerceIn(h / 2, h)
         val thumbW = 360
@@ -526,13 +536,15 @@ fun WebViewScreen(
             if (scaled !== source) source.recycle()
             viewModel.saveTabPreview(tabId, scaled)
         }
-        // A capture is only useful if it contains the page. Sample a coarse
-        // grid: a flat single-colour result must not overwrite a good preview.
+        // A capture is only useful if it contains the page. Sample a dense
+        // grid: a flat single-colour result must not overwrite a good
+        // preview, and sparse dark pages must not read as flat when the
+        // sample points miss their text/thumbnails.
         fun looksBlank(bmp: Bitmap): Boolean {
             if (bmp.width < 4 || bmp.height < 4) return true
             val seen = HashSet<Int>()
-            val stepX = (bmp.width / 5).coerceAtLeast(1)
-            val stepY = (bmp.height / 5).coerceAtLeast(1)
+            val stepX = (bmp.width / 10).coerceAtLeast(1)
+            val stepY = (bmp.height / 10).coerceAtLeast(1)
             var x = 0
             while (x < bmp.width) {
                 var y = 0
@@ -567,12 +579,13 @@ fun WebViewScreen(
                 } catch (_: Exception) { null }
                 runCatching { wv.setLayerType(android.view.View.LAYER_TYPE_NONE, null) }
                 if (bmp == null || looksBlank(bmp)) bmp?.recycle() else saveScaled(bmp)
+                finish()
             }
         }
         // Switch-away capture must stay synchronous (the load below replaces
         // the content next frame) and must not PixelCopy: by callback time
         // the tabs grid covers this rect and would capture itself.
-        if (!allowWindowCopy) { softwareDrawNow(); return }
+        if (!allowWindowCopy) { softwareDrawNow(); finish(); return }
         // Window PixelCopy first while the page is visible: it reads the
         // composited frame, unlike View.draw on a hardware-accelerated
         // WebView. The AndroidView context is a themed wrapper, so unwrap
@@ -595,8 +608,9 @@ fun WebViewScreen(
             android.view.PixelCopy.request(
                 window, srcRect, full,
                 { result ->
-                    if (result == android.view.PixelCopy.SUCCESS && !looksBlank(full)) saveScaled(full)
-                    else { full.recycle(); softwareDrawDeferred() }
+                    if (result == android.view.PixelCopy.SUCCESS && !looksBlank(full)) {
+                        saveScaled(full); finish()
+                    } else { full.recycle(); softwareDrawDeferred() }
                 },
                 android.os.Handler(android.os.Looper.getMainLooper()),
             )
@@ -637,6 +651,13 @@ fun WebViewScreen(
             if (restored) {
                 currentUrl = attachedWebView.url ?: tab.url
                 pageTitle = attachedWebView.title.orEmpty()
+                // Restored tabs fire no onPageFinished, so schedule the same
+                // visible-page capture the load path gets from its callback.
+                if (!tab.isPrivate && !currentSearchSandboxActive) {
+                    attachedWebView.postDelayed({
+                        captureTabPreview(attachedWebView, tab.id, false)
+                    }, 350L)
+                }
             } else if (oldTabId != tab.id) {
                 // Load unconditionally on an actual tab switch: a URL equality check
                 // silently skipped loading when two tabs shared the same URL (e.g. the
@@ -1461,10 +1482,23 @@ fun WebViewScreen(
                         onTabs = {
                             val wv = webView
                             val id = renderedTabId
-                            if (wv != null && id != null) {
-                                captureTabPreview(wv, id, tabs.find { it.id == id }?.isPrivate == true)
+                            val navigated = java.util.concurrent.atomic.AtomicBoolean(false)
+                            val go = {
+                                if (navigated.compareAndSet(false, true)) onManageTabs()
                             }
-                            onManageTabs()
+                            if (wv != null && id != null) {
+                                // Navigate only after the capture lands: an
+                                // async window copy issued then navigation
+                                // would capture the tabs grid covering this
+                                // rect. The 400ms guard navigates anyway if
+                                // the callback never fires.
+                                captureTabPreview(
+                                    wv, id,
+                                    tabs.find { it.id == id }?.isPrivate == true,
+                                    onDone = go,
+                                )
+                                wv.postDelayed({ go() }, 400L)
+                            } else go()
                         },
                         onMenu = { optionsScrollToSite = false; showOptionsSheet = true },
                         onStop = { webView?.stopLoading() },
