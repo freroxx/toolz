@@ -189,7 +189,10 @@ class WebSearchRepository @Inject constructor(
         offset: Int = 0,
         category: SearchCategory = SearchCategory.ALL,
     ): List<SearchResult> = withContext(Dispatchers.IO) {
-        val adBlockEnabled = settingsRepository.searchAdBlockEnabled.first()
+        // Ad blocking applies to the WebView only. Filtering search results
+        // through AdBlockList dropped legitimate hits (broad path patterns
+        // matched real result URLs), skewing META output.
+        val adBlockEnabled = false
         val safeSearch = settingsRepository.searchSafeSearch.first()
         val engine = EngineId.fromString(settingsRepository.searchEngine.first())
         val encodedQuery = URLEncoder.encode(query, StandardCharsets.UTF_8.name())
@@ -261,7 +264,8 @@ class WebSearchRepository @Inject constructor(
     }
 
     private suspend fun computeAiSearch(query: String, cap: Int): AiSearchOutcome {
-        val adBlockEnabled = try { settingsRepository.searchAdBlockEnabled.first() } catch (_: Exception) { true }
+        // Same rule as search(): no ad-block filtering on search results.
+        val adBlockEnabled = false
         val safeSearch = try { settingsRepository.searchSafeSearch.first() } catch (_: Exception) { true }
         val encodedQuery = URLEncoder.encode(query, StandardCharsets.UTF_8.name())
         val attempts = coroutineScope {
