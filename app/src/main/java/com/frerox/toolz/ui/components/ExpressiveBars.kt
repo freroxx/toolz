@@ -64,60 +64,38 @@ fun ExpressiveTopAppBar(
     largeFlexible: Boolean = false,
     titleHorizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
 ) {
-    val liquidGlass = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
-    val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
+    // No liquid glass on the top app bar, by design: it is a full-width,
+    // always-on surface that re-records its backdrop layer on every scroll
+    // frame, and the refraction band smears scrolling content under the
+    // title. The bar stays standard M3 (transparent at rest, solid scrolled
+    // container) while glass remains on the floating/interactive elements
+    // where it reads as an accent instead of a page-wide frost.
     val performanceMode = LocalPerformanceMode.current
     val collapsedFraction = scrollBehavior?.state?.collapsedFraction?.coerceIn(0f, 1f) ?: 0f
     val overlappedFraction = scrollBehavior?.state?.overlappedFraction?.coerceIn(0f, 1f) ?: 0f
     val scrollIntensity = maxOf(collapsedFraction, overlappedFraction)
 
-    val effectiveColors = if (liquidGlass) {
-        colors.copy(
-            containerColor = Color.Transparent,
-            scrolledContainerColor = Color.Transparent,
-        )
-    } else colors
-
-    val glassModifier = if (liquidGlass && backdrop != null) {
-        val barTint = MaterialTheme.colorScheme.surface.copy(
-            alpha = 0.18f + 0.24f * scrollIntensity,
-        )
-        modifier.liquidGlassEffect(
-            backdrop = backdrop,
-            shape = RoundedCornerShape(0.dp),
-            tint = barTint,
-            refractionFactor = 0.55f,
-            shadowRadius = 0.dp,
-            innerGlow = false,
-        )
-    } else if (liquidGlass) {
-        val barTint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-            alpha = 0.52f + 0.26f * scrollIntensity,
-        )
-        modifier.background(barTint)
-    } else {
-        modifier
-    }
-
     if (largeFlexible) {
         Box(modifier = Modifier.fillMaxWidth()) {
             LargeFlexibleTopAppBar(
                 title = title,
-                modifier = glassModifier,
+                modifier = modifier,
                 subtitle = if (LocalShowTopAppBarDescriptions.current) subtitle else null,
                 navigationIcon = navigationIcon,
                 actions = actions,
                 titleHorizontalAlignment = titleHorizontalAlignment,
-                colors = effectiveColors,
+                colors = colors,
                 scrollBehavior = scrollBehavior,
             )
-            if (liquidGlass && scrollIntensity > 0.02f) {
+            if (scrollIntensity > 0.02f) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .height(0.5.dp)
-                        .background(Color.White.copy(alpha = 0.16f * scrollIntensity)),
+                        .background(
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f * scrollIntensity),
+                        ),
                 )
             }
         }
@@ -153,35 +131,32 @@ fun ExpressiveTopAppBar(
     Box(modifier = Modifier.fillMaxWidth()) {
         if (titleHorizontalAlignment == Alignment.CenterHorizontally) {
             CenterAlignedTopAppBar(
-                modifier = glassModifier,
+                modifier = modifier,
                 title = titleContent,
                 navigationIcon = navigationIcon,
                 actions = actions,
-                colors = effectiveColors,
+                colors = colors,
                 scrollBehavior = scrollBehavior,
             )
         } else {
             TopAppBar(
-                modifier = glassModifier,
+                modifier = modifier,
                 title = titleContent,
                 navigationIcon = navigationIcon,
                 actions = actions,
-                colors = effectiveColors,
+                colors = colors,
                 scrollBehavior = scrollBehavior,
             )
         }
         if (scrollIntensity > 0.02f) {
-            val hairlineColor = if (liquidGlass) {
-                Color.White.copy(alpha = 0.16f * scrollIntensity)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f * scrollIntensity)
-            }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(0.5.dp)
-                    .background(hairlineColor),
+                    .background(
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f * scrollIntensity),
+                    ),
             )
         }
     }

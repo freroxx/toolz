@@ -72,6 +72,8 @@ fun AppSkinThemeSection(viewModel: SettingsViewModel) {
                         },
                         backdrop = backdrop,
                         tint = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f).height(48.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {

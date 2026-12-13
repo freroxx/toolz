@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -28,6 +27,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastFirstOrNull
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassGravityAngle
 import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
@@ -55,6 +56,24 @@ import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 import kotlin.math.abs
 
+/**
+ * Liquid glass slider.
+ *
+ * Gesture model (the part that used to be buggy):
+ * - Direction lock: a drag only claims the gesture after crossing touch
+ *   slop horizontally. A vertical start is left unconsumed so a parent
+ *   scroll container wins, exactly like a standard slider in a list.
+ * - Grabbing the thumb drags *relatively* (value follows finger travel from
+ *   the grab point), so the thumb never jumps away from the finger.
+ * - Grabbing the track jumps to the finger (absolute), like M3 Slider.
+ * - A tap only counts on a clean, unconsumed up with sub-slop movement. The
+ *   old code treated a parent-consumed up as a tap, so scrolling a list that
+ *   started on a slider randomly changed its value.
+ * - Drag state is the value itself (not a signed fraction), so LTR/RTL,
+ *   semantics `setProgress`, and the visual fraction all derive from one
+ *   number and cannot disagree. Accessibility `setProgress` no longer
+ *   leaves a stale drag fraction overriding the external value.
+ */
 @Composable
 fun LiquidSlider(
     value: () -> Float,
@@ -67,7 +86,7 @@ fun LiquidSlider(
     onValueChangeFinished: (() -> Unit)? = null
 ) {
     val isDark = LocalIsDarkTheme.current
-    val performanceMode = LocalPerformanceMode.current
+    val performanceMode = LocalPerformanceMode.current || LocalLiquidGlassConfig.current.performanceMode
     val reducedMotion = rememberReducedMotionEnabled()
     val gravityAngle = if (performanceMode) 135f else LocalLiquidGlassGravityAngle.current
     val haptic = rememberToolzHapticFeedback()
@@ -75,14 +94,18 @@ fun LiquidSlider(
     val accentColor = MaterialTheme.colorScheme.primary
     val trackColor = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.12f)
 
+    val currentValue by rememberUpdatedState(value)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
+    val currentRange by rememberUpdatedState(valueRange)
+    val currentEnabled by rememberUpdatedState(enabled)
 
     val density = LocalDensity.current
     val thumbWidthDp = 36.dp
     val thumbHeightDp = 24.dp
-    val thumbWidthPx = with(density) { thumbWidthDp.toPx() }
+    val thumbWidthPx = remember(density) { with(density) { thumbWidthDp.toPx() } }
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val currentIsLtr by rememberUpdatedState(isLtr)
 
     BoxWithConstraints(
         modifier = modifier
@@ -95,13 +118,14 @@ fun LiquidSlider(
         val range = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
 
         var isDragging by remember { mutableStateOf(false) }
-        var dragFraction by remember { mutableFloatStateOf(-1f) }
+        var isDown by remember { mutableStateOf(false) }
+        var dragValue by remember { mutableStateOf<Float?>(null) }
 
-        val externalFraction = ((value() - valueRange.start) / range).coerceIn(0f, 1f)
-        val activeFraction = (if (dragFraction >= 0f) dragFraction else externalFraction).coerceIn(0f, 1f)
+        val activeValue = dragValue ?: value()
+        val activeFraction = ((activeValue - valueRange.start) / range).coerceIn(0f, 1f)
 
         val thumbScale by animateFloatAsState(
-            targetValue = if (isDragging && !performanceMode && !reducedMotion) 1.12f else 1f,
+            targetValue = if ((isDragging || isDown) && !performanceMode && !reducedMotion) 1.28f else 1f,
             animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
             label = "LiquidSliderThumbScale",
         )
@@ -147,13 +171,6 @@ fun LiquidSlider(
             }
         }
 
-        fun xToValue(x: Float): Pair<Float, Float> {
-            val rawFrac = ((x - thumbWidthPx / 2f) / usableWidthPx).coerceIn(0f, 1f)
-            val directed = if (isLtr) rawFrac else 1f - rawFrac
-            val v = (valueRange.start + directed * range).coerceIn(valueRange)
-            return rawFrac to v
-        }
-
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -167,8 +184,7 @@ fun LiquidSlider(
                     setProgress { newFraction ->
                         if (enabled) {
                             val frac = newFraction.coerceIn(0f, 1f)
-                            dragFraction = if (isLtr) frac else 1f - frac
-                            currentOnValueChange(valueRange.start + frac * range)
+                            currentOnValueChange(currentRange.start + frac * (currentRange.endInclusive - currentRange.start))
                             currentOnValueChangeFinished?.invoke()
                             true
                         } else {
@@ -177,62 +193,131 @@ fun LiquidSlider(
                     }
                 }
                 .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
-                .then(if (enabled) Modifier.pointerInput(usableWidthPx, thumbWidthPx, range, valueRange, isLtr) {
+                .then(if (enabled) Modifier.pointerInput(Unit) {
                     val touchSlop = viewConfiguration.touchSlop
+
+                    // Helpers live inside the gesture block and read updated
+                    // state, so they can never go stale while pointerInput(Unit)
+                    // keeps this block alive across recompositions.
+                    fun valueAtX(x: Float, widthPx: Float): Float {
+                        val usable = (widthPx - thumbWidthPx).coerceAtLeast(1f)
+                        val visualFraction = ((x - thumbWidthPx / 2f) / usable).coerceIn(0f, 1f)
+                        val fraction = if (currentIsLtr) visualFraction else 1f - visualFraction
+                        val r = currentRange
+                        return (r.start + fraction * (r.endInclusive - r.start)).coerceIn(r)
+                    }
+
+                    fun thumbCenterXAt(fraction: Float, widthPx: Float): Float {
+                        val usable = (widthPx - thumbWidthPx).coerceAtLeast(1f)
+                        val left = if (currentIsLtr) usable * fraction else usable * (1f - fraction)
+                        return left + thumbWidthPx / 2f
+                    }
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val startPos = down.position
+                        isDown = true
                         var lockedHorizontal = false
                         var moved = false
+                        var tapped = false
+                        var absoluteMode = false
+                        var lockX = startPos.x
+                        var lockValue = currentValue()
+                        var lastTickBucket = -1
+
+                        fun tickIfCrossed(newValue: Float) {
+                            val frac = ((newValue - currentRange.start) /
+                                (currentRange.endInclusive - currentRange.start).coerceAtLeast(0.0001f))
+                                .coerceIn(0f, 1f)
+                            val bucket = (frac * 24f).toInt()
+                            if (bucket != lastTickBucket) {
+                                lastTickBucket = bucket
+                                haptic.tick()
+                            }
+                        }
 
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.fastFirstOrNull { it.id == down.id }
                             if (change == null || change.changedToUpIgnoreConsumed()) {
-                                if (!moved && change != null) {
-                                    // Clean tap on track: jump to tapped position
-                                    val (frac, targetVal) = xToValue(change.position.x)
-                                    dragFraction = frac
-                                    haptic.tick()
-                                    currentOnValueChange(targetVal)
+                                val cleanUp = change != null && change.changedToUp()
+                                if (cleanUp && !lockedHorizontal && !moved) {
+                                    val travelled = abs(change.position.x - startPos.x) +
+                                        abs(change.position.y - startPos.y)
+                                    if (travelled < touchSlop) {
+                                        // Clean tap: jump to the tapped position.
+                                        val target = valueAtX(change.position.x, size.width.toFloat())
+                                        dragValue = target
+                                        tapped = true
+                                        haptic.tick()
+                                        currentOnValueChange(target)
+                                    }
+                                }
+                                if (lockedHorizontal || tapped) {
+                                    currentOnValueChangeFinished?.invoke()
                                 }
                                 break
                             }
 
                             val dx = change.position.x - startPos.x
                             val dy = change.position.y - startPos.y
-                            if (!lockedHorizontal && !moved) {
+                            if (!lockedHorizontal) {
                                 if (abs(dx) > touchSlop && abs(dx) >= abs(dy)) {
                                     lockedHorizontal = true
                                     isDragging = true
+                                    // Thumb grab: drag relative to the value at
+                                    // lock, so the thumb stays under the finger.
+                                    // Track grab: jump to the finger first.
+                                    val center = thumbCenterXAt(
+                                        ((currentValue() - currentRange.start) /
+                                            (currentRange.endInclusive - currentRange.start).coerceAtLeast(0.0001f))
+                                            .coerceIn(0f, 1f),
+                                        size.width.toFloat(),
+                                    )
+                                    absoluteMode = abs(startPos.x - center) > thumbWidthPx * 0.75f
+                                    lockX = change.position.x
+                                    lockValue = currentValue()
+                                    if (absoluteMode) {
+                                        lockValue = valueAtX(change.position.x, size.width.toFloat())
+                                        dragValue = lockValue
+                                        currentOnValueChange(lockValue)
+                                    }
                                     haptic.tick()
+                                    lastTickBucket = -1
                                 } else if (abs(dy) > touchSlop && abs(dy) > abs(dx)) {
-                                    // Vertical scroll won; release gesture cleanly
+                                    // Vertical scroll won; release cleanly and
+                                    // leave every event unconsumed for the parent.
                                     break
                                 }
                             }
 
-                            if (lockedHorizontal) {
+                            if (lockedHorizontal && currentEnabled) {
                                 moved = true
                                 change.consume()
-                                val (frac, targetVal) = xToValue(change.position.x)
-                                dragFraction = frac
-                                currentOnValueChange(targetVal)
+                                val usable = (size.width.toFloat() - thumbWidthPx).coerceAtLeast(1f)
+                                val r = (currentRange.endInclusive - currentRange.start).coerceAtLeast(0.0001f)
+                                val travelledPx = change.position.x - lockX
+                                val directed = if (currentIsLtr) travelledPx else -travelledPx
+                                val newValue = if (absoluteMode) {
+                                    valueAtX(change.position.x, size.width.toFloat())
+                                } else {
+                                    (lockValue + directed / usable * r).coerceIn(currentRange)
+                                }
+                                dragValue = newValue
+                                tickIfCrossed(newValue)
+                                currentOnValueChange(newValue)
                             }
                         }
 
-                        if (isDragging || moved) {
-                            currentOnValueChangeFinished?.invoke()
-                        } else if (dragFraction >= 0f) {
-                            currentOnValueChangeFinished?.invoke()
-                        }
+                        isDown = false
                         isDragging = false
-                        dragFraction = -1f
+                        dragValue = null
                     }
                 } else Modifier),
             contentAlignment = Alignment.CenterStart
         ) {
-            // Capsule track
+            // Capsule track. The fill aligns to CenterStart, which is the
+            // reading direction start in both LTR and RTL, so no manual
+            // mirroring of the fill fraction is needed.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -240,24 +325,25 @@ fun LiquidSlider(
                     .clip(Capsule())
                     .background(trackColor)
             ) {
-                val visualFrac = if (isLtr) activeFraction else 1f - activeFraction
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(fraction = visualFrac.coerceIn(0f, 1f))
+                        .align(Alignment.CenterStart)
+                        .fillMaxWidth(fraction = activeFraction)
                         .height(8.dp)
                         .clip(Capsule())
                         .background(
                             Brush.horizontalGradient(
-                                listOf(
-                                    accentColor.copy(alpha = 0.85f),
-                                    accentColor,
-                                )
+                                if (isLtr) {
+                                    listOf(accentColor.copy(alpha = 0.85f), accentColor)
+                                } else {
+                                    listOf(accentColor, accentColor.copy(alpha = 0.85f))
+                                }
                             )
                         )
                 )
             }
 
-            // Glass capsule thumb (bounded inside [0, usableWidthPx])
+            // Glass capsule thumb, bounded inside [0, usableWidthPx].
             val thumbOffsetX = if (isLtr) {
                 usableWidthPx * activeFraction
             } else {

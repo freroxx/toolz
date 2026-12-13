@@ -63,7 +63,8 @@ fun LiquidToggle(
     enabled: Boolean = true,
 ) {
     val isLightTheme = !LocalIsDarkTheme.current
-    val performanceMode = LocalPerformanceMode.current
+    val performanceMode = LocalPerformanceMode.current ||
+        com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
     val reducedMotion = rememberReducedMotionEnabled()
     val accentColor =
         if (isLightTheme) Color(0xFF34C759)

@@ -231,7 +231,10 @@ fun ExpressiveSlider(
                 valueRange = valueRange,
                 visibilityThreshold = (valueRange.endInclusive - valueRange.start) / 1000f,
                 backdrop = effectiveBackdrop,
-                // Horizontal padding prevents the glass thumb from being clipped at the edges
+                // The glass path used to ignore `enabled`, leaving disabled
+                // sliders draggable. Forward it (and keep the edge padding so
+                // the scaled thumb never clips into the parent card).
+                enabled = enabled,
                 modifier = Modifier.padding(horizontal = 20.dp)
             )
         }

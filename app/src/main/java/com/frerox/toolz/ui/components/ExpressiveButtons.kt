@@ -126,6 +126,7 @@ fun ToolzExpressiveButton(
             shape = resolvedShape,
             contentPadding = contentPadding,
             tint = colors.containerColor,
+            contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,
             content = content
         )
     } else {
@@ -178,6 +179,7 @@ fun ToolzOutlinedExpressiveButton(
             shape = resolvedShape,
             contentPadding = contentPadding,
             tint = colors.contentColor.copy(alpha = 0.08f),
+            contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,
             content = content
         )
         return
@@ -231,6 +233,7 @@ fun ToolzElevatedExpressiveButton(
             shape = resolvedShape,
             contentPadding = contentPadding,
             tint = colors.containerColor.copy(alpha = 0.35f),
+            contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,
             content = content
         )
     } else {
@@ -276,12 +279,16 @@ fun ToolzLargeExtendedFloatingActionButton(
             },
             backdrop = backdrop,
             modifier = modifier,
-            tint = MaterialTheme.colorScheme.primary,
+            enabled = enabled,
+            // Match the M3 large extended FAB color pair instead of raw
+            // primary, so the label keeps its designed contrast size/role.
+            tint = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
         ) {
             Row(
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 icon()
                 text()
@@ -354,6 +361,9 @@ fun ToolzTonalExpressiveButton(
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
     if (liquidGlassEnabled && backdrop != null) {
+        // The glass path used to drop enabled, shape and contentPadding, so
+        // a disabled tonal button still fired clicks and ignored its shape.
+        val resolvedShape = shape ?: shapes.shape
         com.kyant.backdrop.catalog.components.LiquidButton(
             onClick = {
                 haptic.click()
@@ -361,7 +371,11 @@ fun ToolzTonalExpressiveButton(
             },
             backdrop = backdrop,
             modifier = modifier,
+            enabled = enabled,
+            shape = resolvedShape,
+            contentPadding = contentPadding,
             tint = colors.containerColor.copy(alpha = 0.40f),
+            contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,
             content = content
         )
     } else {

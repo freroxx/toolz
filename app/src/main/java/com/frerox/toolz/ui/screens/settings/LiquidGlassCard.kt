@@ -40,7 +40,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,7 +57,10 @@ import com.frerox.toolz.data.skin.IconCatalog
 import com.frerox.toolz.data.skin.IconShape
 import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.liquidglass.GlassCard
+import com.frerox.toolz.ui.liquidglass.LiquidGlassConfig
+import com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig
 import com.frerox.toolz.ui.liquidglass.ToolzMarkGlass
 import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalVibrationManager
@@ -81,11 +86,11 @@ fun LiquidGlassCard(
     onToggleAnimation: ((Boolean) -> Unit)? = null,
     performanceMode: Boolean = false,
     onPerformanceModeChange: (Boolean) -> Unit = {},
-    blurRadius: Float = 8f,
+    blurRadius: Float = LiquidGlassDefaults.BLUR_DP,
     onBlurRadiusChange: (Float) -> Unit = {},
-    tintAlpha: Float = 0.25f,
+    tintAlpha: Float = LiquidGlassDefaults.TINT_ALPHA,
     onTintAlphaChange: (Float) -> Unit = {},
-    refraction: Float = 24f,
+    refraction: Float = LiquidGlassDefaults.REFRACTION_DP,
     onRefractionChange: (Float) -> Unit = {},
     onResetCustomization: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -127,6 +132,25 @@ fun LiquidGlassCard(
         label = "liquidGlassCardTint",
     )
 
+    // Slider drags preview locally and persist once on release. Writing each
+    // move to DataStore used to recompose every glass surface in the app at
+    // drag rate (the root config is provided from MainActivity). The local
+    // values feed a subtree config override so this card still previews live,
+    // and each `remember(prop)` resets when the persisted value lands (or
+    // when Reset Defaults writes new props).
+    val rootGlassConfig = LocalLiquidGlassConfig.current
+    var localBlur by remember(blurRadius) { mutableFloatStateOf(blurRadius) }
+    var localTint by remember(tintAlpha) { mutableFloatStateOf(tintAlpha) }
+    var localRefraction by remember(refraction) { mutableFloatStateOf(refraction) }
+
+    CompositionLocalProvider(
+        LocalLiquidGlassConfig provides LiquidGlassConfig(
+            blurRadiusDp = localBlur,
+            tintAlpha = localTint,
+            refractionDp = localRefraction,
+            performanceMode = rootGlassConfig.performanceMode,
+        ),
+    ) {
     GlassCard(
         backdrop = backdrop,
         shape = SettingsShape.Section,
@@ -302,7 +326,7 @@ fun LiquidGlassCard(
                                 color = scheme.onSurface,
                             )
                             Text(
-                                text = stringResource(R.string.st_LiquidGlass_DpValue, blurRadius.toInt()),
+                                text = stringResource(R.string.st_LiquidGlass_DpValue, localBlur.toInt()),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = scheme.primary,
@@ -314,9 +338,10 @@ fun LiquidGlassCard(
                             contentAlignment = Alignment.Center,
                         ) {
                             LiquidSlider(
-                                value = { blurRadius },
-                                onValueChange = onBlurRadiusChange,
-                                valueRange = 0f..32f,
+                                value = { localBlur },
+                                onValueChange = { localBlur = it },
+                                onValueChangeFinished = { onBlurRadiusChange(localBlur) },
+                                valueRange = LiquidGlassDefaults.BLUR_MIN_DP..LiquidGlassDefaults.BLUR_MAX_DP,
                                 visibilityThreshold = 0.05f,
                                 backdrop = effectiveBackdrop,
                                 modifier = Modifier.padding(horizontal = 20.dp),
@@ -340,7 +365,7 @@ fun LiquidGlassCard(
                                 color = scheme.onSurface,
                             )
                             Text(
-                                text = stringResource(R.string.st_LiquidGlass_OpacityValue, (tintAlpha * 100).toInt()),
+                                text = stringResource(R.string.st_LiquidGlass_OpacityValue, (localTint * 100).toInt()),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = scheme.primary,
@@ -351,9 +376,10 @@ fun LiquidGlassCard(
                             contentAlignment = Alignment.Center,
                         ) {
                             LiquidSlider(
-                                value = { tintAlpha },
-                                onValueChange = onTintAlphaChange,
-                                valueRange = 0.05f..0.80f,
+                                value = { localTint },
+                                onValueChange = { localTint = it },
+                                onValueChangeFinished = { onTintAlphaChange(localTint) },
+                                valueRange = LiquidGlassDefaults.TINT_MIN..LiquidGlassDefaults.TINT_MAX,
                                 visibilityThreshold = 0.005f,
                                 backdrop = effectiveBackdrop,
                                 modifier = Modifier.padding(horizontal = 20.dp),
@@ -377,7 +403,7 @@ fun LiquidGlassCard(
                                 color = scheme.onSurface,
                             )
                             Text(
-                                text = stringResource(R.string.st_LiquidGlass_DpValue, refraction.toInt()),
+                                text = stringResource(R.string.st_LiquidGlass_DpValue, localRefraction.toInt()),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = scheme.primary,
@@ -388,9 +414,10 @@ fun LiquidGlassCard(
                             contentAlignment = Alignment.Center,
                         ) {
                             LiquidSlider(
-                                value = { refraction },
-                                onValueChange = onRefractionChange,
-                                valueRange = 4f..48f,
+                                value = { localRefraction },
+                                onValueChange = { localRefraction = it },
+                                onValueChangeFinished = { onRefractionChange(localRefraction) },
+                                valueRange = LiquidGlassDefaults.REFRACTION_MIN_DP..LiquidGlassDefaults.REFRACTION_MAX_DP,
                                 visibilityThreshold = 0.05f,
                                 backdrop = effectiveBackdrop,
                                 modifier = Modifier.padding(horizontal = 20.dp),
@@ -410,20 +437,21 @@ fun LiquidGlassCard(
                             },
                             backdrop = effectiveBackdrop,
                             tint = scheme.primary,
+                            // Button tint is scheme.primary; onPrimary guarantees contrast.
+                            // Label uses the shared M3 button text style, no
+                            // extra inner padding fighting the button padding.
+                            contentColor = scheme.onPrimary,
                             modifier = Modifier.padding(top = 4.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.st_LiquidGlass_ResetDefaults),
-                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                // Button tint is scheme.primary; onPrimary guarantees contrast.
-                                color = scheme.onPrimary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             )
                         }
                     }
                 }
             }
         }
+    }
     }
 }

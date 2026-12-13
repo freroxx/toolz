@@ -106,17 +106,21 @@ fun ExpressiveNavigationBar(
     val config = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current
 
-    val barModifier = if (liquidGlass && backdrop != null) {
+    // Performance mode (global or glass-specific) renders the bar flat: the
+    // old "reduced" blur+lens still recorded a backdrop layer every frame,
+    // which is the opposite of what performance mode promises. The branch
+    // below also makes the container opaque via containerColor.
+    val glassPerformanceMode = performanceMode || config.performanceMode
+    val barModifier = if (liquidGlass && backdrop != null && !glassPerformanceMode) {
         val density = androidx.compose.ui.platform.LocalDensity.current
         val barShape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        val blurRadius = (config.blurRadiusDp * 0.6f).coerceIn(1f, 12f)
+        val refraction = config.refractionDp.coerceIn(4f, 32f)
+        val barTintAlpha = config.tintAlpha
         // Rebuild only when the material inputs change. Re-creating the
         // drawBackdrop node on every recomposition re-records its offscreen
         // layer, which made the always-on navigation bar a steady frame cost.
-        val glassModifier = remember(backdrop, config, barShape, containerColor, performanceMode, density) {
-            val blurRadius = if (performanceMode) (config.blurRadiusDp * 0.4f).coerceIn(2f, 5f)
-                else (config.blurRadiusDp * 0.6f).coerceIn(4f, 12f)
-            val refraction = if (performanceMode) (config.refractionDp * 0.35f).coerceIn(6f, 12f)
-                else config.refractionDp.coerceIn(10f, 26f)
+        val glassModifier = remember(backdrop, blurRadius, refraction, barTintAlpha, barShape, containerColor, density) {
             val blurPx = with(density) { blurRadius.dp.toPx() }
             val lensHeight = with(density) { (refraction * 0.6f).dp.toPx() }
             val lensAmount = with(density) { refraction.dp.toPx() }
@@ -124,25 +128,25 @@ fun ExpressiveNavigationBar(
                 backdrop = backdrop,
                 shape = { barShape },
                 effects = {
-                    if (!performanceMode) vibrancy()
+                    vibrancy()
                     blur(blurPx)
                     lens(
                         refractionHeight = lensHeight,
                         refractionAmount = lensAmount,
-                        depthEffect = !performanceMode,
-                        chromaticAberration = !performanceMode,
+                        depthEffect = false,
+                        chromaticAberration = false,
                     )
                 },
                 highlight = {
                     Highlight(
                         style = com.kyant.backdrop.highlight.HighlightStyle.Default(
-                            color = Color.White.copy(alpha = if (performanceMode) 0.30f else 0.55f),
+                            color = Color.White.copy(alpha = 0.55f),
                             angle = 90f,
                             falloff = 1.8f,
                         )
                     )
                 },
-                onDrawSurface = { drawRect(containerColor.copy(alpha = config.tintAlpha)) }
+                onDrawSurface = { drawRect(containerColor.copy(alpha = barTintAlpha)) }
             )
         }
         modifier.then(glassModifier)
@@ -152,7 +156,7 @@ fun ExpressiveNavigationBar(
 
     NavigationBar(
         modifier = barModifier,
-        containerColor = if (liquidGlass && backdrop != null) Color.Transparent else containerColor,
+        containerColor = if (liquidGlass && backdrop != null && !glassPerformanceMode) Color.Transparent else containerColor,
         contentColor = contentColor,
         tonalElevation = tonalElevation,
         windowInsets = windowInsets,
@@ -386,7 +390,10 @@ fun ToolzFloatingToolbar(
     val pillGlassEnabled by settingsRepository?.pillLiquidGlassEnabled?.collectAsState(true)
         ?: remember { mutableStateOf(true) }
     val activeBackdrop = backdropOverride ?: LocalLiquidGlassBackdrop.current
-    val useLiquidGlass = glassEnabledGlobal && pillGlassEnabled && activeBackdrop != null
+    // Performance mode (global or glass-specific) drops the pill to its
+    // solid surface instead of running a reduced blur+lens every frame.
+    val useLiquidGlass = glassEnabledGlobal && pillGlassEnabled && activeBackdrop != null &&
+        !performanceMode && !glassConfig.performanceMode
 
     val isPillCollapsed by settingsRepository?.pillCollapsed?.collectAsState(false)
         ?: remember { mutableStateOf(false) }
@@ -631,36 +638,34 @@ fun ToolzFloatingToolbar(
     )
 
     val surfaceModifier = if (useLiquidGlass && activeBackdrop != null) {
-        val effBlur = if (performanceMode || glassConfig.performanceMode) 4f else glassConfig.blurRadiusDp.coerceIn(6f, 18f)
-        val effRefract = if (performanceMode || glassConfig.performanceMode) 8f else glassConfig.refractionDp.coerceIn(10f, 26f)
+        val effBlur = glassConfig.blurRadiusDp.coerceIn(2f, 20f)
+        val effRefract = glassConfig.refractionDp.coerceIn(4f, 32f)
         baseModifier
             .drawBackdrop(
                 backdrop = activeBackdrop,
                 shape = { toolbarShape },
                 effects = {
-                    if (!performanceMode && !glassConfig.performanceMode) vibrancy()
+                    vibrancy()
                     blur(effBlur.dp.toPx())
                     lens(
                         refractionHeight = (effRefract * 0.6f).dp.toPx(),
                         refractionAmount = effRefract.dp.toPx(),
-                        depthEffect = !performanceMode,
-                        chromaticAberration = !performanceMode,
+                        depthEffect = true,
+                        chromaticAberration = true,
                     )
                 },
                 highlight = {
                     Highlight(
                         style = HighlightStyle.Default(
-                            color = Color.White.copy(alpha = if (performanceMode) 0.35f else if (isDarkSurface) 0.38f else 0.65f),
+                            color = Color.White.copy(alpha = if (isDarkSurface) 0.38f else 0.65f),
                             angle = gravityAngle,
                             falloff = 1.4f,
                         )
                     )
                 },
-                shadow = { Shadow(radius = if (performanceMode) 6.dp else 16.dp, color = Color.Black.copy(alpha = 0.20f)) },
+                shadow = { Shadow(radius = 16.dp, color = Color.Black.copy(alpha = 0.20f)) },
                 innerShadow = {
-                    if (!performanceMode) {
-                        InnerShadow(radius = 3.dp, color = Color.White.copy(alpha = if (isDarkSurface) 0.14f else 0.22f))
-                    } else null
+                    InnerShadow(radius = 3.dp, color = Color.White.copy(alpha = if (isDarkSurface) 0.14f else 0.22f))
                 },
                 onDrawSurface = {
                     val baseTint = if (isDarkSurface) {
