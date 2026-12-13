@@ -124,6 +124,7 @@ import com.frerox.toolz.data.browser.DownloadItem
 import com.frerox.toolz.data.browser.TabEntry
 import com.frerox.toolz.ui.components.ExpressiveSwitch
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
 import com.frerox.toolz.ui.screens.dashboard.DashShape
 import com.frerox.toolz.ui.screens.dashboard.DashSpace
@@ -239,7 +240,7 @@ fun BrowserBottomPill(
     glassBackdrop: Backdrop?,
     modifier: Modifier = Modifier,
 ) {
-    val glassOn = LocalLiquidGlassEnabled.current && glassBackdrop != null
+    val glassOn = LocalLiquidGlassEnabled.current && !LocalPerformanceMode.current && glassBackdrop != null
     val isSecure = currentUrl.startsWith("https://", ignoreCase = true)
     val isInternal = currentUrl.isBlank() || currentUrl == "about:blank"
     val host = if (isInternal) "Home" else safeHostFromUrl(currentUrl)
@@ -255,7 +256,7 @@ fun BrowserBottomPill(
         shadowElevation = 8.dp,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = 56.dp)
             .then(
                 if (glassOn) Modifier.liquidGlassEffect(
                     backdrop = glassBackdrop,
@@ -335,7 +336,7 @@ fun BrowserBottomPill(
                             onClick = { onQueryChange(TextFieldValue("")) },
                             modifier = Modifier.size(48.dp),
                         ) {
-                            Icon(Icons.Rounded.Close, "Clear address", Modifier.size(20.dp))
+                            Icon(Icons.Rounded.Close, "Clear address", Modifier.size(22.dp))
                         }
                     }
                 } else {
@@ -403,8 +404,8 @@ fun BrowserBottomPill(
                             }
                         }
                         if (isLoading) {
-                            IconButton(onClick = onStop, modifier = Modifier.size(40.dp)) {
-                                Icon(Icons.Rounded.Close, "Stop loading", Modifier.size(20.dp))
+                            IconButton(onClick = onStop, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Rounded.Close, "Stop loading", Modifier.size(22.dp))
                             }
                         }
                     }
@@ -557,7 +558,7 @@ fun ExpandedTopChrome(
                                 onClick = { onQueryChange(TextFieldValue("")) },
                                 modifier = Modifier.size(48.dp),
                             ) {
-                                Icon(Icons.Rounded.Clear, "Clear address", Modifier.size(20.dp))
+                                Icon(Icons.Rounded.Clear, "Clear address", Modifier.size(22.dp))
                             }
                         }
                     }
@@ -929,6 +930,7 @@ fun BrowserOptionsSheet(
     downloads: List<DownloadItem>,
     sitePermissions: Map<BrowserPermissionType, BrowserSitePermission>,
     scrollToSiteSection: Boolean,
+    glassBackdrop: Backdrop? = null,
     onDismiss: () -> Unit,
     onBookmarkToggle: () -> Unit,
     onReadingListToggle: () -> Unit,
@@ -936,7 +938,7 @@ fun BrowserOptionsSheet(
     onShare: () -> Unit,
     onCopy: () -> Unit,
     onOpenExternal: () -> Unit,
-    onToggleDesktop: () -> Unit,
+    onToggleDesktop: (Boolean) -> Unit,
     onToggleAdBlock: () -> Unit,
     onToggleAdScriptBlock: () -> Unit,
     onShowDownloads: () -> Unit,
@@ -965,8 +967,10 @@ fun BrowserOptionsSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        modifier = Modifier.browserGlassSheet(glassBackdrop),
         shape = DashShape.Sheet,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = if (browserGlassEnabled(glassBackdrop)) Color.Transparent
+        else MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = {
             Box(
                 Modifier
@@ -1051,7 +1055,7 @@ fun BrowserOptionsSheet(
                     icon = Icons.Rounded.DesktopMac,
                     label = "Desktop site",
                     checked = isDesktopMode,
-                    onCheckedChange = { onToggleDesktop() },
+                    onCheckedChange = { onToggleDesktop(it) },
                 )
                 BrowserActionRow(
                     icon = Icons.Rounded.Search,
@@ -1345,4 +1349,53 @@ internal fun browserPermissionIcon(type: BrowserPermissionType): ImageVector = w
     BrowserPermissionType.MICROPHONE -> Icons.Rounded.Mic
     BrowserPermissionType.NOTIFICATION -> Icons.Rounded.Notifications
     BrowserPermissionType.GEOLOCATION -> Icons.Rounded.LocationOn
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Shared glass gating for browser sheets/dialogs. The page backdrop (not the
+// app-root backdrop) is what browser chrome must sample: sheets float over
+// the live WebView. Performance mode and a null backdrop keep the opaque
+// surface, since liquidGlassEffect paints no fallback of its own.
+// ─────────────────────────────────────────────────────────────────────────────
+
+@Composable
+fun browserGlassEnabled(backdrop: Backdrop?): Boolean =
+    LocalLiquidGlassEnabled.current && !LocalPerformanceMode.current && backdrop != null
+
+@Composable
+fun Modifier.browserGlassSheet(backdrop: Backdrop?): Modifier =
+    if (browserGlassEnabled(backdrop)) {
+        this.liquidGlassEffect(
+            backdrop = backdrop,
+            shape = DashShape.Sheet,
+            tint = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
+            shadowRadius = 24.dp,
+        )
+    } else {
+        this
+    }
+
+@Composable
+fun Modifier.browserGlassDialog(backdrop: Backdrop?): Modifier =
+    if (browserGlassEnabled(backdrop)) {
+        this.liquidGlassEffect(
+            backdrop = backdrop,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+            tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+            shadowRadius = 24.dp,
+        )
+    } else {
+        this
+    }
+
+@Composable
+fun BrowserSheetHandle() {
+    Box(
+        Modifier
+            .padding(top = DashSpace.M)
+            .size(48.dp, 6.dp)
+            .clip(DashShape.Pill)
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+    )
 }

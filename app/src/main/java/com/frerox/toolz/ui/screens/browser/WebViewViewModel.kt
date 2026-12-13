@@ -248,6 +248,16 @@ class WebViewViewModel @Inject constructor(
         updateTab(isDesktopMode = !currentTab.isDesktopMode)
     }
 
+    /** Absolute desktop-mode setter used by the options switches. */
+    fun setDesktopMode(enabled: Boolean) {
+        updateTab(isDesktopMode = enabled)
+    }
+
+    /** Drops saved WebView state for a tab (e.g. its UA class changed). */
+    fun invalidateTabState(tabId: String) {
+        tabStateStore.remove(tabId)
+    }
+
     fun setAdBlockEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setSearchAdBlockEnabled(enabled)
@@ -417,9 +427,11 @@ class WebViewViewModel @Inject constructor(
         }
     }
 
-    fun startDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?, isPrivate: Boolean = false) {
+    fun startDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?, isPrivate: Boolean = false): Boolean =
         downloadManager.startDownload(url, userAgent, contentDisposition, mimeType, isPrivate)
-    }
+
+    fun saveDataUrl(dataUrl: String, name: String, mime: String, isPrivate: Boolean): Boolean =
+        downloadManager.saveDataUrl(dataUrl, name, mime, isPrivate)
 
     fun refreshDownloads() {
         downloadManager.refreshDownloads()

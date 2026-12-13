@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.ui.screens.browser.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.ui.graphics.Color
+import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,11 +34,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.browser.DownloadItem
+import com.kyant.backdrop.Backdrop
+import com.frerox.toolz.ui.screens.browser.BrowserSheetHandle
+import com.frerox.toolz.ui.screens.browser.browserGlassEnabled
+import com.frerox.toolz.ui.screens.browser.browserGlassSheet
+import com.frerox.toolz.ui.screens.dashboard.DashShape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import com.frerox.toolz.ui.screens.dashboard.DashShape
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import java.util.Locale
 
@@ -46,16 +53,21 @@ fun DownloadsSheet(
     onDismiss: () -> Unit,
     onOpenFile: (DownloadItem) -> Unit,
     onShareFile: (DownloadItem) -> Unit,
-    onDeleteFile: (DownloadItem) -> Unit
+    onDeleteFile: (DownloadItem) -> Unit,
+    glassBackdrop: Backdrop? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        modifier = Modifier.browserGlassSheet(glassBackdrop),
+        dragHandle = { BrowserSheetHandle() },
         shape = DashShape.Sheet,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        containerColor = if (browserGlassEnabled(glassBackdrop)) Color.Transparent
+        else MaterialTheme.colorScheme.surfaceContainerLow
     ) {
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
+                .widthIn(max = 640.dp)
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(bottom = 24.dp)
@@ -89,7 +101,13 @@ fun DownloadsSheet(
                     items(downloads) { item ->
                         DownloadItemRow(
                             item = item,
-                            onClick = { onOpenFile(item) },
+                            onClick = if (item.status == android.app.DownloadManager.STATUS_RUNNING ||
+                                item.status == android.app.DownloadManager.STATUS_PENDING
+                            ) {
+                                null
+                            } else {
+                                { onOpenFile(item) }
+                            },
                             onShare = { onShareFile(item) },
                             onDelete = { onDeleteFile(item) }
                         )
@@ -97,23 +115,29 @@ fun DownloadsSheet(
                 }
             }
         }
+        }
     }
 }
 
 @Composable
 fun DownloadItemRow(
     item: DownloadItem,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     onShare: () -> Unit,
     onDelete: () -> Unit
 ) {
     val isDownloading = item.status == android.app.DownloadManager.STATUS_RUNNING ||
         item.status == android.app.DownloadManager.STATUS_PENDING
     Surface(
-        onClick = onClick,
         shape = DashShape.Tile,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.semantics {
+        modifier = Modifier
+            .clickable(enabled = onClick != null) { onClick?.invoke() }
+            .liquidGlassTile(
+                shape = DashShape.Tile,
+                tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.22f),
+            )
+            .semantics {
             stateDescription = when {
                 isDownloading -> "Downloading, ${(item.progress * 100).toInt()}%"
                 item.status == android.app.DownloadManager.STATUS_SUCCESSFUL -> "Download complete"
@@ -165,7 +189,10 @@ fun DownloadItemRow(
                 }
             }
 
-            IconButton(onClick = onShare) {
+            IconButton(
+                onClick = onShare,
+                enabled = item.status == android.app.DownloadManager.STATUS_SUCCESSFUL,
+            ) {
                 Icon(Icons.Rounded.Share, "Share ${item.fileName}", modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = onDelete) {

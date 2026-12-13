@@ -166,6 +166,8 @@ fun WebViewScreen(
     var isLoading    by remember { mutableStateOf(true) }
     var currentUrl   by remember(url) { mutableStateOf(url) }
     var renderedTabId by remember { mutableStateOf<String?>(null) }
+    // tabId+url -> last preview capture ms, throttles page-finished captures.
+    val lastPreviewCaptureAt = remember { mutableMapOf<String, Long>() }
     var pageTitle    by remember { mutableStateOf("") }
     var canGoBack    by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
@@ -514,36 +516,65 @@ fun WebViewScreen(
         val w = wv.width
         val h = wv.height
         if (w < 1 || h < 1) return
-        val targetW = (w / 3).coerceAtLeast(1)
-        val targetH = ((h * 0.6f) / 3).toInt().coerceAtLeast(1)
-        val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-        try {
-            // PixelCopy has no View overload: copy the WebView's window rect
-            // (top-left region at thumbnail size) from the host window.
-            val window = (wv.context as? android.app.Activity)?.window
-            if (window == null) {
-                bmp.recycle()
-                return
-            }
-            val loc = IntArray(2)
-            wv.getLocationInWindow(loc)
-            val srcRect = android.graphics.Rect(loc[0], loc[1], loc[0] + targetW, loc[1] + targetH)
-            android.view.PixelCopy.request(
-                window,
-                srcRect,
-                bmp,
-                { result ->
-                    if (result == android.view.PixelCopy.SUCCESS) {
-                        viewModel.saveTabPreview(tabId, bmp)
-                    } else {
-                        bmp.recycle()
-                    }
-                },
-                android.os.Handler(android.os.Looper.getMainLooper())
-            )
-        } catch (_: Exception) {
-            bmp.recycle()
+        // Crop the bottom strip so the floating pill does not appear in the thumbnail.
+        val cropH = (h - (76f * wv.resources.displayMetrics.density).toInt()).coerceIn(h / 2, h)
+        val thumbW = 360
+        val thumbH = (360f * cropH / w).toInt().coerceAtLeast(1)
+        fun saveScaled(source: Bitmap) {
+            val scaled = Bitmap.createScaledBitmap(source, thumbW, thumbH, true)
+            if (scaled !== source) source.recycle()
+            viewModel.saveTabPreview(tabId, scaled)
         }
+        // A capture is only useful if it contains the page. Sample a coarse
+        // grid: a flat single-colour result must not overwrite a good preview.
+        fun looksBlank(bmp: Bitmap): Boolean {
+            if (bmp.width < 4 || bmp.height < 4) return true
+            val seen = HashSet<Int>()
+            val stepX = (bmp.width / 5).coerceAtLeast(1)
+            val stepY = (bmp.height / 5).coerceAtLeast(1)
+            var x = 0
+            while (x < bmp.width) {
+                var y = 0
+                while (y < bmp.height) {
+                    seen += bmp.getPixel(x, y)
+                    if (seen.size > 1) return false
+                    y += stepY
+                }
+                x += stepX
+            }
+            return seen.size <= 1
+        }
+        // Synchronous software draw FIRST. PixelCopy-first raced navigation
+        // to the tabs screen (async callback fired after the window already
+        // showed the grid / the WebView was destroyed), leaving previews
+        // blank forever.
+        val drawn = try {
+            wv.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
+            val bmp = Bitmap.createBitmap(w, cropH, Bitmap.Config.ARGB_8888)
+            wv.draw(android.graphics.Canvas(bmp))
+            wv.setLayerType(android.view.View.LAYER_TYPE_NONE, null)
+            if (looksBlank(bmp)) { bmp.recycle(); false } else { saveScaled(bmp); true }
+        } catch (_: Exception) {
+            runCatching { wv.setLayerType(android.view.View.LAYER_TYPE_NONE, null) }
+            false
+        }
+        if (drawn) return
+        // Fallback: full-rect window PixelCopy (async), blank-checked.
+        val window = (wv.context as? android.app.Activity)?.window ?: return
+        val loc = IntArray(2)
+        wv.getLocationInWindow(loc)
+        val full = Bitmap.createBitmap(w, cropH, Bitmap.Config.ARGB_8888)
+        try {
+            val srcRect = android.graphics.Rect(loc[0], loc[1], loc[0] + w, loc[1] + cropH)
+            android.view.PixelCopy.request(
+                window, srcRect, full,
+                { result ->
+                    if (result == android.view.PixelCopy.SUCCESS && !looksBlank(full)) saveScaled(full)
+                    else full.recycle()
+                },
+                android.os.Handler(android.os.Looper.getMainLooper()),
+            )
+        } catch (_: Exception) { full.recycle() }
     }
 
     // Single owner for per-tab WebView setup: UA, cache mode, restore-or-load.
@@ -855,6 +886,24 @@ fun WebViewScreen(
                                         viewModel.updateTab(title = t)
                                     }
                                     u?.let { viewModel.recordPageVisit(it, pageTitle) }
+                                    // Keep the tab preview fresh while the page is
+                                    // VISIBLE (throttled per tab+url). This is the
+                                    // reliable capture point: switch-away and
+                                    // tabs-open captures race navigation/destruction.
+                                    if (u != null && u.startsWith("http") && !currentTabIsPrivate && !currentSearchSandboxActive) {
+                                        val captureTabId = renderedTabId ?: currentActiveTabId
+                                        if (captureTabId != null) {
+                                            val key = captureTabId + "|" + u
+                                            val now = System.currentTimeMillis()
+                                            val last = lastPreviewCaptureAt[key] ?: 0L
+                                            if (now - last > 4_000L) {
+                                                lastPreviewCaptureAt[key] = now
+                                                postDelayed({
+                                                    captureTabPreview(this@apply, captureTabId, currentTabIsPrivate)
+                                                }, 350L)
+                                            }
+                                        }
+                                    }
                                     // Cheap autofill probe: one selector query, visibility
                                     // via offsetParent (no getComputedStyle recalc), and no
                                     // permanent MutationObserver competing with page JS.

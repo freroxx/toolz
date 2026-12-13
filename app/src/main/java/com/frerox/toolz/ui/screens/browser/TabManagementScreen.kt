@@ -427,9 +427,17 @@ private fun TabCard(
                     .padding(8.dp),
                 contentAlignment = Alignment.TopStart
             ) {
-                if (tab.previewPath != null) {
-                    AsyncImage(
-                        model = tab.previewPath,
+                // Direct BitmapFactory decode keyed by (path, version): Coil
+                // caches by path string, and preview_<id>.jpg never changes
+                // name, so refreshed previews never replaced the stale frame.
+                val previewBmp = remember(tab.previewPath, tab.previewVersion) {
+                    tab.previewPath?.let { path ->
+                        runCatching { android.graphics.BitmapFactory.decodeFile(path) }.getOrNull()
+                    }
+                }
+                if (previewBmp != null) {
+                    Image(
+                        bitmap = previewBmp.asImageBitmap(),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -460,12 +468,7 @@ private fun TabCard(
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primary)
                     )
-                    Text(
-                        "Active",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
-                    )
+                    // No visible "Active" label (dot only, per user request).
                 }
             }
         }

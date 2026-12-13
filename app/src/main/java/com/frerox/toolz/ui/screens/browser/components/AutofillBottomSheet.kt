@@ -38,6 +38,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.frerox.toolz.data.password.PasswordEntity
+import com.kyant.backdrop.Backdrop
+import com.frerox.toolz.ui.liquidglass.liquidGlassTile
+import com.frerox.toolz.ui.screens.browser.BrowserSheetHandle
+import com.frerox.toolz.ui.screens.browser.browserGlassEnabled
+import com.frerox.toolz.ui.screens.browser.browserGlassSheet
+import com.frerox.toolz.ui.screens.dashboard.DashShape
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,13 +51,16 @@ import kotlinx.coroutines.delay
 fun AutofillBottomSheet(
     passwords: List<PasswordEntity>,
     onDismiss: () -> Unit,
-    onSelect: (PasswordEntity) -> Unit
+    onSelect: (PasswordEntity) -> Unit,
+    glassBackdrop: Backdrop? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        modifier = Modifier.browserGlassSheet(glassBackdrop),
+        dragHandle = { BrowserSheetHandle() },
+        shape = DashShape.Sheet,
+        containerColor = if (browserGlassEnabled(glassBackdrop)) Color.Transparent
+        else MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -114,7 +123,11 @@ fun CredentialItem(
     val isComplete = password.isComplete
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.liquidGlassTile(
+            shape = DashShape.Tile,
+            tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.22f),
+        ),
+        shape = DashShape.Card,
         color = if (isComplete) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surface,
         border = androidx.compose.foundation.BorderStroke(
             width = if (isComplete) 1.5.dp else 1.dp,
@@ -199,12 +212,12 @@ fun AutofillSuccessOverlay() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.4f)),
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f)),
             contentAlignment = Alignment.Center
         ) {
             Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surface,
+                shape = DashShape.Card,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 8.dp,
                 modifier = Modifier.size(160.dp)
             ) {
@@ -216,7 +229,7 @@ fun AutofillSuccessOverlay() {
                     Icon(
                         Icons.Rounded.CheckCircle,
                         null,
-                        tint = Color(0xFF4CAF50),
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(64.dp)
                     )
                     Spacer(Modifier.height(12.dp))

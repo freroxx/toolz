@@ -39,22 +39,32 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.password.PasswordEntity
+import androidx.compose.ui.graphics.Color
+import com.kyant.backdrop.Backdrop
+import com.frerox.toolz.ui.screens.browser.BrowserSheetHandle
+import com.frerox.toolz.ui.screens.browser.browserGlassDialog
+import com.frerox.toolz.ui.screens.browser.browserGlassEnabled
+import com.frerox.toolz.ui.screens.browser.browserGlassSheet
+import com.frerox.toolz.ui.screens.dashboard.DashShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManualPasswordBottomSheet(
     passwords: List<PasswordEntity>,
     onDismiss: () -> Unit,
-    onFill: (PasswordEntity) -> Unit
+    onFill: (PasswordEntity) -> Unit,
+    glassBackdrop: Backdrop? = null
 ) {
     val clipboardManager = LocalClipboardManager.current
     var passwordToView by remember { mutableStateOf<PasswordEntity?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        modifier = Modifier.browserGlassSheet(glassBackdrop),
+        dragHandle = { BrowserSheetHandle() },
+        shape = DashShape.Sheet,
+        containerColor = if (browserGlassEnabled(glassBackdrop)) Color.Transparent
+        else MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -100,6 +110,7 @@ fun ManualPasswordBottomSheet(
                     items(passwords) { pwd ->
                         ManualCredentialCard(
                             password = pwd,
+                            compactGlass = browserGlassEnabled(glassBackdrop),
                             onFill = { onFill(pwd); onDismiss() },
                             onCopyUsername = { clipboardManager.setText(AnnotatedString(pwd.username)) },
                             onCopyPassword = { clipboardManager.setText(AnnotatedString(pwd.password)) },
@@ -113,6 +124,9 @@ fun ManualPasswordBottomSheet(
 
     if (passwordToView != null) {
         AlertDialog(
+            modifier = Modifier.browserGlassDialog(glassBackdrop),
+            containerColor = if (browserGlassEnabled(glassBackdrop)) Color.Transparent
+            else MaterialTheme.colorScheme.surfaceContainerHigh,
             onDismissRequest = { passwordToView = null },
             title = { Text("Password for ${passwordToView?.username}") },
             text = { 
@@ -137,13 +151,15 @@ fun ManualPasswordBottomSheet(
 @Composable
 fun ManualCredentialCard(
     password: PasswordEntity,
+    compactGlass: Boolean = false,
     onFill: () -> Unit,
     onCopyUsername: () -> Unit,
     onCopyPassword: () -> Unit,
     onViewPassword: () -> Unit
 ) {
     ExpressiveCard(
-        shape = RoundedCornerShape(24.dp),
+        compactGlass = compactGlass,
+        shape = DashShape.Card,
         containerColor = MaterialTheme.colorScheme.surface,
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
     ) {

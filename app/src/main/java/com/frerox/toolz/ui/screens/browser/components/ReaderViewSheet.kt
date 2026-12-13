@@ -38,6 +38,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.content.Intent
 import com.frerox.toolz.data.browser.BrowserReaderArticle
+import androidx.compose.ui.graphics.Color
+import com.kyant.backdrop.Backdrop
+import com.frerox.toolz.ui.screens.browser.BrowserSheetHandle
+import com.frerox.toolz.ui.screens.browser.browserGlassEnabled
+import com.frerox.toolz.ui.screens.browser.browserGlassSheet
+import com.frerox.toolz.ui.screens.dashboard.DashShape
 import com.frerox.toolz.ui.components.MarkdownContent
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,6 +52,7 @@ fun ReaderViewSheet(
     article: BrowserReaderArticle,
     onDismiss: () -> Unit,
     onLinkClick: (String) -> Unit = {},
+    glassBackdrop: Backdrop? = null,
 ) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -53,9 +60,11 @@ fun ReaderViewSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.browserGlassSheet(glassBackdrop),
+        dragHandle = { BrowserSheetHandle() },
+        shape = DashShape.Sheet,
+        containerColor = if (browserGlassEnabled(glassBackdrop)) Color.Transparent
+        else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         LazyColumn(
             contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 40.dp),
