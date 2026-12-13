@@ -295,7 +295,11 @@ class LivingFrameCodecExtractor @Inject constructor(
                                     // immediately.
                                     frameDeltaUs = when {
                                         frameDeltaUs == 0L -> delta
-                                        delta > frameDeltaUs * 2 -> delta
+                                        // Clamp the reset: one VFR gap must not
+                                        // poison tolerance for ~7 frames while
+                                        // the EMA decays back from the gap size.
+                                        delta > frameDeltaUs * 2 ->
+                                            minOf(delta, frameDeltaUs * 4)
                                         else -> (frameDeltaUs * 3 + delta) / 4
                                     }
                                 }
@@ -380,6 +384,7 @@ class LivingFrameCodecExtractor @Inject constructor(
                                 val bmp = yuvToBitmap(codec, outIdx, targetSide, rotation, range)
                                 if (bmp != null) {
                                     nullConversions = 0
+                                    try {
                                     // Fill any head slots skipped before the
                                     // first picture existed with THIS picture:
                                     // timing stays honest (frozen head) instead
@@ -418,6 +423,15 @@ class LivingFrameCodecExtractor @Inject constructor(
                                         !previous.isRecycled
                                     ) {
                                         runCatching { previous.recycle() }
+                                    }
+                                    } catch (t: Throwable) {
+                                        // onFrame threw (storage/cancel) before
+                                        // retention: recycle this picture instead
+                                        // of leaking it to GC per failed import.
+                                        if (retainedBmp !== bmp && !bmp.isRecycled) {
+                                            runCatching { bmp.recycle() }
+                                        }
+                                        throw t
                                     }
                                 } else {
                                     // Conversion failed for this picture:

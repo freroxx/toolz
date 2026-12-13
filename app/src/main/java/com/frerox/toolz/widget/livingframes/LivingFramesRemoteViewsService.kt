@@ -315,11 +315,20 @@ private class LivingFramesFactory(
         // an unchanged widget (watchdog, resize settle, settings round
         // trip) cold-restarted playback from frame 0 with a stutter burst.
         session?.let { cur ->
-            if (cur.frame.id == current.id &&
+            // FULL frame equality, not just id: produce() decodes from
+            // s.frame (opacity, fit, dimensions, blend style), none of which
+            // steps encode. Id-only reuse kept rendering with stale opacity
+            // / transition style indefinitely after edits.
+            if (cur.frame == current &&
                 cur.steps.contentEquals(steps) &&
                 cur.outW == outW && cur.outH == outH &&
                 cur.rgb565 == rgb565 && cur.proxyDir == proxyDir
             ) {
+                // Each re-push retries previously-failed steps once:
+                // failures are often transient (OOM blip, repo not ready),
+                // and reuse would otherwise make the negative cache
+                // effectively permanent across re-pushes.
+                cur.lock.withLock { cur.failedSteps.clear() }
                 schedule(cur)
                 return
             }
@@ -343,8 +352,13 @@ private class LivingFramesFactory(
         session = s
         old?.release()
         // A miss in the new session must not resurrect the previous
-        // session's last frame (different steps/size/speed).
-        if (old == null || !old.steps.contentEquals(steps)) last = null
+        // session's last frame (different steps/size/speed): a wrong-size
+        // `last` also suppresses the inline decode/wait in getViewAt.
+        if (old == null || !old.steps.contentEquals(steps) ||
+            old.outW != outW || old.outH != outH || old.rgb565 != rgb565
+        ) {
+            last = null
+        }
 
         // The loading view and the first child should be ready before the
         // host asks, then the workers run ahead of the playhead.
@@ -432,6 +446,7 @@ private class LivingFramesFactory(
             return null
         }
         var bitmap: Bitmap? = null
+        var transientFailure = false
         val startedAt = SystemClock.elapsedRealtimeNanos()
         try {
             bitmap = produce(s, step)
@@ -440,6 +455,9 @@ private class LivingFramesFactory(
             s.stats.produceNanos.addAndGet(nanos)
             s.stats.maxProduceMs.accumulateAndGet(nanos / 1_000_000L) { a, b -> maxOf(a, b) }
         } catch (e: OutOfMemoryError) {
+            // Transient: memory pressure passes. Negative-caching this
+            // step would hole the loop permanently for an OOM blip.
+            transientFailure = true
             Log.w(TAG, "Out of memory rendering a Living Widget frame", e)
             s.lock.withLock { s.cache.clear() }
         } catch (t: Throwable) {
@@ -448,9 +466,11 @@ private class LivingFramesFactory(
             s.lock.withLock {
                 if (bitmap != null) {
                     store(s, step, bitmap)
-                } else {
+                } else if (!transientFailure) {
                     // Remember the failure for this session: a corrupt frame
                     // otherwise re-decodes (and re-logs) on every loop pass.
+                    // (Cleared on every session-reuse re-push, so genuine
+                    // transients still retry then.)
                     s.failedSteps.add(step)
                 }
                 s.pending.remove(step)

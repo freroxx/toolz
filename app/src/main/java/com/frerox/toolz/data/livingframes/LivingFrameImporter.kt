@@ -1607,19 +1607,14 @@ class LivingFrameImporter @Inject constructor(
                 f.name.removePrefix("frame_").removeSuffix(".webp").toIntOrNull() ?: Int.MAX_VALUE
             }.orEmpty()
             if (surviving.size != count) {
-                // Record the covered span from the survivors' ORIGINAL slot
-                // indices before renumbering: clustered encode failures at
-                // the head/tail otherwise shrink the covered span silently
-                // and the rate denominator in finish stretches the rest.
-                if (spanTotalSlots > 0 && surviving.isNotEmpty()) {
-                    val indices = surviving.mapNotNull {
-                        it.name.removePrefix("frame_").removeSuffix(".webp").toIntOrNull()
-                    }
-                    if (indices.isNotEmpty()) {
-                        spanFirstSlot = minOf(spanFirstSlot.takeIf { it >= 0 } ?: Int.MAX_VALUE, indices.min())
-                        spanLastSlot = maxOf(spanLastSlot, indices.max())
-                    }
-                }
+                // NOTE: no span expansion from survivor file indices here.
+                // File names are ADMISSION ordinals, not slot indices (the
+                // retriever skips slots without admitting a frame), so
+                // expanding the slot span with file indices corrupted the
+                // covered-span denominator (review finding). The span
+                // recorded at landing already covers slots whose encodes
+                // later fail; clustered head/tail encode failures slightly
+                // overstate it, which is the lesser error.
                 // Verify every rename and recount from the final paths:
                 // trusting rename results or summing lengths over the
                 // pre-rename File objects (now moved away) shipped wrong
@@ -1756,7 +1751,10 @@ class LivingFrameImporter @Inject constructor(
             var effectiveCaptured = capturedFps
             var effectiveMilli = capturedFpsMilli
             if (animated && durationMs > 0L) {
-                val coveredMs = if (spanTotalSlots > 0 && spanLastSlot >= spanFirstSlot) {
+                val coveredMs = if (spanTotalSlots >= count && spanLastSlot >= spanFirstSlot) {
+                    // coerceIn would throw if count somehow exceeded the
+                    // intended slot total (post-compaction recount paths);
+                    // fall back to the full window instead of crashing.
                     val spanSlots = (spanLastSlot - spanFirstSlot + 1)
                         .coerceIn(count, spanTotalSlots)
                     (durationMs.toDouble() * spanSlots / spanTotalSlots)

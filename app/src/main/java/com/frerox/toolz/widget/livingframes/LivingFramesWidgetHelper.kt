@@ -565,7 +565,10 @@ object LivingFramesWidgetHelper {
                     transition = frame.loopTransition,
                     minScale = minScale,
                     sourceMilli = LivingFrameEngine.sourceRateMilli(frame),
-                    smoothCadence = !audioAvailable
+                    // Must match displaySteps(frame) exactly (Engine rule),
+                    // or the planner counts different children than the
+                    // renderer builds and the budget math lies.
+                    smoothCadence = !(frame.hasAudio && frame.loopMode == LivingFrameLoopMode.LOOP)
                 ) ?: return false
                 // The planner may trade fps for sharpness. The children and
                 // the flipper layout must use the rate it actually chose, or
@@ -1297,7 +1300,13 @@ object LivingFramesWidgetHelper {
         val startIndex: Int = 0,
         val uptimeMs: Long = 0L,
         val settingsHash: String = "",
-        val slideshowPos: Int = -1
+        val slideshowPos: Int = -1,
+        /**
+         * Settings.Global.BOOT_COUNT at push time. Uptime anchors are only
+         * comparable within one boot; reconstruction falls back to the
+         * wall clock when the boot changed (see ActionReceiver).
+         */
+        val bootCount: Int = -1
     ) {
         val reduced: Boolean
             get() = !streamed && (scalePct in 1..99 || step > 1 || rgb565)
@@ -1328,17 +1337,31 @@ object LivingFramesWidgetHelper {
     private fun infoPrefs(context: Context) =
         context.getSharedPreferences("living_frames_widget_info", Context.MODE_PRIVATE)
 
+    /** Current boot count (Settings.Global.BOOT_COUNT), -1 when unavailable. */
+    fun currentBootCount(context: Context): Int = runCatching {
+        android.provider.Settings.Global.getInt(
+            context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1
+        )
+    }.getOrDefault(-1)
+
     private fun writeInfo(context: Context, id: Int, i: WidgetInfo) {
         try {
+            val stamped = if (i.bootCount < 0) {
+                i.copy(bootCount = currentBootCount(context))
+            } else {
+                i
+            }
             infoPrefs(context).edit().putString(
                 "i_$id",
                 listOf(
-                    i.widthPx, i.heightPx, i.frames, i.bytes, i.scalePct,
-                    if (i.rgb565) 1 else 0, i.step, i.fps, i.atMs,
-                    (i.error ?: "").replace('|', '/'),
-                    if (i.streamed) 1 else 0, i.speed,
-                    if (i.paused) 1 else 0, i.renderVersion, i.startIndex,
-                    i.uptimeMs, i.settingsHash.replace('|', '/'), i.slideshowPos
+                    stamped.widthPx, stamped.heightPx, stamped.frames, stamped.bytes,
+                    stamped.scalePct,
+                    if (stamped.rgb565) 1 else 0, stamped.step, stamped.fps, stamped.atMs,
+                    (stamped.error ?: "").replace('|', '/'),
+                    if (stamped.streamed) 1 else 0, stamped.speed,
+                    if (stamped.paused) 1 else 0, stamped.renderVersion, stamped.startIndex,
+                    stamped.uptimeMs, stamped.settingsHash.replace('|', '/'),
+                    stamped.slideshowPos, stamped.bootCount
                 ).joinToString("|")
             ).commit()
         } catch (_: Exception) {
@@ -1363,7 +1386,8 @@ object LivingFramesWidgetHelper {
                 startIndex = p.getOrNull(14)?.toIntOrNull() ?: 0,
                 uptimeMs = p.getOrNull(15)?.toLongOrNull() ?: 0L,
                 settingsHash = p.getOrNull(16).orEmpty(),
-                slideshowPos = p.getOrNull(17)?.toIntOrNull() ?: -1
+                slideshowPos = p.getOrNull(17)?.toIntOrNull() ?: -1,
+                bootCount = p.getOrNull(18)?.toIntOrNull() ?: -1
             )
         }
     } catch (_: Exception) {

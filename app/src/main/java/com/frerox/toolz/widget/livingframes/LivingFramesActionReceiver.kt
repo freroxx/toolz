@@ -98,7 +98,7 @@ class LivingFramesActionReceiver : BroadcastReceiver() {
             )
             val interval = (if (intervalExtra > 0) intervalExtra
             else LivingFrameFps.intervalMs(info.fps)).coerceAtLeast(1)
-            val elapsed = elapsedSincePush(info)
+            val elapsed = elapsedSincePush(context, info)
             val stepCount = intent.getIntExtra(
                 LivingFramesWidgetHelper.EXTRA_AUDIO_STEP_COUNT, 0
             )
@@ -249,9 +249,17 @@ class LivingFramesActionReceiver : BroadcastReceiver() {
      * start index until uptime caught up (potentially days). Fall back to
      * the wall-clock anchor whenever the uptime anchor is impossible.
      */
-    private fun elapsedSincePush(info: LivingFramesWidgetHelper.WidgetInfo): Long {
+    private fun elapsedSincePush(
+        context: Context,
+        info: LivingFramesWidgetHelper.WidgetInfo
+    ): Long {
         val nowUptime = SystemClock.uptimeMillis()
-        return if (info.uptimeMs > 0L && nowUptime >= info.uptimeMs) {
+        // Cross-boot check: uptime values from different boots are
+        // incomparable even when now >= stored (push at prev-boot uptime
+        // 5 min, tap at new-boot uptime 6 min reads as 1 min elapsed).
+        val bootNow = LivingFramesWidgetHelper.currentBootCount(context)
+        val sameBoot = info.bootCount < 0 || bootNow < 0 || bootNow == info.bootCount
+        return if (sameBoot && info.uptimeMs > 0L && nowUptime >= info.uptimeMs) {
             nowUptime - info.uptimeMs
         } else {
             (System.currentTimeMillis() - info.atMs).coerceAtLeast(0L)
@@ -274,7 +282,7 @@ class LivingFramesActionReceiver : BroadcastReceiver() {
         if (steps.isEmpty()) return null
         val start = info.startIndex.coerceIn(0, steps.lastIndex)
         val interval = LivingFrameFps.intervalMs(fps).coerceAtLeast(1)
-        val elapsed = elapsedSincePush(info)
+        val elapsed = elapsedSincePush(context, info)
         val index = ((start + elapsed / interval) % steps.size).toInt()
         val step = steps[index.coerceIn(0, steps.lastIndex)]
         return LivingFramesPause.Point(step.from, step.to, step.mix)

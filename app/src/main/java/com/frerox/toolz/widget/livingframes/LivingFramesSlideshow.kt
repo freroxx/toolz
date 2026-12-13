@@ -204,6 +204,7 @@ object LivingFramesSlideshow {
     fun advance(context: Context, appWidgetId: Int, frame: LivingFrame): Int =
         advanceBy(context, appWidgetId, frame, 1L)
 
+    @Synchronized
     fun advanceBy(context: Context, appWidgetId: Int, frame: LivingFrame, steps: Long): Int {
         val pos = (prefs(context).getInt("pos_$appWidgetId", 0) + steps.coerceAtLeast(0L))
             .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()

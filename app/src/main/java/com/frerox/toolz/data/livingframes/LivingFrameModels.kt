@@ -292,7 +292,12 @@ object LivingFrameValidation {
         val capturedClamped = frame.capturedFps.coerceIn(0, LivingFrameFps.MAX)
         val milliClamped = when {
             frame.capturedFpsMilli < 1L -> 0L
-            frame.capturedFpsMilli < 1_000L && capturedClamped > 0 -> 0L
+            // Sub-1fps milli contradicted by a real Int rate is corruption;
+            // but capturedClamped==1 is what snapping a sub-1 rate produces
+            // (finish stores snap(rate) which floors at the 1 step), so a
+            // milli under 1000 with captured<=1 is a legitimate timelapse
+            // rate, not corruption. Zeroing it played such sets 5x fast.
+            frame.capturedFpsMilli < 1_000L && capturedClamped > 1 -> 0L
             else -> frame.capturedFpsMilli.coerceAtMost(120_000L)
         }
         val reconciledMilli = if (milliClamped > 0L) milliClamped else capturedClamped * 1000L
