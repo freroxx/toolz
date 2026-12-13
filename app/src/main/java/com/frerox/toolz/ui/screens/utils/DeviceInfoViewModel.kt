@@ -700,6 +700,14 @@ class DeviceInfoViewModel @Inject constructor(
     // ------------------------------------------------------------------
 
     fun enrichRow(devId: String) {
+        // Auto-enrichment only (tap-to-open goes through enrichRowInternal
+        // directly): rows the server already reports as enriched have a
+        // sheet in Redis, so the background fetch would repeat on every
+        // tool re-entry for zero benefit.
+        val row = _uiState.value.rows.firstOrNull {
+            it is CatalogRow.Index && it.entry.devId == devId
+        } as? CatalogRow.Index
+        if (row?.entry?.enriched == true) return
         enrichRowInternal(devId)
     }
 
@@ -735,6 +743,28 @@ class DeviceInfoViewModel @Inject constructor(
         return true
     }
 
+    /**
+     * A fresh server-side sheet write (cached == false) grows the indexed
+     * totals right away, instead of waiting for the next page fetch.
+     * Page responses assign the server counts, so they absorb this
+     * increment rather than double-counting it. [bumpMatching] is only
+     * for rows from the current filtered catalog.
+     */
+    private fun noteFreshIndexedSheet(payload: DeviceSpecResponse, bumpMatching: Boolean) {
+        if (payload.cached == false) {
+            _uiState.update {
+                it.copy(
+                    totalInRedis = it.totalInRedis + 1,
+                    matchingTotal = if (bumpMatching && it.matchingTotal > 0) {
+                        it.matchingTotal + 1
+                    } else {
+                        it.matchingTotal
+                    },
+                )
+            }
+        }
+    }
+
     /** One by-id attempt under the semaphore. Returns null on success. */
     private suspend fun enrichOnce(devId: String): Throwable? =
         enrichSemaphore.withPermit {
@@ -743,6 +773,7 @@ class DeviceInfoViewModel @Inject constructor(
             result.onSuccess { payload ->
                 if (!isSandboxedNow()) {
                     enrichedKeys.add(deviceIdentity(payload))
+                    noteFreshIndexedSheet(payload, bumpMatching = true)
                     replaceIndexRow(devId, payload)
                     if (_uiState.value.detailEntry?.devId == devId) {
                         openDetail(payload)
@@ -900,6 +931,7 @@ class DeviceInfoViewModel @Inject constructor(
                 if (isSandboxedNow()) return
                 if (devId != null) {
                     enrichedKeys.add(deviceIdentity(lookup.payload))
+                    noteFreshIndexedSheet(lookup.payload, bumpMatching = true)
                     replaceIndexRow(devId, lookup.payload)
                 }
                 openDetail(lookup.payload)
