@@ -52,8 +52,18 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.autofill.ContentType as AutofillContentType
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +76,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.saveable.rememberSaveable
 import coil3.compose.AsyncImage
 import androidx.compose.ui.res.stringResource
@@ -101,11 +112,11 @@ fun PasswordVaultScreen(
     val context = LocalContext.current
     val vibrationManager = LocalVibrationManager.current
 
-    val categorizedPasswords by viewModel.categorizedPasswords.collectAsState()
-    val searchQuery by viewModel.searchQuery.collectAsState()
-    val isScanning by viewModel.isScanning.collectAsState()
-    val vaultStats by viewModel.vaultStats.collectAsState()
-    val importMessage by viewModel.importMessage.collectAsState()
+    val categorizedPasswords by viewModel.categorizedPasswords.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
+    val vaultStats by viewModel.vaultStats.collectAsStateWithLifecycle()
+    val importMessage by viewModel.importMessage.collectAsStateWithLifecycle()
 
     // Not saveable: a restored saved-state must never re-enter unlocked.
     var isUnlocked by remember { mutableStateOf(false) }
@@ -143,8 +154,12 @@ fun PasswordVaultScreen(
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 
-    val userMessage by viewModel.userMessage.collectAsState()
-    val reusedPasswordIds by viewModel.reusedPasswordIds.collectAsState()
+    val userMessage by viewModel.userMessage.collectAsStateWithLifecycle()
+    val reusedPasswordIds by viewModel.reusedPasswordIds.collectAsStateWithLifecycle()
+    val isLoaded by viewModel.isLoaded.collectAsStateWithLifecycle()
+    val activeFilter by viewModel.filter.collectAsStateWithLifecycle()
+    val checkingIds by viewModel.checkingIds.collectAsStateWithLifecycle()
+    val scanProgress by viewModel.scanProgress.collectAsStateWithLifecycle()
     LaunchedEffect(userMessage) {
         userMessage?.let { res ->
             Toast.makeText(context, context.getString(res), Toast.LENGTH_LONG).show()
@@ -226,6 +241,10 @@ fun PasswordVaultScreen(
                     isScanning = isScanning,
                     vaultStats = vaultStats,
                     reusedPasswordIds = reusedPasswordIds,
+                    isLoaded = isLoaded,
+                    activeFilter = activeFilter,
+                    checkingIds = checkingIds,
+                    scanProgress = scanProgress,
                     onAddClick = { showAddDialog = true },
                     onGeneratorClick = { showGenerator = true },
                     onEditPassword = { editingPassword = it },
@@ -261,6 +280,7 @@ fun PasswordVaultScreen(
     editingPassword?.let { password ->
         AddPasswordDialog(
             initialEntity = password,
+            prefillPassword = prefillPassword,
             onDismiss = {
                 editingPassword = null
                 prefillPassword = ""
@@ -356,6 +376,10 @@ private fun VaultMainContent(
     isScanning: Boolean,
     vaultStats: PasswordVaultViewModel.VaultStats,
     reusedPasswordIds: Set<Int>,
+    isLoaded: Boolean = true,
+    activeFilter: String? = null,
+    checkingIds: Set<Int> = emptySet(),
+    scanProgress: Pair<Int, Int>? = null,
     onAddClick: () -> Unit,
     onGeneratorClick: () -> Unit,
     onEditPassword: (PasswordEntity) -> Unit,
@@ -366,6 +390,7 @@ private fun VaultMainContent(
 ) {
     val context = LocalContext.current
     val vibrationManager = LocalVibrationManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val listState = rememberLazyListState()
 
@@ -376,7 +401,7 @@ private fun VaultMainContent(
         containerColor = Color.Transparent,
         topBar = {
             ExpressiveTopAppBar(
-                title = "Vault",
+                title = stringResource(R.string.st_PasswordVaultScreen_title),
                 subtitle = stringResource(R.string.st_PasswordVaultScreen_e1a2),
                 largeFlexible = true,
                 titleHorizontalAlignment = Alignment.Start,
@@ -475,63 +500,6 @@ private fun VaultMainContent(
                 .padding(paddingValues)
                 .fillMaxSize(),
         ) {
-            // ── Stats row (collapses on scroll) ──────────────────────────────
-            AnimatedVisibility(
-                visible = scrollBehavior.state.collapsedFraction < 0.2f,
-                enter = expandVertically(
-                    spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
-                ) + fadeIn(tween(300)),
-                exit = shrinkVertically(
-                    spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium),
-                ) + fadeOut(tween(200)),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    StaggeredEntrance(index = 0, modifier = Modifier.weight(1f)) {
-                        VaultStatCard(
-                            label = stringResource(R.string.st_PasswordVaultScreen_o5p6),
-                            value = vaultStats.total.toString(),
-                            icon = Icons.Rounded.Inventory2,
-                            accentColor = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    StaggeredEntrance(index = 1, modifier = Modifier.weight(1f)) {
-                        VaultStatCard(
-                            label = stringResource(R.string.st_PasswordVaultScreen_q7r8),
-                            value = vaultStats.breached.toString(),
-                            icon = Icons.Rounded.GppBad,
-                            accentColor = if (vaultStats.breached > 0)
-                                MaterialTheme.colorScheme.error
-                            else
-                                MaterialTheme.colorScheme.outline,
-                        )
-                    }
-                    StaggeredEntrance(index = 2, modifier = Modifier.weight(1f)) {
-                        VaultStatCard(
-                            label = stringResource(R.string.st_PasswordVaultScreen_s9t0),
-                            value = vaultStats.weak.toString(),
-                            icon = Icons.Rounded.Password,
-                            accentColor = if (vaultStats.weak > 0)
-                                MaterialTheme.colorScheme.tertiary
-                            else
-                                MaterialTheme.colorScheme.outline,
-                        )
-                    }
-                }
-                if (vaultStats.total > 0) {
-                    TierDistributionBar(
-                        tierCounts = vaultStats.tierCounts,
-                        modifier = Modifier.padding(horizontal = 20.dp)
-                    )
-                }
-                }
-            }
-
             // ── Search + Scan row ─────────────────────────────────────────────
             Row(
                 modifier = Modifier
@@ -569,41 +537,47 @@ private fun VaultMainContent(
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        onSearch = {},
+                        onSearch = { keyboardController?.hide() },
                     )
                 }
-                ScanButton(isScanning = isScanning, onClick = { viewModel.scanVault() })
+                ScanButton(
+                    isScanning = isScanning,
+                    scanProgress = scanProgress,
+                    onClick = { viewModel.scanVault() },
+                    onCancel = { viewModel.cancelScan() },
+                )
             }
 
-            // ── Reused-password warning (only when there is something to fix)
+            // ── Active filter chip (stat/tier tap) with one-tap clear ─────────
             AnimatedVisibility(
-                visible = vaultStats.reused > 0,
+                visible = activeFilter != null,
                 enter = expandVertically(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)) + fadeIn(tween(300)),
                 exit = shrinkVertically() + fadeOut(tween(200)),
             ) {
-                Surface(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                    shape = LargeExpressiveShape,
-                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(
-                            Icons.Rounded.WarningAmber,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Text(
-                            stringResource(R.string.st_PasswordVaultScreen_reused_banner, vaultStats.reused),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
+                    ExpressiveFilterChip(
+                        selected = true,
+                        onClick = { viewModel.clearFilter() },
+                        label = { Text(vaultFilterLabel(activeFilter)) },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.FilterList, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.st_PasswordVaultScreen_clear_filters),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                    )
+                    TextButton(onClick = { viewModel.clearFilter() }) {
+                        Text(stringResource(R.string.st_PasswordVaultScreen_clear_filters), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -620,6 +594,89 @@ private fun VaultMainContent(
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    // Header stack scrolls away with the list (was pinned):
+                    // stats stay reachable at the top, content gets the room.
+                    if (vaultStats.total > 0) {
+                        item(key = "vault_header", contentType = "header") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    StaggeredEntrance(index = 0, modifier = Modifier.weight(1f)) {
+                                        VaultStatCard(
+                                            label = stringResource(R.string.st_PasswordVaultScreen_o5p6),
+                                            value = vaultStats.total.toString(),
+                                            icon = Icons.Rounded.Inventory2,
+                                            accentColor = MaterialTheme.colorScheme.primary,
+                                            onClick = { viewModel.clearFilter() },
+                                        )
+                                    }
+                                    StaggeredEntrance(index = 1, modifier = Modifier.weight(1f)) {
+                                        VaultStatCard(
+                                            label = stringResource(R.string.st_PasswordVaultScreen_q7r8),
+                                            value = vaultStats.breached.toString(),
+                                            icon = Icons.Rounded.GppBad,
+                                            accentColor = if (vaultStats.breached > 0)
+                                                MaterialTheme.colorScheme.error
+                                            else
+                                                MaterialTheme.colorScheme.outline,
+                                            onClick = { viewModel.toggleFilter("breached") },
+                                            selected = activeFilter == "breached",
+                                        )
+                                    }
+                                    StaggeredEntrance(index = 2, modifier = Modifier.weight(1f)) {
+                                        VaultStatCard(
+                                            label = stringResource(R.string.st_PasswordVaultScreen_s9t0),
+                                            value = vaultStats.weak.toString(),
+                                            icon = Icons.Rounded.Password,
+                                            accentColor = if (vaultStats.weak > 0)
+                                                MaterialTheme.colorScheme.tertiary
+                                            else
+                                                MaterialTheme.colorScheme.outline,
+                                            onClick = { viewModel.toggleFilter("weak") },
+                                            selected = activeFilter == "weak",
+                                        )
+                                    }
+                                }
+                                TierDistributionBar(
+                                    tierCounts = vaultStats.tierCounts,
+                                    activeTier = activeFilter,
+                                    onTierClick = { viewModel.toggleFilter(it) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                    if (vaultStats.reused > 0) {
+                        item(key = "vault_reused", contentType = "warning") {
+                            Surface(
+                                modifier = Modifier.padding(vertical = 4.dp),
+                                shape = LargeExpressiveShape,
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.WarningAmber,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.tertiary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Text(
+                                        stringResource(R.string.st_PasswordVaultScreen_reused_banner, vaultStats.reused),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    )
+                                }
+                            }
+                        }
+                    }
                     categorizedPasswords.forEach { (category, list) ->
                         item(key = "header_$category", contentType = "header") {
                             CategoryHeader(name = category)
@@ -631,16 +688,25 @@ private fun VaultMainContent(
                                     onCheckPwned = { viewModel.checkPwned(password) },
                                     onEdit = onEditPassword,
                                     isReused = password.id in reusedPasswordIds,
+                                    isCheckingPwned = password.id in checkingIds,
                                     onCopied = { viewModel.markUsed(password.id) },
                                 )
                         }
                     }
 
-                    if (categorizedPasswords.isEmpty() && searchQuery.isNotEmpty()) {
-                        item { EmptySearchResult() }
+                    if (!isLoaded) {
+                        item(key = "vault_loading", contentType = "loading") { VaultSkeletonList() }
                     }
-                    if (categorizedPasswords.isEmpty() && searchQuery.isEmpty()) {
-                        item { EmptyVaultState() }
+                    if (categorizedPasswords.isEmpty() && isLoaded && (searchQuery.isNotEmpty() || activeFilter != null)) {
+                        item(key = "vault_empty_search") {
+                            EmptySearchResult(onClear = {
+                                viewModel.onSearchQueryChange("")
+                                viewModel.clearFilter()
+                            })
+                        }
+                    }
+                    if (categorizedPasswords.isEmpty() && isLoaded && searchQuery.isEmpty() && activeFilter == null) {
+                        item(key = "vault_empty") { EmptyVaultState(onAddClick = onAddClick) }
                     }
                 }
             }
@@ -675,6 +741,12 @@ fun BiometricGate(onSuccess: () -> Unit) {
         )
     }
 
+    // Auto-prompt once on entry (this gate only composes while locked):
+    // no tap needed, and cancelling lands on the error text + retry button.
+    LaunchedEffect(Unit) {
+        if (authAvailable) prompt()
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -684,6 +756,10 @@ fun BiometricGate(onSuccess: () -> Unit) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 32.dp),
         ) {
             // Pulsing biometric button
             Box(
@@ -704,6 +780,7 @@ fun BiometricGate(onSuccess: () -> Unit) {
                 // is a no-op when glass is off, leaving the solid tile.
                 Surface(
                     onClick = { prompt() },
+                    enabled = authAvailable,
                     modifier = Modifier
                         .size(116.dp)
                         .then(
@@ -733,7 +810,7 @@ fun BiometricGate(onSuccess: () -> Unit) {
                 }
             }
 
-            Spacer(Modifier.height(44.dp))
+            Spacer(Modifier.height(32.dp))
 
             Text(
                 stringResource(R.string.st_PasswordVaultScreen_c9d0),
@@ -749,7 +826,7 @@ fun BiometricGate(onSuccess: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Medium,
             )
-            Spacer(Modifier.height(44.dp))
+            Spacer(Modifier.height(32.dp))
 
             ToolzExpressiveButton(
                 onClick = { prompt() },
@@ -798,14 +875,21 @@ fun VaultStatCard(
     icon: ImageVector,
     accentColor: Color,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    selected: Boolean = false,
 ) {
     ExpressiveCard(
-        onClick = {},
+        onClick = onClick ?: {},
+        enabled = onClick != null,
         modifier = modifier,
         shape = LargeExpressiveShape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = if (selected) accentColor.copy(alpha = 0.18f)
+        else MaterialTheme.colorScheme.surfaceContainerHigh,
         elevation = 0.dp,
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.14f)),
+        border = BorderStroke(
+            if (selected) 2.dp else 1.dp,
+            accentColor.copy(alpha = if (selected) 0.45f else 0.14f),
+        ),
     ) {
         Column(
             modifier = Modifier
@@ -849,38 +933,73 @@ fun VaultStatCard(
 // ═══════════════════════════════════════════════════════════════════════════════
 
 @Composable
-fun TierDistributionBar(tierCounts: List<Int>, modifier: Modifier = Modifier) {
+fun TierDistributionBar(
+    tierCounts: List<Int>,
+    modifier: Modifier = Modifier,
+    activeTier: String? = null,
+    onTierClick: (String) -> Unit = {},
+) {
     val colors = listOf(
         MaterialTheme.colorScheme.error,
         MaterialTheme.colorScheme.tertiary,
         MaterialTheme.colorScheme.secondary,
         MaterialTheme.colorScheme.primary,
-        MaterialTheme.colorScheme.primary
+        // ELITE was primary like STRONG: indistinguishable. onSurface reads
+        // as the premium tier and stays distinct in both themes.
+        MaterialTheme.colorScheme.onSurface
     )
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(8.dp)
-            .clip(SmallExpressiveShape),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        tierCounts.forEachIndexed { index, count ->
-            if (count > 0) {
+    val tiers = listOf("CRITICAL", "WEAK", "MID", "STRONG", "ELITE")
+    val labelRes = listOf(
+        R.string.st_PasswordVaultScreen_strength_critical,
+        R.string.st_PasswordVaultScreen_strength_weak,
+        R.string.st_PasswordVaultScreen_strength_mid,
+        R.string.st_PasswordVaultScreen_strength_strong,
+        R.string.st_PasswordVaultScreen_strength_elite,
+    )
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(SmallExpressiveShape),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            tierCounts.forEachIndexed { index, count ->
+                if (count > 0) {
+                    Box(
+                        modifier = Modifier
+                            .weight(count.toFloat())
+                            .fillMaxHeight()
+                            .background(colors[index.coerceIn(colors.indices)])
+                    )
+                }
+            }
+            if (tierCounts.sum() == 0) {
                 Box(
                     modifier = Modifier
-                        .weight(count.toFloat())
+                        .weight(1f)
                         .fillMaxHeight()
-                        .background(colors[index.coerceIn(colors.indices)])
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 )
             }
         }
-        if (tierCounts.sum() == 0) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            )
+        // Legend doubles as the tier filter: tap a chip to list only that tier.
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            tiers.forEachIndexed { index, tier ->
+                ExpressiveFilterChip(
+                    selected = activeTier == tier,
+                    onClick = { onTierClick(tier) },
+                    label = {
+                        Text(
+                            "${stringResource(labelRes[index])} ${tierCounts.getOrElse(index) { 0 }}",
+                            maxLines = 1,
+                        )
+                    },
+                )
+            }
         }
     }
 }
@@ -890,49 +1009,43 @@ fun TierDistributionBar(tierCounts: List<Int>, modifier: Modifier = Modifier) {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 @Composable
-fun ScanButton(isScanning: Boolean, onClick: () -> Unit) {
+fun ScanButton(
+    isScanning: Boolean,
+    scanProgress: Pair<Int, Int>? = null,
+    onClick: () -> Unit,
+    onCancel: () -> Unit = {},
+) {
     val vibrationManager = LocalVibrationManager.current
-    val primaryColor = MaterialTheme.colorScheme.primary
-
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier.size(56.dp),
+    ToolzTonalExpressiveButton(
+        onClick = {
+            vibrationManager?.vibrateClick()
+            if (isScanning) onCancel() else onClick()
+        },
+        shape = MediumExpressiveShape,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier.heightIn(min = 48.dp),
     ) {
-        // Pulse rings when scanning (from ExpressiveProgress)
         if (isScanning) {
-            ExpressivePulseIndicator(
-                modifier = Modifier.size(56.dp),
-                color = primaryColor,
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                scanProgress?.let { "${it.first}/${it.second}" }
+                    ?: stringResource(R.string.st_PasswordVaultScreen_stop_scan),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
             )
-        }
-        ToolzExpressiveIconButton(
-            onClick = {
-                if (!isScanning) {
-                    vibrationManager?.vibrateClick()
-                    onClick()
-                }
-            },
-            modifier = Modifier.size(56.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = if (isScanning) primaryColor
-                else MaterialTheme.colorScheme.primaryContainer,
-                contentColor = if (isScanning) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.onPrimaryContainer,
-            ),
-            shape = MediumExpressiveShape,
-        ) {
-            if (isScanning) {
-                ToolzLoadingIndicator(
-                    modifier = Modifier.size(22.dp),
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-            } else {
-                Icon(
-                    Icons.Rounded.Security,
-                    contentDescription = stringResource(R.string.st_PasswordVaultScreen_y5z6),
-                    modifier = Modifier.size(24.dp),
-                )
-            }
+        } else {
+            Icon(
+                Icons.Rounded.Security,
+                contentDescription = stringResource(R.string.st_PasswordVaultScreen_y5z6),
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                stringResource(R.string.st_PasswordVaultScreen_m5n7),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -956,7 +1069,7 @@ fun CategoryHeader(name: String) {
         "MID"        -> R.string.st_PasswordVaultScreen_strength_mid
         "STRONG"     -> R.string.st_PasswordVaultScreen_strength_strong
         "ELITE"      -> R.string.st_PasswordVaultScreen_strength_elite
-        else         -> null
+        else         -> R.string.st_PasswordVaultScreen_strength_incomplete
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -991,7 +1104,63 @@ fun CategoryHeader(name: String) {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 @Composable
-fun EmptySearchResult() {
+private fun VaultSkeletonList() {
+    val transition = rememberInfiniteTransition(label = "vault_skeleton")
+    val alpha by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.7f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "vault_skeleton_alpha",
+    )
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(top = 8.dp),
+    ) {
+        repeat(5) {
+            Surface(
+                shape = SquircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(96.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = MediumExpressiveShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.size(52.dp),
+                    ) {}
+                    Spacer(Modifier.width(14.dp))
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            modifier = Modifier
+                                .fillMaxWidth(0.55f)
+                                .height(14.dp),
+                        ) {}
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            modifier = Modifier
+                                .fillMaxWidth(0.35f)
+                                .height(12.dp),
+                        ) {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EmptySearchResult(onClear: () -> Unit = {}) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1026,11 +1195,14 @@ fun EmptySearchResult() {
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             textAlign = TextAlign.Center,
         )
+        ToolzTonalExpressiveButton(onClick = onClear, shape = LargeExpressiveShape) {
+            Text(stringResource(R.string.st_PasswordVaultScreen_w3x4), fontWeight = FontWeight.Bold)
+        }
     }
 }
 
 @Composable
-fun EmptyVaultState() {
+fun EmptyVaultState(onAddClick: () -> Unit = {}) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1064,6 +1236,11 @@ fun EmptyVaultState() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        ToolzExpressiveButton(onClick = onAddClick, shape = LargeExpressiveShape) {
+            Icon(Icons.Rounded.Add, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.st_PasswordVaultScreen_m3n4), fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -1080,6 +1257,7 @@ fun CredentialCard(
     onEdit: (PasswordEntity) -> Unit,
     isReused: Boolean = false,
     onCopied: () -> Unit = {},
+    isCheckingPwned: Boolean = false,
 ) {
     var expanded by rememberSaveable(password.id) { mutableStateOf(false) }
     // Reveal state is intentionally NOT saveable: restored state must never
@@ -1094,6 +1272,23 @@ fun CredentialCard(
     val vibrationManager = LocalVibrationManager.current
     val context = LocalContext.current
     val copyMessage = stringResource(R.string.st_PasswordVaultScreen_q3r4)
+    val expandedStateDesc = stringResource(R.string.st_PasswordVaultScreen_details_expanded)
+    val collapsedStateDesc = stringResource(R.string.st_PasswordVaultScreen_details_collapsed)
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
+        label = "vault_card_chevron",
+    )
+    // Openable site URL: http(s) as-is, bare host gets a scheme, app links never open.
+    val openUrl = remember(password.url) {
+        val raw = password.url?.trim().orEmpty()
+        when {
+            raw.isEmpty() || raw.startsWith("android://") -> null
+            raw.startsWith("http://") || raw.startsWith("https://") -> raw
+            PasswordUtils.normalizeHost(raw) != null -> "https://$raw"
+            else -> null
+        }
+    }
 
     val smartName = remember(password.name, password.url) {
         PasswordUtils.getSmartName(password.url, password.name)
@@ -1171,7 +1366,10 @@ fun CredentialCard(
                 if (swipeIcon != null) {
                     Icon(
                         swipeIcon,
-                        contentDescription = null,
+                        contentDescription = if (direction == SwipeToDismissBoxValue.StartToEnd)
+                            stringResource(R.string.st_PasswordVaultScreen_k3l5)
+                        else
+                            stringResource(R.string.st_PasswordVaultScreen_o7p9),
                         modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale },
                         tint = if (direction == SwipeToDismissBoxValue.StartToEnd)
                             MaterialTheme.colorScheme.onPrimaryContainer
@@ -1205,18 +1403,25 @@ fun CredentialCard(
             label = "card_border",
         )
 
-        Surface(
+        // ExpressiveCard with the compact glass tile dose (Whisper list-card
+        // precedent): solid when glass is off, single-pass tile when on.
+        // Full backdrop glass stays reserved for the one hero surface.
+        ExpressiveCard(
             onClick = {
                 vibrationManager?.vibrateTick()
                 expanded = !expanded
                 if (!expanded) revealed = false
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics {
+                    stateDescription = if (expanded) expandedStateDesc else collapsedStateDesc
+                },
             shape = SquircleShape,
-            color = cardBg,
+            containerColor = cardBg,
             border = BorderStroke(if (isWhisper) 1.5.dp else 1.dp, cardBorder),
-            tonalElevation = if (expanded) 2.dp else 0.dp,
-            shadowElevation = if (expanded) 3.dp else 0.dp,
+            elevation = if (expanded) 3.dp else 0.dp,
+            compactGlass = true,
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
 
@@ -1281,6 +1486,21 @@ fun CredentialCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        val hostLabel = remember(password.url) {
+                            password.url?.let { raw ->
+                                if (raw.startsWith("android://")) null
+                                else PasswordUtils.normalizeHost(raw)
+                            }
+                        }
+                        if (hostLabel != null) {
+                            Text(
+                                text = hostLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         if (isReused && !isIncomplete) {
                             Spacer(Modifier.height(4.dp))
                             Surface(
@@ -1314,7 +1534,7 @@ fun CredentialCard(
                                 contentColor = MaterialTheme.colorScheme.primary,
                             ),
                             shape = SmallExpressiveShape,
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Icon(
                                 Icons.Rounded.ContentCopy,
@@ -1328,7 +1548,7 @@ fun CredentialCard(
                         Surface(
                             shape = SmallExpressiveShape,
                             color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -1340,6 +1560,15 @@ fun CredentialCard(
                             }
                         }
                     }
+                    Icon(
+                        Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(start = 4.dp)
+                            .size(24.dp)
+                            .graphicsLayer { rotationZ = chevronRotation },
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
 
                 // ── Expanded detail panel ──────────────────────────────────────
@@ -1416,6 +1645,51 @@ fun CredentialCard(
                             BreachStatusBanner(pwnedCount = password.pwnedCount ?: 0)
                         }
 
+                        // Copy username / open site (were missing entirely)
+                        if (password.username.isNotBlank() || openUrl != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (password.username.isNotBlank()) {
+                                    ToolzOutlinedExpressiveButton(
+                                        onClick = {
+                                            vibrationManager?.vibrateClick()
+                                            VaultClipboard.copySecret(context, password.username)
+                                            onCopied()
+                                            Toast.makeText(context, context.getString(R.string.st_PasswordVaultScreen_username_copied), Toast.LENGTH_SHORT).show()
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = SmallExpressiveShape,
+                                        contentPadding = PaddingValues(vertical = 12.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(R.string.st_PasswordVaultScreen_copy_username), fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                if (openUrl != null) {
+                                    ToolzOutlinedExpressiveButton(
+                                        onClick = {
+                                            vibrationManager?.vibrateClick()
+                                            try {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, openUrl.toUri()))
+                                            } catch (e: Exception) {
+                                                Toast.makeText(context, context.getString(R.string.st_PasswordVaultScreen_open_failed), Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = SmallExpressiveShape,
+                                        contentPadding = PaddingValues(vertical = 12.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(R.string.st_PasswordVaultScreen_open_site), fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+
                         // Action buttons
                         HorizontalDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.14f),
@@ -1441,6 +1715,7 @@ fun CredentialCard(
                                         vibrationManager?.vibrateTick()
                                         onCheckPwned()
                                     },
+                                    enabled = !isCheckingPwned,
                                     modifier = Modifier.weight(1f),
                                     shape = SmallExpressiveShape,
                                     colors = ButtonDefaults.buttonColors(
@@ -1455,7 +1730,14 @@ fun CredentialCard(
                                     ),
                                     contentPadding = PaddingValues(vertical = 14.dp),
                                 ) {
-                                    Icon(Icons.Rounded.Security, null, modifier = Modifier.size(16.dp))
+                                    if (isCheckingPwned) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                    } else {
+                                        Icon(Icons.Rounded.Security, null, modifier = Modifier.size(16.dp))
+                                    }
                                     Spacer(Modifier.width(6.dp))
                                     Text(stringResource(R.string.st_PasswordVaultScreen_m5n7), fontWeight = FontWeight.Bold)
                                 }
@@ -1492,13 +1774,15 @@ private fun AppIconAvatar(
     isIncomplete: Boolean,
     context: android.content.Context,
 ) {
-    var loadFailed by remember { mutableStateOf(false) }
     val isWhisper = remember(password.name, password.url) {
         password.url?.contains("whisper.toolz.app", ignoreCase = true) == true ||
         password.name.startsWith("Whisper", ignoreCase = true)
     }
     val isApp = password.url?.startsWith("android://") == true
     val packageName = if (isApp) password.url?.removePrefix("android://") else null
+    val appIcon = remember(packageName) {
+        if (packageName != null) PasswordUtils.getAppIcon(context, packageName) else null
+    }
 
     val secondary = MaterialTheme.colorScheme.secondary
     val onSecondary = MaterialTheme.colorScheme.onSecondary
@@ -1533,26 +1817,17 @@ private fun AppIconAvatar(
                         modifier = Modifier.size(28.dp),
                     )
                 }
-            } else if (isApp && packageName != null) {
-                val appIcon = remember(packageName) { PasswordUtils.getAppIcon(context, packageName) }
-                if (appIcon != null) {
-                    AsyncImage(
-                        model = appIcon,
-                        contentDescription = null,
-                        modifier = Modifier.size(34.dp),
-                    )
-                } else {
-                    loadFailed = true
-                }
+            } else if (isApp && appIcon != null) {
+                AsyncImage(
+                    model = appIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(34.dp),
+                )
             } else {
                 // Web entries use the local monogram only. Fetching a remote
                 // favicon would leak every vault domain to a third party on
                 // each list render — the vault's only network call is the
                 // k-anonymity breach check.
-                loadFailed = true
-            }
-
-            if (loadFailed) {
                 Text(
                     text = smartName.take(1).uppercase(),
                     style = MaterialTheme.typography.titleLarge,
@@ -1614,7 +1889,7 @@ private fun PasswordRevealSurface(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = if (show) 0.sp else 3.sp,
-                    maxLines = 1,
+                    maxLines = if (show) 3 else 1,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -1661,7 +1936,7 @@ private fun PasswordHistorySection(history: List<String>, onCopy: (String) -> Un
                     )
                     IconButton(
                         onClick = { onCopy(oldPass) },
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             Icons.Rounded.ContentCopy,
@@ -1727,7 +2002,8 @@ fun WavyStrengthIndicator(
     val safeStrength = strength.coerceIn(0, 4)
     val targetColor = rememberStrengthColor(safeStrength)
     val targetProgress = (safeStrength + 1) / 5f
-    var detailsExpanded by rememberSaveable(passwordForDetails) { mutableStateOf(false) }
+    // Never key saved state by the plaintext secret (it lands in the Bundle).
+    var detailsExpanded by remember(passwordForDetails?.length, safeStrength) { mutableStateOf(false) }
     val report = remember(passwordForDetails, safeStrength) {
         passwordForDetails?.let { VaultPasswordEngine.assess(it) }
     }
@@ -1805,7 +2081,7 @@ fun WavyStrengthIndicator(
                 )
                 IconButton(
                     onClick = { detailsExpanded = !detailsExpanded },
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         if (detailsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
@@ -1868,7 +2144,7 @@ fun GeneratorBottomSheet(
 ) {
     val vibrationManager = LocalVibrationManager.current
     val context = LocalContext.current
-    val settings by viewModel.generatorSettings.collectAsState()
+    val settings by viewModel.generatorSettings.collectAsStateWithLifecycle()
     val spec = remember(settings) { viewModel.specFromSettings(settings) }
 
     var generatedPassword by remember { mutableStateOf("") }
@@ -1914,10 +2190,11 @@ fun GeneratorBottomSheet(
             VaultPasswordEngine.assess(generatedPassword.ifEmpty { "x" })
         }
     }
-    val emptyPool = specError || VaultPasswordEngine.buildPool(spec).isEmpty()
+    val emptyPool = remember(spec, specError) { specError || VaultPasswordEngine.buildPool(spec).isEmpty() }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 44.dp, topEnd = 44.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = {
@@ -2119,11 +2396,16 @@ fun AddPasswordDialog(
     onGeneratorClick: (() -> Unit)? = null
 ) {
     val vibrationManager = LocalVibrationManager.current
-    var name by remember(initialEntity?.id) { mutableStateOf(initialEntity?.name ?: "") }
-    var url by remember(initialEntity?.id) { mutableStateOf(initialEntity?.url ?: "") }
-    var username by remember(initialEntity?.id) { mutableStateOf(initialEntity?.username ?: "") }
+    // Non-secret fields survive process death; the password deliberately
+    // does not (plaintext must never land in saved-state Bundles). Rotation
+    // never recreates this activity (manifest configChanges), so remember
+    // alone already survives it.
+    var name by rememberSaveable(initialEntity?.id) { mutableStateOf(initialEntity?.name ?: "") }
+    var url by rememberSaveable(initialEntity?.id) { mutableStateOf(initialEntity?.url ?: "") }
+    var username by rememberSaveable(initialEntity?.id) { mutableStateOf(initialEntity?.username ?: "") }
     var password by remember(initialEntity?.id) { mutableStateOf(initialEntity?.password ?: prefillPassword) }
     var passwordVisible by remember { mutableStateOf(false) }
+    var showErrors by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
 
     // Generator handoff: sheet produces a password while this dialog stays open.
@@ -2148,6 +2430,14 @@ fun AddPasswordDialog(
         )
     }
 
+    fun attemptSubmit() {
+        if (name.isNotBlank() && username.isNotBlank()) {
+            onConfirm(name, url.ifBlank { null }, username, password)
+        } else {
+            showErrors = true
+        }
+    }
+
     val textFieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = MaterialTheme.colorScheme.primary,
         unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
@@ -2170,6 +2460,9 @@ fun AddPasswordDialog(
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Black,
                     letterSpacing = (-1).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
                 ToolzExpressiveIconButton(
                     onClick = {
@@ -2205,7 +2498,10 @@ fun AddPasswordDialog(
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 8.dp),
             ) {
                 OutlinedTextField(
                     value = name,
@@ -2221,7 +2517,14 @@ fun AddPasswordDialog(
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     },
-                    colors = textFieldColors,
+                                        isError = showErrors && name.isBlank(),
+                    supportingText = {
+                        if (showErrors && name.isBlank()) {
+                            Text(stringResource(R.string.st_PasswordVaultScreen_field_required))
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
+colors = textFieldColors,
                 )
                 OutlinedTextField(
                     value = url,
@@ -2237,14 +2540,14 @@ fun AddPasswordDialog(
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     },
-                    colors = textFieldColors,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+colors = textFieldColors,
                 )
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
                     label = { Text(stringResource(R.string.st_PasswordVaultScreen_q5r7)) },
                     shape = MediumExpressiveShape,
-                    modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     leadingIcon = {
                         Icon(
@@ -2253,6 +2556,16 @@ fun AddPasswordDialog(
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     },
+                                        isError = showErrors && username.isBlank(),
+                    supportingText = {
+                        if (showErrors && username.isBlank()) {
+                            Text(stringResource(R.string.st_PasswordVaultScreen_field_required))
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentType = AutofillContentType.EmailAddress },
                     colors = textFieldColors,
                 )
                 OutlinedTextField(
@@ -2260,7 +2573,6 @@ fun AddPasswordDialog(
                     onValueChange = { password = it },
                     label = { Text(stringResource(R.string.st_PasswordVaultScreen_s7t9)) },
                     shape = MediumExpressiveShape,
-                    modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     visualTransformation = if (passwordVisible) VisualTransformation.None
                     else PasswordVisualTransformation(),
@@ -2284,7 +2596,17 @@ fun AddPasswordDialog(
                             )
                         }
                     },
-                    colors = textFieldColors,
+                                        supportingText = {
+                        if (password.isEmpty()) {
+                            Text(stringResource(R.string.st_PasswordVaultScreen_password_optional))
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { attemptSubmit() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentType = AutofillContentType.Password },
+colors = textFieldColors,
                 )
 
                 // Live strength indicator as user types
@@ -2307,15 +2629,12 @@ fun AddPasswordDialog(
             ToolzExpressiveButton(
                 onClick = {
                     vibrationManager?.vibrateClick()
-                    if (name.isNotBlank() && username.isNotBlank()) {
-                        onConfirm(name, url.ifBlank { null }, username, password)
-                    }
+                    attemptSubmit()
                 },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
                 shape = LargeExpressiveShape,
-                enabled = name.isNotBlank() && username.isNotBlank(),
             ) {
                 Icon(Icons.Rounded.Lock, contentDescription = null)
                 Spacer(Modifier.width(10.dp))
@@ -2404,6 +2723,18 @@ fun AppPickerDialog(
                 ) {
                     CircularProgressIndicator()
                 }
+            } else if (filtered.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .height(120.dp)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(R.string.st_PasswordVaultScreen_no_matching_apps),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             } else {
                 LazyColumn(modifier = Modifier.height(360.dp)) {
                     items(filtered, key = { it.packageName }) { app ->
@@ -2460,6 +2791,20 @@ fun AppPickerDialog(
 // ═══════════════════════════════════════════════════════════════════════════════
 // HELPERS
 // ═══════════════════════════════════════════════════════════════════════════════
+
+@Composable
+private fun vaultFilterLabel(filter: String?): String = when (filter) {
+    "breached" -> stringResource(R.string.st_PasswordVaultScreen_q7r8)
+    "weak" -> stringResource(R.string.st_PasswordVaultScreen_s9t0)
+    "reused" -> stringResource(R.string.st_PasswordVaultScreen_reused_badge)
+    "CRITICAL" -> stringResource(R.string.st_PasswordVaultScreen_strength_critical)
+    "WEAK" -> stringResource(R.string.st_PasswordVaultScreen_strength_weak)
+    "MID" -> stringResource(R.string.st_PasswordVaultScreen_strength_mid)
+    "STRONG" -> stringResource(R.string.st_PasswordVaultScreen_strength_strong)
+    "ELITE" -> stringResource(R.string.st_PasswordVaultScreen_strength_elite)
+    "INCOMPLETE" -> stringResource(R.string.st_PasswordVaultScreen_strength_incomplete)
+    else -> filter.orEmpty()
+}
 
 @Composable
 private fun rememberStrengthColor(strength: Int): Color = when (strength.coerceIn(0, 4)) {

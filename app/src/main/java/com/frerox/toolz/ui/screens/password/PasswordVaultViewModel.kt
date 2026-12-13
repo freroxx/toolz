@@ -51,6 +51,34 @@ class PasswordVaultViewModel @Inject constructor(
     private val _scanProgress = MutableStateFlow<Pair<Int, Int>?>(null)
     val scanProgress = _scanProgress.asStateFlow()
 
+    // Round-3 UI filters (stat cards / tier legend tap targets): null = all,
+    // "breached" / "weak" / "reused" = stat filters, else a category key.
+    private val _filter = MutableStateFlow<String?>(null)
+    val filter = _filter.asStateFlow()
+
+    fun toggleFilter(key: String) {
+        _filter.value = if (_filter.value == key) null else key
+    }
+
+    fun clearFilter() {
+        _filter.value = null
+    }
+
+    /** True once the DAO emitted at least once (distinguishes loading from empty vault). */
+    private val _isLoaded = MutableStateFlow(false)
+    val isLoaded = _isLoaded.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            passwordDao.getAllPasswords().first()
+            _isLoaded.value = true
+        }
+    }
+
+    /** Entry ids with an in-flight single breach check (drives per-card spinner). */
+    private val _checkingIds = MutableStateFlow<Set<Int>>(emptySet())
+    val checkingIds = _checkingIds.asStateFlow()
+
     private val _importMessage = MutableStateFlow<ImportMessage?>(null)
     val importMessage = _importMessage.asStateFlow()
 
@@ -103,10 +131,11 @@ class PasswordVaultViewModel @Inject constructor(
 
     val passwords: StateFlow<List<PasswordEntity>> = combine(
         _searchQuery.debounce(250),
-        allPasswords
-    ) { query, list ->
+        allPasswords,
+        _filter
+    ) { query, list, filter ->
         val q = query.trim()
-        if (q.isBlank()) {
+        val searched = if (q.isBlank()) {
             list.sortedWith(
                 compareByDescending<PasswordEntity> { it.isComplete }
                     .thenBy { it.name.lowercase() }
@@ -119,6 +148,16 @@ class PasswordVaultViewModel @Inject constructor(
                     (PasswordUtils.normalizeHost(it.url)?.contains(q.lowercase()) == true) ||
                     (it.password.isEmpty() && "no password".contains(q, ignoreCase = true))
             }
+        }
+        when (filter) {
+            null -> searched
+            "breached" -> searched.filter { (it.pwnedCount ?: 0) > 0 }
+            "weak" -> searched.filter { it.password.isNotEmpty() && it.strength < 2 }
+            "reused" -> {
+                val reusedIds = reusedPasswordIdsOf(list)
+                searched.filter { it.id in reusedIds }
+            }
+            else -> searched.filter { categoryOf(it) == filter }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -145,10 +184,21 @@ class PasswordVaultViewModel @Inject constructor(
     // Categories always derive from the full vault, not the filtered list,
     // so headers stay stable while searching.
     val categorizedPasswords: StateFlow<Map<String, List<PasswordEntity>>> =
-        combine(passwords, allPasswords, _searchQuery) { filtered, full, query ->
-            val source = if (query.isBlank()) full else filtered
+        combine(passwords, allPasswords, _searchQuery, _filter) { filtered, full, query, filter ->
+            val source = if (query.isBlank() && filter == null) full else filtered
             categorize(source)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    /** Single-entry mirror of the [categorize] buckets, for tier filtering. */
+    private fun categoryOf(p: PasswordEntity): String = when {
+        p.password.isEmpty() -> "INCOMPLETE"
+        (p.pwnedCount ?: 0) > 0 -> "CRITICAL"
+        p.strength <= 0 -> "CRITICAL"
+        p.strength == 1 -> "WEAK"
+        p.strength == 2 -> "MID"
+        p.strength == 3 -> "STRONG"
+        else -> "ELITE"
+    }
 
     private fun categorize(list: List<PasswordEntity>): Map<String, List<PasswordEntity>> {
         val critical = mutableListOf<PasswordEntity>()
@@ -206,7 +256,8 @@ class PasswordVaultViewModel @Inject constructor(
             length = settings.length.coerceIn(
                 VaultPasswordEngine.MIN_LENGTH.toFloat(),
                 VaultPasswordEngine.MAX_LENGTH.toFloat()
-            )
+            ),
+            customSymbols = settings.customSymbols.filter { !it.isWhitespace() }.take(32),
         )
         _generatorSettings.value = coerced
         GeneratorSpecStore.save(appContext, specFromSettings(coerced))
@@ -279,6 +330,7 @@ class PasswordVaultViewModel @Inject constructor(
                 passwordHistory = emptyList()
             )
             runCatching { passwordDao.insertPassword(entity) }
+                .onFailure { _userMessage.value = R.string.st_PasswordVaultScreen_save_failed }
         }
     }
 
@@ -332,10 +384,16 @@ class PasswordVaultViewModel @Inject constructor(
     fun checkPwned(password: PasswordEntity) {
         if (password.password.isEmpty()) return
         if (scanJob?.isActive == true) return
+        if (password.id in _checkingIds.value) return
         viewModelScope.launch {
-            when (val r = PwnedCheck.checkPwned(password.password)) {
-                is PwnedCheck.PwnedResult.Checked -> passwordDao.updatePwnedCount(password.id, r.count)
-                is PwnedCheck.PwnedResult.Failed -> Unit
+            _checkingIds.value = _checkingIds.value + password.id
+            try {
+                when (val r = PwnedCheck.checkPwned(password.password)) {
+                    is PwnedCheck.PwnedResult.Checked -> passwordDao.updatePwnedCount(password.id, r.count)
+                    is PwnedCheck.PwnedResult.Failed -> Unit
+                }
+            } finally {
+                _checkingIds.value = _checkingIds.value - password.id
             }
         }
     }

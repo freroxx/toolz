@@ -192,12 +192,17 @@ fun GeneratorCard(
                     onRegenerate()
                 },
                 onCopy = {
-                    justCopied = true
-                    vibrationManager?.vibrateClick()
-                    onCopy()
+                    // Empty pool: copy is a no-op in the vault clipboard, so
+                    // never play the success animation for it.
+                    if (!emptyPool) {
+                        justCopied = true
+                        vibrationManager?.vibrateClick()
+                        onCopy()
+                    }
                 },
                 justCopied = justCopied,
-                regenSpins = regenSpins
+                regenSpins = regenSpins,
+                actionsEnabled = !emptyPool
             )
 
             // Strength summary + expandable detail.
@@ -386,7 +391,8 @@ private fun GeneratorActions(
     onRegenerate: () -> Unit,
     onCopy: () -> Unit,
     justCopied: Boolean,
-    regenSpins: Int
+    regenSpins: Int,
+    actionsEnabled: Boolean = true
 ) {
     val regenRotation by animateFloatAsState(
         targetValue = regenSpins * 360f,
@@ -416,6 +422,7 @@ private fun GeneratorActions(
     ) {
         ExpressiveCard(
             onClick = onRegenerate,
+            enabled = actionsEnabled,
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 68.dp),
@@ -449,6 +456,7 @@ private fun GeneratorActions(
         }
         ExpressiveCard(
             onClick = onCopy,
+            enabled = actionsEnabled,
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 68.dp),
@@ -714,7 +722,14 @@ private fun AdvancedSection(
                     )
                     OutlinedTextField(
                         value = spec.customSymbols,
-                        onValueChange = { onSpecChange(spec.copy(customSymbols = it, pinMode = false)) },
+                        onValueChange = {
+                            onSpecChange(
+                                spec.copy(
+                                    customSymbols = it.filter { c -> !c.isWhitespace() }.take(32),
+                                    pinMode = false,
+                                )
+                            )
+                        },
                         label = { Text(stringResource(R.string.st_PasswordVaultScreen_gen_custom_symbols)) },
                         singleLine = true,
                         shape = MediumExpressiveShape,
