@@ -133,8 +133,13 @@ class DuckDuckGoParser @Inject constructor() : EngineParser {
             if (found != null) return found.text().trim()
             container = container?.parent()
         }
-        return link.nextElements().firstOrNull { it.hasClass("result-snippet") }
-            ?.text()?.trim() ?: ""
+        var sibling = link.nextElementSibling()
+        while (sibling != null) {
+            if (sibling.hasClass("result-snippet")) return sibling.text().trim()
+            sibling.selectFirst(".result-snippet")?.let { return it.text().trim() }
+            sibling = sibling.nextElementSibling()
+        }
+        return ""
     }
 
     /** Resolves DDG's `//duckduckgo.com/l/?uddg=<encoded>` link wrapper to the real target. */
