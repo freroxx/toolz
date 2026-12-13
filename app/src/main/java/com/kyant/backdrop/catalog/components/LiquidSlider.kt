@@ -213,6 +213,7 @@ fun LiquidSlider(
                         return left + thumbWidthPx / 2f
                     }
                     awaitEachGesture {
+                      try {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val startPos = down.position
                         isDown = true
@@ -308,9 +309,14 @@ fun LiquidSlider(
                             }
                         }
 
+                      } finally {
+                        // Runs on up, on vertical-scroll release, and on
+                        // cancellation (enabled toggled off, parent takeover),
+                        // so drag state can never outlive its gesture.
                         isDown = false
                         isDragging = false
                         dragValue = null
+                      }
                     }
                 } else Modifier),
             contentAlignment = Alignment.CenterStart
