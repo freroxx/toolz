@@ -781,5 +781,10 @@ RULES:
 
     override fun onCleared() {
         super.onCleared()
+        serviceBinder?.getService()?.setDebugCallback(null)
+        serviceBinder = null
+        // Release the BIND_AUTO_CREATE binding from init; otherwise a paused
+        // (stopSelf'd) service instance stays alive and can repost its notification.
+        try { context.unbindService(serviceConnection) } catch (_: Exception) {}
     }
 }

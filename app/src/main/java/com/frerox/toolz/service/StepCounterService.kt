@@ -120,6 +120,8 @@ class StepCounterService : Service(), SensorEventListener {
     private var hasActivityPermission = false
     private var isBatterySaveActive = true
     private var isCounterEnabled = true
+    /** True only while the settings collector has confirmed the counter enabled. Gates the live notification. */
+    @Volatile private var isTrackingActive = false
 
     private val dateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
     private val logTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
@@ -380,15 +382,20 @@ class StepCounterService : Service(), SensorEventListener {
                 isBackgroundNotificationsEnabled = backgroundEnabled
 
                 if (!counterEnabled) {
+                    isTrackingActive = false
                     sensorManager?.unregisterListener(this@StepCounterService)
                     stopGpsTracking()
                     dspEngine?.resetEngine()
                     simpleEngine?.reset()
                     logToDebug("Engine PAUSED by user settings — stopped all sensors")
+                    // stopSelf() alone leaves the foreground notification up while
+                    // the service is still bound (StepCounterViewModel binder).
+                    hideStepNotification()
                     stopSelf()
                     return@combine
                 }
 
+                isTrackingActive = true
                 currentGoal = goal
                 isNotificationEnabled = globalEnabled && stepEnabled
                 // Refresh ongoing notification visibility when background toggle flips.
@@ -699,17 +706,29 @@ class StepCounterService : Service(), SensorEventListener {
             .build()
     }
 
+    private fun hideStepNotification() {
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+        try {
+            getSystemService(NotificationManager::class.java)?.cancel(NotificationHelper.ID_STEP_COUNTER)
+        } catch (_: Exception) {}
+    }
+
     private fun updateNotification() {
-        // Background toggle OFF → hide step-counter ongoing notification entirely.
-        if (!isBackgroundNotificationsEnabled) {
-            try {
-                getSystemService(NotificationManager::class.java)?.cancel(NotificationHelper.ID_STEP_COUNTER)
-            } catch (_: Exception) {}
+        // Paused/disabled or background toggle OFF → hide the live notification entirely.
+        // isTrackingActive is only set by the settings collector, so async callers
+        // (sensor/GPS/icon-change) cannot repost it while paused.
+        if (!isTrackingActive || !isCounterEnabled || !isBackgroundNotificationsEnabled) {
+            hideStepNotification()
             return
         }
         serviceScope.launch {
             val steps = stepRepository.currentSteps.first()
             withContext(Dispatchers.Main) {
+                // Re-check after the async fetch: pause may have landed meanwhile.
+                if (!isTrackingActive || !isCounterEnabled || !isBackgroundNotificationsEnabled) {
+                    hideStepNotification()
+                    return@withContext
+                }
                 val nm = getSystemService(NotificationManager::class.java)
                 nm.notify(NotificationHelper.ID_STEP_COUNTER, createNotification(steps))
             }
@@ -752,6 +771,8 @@ class StepCounterService : Service(), SensorEventListener {
     override fun onBind(intent: Intent): IBinder = binder
 
     override fun onDestroy() {
+        isTrackingActive = false
+        hideStepNotification()
         settingsJob?.cancel()
         settingsJob = null
         debugCallback = null
