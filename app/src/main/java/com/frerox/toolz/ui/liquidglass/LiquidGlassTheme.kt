@@ -23,13 +23,36 @@ import androidx.compose.ui.platform.LocalContext
 import com.kyant.backdrop.Backdrop
 
 /**
+ * Canonical Liquid Glass defaults and slider ranges. Single source of truth:
+ * settings storage, scene roots, the settings card sliders and the reset
+ * action all reference these so a default can never drift between layers.
+ *
+ * The defaults sit well below the old ones (blur 8, refraction 24): a 6dp
+ * blur with a 16dp lens reads as the same glass shelf over Toolz's mostly
+ * flat surfaces, keeps button/card text calm instead of wobbling it at the
+ * refraction band, and costs less per frame on every glass surface.
+ */
+object LiquidGlassDefaults {
+    const val BLUR_DP = 6f
+    const val TINT_ALPHA = 0.32f
+    const val REFRACTION_DP = 16f
+
+    const val BLUR_MIN_DP = 0f
+    const val BLUR_MAX_DP = 20f
+    const val TINT_MIN = 0.05f
+    const val TINT_MAX = 0.80f
+    const val REFRACTION_MIN_DP = 4f
+    const val REFRACTION_MAX_DP = 36f
+}
+
+/**
  * Customization parameters for Liquid Glass mode (controlled by user sliders).
  */
 @Immutable
 data class LiquidGlassConfig(
-    val blurRadiusDp: Float = 8f,
-    val tintAlpha: Float = 0.25f,
-    val refractionDp: Float = 24f,
+    val blurRadiusDp: Float = LiquidGlassDefaults.BLUR_DP,
+    val tintAlpha: Float = LiquidGlassDefaults.TINT_ALPHA,
+    val refractionDp: Float = LiquidGlassDefaults.REFRACTION_DP,
     val performanceMode: Boolean = false,
 )
 

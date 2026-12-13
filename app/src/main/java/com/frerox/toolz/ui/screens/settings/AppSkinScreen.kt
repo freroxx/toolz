@@ -136,9 +136,9 @@ fun AppSkinScreen(
     val submissionStatuses by viewModel.submissionStatuses.collectAsState(initial = emptyMap())
     val liquidGlassModeEnabled by viewModel.liquidGlassModeEnabled.collectAsState(initial = false)
     val liquidGlassDisabledIconIds by viewModel.liquidGlassDisabledIconIds.collectAsState(initial = emptySet())
-    val liquidGlassBlurRadius by viewModel.liquidGlassBlurRadius.collectAsState(initial = 8f)
-    val liquidGlassTintAlpha by viewModel.liquidGlassTintAlpha.collectAsState(initial = 0.25f)
-    val liquidGlassRefraction by viewModel.liquidGlassRefraction.collectAsState(initial = 24f)
+    val liquidGlassBlurRadius by viewModel.liquidGlassBlurRadius.collectAsState(initial = com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.BLUR_DP)
+    val liquidGlassTintAlpha by viewModel.liquidGlassTintAlpha.collectAsState(initial = com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.TINT_ALPHA)
+    val liquidGlassRefraction by viewModel.liquidGlassRefraction.collectAsState(initial = com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.REFRACTION_DP)
     val performanceMode by viewModel.performanceMode.collectAsState(initial = false)
 
     var showShare by remember { mutableStateOf(false) }
@@ -809,9 +809,9 @@ fun AppSkinScreen(
                     refraction = liquidGlassRefraction,
                     onRefractionChange = { viewModel.setLiquidGlassRefraction(it) },
                     onResetCustomization = {
-                        viewModel.setLiquidGlassBlurRadius(8f)
-                        viewModel.setLiquidGlassTintAlpha(0.25f)
-                        viewModel.setLiquidGlassRefraction(24f)
+                        viewModel.setLiquidGlassBlurRadius(com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.BLUR_DP)
+                        viewModel.setLiquidGlassTintAlpha(com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.TINT_ALPHA)
+                        viewModel.setLiquidGlassRefraction(com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.REFRACTION_DP)
                     }
                 )
 

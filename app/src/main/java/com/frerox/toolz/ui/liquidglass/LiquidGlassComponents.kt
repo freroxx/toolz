@@ -30,9 +30,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -82,6 +85,20 @@ private fun liquidGlassBaseSurface(isDark: Boolean, tintAlpha: Float): Color =
     } else {
         Color.White.copy(alpha = (tintAlpha * 0.85f).coerceIn(0.14f, 0.36f))
     }
+
+// Effective ranges span the full user slider ranges (blur 0..20, refraction
+// 4..36 in LiquidGlassDefaults) so no part of a slider is a dead zone. The
+// old caps clamped blur at 14dp and refraction minimums at 5-12dp, leaving
+// the top of the blur slider and the bottom of the refraction slider with
+// no visible effect at all.
+private fun effBlurDp(config: LiquidGlassConfig): Float =
+    config.blurRadiusDp.coerceIn(1f, LiquidGlassDefaults.BLUR_MAX_DP)
+
+private fun effRefractionHeightDp(config: LiquidGlassConfig, factor: Float): Float =
+    (config.refractionDp * factor).coerceIn(1.5f, 20f)
+
+private fun effRefractionAmountDp(config: LiquidGlassConfig, factor: Float): Float =
+    (config.refractionDp * factor).coerceIn(2f, 32f)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Glass Card
@@ -138,16 +155,21 @@ fun GlassCard(
         return
     }
 
-    val effBlur = config.blurRadiusDp.coerceIn(3f, 14f)
-    val effRefractH = (config.refractionDp * 0.46f).coerceIn(6f, 14f)
-    val effRefractAmt = (config.refractionDp * 0.85f).coerceIn(12f, 26f)
+    val effBlur = effBlurDp(config)
+    val effRefractH = effRefractionHeightDp(config, 0.46f)
+    val effRefractAmt = effRefractionAmountDp(config, 0.85f)
     val baseGlassSurface = liquidGlassBaseSurface(isDark = !isLight, tintAlpha = config.tintAlpha)
 
+    // Keyed on derived primitives, not the whole config object, so changing
+    // one slider field does not recreate unrelated backdrop layers.
     val glassModifier = remember(
         backdrop,
         shape,
         tint,
-        config,
+        effBlur,
+        effRefractH,
+        effRefractAmt,
+        baseGlassSurface,
         gravityAngle,
         isLight,
         density,
@@ -224,15 +246,18 @@ fun GlassSettingsRow(
         return
     }
 
-    val effBlur = config.blurRadiusDp.coerceIn(3f, 14f)
-    val effRefractH = (config.refractionDp * 0.42f).coerceIn(5f, 12f)
-    val effRefractAmt = (config.refractionDp * 0.72f).coerceIn(10f, 22f)
+    val effBlur = effBlurDp(config)
+    val effRefractH = effRefractionHeightDp(config, 0.42f)
+    val effRefractAmt = effRefractionAmountDp(config, 0.72f)
     val baseGlassSurface = liquidGlassBaseSurface(isDark = !isLight, tintAlpha = config.tintAlpha)
 
     val rowGlassModifier = remember(
         backdrop,
         shape,
-        config,
+        effBlur,
+        effRefractH,
+        effRefractAmt,
+        baseGlassSurface,
         isLight,
         density,
     ) {
@@ -296,14 +321,17 @@ fun LiquidGlassDialogContainer(
         return
     }
 
-    val effBlur = config.blurRadiusDp.coerceIn(3f, 14f)
-    val effRefractH = (config.refractionDp * 0.6f).coerceIn(6f, 16f)
-    val effRefractAmt = (config.refractionDp * 1.1f).coerceIn(12f, 28f)
+    val effBlur = effBlurDp(config)
+    val effRefractH = effRefractionHeightDp(config, 0.6f)
+    val effRefractAmt = effRefractionAmountDp(config, 1.1f)
 
     val dialogGlassModifier = remember(
         backdrop,
         shape,
-        config,
+        effBlur,
+        effRefractH,
+        effRefractAmt,
+        containerColor,
         isLight,
         density,
     ) {
@@ -317,7 +345,10 @@ fun LiquidGlassDialogContainer(
                     refractionHeight = effRefractH.dp.toPx(),
                     refractionAmount = effRefractAmt.dp.toPx(),
                     depthEffect = true,
-                    chromaticAberration = true,
+                    // Chromatic aberration is reserved for small interactive
+                    // glass (button/thumb); on a full dialog it costs extra
+                    // shader taps across the largest surface on screen.
+                    chromaticAberration = false,
                 )
             },
             highlight = { Highlight.Plain },
@@ -375,12 +406,12 @@ fun LiquidGlassChip(
         return
     }
 
-    val effBlur = config.blurRadiusDp * 0.5f
+    val effBlur = (config.blurRadiusDp * 0.5f).coerceIn(1f, 10f)
 
     val chipGlassModifier = remember(
         backdrop,
         selected,
-        config,
+        effBlur,
         isLight,
         accent,
         density,
@@ -409,21 +440,32 @@ fun LiquidGlassChip(
         )
     }
 
-    Row(
-        modifier = modifier
-            .defaultMinSize(minHeight = 32.dp)
-            .semantics {
-                role = Role.Checkbox
-                this.selected = selected
-                if (!enabled) disabled()
-            }
-            .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
-            .bouncyClick(enabled = enabled, onClick = onClick)
-            .then(chipGlassModifier)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
+    // Same text contract as LiquidButton: M3 chips use labelLarge, so a bare
+    // Text label must not inherit the host screen's ambient style.
+    CompositionLocalProvider(
+        LocalTextStyle provides MaterialTheme.typography.labelLarge,
+        LocalContentColor provides if (selected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+    ) {
+        Row(
+            modifier = modifier
+                .defaultMinSize(minHeight = 32.dp)
+                .semantics {
+                    role = Role.Checkbox
+                    this.selected = selected
+                    if (!enabled) disabled()
+                }
+                .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
+                .bouncyClick(enabled = enabled, onClick = onClick)
+                .then(chipGlassModifier)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -459,9 +501,9 @@ fun Modifier.liquidGlassEffect(
     val gravityAngle = LocalLiquidGlassGravityAngle.current
     val density = LocalDensity.current
 
-    val effBlur = config.blurRadiusDp.coerceIn(3f, 14f)
-    val effRefractH = config.refractionDp * 0.46f * refractionFactor
-    val effRefractAmt = config.refractionDp * 0.80f * refractionFactor
+    val effBlur = effBlurDp(config)
+    val effRefractH = effRefractionHeightDp(config, 0.46f * refractionFactor)
+    val effRefractAmt = effRefractionAmountDp(config, 0.80f * refractionFactor)
 
     val baseGlassSurface = liquidGlassBaseSurface(isDark = isDark, tintAlpha = config.tintAlpha)
 
@@ -472,10 +514,12 @@ fun Modifier.liquidGlassEffect(
         effectiveBackdrop,
         shape,
         tint,
-        refractionFactor,
+        effBlur,
+        effRefractH,
+        effRefractAmt,
+        baseGlassSurface,
         shadowRadius,
         innerGlow,
-        config,
         gravityAngle,
         isDark,
         density,
@@ -490,7 +534,10 @@ fun Modifier.liquidGlassEffect(
                     refractionHeight = effRefractH.dp.toPx(),
                     refractionAmount = effRefractAmt.dp.toPx(),
                     depthEffect = true,
-                    chromaticAberration = true,
+                    // Large generic surfaces skip chromatic aberration (extra
+                    // shader taps over the whole surface); small interactive
+                    // glass keeps it where the effect is actually visible.
+                    chromaticAberration = false,
                 )
             },
             highlight = {
@@ -649,11 +696,17 @@ fun LiquidGlassIconButton(
         return
     }
 
-    val effBlur = config.blurRadiusDp * 0.5f
+    val effBlur = (config.blurRadiusDp * 0.5f).coerceIn(1f, 10f)
+    val iconSurface = if (isLight) {
+        Color.White.copy(alpha = 0.22f)
+    } else {
+        Color(0xFF141822).copy(alpha = config.tintAlpha.coerceIn(0.20f, 0.42f))
+    }
     val iconGlassModifier = remember(
         backdrop,
         shape,
-        config,
+        effBlur,
+        iconSurface,
         gravityAngle,
         isLight,
         density,
@@ -668,7 +721,7 @@ fun LiquidGlassIconButton(
                     refractionHeight = 10f.dp.toPx(),
                     refractionAmount = 16f.dp.toPx(),
                     depthEffect = true,
-                    chromaticAberration = true,
+                    chromaticAberration = false,
                 )
             },
             highlight = {
@@ -682,7 +735,7 @@ fun LiquidGlassIconButton(
             },
             shadow = { Shadow(radius = 8.dp, color = Color.Black.copy(alpha = 0.14f)) },
             onDrawSurface = {
-                drawRect(if (isLight) Color.White.copy(alpha = 0.22f) else Color(0xFF141822).copy(alpha = config.tintAlpha.coerceIn(0.20f, 0.42f)))
+                drawRect(iconSurface)
             },
         )
     }

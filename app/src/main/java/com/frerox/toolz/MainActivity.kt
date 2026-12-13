@@ -422,9 +422,9 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
             val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
             val showTopAppBarDescriptions by settingsRepository.showTopAppBarDescriptions.collectAsState(initial = false)
             val liquidGlassModeEnabled by settingsRepository.liquidGlassModeEnabled.collectAsState(initial = false)
-            val liquidGlassBlurRadius by settingsRepository.liquidGlassBlurRadius.collectAsState(initial = 8f)
-            val liquidGlassTintAlpha by settingsRepository.liquidGlassTintAlpha.collectAsState(initial = 0.25f)
-            val liquidGlassRefraction by settingsRepository.liquidGlassRefraction.collectAsState(initial = 24f)
+            val liquidGlassBlurRadius by settingsRepository.liquidGlassBlurRadius.collectAsState(initial = com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.BLUR_DP)
+            val liquidGlassTintAlpha by settingsRepository.liquidGlassTintAlpha.collectAsState(initial = com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.TINT_ALPHA)
+            val liquidGlassRefraction by settingsRepository.liquidGlassRefraction.collectAsState(initial = com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.REFRACTION_DP)
             val adaptiveTextFonts by settingsRepository.adaptiveTextFonts.collectAsState(initial = true)
 
             // Post-crash recovery: FastReportStore writes a snapshot from the

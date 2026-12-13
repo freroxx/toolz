@@ -1926,15 +1926,33 @@ class SettingsRepository @Inject constructor(
     suspend fun setLiquidGlassModeEnabled(enabled: Boolean) { dataStore.edit { it[LIQUID_GLASS_MODE] = enabled } }
 
     private val LIQUID_GLASS_BLUR_RADIUS = floatPreferencesKey("liquid_glass_blur_radius")
-    val liquidGlassBlurRadius: Flow<Float> = dataStore.data.map { it[LIQUID_GLASS_BLUR_RADIUS] ?: 8f }
+    val liquidGlassBlurRadius: Flow<Float> = dataStore.data.map { prefs ->
+        (prefs[LIQUID_GLASS_BLUR_RADIUS] ?: com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.BLUR_DP)
+            .coerceIn(
+                com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.BLUR_MIN_DP,
+                com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.BLUR_MAX_DP,
+            )
+    }
     suspend fun setLiquidGlassBlurRadius(radius: Float) { dataStore.edit { it[LIQUID_GLASS_BLUR_RADIUS] = radius } }
 
     private val LIQUID_GLASS_TINT_ALPHA = floatPreferencesKey("liquid_glass_tint_alpha")
-    val liquidGlassTintAlpha: Flow<Float> = dataStore.data.map { it[LIQUID_GLASS_TINT_ALPHA] ?: 0.25f }
+    val liquidGlassTintAlpha: Flow<Float> = dataStore.data.map { prefs ->
+        (prefs[LIQUID_GLASS_TINT_ALPHA] ?: com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.TINT_ALPHA)
+            .coerceIn(
+                com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.TINT_MIN,
+                com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.TINT_MAX,
+            )
+    }
     suspend fun setLiquidGlassTintAlpha(alpha: Float) { dataStore.edit { it[LIQUID_GLASS_TINT_ALPHA] = alpha } }
 
     private val LIQUID_GLASS_REFRACTION = floatPreferencesKey("liquid_glass_refraction")
-    val liquidGlassRefraction: Flow<Float> = dataStore.data.map { it[LIQUID_GLASS_REFRACTION] ?: 24f }
+    val liquidGlassRefraction: Flow<Float> = dataStore.data.map { prefs ->
+        (prefs[LIQUID_GLASS_REFRACTION] ?: com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.REFRACTION_DP)
+            .coerceIn(
+                com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.REFRACTION_MIN_DP,
+                com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.REFRACTION_MAX_DP,
+            )
+    }
     suspend fun setLiquidGlassRefraction(refraction: Float) { dataStore.edit { it[LIQUID_GLASS_REFRACTION] = refraction } }
 
     private val LIQUID_GLASS_DISABLED_ICON_IDS = stringSetPreferencesKey("liquid_glass_disabled_icon_ids")
