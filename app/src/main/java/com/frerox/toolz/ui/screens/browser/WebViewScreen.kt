@@ -509,9 +509,10 @@ fun WebViewScreen(
 
     // Small, rect-clipped, downscaled preview of the WebView surface itself
     // (the old code PixelCopied the whole window at full width per load and
-    // could save another tab's pixels under the wrong id). Captured only on
-    // switch-away and before opening the tab overview, throttled by callers.
-    fun captureTabPreview(wv: WebView, tabId: String, isPrivateTab: Boolean) {
+    // could save another tab's pixels under the wrong id). The reliable
+    // capture point is onPageFinished while the page is visible; the
+    // switch-away capture runs before the load below replaces the content.
+    fun captureTabPreview(wv: WebView, tabId: String, isPrivateTab: Boolean, allowWindowCopy: Boolean = true) {
         if (isPrivateTab) return
         val w = wv.width
         val h = wv.height
@@ -544,11 +545,7 @@ fun WebViewScreen(
             }
             return seen.size <= 1
         }
-        // Synchronous software draw FIRST. PixelCopy-first raced navigation
-        // to the tabs screen (async callback fired after the window already
-        // showed the grid / the WebView was destroyed), leaving previews
-        // blank forever.
-        val drawn = try {
+        fun softwareDrawNow(): Boolean = try {
             wv.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
             val bmp = Bitmap.createBitmap(w, cropH, Bitmap.Config.ARGB_8888)
             wv.draw(android.graphics.Canvas(bmp))
@@ -558,9 +555,38 @@ fun WebViewScreen(
             runCatching { wv.setLayerType(android.view.View.LAYER_TYPE_NONE, null) }
             false
         }
-        if (drawn) return
-        // Fallback: full-rect window PixelCopy (async), blank-checked.
-        val window = (wv.context as? android.app.Activity)?.window ?: return
+        // Deferred one frame: toggling to a software layer and drawing in the
+        // same stack captures the not-yet-re-rendered (blank) layer.
+        fun softwareDrawDeferred() {
+            wv.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
+            wv.invalidate()
+            wv.post {
+                val bmp = try {
+                    Bitmap.createBitmap(w, cropH, Bitmap.Config.ARGB_8888)
+                        .also { wv.draw(android.graphics.Canvas(it)) }
+                } catch (_: Exception) { null }
+                runCatching { wv.setLayerType(android.view.View.LAYER_TYPE_NONE, null) }
+                if (bmp == null || looksBlank(bmp)) bmp?.recycle() else saveScaled(bmp)
+            }
+        }
+        // Switch-away capture must stay synchronous (the load below replaces
+        // the content next frame) and must not PixelCopy: by callback time
+        // the tabs grid covers this rect and would capture itself.
+        if (!allowWindowCopy) { softwareDrawNow(); return }
+        // Window PixelCopy first while the page is visible: it reads the
+        // composited frame, unlike View.draw on a hardware-accelerated
+        // WebView. The AndroidView context is a themed wrapper, so unwrap
+        // to the Activity before taking its window (a direct cast silently
+        // failed here and previews were never saved). The rect overload
+        // needs API 28+; older devices use the software draw only.
+        var activityCtx: android.content.Context? = wv.context
+        while (activityCtx is android.content.ContextWrapper && activityCtx !is android.app.Activity) {
+            activityCtx = activityCtx.baseContext
+        }
+        val window = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            (activityCtx as? android.app.Activity)?.window
+        } else null
+        if (window == null) { softwareDrawDeferred(); return }
         val loc = IntArray(2)
         wv.getLocationInWindow(loc)
         val full = Bitmap.createBitmap(w, cropH, Bitmap.Config.ARGB_8888)
@@ -570,11 +596,11 @@ fun WebViewScreen(
                 window, srcRect, full,
                 { result ->
                     if (result == android.view.PixelCopy.SUCCESS && !looksBlank(full)) saveScaled(full)
-                    else full.recycle()
+                    else { full.recycle(); softwareDrawDeferred() }
                 },
                 android.os.Handler(android.os.Looper.getMainLooper()),
             )
-        } catch (_: Exception) { full.recycle() }
+        } catch (_: Throwable) { full.recycle(); softwareDrawDeferred() }
     }
 
     // Single owner for per-tab WebView setup: UA, cache mode, restore-or-load.
@@ -593,6 +619,7 @@ fun WebViewScreen(
                 captureTabPreview(
                     attachedWebView, oldTabId,
                     tabs.find { it.id == oldTabId }?.isPrivate == true,
+                    allowWindowCopy = false,
                 )
             }
             renderedTabId = tab.id
@@ -745,7 +772,13 @@ fun WebViewScreen(
                 )
             }
 
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            // Collapsed layout has no top chrome: pad the page box by the
+            // status bar inset so web content never renders under it.
+            // Expanded mode already pads its top chrome (no double pad).
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth()
+                    .then(if (!expanded) Modifier.statusBarsPadding() else Modifier)
+            ) {
                         AndroidView(
                             modifier = Modifier.fillMaxSize()
                                 .then(if (liquidGlassEnabled) Modifier.layerBackdrop(webBackdrop) else Modifier),
