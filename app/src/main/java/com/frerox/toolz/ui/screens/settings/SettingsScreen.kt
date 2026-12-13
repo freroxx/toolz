@@ -1372,7 +1372,7 @@ fun SettingsScreen(
                             if (matches(searchQuery, "shortcut", "pin", "home screen", "tool shortcut", "launcher")) {
                                 SettingsItem(
                                     title = stringResource(R.string.st_Shortcut_Manage_Title),
-                                    subtitle = stringResource(R.string.st_Shortcut_Manage_Desc),
+                                    subtitle = stringResource(R.string.st_Shortcut_Manage_Desc, com.frerox.toolz.shortcuts.ToolShortcutDefinitions.all.size),
                                     icon = Icons.Rounded.AddToHomeScreen,
                                     onClick = {
                                         vibrationManager?.vibrateClick()
