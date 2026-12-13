@@ -59,7 +59,7 @@ fun SearchOptionsSheet(
 
             Text(stringResource(R.string.st_SearchScreen_ws_options_engine_section), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
-            val engines = listOf("META" to "Meta (Yahoo • Qwant • Marginalia • DDG)", "YAHOO" to "Yahoo", "QWANT" to "Qwant", "MARGINALIA" to "Marginalia", "BING" to "Bing", "DUCKDUCKGO" to "DuckDuckGo")
+            val engines = listOf("META" to "Meta (DuckDuckGo • Brave • Marginalia • Mojeek)", "DUCKDUCKGO" to "DuckDuckGo", "BRAVE" to "Brave", "MARGINALIA" to "Marginalia", "MOJEEK" to "Mojeek", "BING" to "Bing")
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 engines.forEach { (id, label) ->
                     val isSelected = currentEngine.equals(id, ignoreCase = true)

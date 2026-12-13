@@ -100,16 +100,16 @@ fun YouTubeNativePlayer(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .size(48.dp),
+                .size(40.dp),
             contentAlignment = Alignment.Center,
         ) {
             IconButton(
                 onClick = onClose,
                 modifier = Modifier
-                    .background(Color.Black.copy(alpha = 0.65f), CircleShape)
-                    .size(30.dp),
+                    .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                    .size(28.dp),
             ) {
-                Icon(Icons.Rounded.Close, stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_native_stop), tint = Color.White, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Close, stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_native_stop), tint = Color.White, modifier = Modifier.size(15.dp))
             }
         }
     }
@@ -138,16 +138,16 @@ fun YouTubeNativeLoading(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .size(48.dp),
+                .size(40.dp),
             contentAlignment = Alignment.Center,
         ) {
             IconButton(
                 onClick = onClose,
                 modifier = Modifier
-                    .background(Color.Black.copy(alpha = 0.65f), CircleShape)
-                    .size(30.dp),
+                    .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                    .size(28.dp),
             ) {
-                Icon(Icons.Rounded.Close, stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_native_stop_short), tint = Color.White, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Close, stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_native_stop_short), tint = Color.White, modifier = Modifier.size(15.dp))
             }
         }
     }

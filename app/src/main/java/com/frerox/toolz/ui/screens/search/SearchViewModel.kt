@@ -846,6 +846,12 @@ class SearchViewModel @Inject constructor(
     /** Search results inherit the current privacy context instead of leaking out of it. */
     fun openTab(url: String)  { tabManager.addTab(url, isPrivate = _settings.value.isIncognito) }
 
+    /** Playback quality ceiling chosen by the user (720 = auto/HD-pair threshold). */
+    private val _preferredVideoHeight = mutableStateOf(720)
+    val preferredVideoHeight: State<Int> = _preferredVideoHeight
+
+    fun setPreferredVideoHeight(height: Int) { _preferredVideoHeight.value = height }
+
     /** Currently playing YouTube embed (video id), or null when no play-mode is active. */
     private val _activeVideoId = mutableStateOf<String?>(null)
     val activeVideoId: State<String?> = _activeVideoId
@@ -973,7 +979,6 @@ class SearchViewModel @Inject constructor(
                     mp3Request,
                 )
                 trackDownload(mp3Request.id, title, "MP3", true)
-                android.util.Log.d("SearchViewModel", "MP3 download enqueued: $videoUrl id=${mp3Request.id}")
                 kotlinx.coroutines.delay(600)
                 try { android.widget.Toast.makeText(context, context.getString(com.frerox.toolz.R.string.st_SearchScreen_ws_toast_mp3_queued, title), android.widget.Toast.LENGTH_LONG).show() } catch (_: Exception) {}
             } catch (e: Exception) {
@@ -1031,7 +1036,6 @@ class SearchViewModel @Inject constructor(
                     request,
                 )
                 trackDownload(request.id, title, quality, quality.equals("MP3", ignoreCase = true))
-                android.util.Log.d("SearchViewModel", "Video download enqueued: $videoUrl $quality id=${request.id}")
                 kotlinx.coroutines.delay(600)
                 try {
                     android.widget.Toast.makeText(context, context.getString(com.frerox.toolz.R.string.st_SearchScreen_ws_toast_video_queued, title, quality), android.widget.Toast.LENGTH_LONG).show()
@@ -1254,7 +1258,6 @@ class SearchViewModel @Inject constructor(
                         kotlinx.coroutines.delay(3000)
                         try { notificationManager?.cancel(notificationId) } catch (_: Exception) {}
                     } catch (_: Exception) {}
-                    android.util.Log.d("SearchViewModel", "Image download success: $imageUrl")
                 }.onFailure {
                     try { android.widget.Toast.makeText(context, context.getString(com.frerox.toolz.R.string.st_SearchScreen_ws_toast_download_failed, it.message ?: ""), android.widget.Toast.LENGTH_LONG).show() } catch (_: Exception) {}
                     try {

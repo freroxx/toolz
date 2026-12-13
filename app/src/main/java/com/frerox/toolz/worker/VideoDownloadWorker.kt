@@ -229,8 +229,11 @@ class VideoDownloadWorker @AssistedInject constructor(
 
             if (!directStream?.url.isNullOrBlank()) {
                 val directHeight = directStream!!.height
-                val isAcceptable = VideoQualityPolicy.isDirectAcceptable(directHeight, maxHeight, isMp3) ||
-                    downloaded != null // HD already won; direct is just a backup
+                // A silent video-only stream must never be saved as the file,
+                // even as last resort: reject it so HD-pair/yt-dlp paths engage.
+                val directHasAudio = directStream.hasAudio
+                val isAcceptable = (VideoQualityPolicy.isDirectAcceptable(directHeight, maxHeight, isMp3) ||
+                    downloaded != null) && (isMp3 || directHasAudio) // HD already won; direct is just a backup
                 if (isAcceptable && downloaded == null) {
                     val ext = if (isMp3) "mp3" else "mp4"
                     val tempFile = File(applicationContext.cacheDir, "toolz_dl_${System.currentTimeMillis()}.$ext")
@@ -246,7 +249,7 @@ class VideoDownloadWorker @AssistedInject constructor(
                     } else {
                         try { tempFile.delete() } catch (_: Exception) {}
                     }
-                } else if (!isMp3 && downloaded == null) {
+                } else if (!isMp3 && downloaded == null && directStream.hasAudio) {
                     // Hold the low-res muxed (e.g. 360p for a 1080p ask) as LAST resort:
                     // download it now so we have something, but keep trying yt-dlp first.
                     android.util.Log.w("VideoDownloadWorker", "Direct muxed ${directHeight}p too low for $quality — holding as last resort, trying yt-dlp first")

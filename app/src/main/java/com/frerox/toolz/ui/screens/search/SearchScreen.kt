@@ -95,6 +95,7 @@ fun SearchScreen(
     var showAddQuickLink       by remember { mutableStateOf(false) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
     var showBookmarksAll       by remember { mutableStateOf(false) }
+    var showHistory            by remember { mutableStateOf(false) }
     var longPressedResult      by remember { mutableStateOf<SearchResult?>(null) }
     var editingBookmark        by remember { mutableStateOf<BookmarkEntry?>(null) }
     var editingQuickLink       by remember { mutableStateOf<QuickLinkEntry?>(null) }
@@ -348,6 +349,8 @@ fun SearchScreen(
             },
         )
     }
+
+    androidx.activity.compose.BackHandler(enabled = showHistory) { showHistory = false }
 
     // ── Main layout ───────────────────────────────────────
 
@@ -631,6 +634,7 @@ fun SearchScreen(
                     onImageDownload = { url -> viewModel.downloadImage(url, context) },
                     activeVideoId = activeVideoId,
                     onStopVideo = viewModel::stopVideoPlayback,
+                    onOpenHistory = { showHistory = true },
                     onCopyMathResult = { result ->
                         val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clip.setPrimaryClip(ClipData.newPlainText("Math Result", result))
@@ -658,6 +662,27 @@ fun SearchScreen(
                     )
                 }
             }
+        }
+
+        // ── Full-screen History (root level, above search chrome) ──
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showHistory,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) +
+                slideInVertically(androidx.compose.animation.core.tween(220)) { it / 8 },
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) +
+                slideOutVertically(androidx.compose.animation.core.tween(160)) { it / 8 },
+        ) {
+            HistoryScreen(
+                searches = history,
+                visited = browserHistory,
+                onBack = { showHistory = false },
+                onSearchAgain = { q -> showHistory = false; viewModel.onSearch(q) },
+                onOpenUrl = { url -> showHistory = false; viewModel.openTab(url); onResultClick(url) },
+                onDeleteSearch = viewModel::deleteHistory,
+                onClearSearches = viewModel::clearHistory,
+                onRemoveVisited = viewModel::removeBrowserHistory,
+                onClearVisited = viewModel::clearBrowserHistory,
+            )
         }
 
         // ── Dim behind dropdown
@@ -804,6 +829,7 @@ private fun PageContent(
     onImageDownload: (String) -> Unit = {},
     activeVideoId: String? = null,
     onStopVideo: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
 ) {
     val vibrationManager = LocalVibrationManager.current
 
@@ -927,6 +953,7 @@ private fun PageContent(
                 onClearBrowserHistory = onClearBrowserHistory,
                 onSeeAllBookmarks   = onSeeAllBookmarks,
                 onSearch            = onSearch,
+                onOpenHistory       = onOpenHistory,
             )
         }
     }
@@ -955,6 +982,7 @@ private fun HomePage(
     onClearBrowserHistory: () -> Unit,
     onSeeAllBookmarks: () -> Unit,
     onSearch: (String) -> Unit,
+    onOpenHistory: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
 
@@ -1041,26 +1069,12 @@ private fun HomePage(
             }
         }
 
-        // ── 5. Recently Viewed (Browser History) under Bookmarks ───
-        if (browserHistory.isNotEmpty()) {
-            item(key = "browserHistory") {
-                BrowserHistorySection(
-                    items = browserHistory,
-                    onOpen = onUrlOpen,
-                    onRemove = onDeleteBrowserHistory,
-                    onClear = onClearBrowserHistory,
-                )
-            }
-        }
-
-        // ── Recent history — REVAMPED timeline grouped by Today/Yesterday/This week
-        item(key = "history_revamped") {
-            com.frerox.toolz.ui.screens.search.components.RecentSearchTimeline(
-                history = history,
-                onSearch = onSearch,
-                onDelete = onDeleteHistory,
-                onClearAll = onClearHistory,
-                filterQuery = uiState.query
+        // ── 5. History entry: one card into the full History screen ───
+        item(key = "historyCard") {
+            HistoryEntryCard(
+                searchCount = history.size,
+                visitedCount = browserHistory.size,
+                onClick = onOpenHistory,
             )
         }
     }
@@ -1074,72 +1088,466 @@ private fun BrowserPulseCard(
     isPrivate: Boolean,
     bookmarkCount: Int,
 ) {
-    val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+    // Redesigned after the dashboard status hero (DashboardStatusHero):
+    // no bordered card, no metric chips. Flat hero block: coloured eyebrow,
+    // reserved two-line headline block (no height bounce), one quiet stats
+    // line, and the same fixed 36dp icon well the hero reserves.
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    val greeting = when (hour) {
         in 0..4 -> "Good night"
         in 5..11 -> "Good morning"
         in 12..17 -> "Good afternoon"
         else -> "Good evening"
     }
     val name = userName.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty()
-    // Simple clear M3 expressive: 28dp corners, 18dp metric chips, no inverseSurface clutter
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .18f)),
+    val engineLabel = engine.lowercase().replaceFirstChar { it.titlecase() }
+    val eyebrow = if (isPrivate) "PRIVATE BROWSING" else "WEB SEARCH"
+    val eyebrowColor = if (isPrivate) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+    val wellColor = if (isPrivate) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer
+    val wellContent = if (isPrivate) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
+    val wellIcon = when {
+        isPrivate -> Icons.Rounded.VisibilityOff
+        hour in 0..4 || hour >= 18 -> Icons.Rounded.NightsStay
+        else -> Icons.Rounded.WbSunny
+    }
+    // Reserve exactly two headline lines (dashboard hero pattern) so the
+    // block height never changes with greeting/name length.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val headlineLine = MaterialTheme.typography.headlineSmall.lineHeight.let {
+        if (it == androidx.compose.ui.unit.TextUnit.Unspecified) MaterialTheme.typography.headlineSmall.fontSize else it
+    }
+    val reservedHeight = with(density) { (headlineLine * 2).toDp() }
+    val statsLine = listOf(
+        if (tabCount == 1) "1 tab open" else "$tabCount tabs open",
+        if (bookmarkCount == 1) "1 saved page" else "$bookmarkCount saved pages",
+        engineLabel,
+    ).joinToString("  \u00b7  ")
+
+    Row(
         modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.weight(1f).heightIn(min = reservedHeight + 24.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            if (isPrivate) Icons.Rounded.VisibilityOff else Icons.Rounded.WavingHand,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-                Column(Modifier.weight(1f)) {
-                    Text("$greeting$name", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        if (isPrivate) "Private browsing is on" else "Ready to explore",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                BrowserMetric("$tabCount", if (tabCount == 1) "tab" else "tabs", Modifier.weight(1f))
-                BrowserMetric("$bookmarkCount", "saved", Modifier.weight(1f))
-                BrowserMetric(engine.lowercase().replaceFirstChar { it.titlecase() }, "engine", Modifier.weight(1.25f))
+            Text(
+                text = eyebrow,
+                style = MaterialTheme.typography.labelLarge,
+                color = eyebrowColor,
+                maxLines = 1,
+            )
+            Text(
+                text = "$greeting$name",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = statsLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = wellColor,
+            contentColor = wellContent,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(wellIcon, contentDescription = null, modifier = Modifier.size(18.dp))
             }
         }
     }
 }
 
+// ──────────────────────────────────────────────────────────────────────────
+//  HISTORY: one entry card on home -> full-screen History screen.
+//  Flat M3 list (no per-row cards), in-screen filter, day grouping,
+//  relative times, overflow clear with confirmation.
+// ──────────────────────────────────────────────────────────────────────────
+
 @Composable
-private fun BrowserMetric(value: String, label: String, modifier: Modifier = Modifier) {
+private fun HistoryEntryCard(
+    searchCount: Int,
+    visitedCount: Int,
+    onClick: () -> Unit,
+) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        onClick = onClick,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 0.dp,
-        modifier = modifier,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .18f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.History, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                Text("History", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        searchCount == 0 && visitedCount == 0 -> "No history yet"
+                        visitedCount == 0 -> "$searchCount searches"
+                        searchCount == 0 -> "$visitedCount visited pages"
+                        else -> "$visitedCount pages \u00b7 $searchCount searches"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+private fun historyDayLabel(timestamp: Long, now: Long): String {
+    val cal = Calendar.getInstance().apply { timeInMillis = now }
+    val todayStart = cal.apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+    val yesterdayStart = todayStart - 24L * 60 * 60 * 1000
+    val weekStart = todayStart - 6L * 24 * 60 * 60 * 1000
+    return when {
+        timestamp >= todayStart -> "Today"
+        timestamp >= yesterdayStart -> "Yesterday"
+        timestamp >= weekStart -> "This week"
+        else -> "Older"
+    }
+}
+
+private fun historyRelTime(timestamp: Long, now: Long): String {
+    val diffMin = ((now - timestamp) / 60_000L).coerceAtLeast(0)
+    return when {
+        diffMin < 1 -> "Just now"
+        diffMin < 60 -> "${diffMin}m ago"
+        diffMin < 60 * 24 -> {
+            val h = diffMin / 60
+            when (historyDayLabel(timestamp, now)) {
+                "Today" -> "${h}h ago"
+                "Yesterday" -> "Yesterday"
+                else -> java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(timestamp))
+            }
+        }
+        else -> when (historyDayLabel(timestamp, now)) {
+            "Yesterday" -> "Yesterday"
+            else -> java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(timestamp))
+        }
+    }
+}
+
+private enum class HistoryTab { ALL, PAGES, SEARCHES }
+private enum class HistoryClearTarget { NONE, SEARCHES, PAGES, ALL }
+
+@Composable
+private fun HistoryScreen(
+    searches: List<SearchHistoryEntry>,
+    visited: List<com.frerox.toolz.data.browser.BrowserHistoryItem>,
+    onBack: () -> Unit,
+    onSearchAgain: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onDeleteSearch: (Long) -> Unit,
+    onClearSearches: () -> Unit,
+    onRemoveVisited: (String) -> Unit,
+    onClearVisited: () -> Unit,
+) {
+    var filter by remember { mutableStateOf("") }
+    var tab by remember { mutableStateOf(HistoryTab.ALL) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var clearTarget by remember { mutableStateOf(HistoryClearTarget.NONE) }
+    val now = remember { System.currentTimeMillis() }
+
+    val q = filter.trim().lowercase()
+    val pageRows = visited.filter {
+        tab != HistoryTab.SEARCHES && (q.isEmpty() || it.title.lowercase().contains(q) || it.url.lowercase().contains(q))
+    }
+    val searchRows = searches.filter {
+        tab != HistoryTab.PAGES && (q.isEmpty() || it.query.lowercase().contains(q))
+    }
+    // Unified rows grouped by day, newest first within each day.
+    val grouped = remember(pageRows, searchRows, now) {
+        val pages = pageRows.map { Triple(it.visitedAt, "page", it as Any) }
+        val srchs = searchRows.map { Triple(it.timestamp, "search", it as Any) }
+        (pages + srchs)
+            .sortedByDescending { it.first }
+            .groupBy { historyDayLabel(it.first, now) }
+    }
+    val groupOrder = listOf("Today", "Yesterday", "This week", "Older")
+
+    Box(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
+        contentAlignment = Alignment.TopCenter,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxHeight().widthIn(max = 840.dp),
         ) {
-            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = LocalContentColor.current.copy(alpha = .68f))
+            Row(
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", modifier = Modifier.size(22.dp))
+                }
+                Text(
+                    "History",
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f).padding(start = 4.dp),
+                )
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = "History options", modifier = Modifier.size(22.dp))
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Clear searches") },
+                            leadingIcon = { Icon(Icons.Rounded.SearchOff, null) },
+                            enabled = searches.isNotEmpty(),
+                            onClick = { menuOpen = false; clearTarget = HistoryClearTarget.SEARCHES },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Clear visited pages") },
+                            leadingIcon = { Icon(Icons.Rounded.DeleteSweep, null) },
+                            enabled = visited.isNotEmpty(),
+                            onClick = { menuOpen = false; clearTarget = HistoryClearTarget.PAGES },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Clear all history", color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(Icons.Rounded.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
+                            enabled = searches.isNotEmpty() || visited.isNotEmpty(),
+                            onClick = { menuOpen = false; clearTarget = HistoryClearTarget.ALL },
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = filter,
+                onValueChange = { filter = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                placeholder = { Text("Search history") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                trailingIcon = {
+                    if (filter.isNotEmpty()) {
+                        IconButton(onClick = { filter = "" }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear filter", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(28.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                ),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = tab == HistoryTab.ALL,
+                    onClick = { tab = HistoryTab.ALL },
+                    label = { Text("All") },
+                )
+                FilterChip(
+                    selected = tab == HistoryTab.PAGES,
+                    onClick = { tab = HistoryTab.PAGES },
+                    label = { Text("Pages${if (visited.isNotEmpty()) " \u00b7 ${visited.size}" else ""}") },
+                )
+                FilterChip(
+                    selected = tab == HistoryTab.SEARCHES,
+                    onClick = { tab = HistoryTab.SEARCHES },
+                    label = { Text("Searches${if (searches.isNotEmpty()) " \u00b7 ${searches.size}" else ""}") },
+                )
+            }
+
+            if (searches.isEmpty() && visited.isEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(72.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text("No history yet", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Searches and visited pages will appear here.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
+            } else if (grouped.values.all { it.isEmpty() }) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text("No matches for \u201c$filter\u201d", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Nothing in your history matches that search.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    FilledTonalButton(onClick = { filter = "" }, shape = RoundedCornerShape(14.dp)) {
+                        Text("Clear search")
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().fadingEdges(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 120.dp),
+                ) {
+                    groupOrder.filter { grouped[it]?.isNotEmpty() == true }.forEach { label ->
+                        item(key = "group-$label") {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp),
+                            )
+                        }
+                        items(grouped.getValue(label), key = { row ->
+                            if (row.second == "page") "p" + (row.third as com.frerox.toolz.data.browser.BrowserHistoryItem).url
+                            else "s" + (row.third as SearchHistoryEntry).id
+                        }) { row ->
+                            if (row.second == "page") {
+                                val item = row.third as com.frerox.toolz.data.browser.BrowserHistoryItem
+                                HistoryListRow(
+                                    title = item.title.ifBlank { BrowserAddressResolver.displayHost(item.url) },
+                                    subtitle = BrowserAddressResolver.displayHost(item.url) + " \u00b7 " + historyRelTime(item.visitedAt, now),
+                                    icon = { PrivacyFaviconImage(url = item.url, size = 20.dp) },
+                                    onClick = { onOpenUrl(item.url) },
+                                    onRemove = { onRemoveVisited(item.url) },
+                                    removeDescription = "Remove ${item.title.ifBlank { item.url }} from history",
+                                )
+                            } else {
+                                val entry = row.third as SearchHistoryEntry
+                                HistoryListRow(
+                                    title = entry.query,
+                                    subtitle = historyRelTime(entry.timestamp, now),
+                                    icon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary) },
+                                    onClick = { onSearchAgain(entry.query) },
+                                    onRemove = { onDeleteSearch(entry.id) },
+                                    removeDescription = "Remove search ${entry.query}",
+                                )
+                            }
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 68.dp),
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (clearTarget != HistoryClearTarget.NONE) {
+        val (title, text) = when (clearTarget) {
+            HistoryClearTarget.SEARCHES -> "Clear searches?" to "All recent searches will be removed. Visited pages stay."
+            HistoryClearTarget.PAGES -> "Clear visited pages?" to "All visited pages will be removed. Recent searches stay."
+            else -> "Clear all history?" to "Recent searches and visited pages will all be removed. This cannot be undone."
+        }
+        AlertDialog(
+            onDismissRequest = { clearTarget = HistoryClearTarget.NONE },
+            icon = { Icon(Icons.Rounded.DeleteSweep, null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text(title) },
+            text = { Text(text, style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        when (clearTarget) {
+                            HistoryClearTarget.SEARCHES -> onClearSearches()
+                            HistoryClearTarget.PAGES -> onClearVisited()
+                            HistoryClearTarget.ALL -> { onClearSearches(); onClearVisited() }
+                            HistoryClearTarget.NONE -> Unit
+                        }
+                        clearTarget = HistoryClearTarget.NONE
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                ) { Text("Clear") }
+            },
+            dismissButton = {
+                TextButton(onClick = { clearTarget = HistoryClearTarget.NONE }) { Text("Cancel") }
+            },
+            shape = RoundedCornerShape(24.dp),
+        )
+    }
+}
+
+@Composable
+private fun HistoryListRow(
+    title: String,
+    subtitle: String,
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    removeDescription: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 4.dp, top = 10.dp, bottom = 10.dp, end = 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.size(40.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) { icon() }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.Rounded.Close, contentDescription = removeDescription, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

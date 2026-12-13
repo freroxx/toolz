@@ -547,25 +547,25 @@ fun NativeVideoCard(
                                 Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))
                             )
                     )
-                    Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.65f), modifier = Modifier.size(48.dp)) {
+                    Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.55f), modifier = Modifier.size(40.dp)) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_play), tint = Color.White, modifier = Modifier.size(28.dp))
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_play), tint = Color.White, modifier = Modifier.size(22.dp))
                         }
                     }
                     // Inline download action — YouTube videos get the quality sheet.
                     if (onDownload != null) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.65f),
+                            color = Color.Black.copy(alpha = 0.5f),
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(10.dp),
+                                .padding(8.dp),
                         ) {
-                            IconButton(onClick = onDownload, modifier = Modifier.size(34.dp)) {
+                            IconButton(onClick = onDownload, modifier = Modifier.size(30.dp)) {
                                 Icon(
                                     Icons.Rounded.Download, stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_download_video_desc),
                                     tint = Color.White,
-                                    modifier = Modifier.size(19.dp),
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         }

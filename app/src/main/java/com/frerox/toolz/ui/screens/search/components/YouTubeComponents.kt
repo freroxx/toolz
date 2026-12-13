@@ -232,21 +232,21 @@ fun YouTubeInlinePlayer(
                 }
             }
         }
-        // Close button: visual size kept at 30dp but wrapped in a 48dp touch-target Box
-        // to meet the Android accessibility minimum tap-target requirement.
+        // Close button: compact 28dp disc in a 40dp touch wrapper. The old
+        // 48dp filled disc read as a giant floating X over the video.
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .size(48.dp),
+                .size(40.dp),
             contentAlignment = Alignment.Center,
         ) {
             IconButton(
                 onClick = onClose,
                 modifier = Modifier
-                    .background(Color.Black.copy(alpha = 0.65f), CircleShape)
-                    .size(30.dp),
+                    .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                    .size(28.dp),
             ) {
-                Icon(Icons.Rounded.Close, "Stop player", tint = Color.White, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Close, "Stop player", tint = Color.White, modifier = Modifier.size(15.dp))
             }
         }
     }

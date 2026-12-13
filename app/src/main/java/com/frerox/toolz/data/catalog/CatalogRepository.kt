@@ -378,7 +378,7 @@ class CatalogRepository @Inject constructor(
      * Returns the url WITH its real height so callers can reject a silent
      * downgrade (e.g. 1080p requested but only 360p muxed exists).
      */
-    data class VideoStream(val url: String, val height: Int)
+    data class VideoStream(val url: String, val height: Int, val hasAudio: Boolean = true)
 
     suspend fun resolveVideoStream(sourceUrl: String, maxHeight: Int = 720): VideoStream? = withContext(Dispatchers.IO) {
         val videoId = sourceUrl.substringAfter("v=", "")
@@ -432,7 +432,7 @@ class CatalogRepository @Inject constructor(
                 if (matched?.content != null) {
                     val h = parseStreamHeight(matched.resolution) ?: 0
                     android.util.Log.w("CatalogRepo", "Falling back to SILENT video-only ${h}p for $videoId (no audio)")
-                    return@withContext VideoStream(matched.content, h)
+                    return@withContext VideoStream(matched.content, h, hasAudio = false)
                 }
             }
             null
