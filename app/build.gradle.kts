@@ -170,7 +170,9 @@ android {
         unitTests.isReturnDefaultValues = true
     }
 
-    compileSdkMinor = 1
+    // backdrop-android 2.0.2 requires compiling against API 37.2 or later
+    // (checkDebugAarMetadata enforces the library's declared compileSdk).
+    compileSdkMinor = 2
 }
 
 
