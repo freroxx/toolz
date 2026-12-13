@@ -1124,7 +1124,7 @@
         {
           "route": "device_info",
           "name": "Device Info",
-          "icon": "info",
+          "icon": "phone_android",
           "description": "Hardware",
           "accent": "#757575",
           "slug": "device-info",
