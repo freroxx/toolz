@@ -175,10 +175,10 @@ androidsvg = { group = "com.caverock", name = "androidsvg-aar", version.ref = "a
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfbox" }
 desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs", version = "2.1.5" }
-androidx-palette-ktx = { group = "androidx.palette", name = "palette-ktx", version = "1.0.0" }
-androidx-webkit = { group = "androidx.webkit", name = "webkit", version = "1.14.0" }
-androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version = "1.7.0" }
-androidx-swiperefreshlayout = { group = "androidx.swiperefreshlayout", name = "swiperefreshlayout", version = "1.1.0" }
+androidx-palette-ktx = { group = "androidx.palette", name = "palette-ktx", version = "1.1.0" }
+androidx-webkit = { group = "androidx.webkit", name = "webkit", version = "1.18.0" }
+androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version = "1.8.0" }
+androidx-swiperefreshlayout = { group = "androidx.swiperefreshlayout", name = "swiperefreshlayout", version = "1.2.0" }
 android-apksig = { group = "com.android.tools.build", name = "apksig", version.ref = "agp" }
 shizuku-api = { group = "dev.rikka.shizuku", name = "api", version = "13.1.5" }
 shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version = "13.1.5" }
