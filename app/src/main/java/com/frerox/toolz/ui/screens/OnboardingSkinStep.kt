@@ -6,6 +6,7 @@
 package com.frerox.toolz.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Palette
@@ -37,6 +37,8 @@ import com.frerox.toolz.data.skin.IconCatalog
 import com.frerox.toolz.data.skin.LegacySkins
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ExtraLargeExpressiveShape
+import com.frerox.toolz.ui.components.MediumExpressiveShape
+import com.frerox.toolz.ui.components.SmallExpressiveShape
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzMarkThemed
 import com.frerox.toolz.ui.components.fadingEdges
@@ -85,10 +87,10 @@ fun StyleStep(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(scroll)
-                .fadingEdges(scroll, top = 16.dp, bottom = 32.dp),
+                .fadingEdges(top = 12.dp, bottom = 32.dp),
         ) {
         OnboardingEntrance(started = started, index = 2) {
-            ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
+            ExpressiveCard(shape = MediumExpressiveShape, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     CardEyebrow(stringResource(R.string.st_AppSkin_header_app_icon))
                     LazyRow(
@@ -100,7 +102,7 @@ fun StyleStep(
                             val sel = spec.id == state.iconPresetId
                             Surface(
                                 onClick = { onIconPresetChange(spec.id) },
-                                shape = RoundedCornerShape(18.dp),
+                                shape = SmallExpressiveShape,
                                 color = if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                                 border = if (sel) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
                                 modifier = Modifier.size(72.dp),
@@ -128,9 +130,9 @@ fun StyleStep(
                             val sel = com.frerox.toolz.data.skin.IconShape.parse(state.iconShape) == com.frerox.toolz.data.skin.IconShape.parse(s)
                             Surface(
                                 onClick = { onIconShapeChange(s) },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = SmallExpressiveShape,
                                 color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                                modifier = Modifier.weight(1f).height(40.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             ) {
                                 androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
                                     Text(label, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelSmall, color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -157,14 +159,14 @@ fun StyleStep(
         }
         Spacer(Modifier.height(16.dp))
         OnboardingEntrance(started = started, index = 3) {
-            ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
+            ExpressiveCard(shape = MediumExpressiveShape, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CardEyebrow(stringResource(R.string.st_AppSkin_ob_skins_count, LegacySkins.ALL.size))
+                    CardEyebrow(stringResource(R.string.st_AppSkin_ob_skins_count, LegacySkins.ALL.take(4).size))
                     LegacySkins.ALL.take(4).forEach { skin ->
                         val sel = skin.id == state.activeSkinId
                         Surface(
                             onClick = { onSkinApply(skin) },
-                            shape = RoundedCornerShape(16.dp),
+                            shape = SmallExpressiveShape,
                             color = if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
                             border = if (sel) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
                             modifier = Modifier.fillMaxWidth(),

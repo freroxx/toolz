@@ -80,11 +80,11 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
@@ -287,16 +287,15 @@ fun OnboardingScreen(
 
     // Live personalization score — a small, honest signal of how "set up" the
     // experience will feel, without gating anything. Purely informative.
-    // Counts real choices only (name, AI key, deep access, language, news);
-    // the notification preference defaults on and would pad the score.
+    // Counts explicit choices only (name, AI key, deep access). Language and
+    // news were dropped from the count: both carry defaults, so counting
+    // them started every user at 40% before they touched anything.
     val setupScore = remember(uiState) {
         var total = 0
         var done = 0
         total++; if (uiState.name.isNotBlank()) done++
         total++; if (uiState.groqApiKey.isNotBlank()) done++
         total++; if (uiState.shizukuAuthorized) done++
-        total++; if (uiState.appLanguage.isNotBlank()) done++
-        total++; if (uiState.newsEnabled) done++
         done.toFloat() / total
     }
 
@@ -703,7 +702,7 @@ fun WelcomeStep(onNext: () -> Unit, started: Boolean = true) {
         Spacer(Modifier.height(32.dp))
 
         OnboardingEntrance(started = started, index = 3) {
-            ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
+            ExpressiveCard(shape = MediumExpressiveShape, modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -837,7 +836,7 @@ fun UpdateStep(
                             }
                         }
                     }
-                    else -> {
+                    is UpdateCheckResult.UpToDate -> {
                         Surface(
                             shape = SquircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
@@ -846,6 +845,18 @@ fun UpdateStep(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(60.dp))
+                            }
+                        }
+                    }
+                    else -> {
+                        Surface(
+                            shape = SquircleShape,
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                            modifier = Modifier.size(140.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(60.dp))
                             }
                         }
                     }
@@ -900,15 +911,16 @@ fun UpdateStep(
 
         }
         Spacer(Modifier.height(20.dp))
+        val isUpdateError = state is UpdateCheckResult.Error
         OnboardingFooterButton(
             label = stringResource(
-                if (state is UpdateCheckResult.NewUpdate) {
-                    R.string.st_Update_OnboardingUpdate
-                } else {
-                    R.string.st_Update_OnboardingContinue
+                when (state) {
+                    is UpdateCheckResult.NewUpdate -> R.string.st_Update_OnboardingUpdate
+                    is UpdateCheckResult.Error -> R.string.st_OnboardingScreen_try_again
+                    else -> R.string.st_Update_OnboardingContinue
                 },
             ),
-            onClick = onNext,
+            onClick = { if (isUpdateError) onCheck() else onNext() },
             enabled = state != null,
         )
     }
@@ -965,10 +977,10 @@ fun PersonaStep(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
-                .fadingEdges(scrollState, top = 12.dp, bottom = 28.dp),
+                .fadingEdges(top = 12.dp, bottom = 32.dp),
         ) {
         OnboardingEntrance(started = started, index = 1) {
-            ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
+            ExpressiveCard(shape = MediumExpressiveShape, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(24.dp)) {
                     CardEyebrow(stringResource(R.string.st_Onboarding_Persona_NameEyebrow))
                     Spacer(Modifier.height(12.dp))
@@ -1088,7 +1100,7 @@ fun SystemStep(
 
         CenteredScrollContent(modifier = Modifier.weight(1f)) {
         OnboardingEntrance(started = started, index = 1) {
-            ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
+            ExpressiveCard(shape = MediumExpressiveShape, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(24.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
@@ -1106,7 +1118,11 @@ fun SystemStep(
 
                     Spacer(Modifier.height(24.dp))
 
-                    InfoSpecRow(stringResource(R.string.st_Onboarding_System_Memory), "${String.format("%.1f", specs?.totalRamGb ?: 0.0)} GB")
+                    InfoSpecRow(
+                        stringResource(R.string.st_Onboarding_System_Memory),
+                        specs?.let { "${String.format("%.1f", it.totalRamGb)} GB" }
+                            ?: stringResource(R.string.st_Onboarding_System_Unknown),
+                    )
                     Spacer(Modifier.height(10.dp))
                     InfoSpecRow(
                         stringResource(R.string.st_Onboarding_System_AndroidVersion),
@@ -1115,11 +1131,13 @@ fun SystemStep(
 
                     Spacer(Modifier.height(20.dp))
 
-                    val ramFraction = ((specs?.totalRamGb ?: 0.0) / 16.0).toFloat().coerceIn(0f, 1f)
-                    ToolzWavyLinearProgressIndicator(
-                        progress = { ramFraction },
-                        modifier = Modifier.fillMaxWidth().height(8.dp)
-                    )
+                    if (specs != null) {
+                        val ramFraction = (specs.totalRamGb / 16.0).toFloat().coerceIn(0f, 1f)
+                        ToolzWavyLinearProgressIndicator(
+                            progress = { ramFraction },
+                            modifier = Modifier.fillMaxWidth().height(8.dp)
+                        )
+                    }
 
                     Spacer(Modifier.height(28.dp))
 
@@ -1199,7 +1217,7 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
 
         CenteredScrollContent(modifier = Modifier.weight(1f)) {
         OnboardingEntrance(started = started, index = 1) {
-            ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
+            ExpressiveCard(shape = MediumExpressiveShape, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(24.dp)) {
                     CardEyebrow(stringResource(R.string.st_Onboarding_Intelligence_KeyEyebrow))
                     Spacer(Modifier.height(12.dp))
@@ -1290,7 +1308,7 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
                     .padding(28.dp)
                     .navigationBarsPadding()
                     .verticalScroll(sheetScroll)
-                    .fadingEdges(sheetScroll, top = 12.dp, bottom = 20.dp)
+                    .fadingEdges(top = 12.dp, bottom = 32.dp)
             ) {
                 Text(stringResource(R.string.st_Onboarding_Intelligence_GuideTitle), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(20.dp))
@@ -1471,12 +1489,12 @@ fun AccessStep(
 
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth().fadingEdges(listState, top = 16.dp, bottom = 28.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth().fadingEdges(top = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 8.dp),
         ) {
             item {
-                ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
+                ExpressiveCard(shape = MediumExpressiveShape, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         CardEyebrow(stringResource(R.string.st_Onboarding_Access_CoreEyebrow))
                         Spacer(Modifier.height(4.dp))
@@ -1534,7 +1552,7 @@ fun AccessStep(
             }
 
             item {
-                ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
+                ExpressiveCard(shape = MediumExpressiveShape, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1716,10 +1734,10 @@ fun PreferencesStep(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
-                .fadingEdges(scrollState, top = 12.dp, bottom = 28.dp),
+                .fadingEdges(top = 12.dp, bottom = 32.dp),
         ) {
         OnboardingEntrance(started = started, index = 2) {
-            ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
+            ExpressiveCard(shape = MediumExpressiveShape, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CardEyebrow(stringResource(R.string.st_Onboarding_Preferences_OfflineEyebrow))
                     OnboardingToggleExpressive(stringResource(R.string.st_Onboarding_OfflineMode_Title), stringResource(R.string.st_Onboarding_OfflineMode_Desc), Icons.Rounded.CloudOff, state.offlineMode, onOfflineModeChange)
@@ -1795,7 +1813,7 @@ fun LanguageStep(
         val listState = rememberLazyListState()
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth().fadingEdges(listState, top = 16.dp, bottom = 28.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth().fadingEdges(top = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = 8.dp),
         ) {
@@ -1814,7 +1832,7 @@ fun LanguageStep(
                 ) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = CircleShape,
                             color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f)
                                 else MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
                             modifier = Modifier.size(40.dp)
@@ -2002,7 +2020,7 @@ internal fun CenteredScrollContent(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
-                .fadingEdges(scrollState, top = 16.dp, bottom = 32.dp),
+                .fadingEdges(top = 12.dp, bottom = 32.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -2199,7 +2217,10 @@ fun SkipConfirmationDialogExpressive(
     val liquidGlass = LocalLiquidGlassEnabled.current
     val backdrop = LocalLiquidGlassBackdrop.current
     val dialogBody: @Composable ColumnScope.() -> Unit = {
-        Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.tertiaryContainer,
