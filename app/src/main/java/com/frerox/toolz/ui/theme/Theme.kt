@@ -33,7 +33,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.frerox.toolz.util.VibrationManager
@@ -285,6 +287,20 @@ private fun readableOnContainer(effectiveContainer: Color, preferred: Color, tow
     return toward
 }
 
+/**
+ * Bounds for adaptive text. The system font scale runs to 2.0 ("huge" text),
+ * which breaks fixed-height rows, grids, and the pill; clamping keeps the
+ * accessibility growth users asked for while layouts stay intact. The lower
+ * bound keeps "smallest" from shrinking body text past readability, and the
+ * upper bound still engages the large-text branches keyed at 1.15/1.2.
+ */
+internal const val ADAPTIVE_FONT_SCALE_MIN = 0.85f
+internal const val ADAPTIVE_FONT_SCALE_MAX = 1.30f
+
+/** Effective font scale for [enabled]: fixed 1.0 when off, clamped system scale when on. */
+internal fun effectiveFontScale(enabled: Boolean, systemFontScale: Float): Float =
+    if (enabled) systemFontScale.coerceIn(ADAPTIVE_FONT_SCALE_MIN, ADAPTIVE_FONT_SCALE_MAX) else 1f
+
 @Composable
 fun ToolzTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -297,6 +313,7 @@ fun ToolzTheme(
     showTopAppBarDescriptions: Boolean = false,
     vibrationManager: VibrationManager? = null,
     liquidGlassModeEnabled: Boolean = false,
+    adaptiveTextFonts: Boolean = true,
     content: @Composable () -> Unit
 ) {
     // Dynamic color only exists on API 31+. Below that the request is a no-op,
@@ -371,7 +388,12 @@ fun ToolzTheme(
         }
     }
 
+    val systemDensity = LocalDensity.current
     CompositionLocalProvider(
+        LocalDensity provides Density(
+            density = systemDensity.density,
+            fontScale = effectiveFontScale(adaptiveTextFonts, systemDensity.fontScale),
+        ),
         LocalPerformanceMode provides performanceMode,
         LocalHapticEnabled provides hapticEnabled,
         LocalBackgroundGradientEnabled provides backgroundGradientEnabled,

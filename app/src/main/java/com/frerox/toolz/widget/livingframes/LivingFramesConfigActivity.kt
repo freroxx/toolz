@@ -156,6 +156,7 @@ class LivingFramesConfigActivity : ComponentActivity() {
             val backgroundGradientEnabled by settingsRepository.backgroundGradientEnabled.collectAsState(initial = true)
             val performanceMode by settingsRepository.performanceMode.collectAsState(initial = false)
             val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
+            val adaptiveTextFonts by settingsRepository.adaptiveTextFonts.collectAsState(initial = true)
             val showTopAppBarDescriptions by settingsRepository.showTopAppBarDescriptions.collectAsState(initial = false)
             val liquidGlassModeEnabled by settingsRepository.liquidGlassModeEnabled.collectAsState(initial = false)
             val liquidGlassBlurRadius by settingsRepository.liquidGlassBlurRadius.collectAsState(initial = 8f)
@@ -184,6 +185,7 @@ class LivingFramesConfigActivity : ComponentActivity() {
                 backgroundGradientEnabled = backgroundGradientEnabled,
                 performanceMode = performanceMode,
                 hapticEnabled = hapticEnabled,
+                adaptiveTextFonts = adaptiveTextFonts,
                 vibrationManager = vibrationManager,
                 showTopAppBarDescriptions = showTopAppBarDescriptions,
                 liquidGlassModeEnabled = liquidGlassModeEnabled

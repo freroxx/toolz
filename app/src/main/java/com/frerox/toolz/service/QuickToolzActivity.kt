@@ -48,8 +48,10 @@ class QuickToolzActivity : ComponentActivity() {
 
         setContent {
             val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
+            val adaptiveTextFonts by settingsRepository.adaptiveTextFonts.collectAsState(initial = true)
             ToolzTheme(
                 hapticEnabled = hapticEnabled,
+                adaptiveTextFonts = adaptiveTextFonts,
                 vibrationManager = vibrationManager
             ) {
                 var showSheet by remember { mutableStateOf(true) }

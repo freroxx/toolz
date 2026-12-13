@@ -93,8 +93,10 @@ class AutofillActivity : AppCompatActivity() {
             onSuccess = {
                 setContent {
                     val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
+                    val adaptiveTextFonts by settingsRepository.adaptiveTextFonts.collectAsState(initial = true)
                     ToolzTheme(
                         hapticEnabled = hapticEnabled,
+                        adaptiveTextFonts = adaptiveTextFonts,
                         vibrationManager = vibrationManager
                     ) {
                         AutofillSelectionScreen(

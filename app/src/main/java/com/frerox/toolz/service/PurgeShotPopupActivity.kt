@@ -162,6 +162,7 @@ class PurgeShotPopupActivity : ComponentActivity() {
                 vibrationManager = vibrationManager,
                 showTopAppBarDescriptions = snapshot.showTopAppBarDescriptions,
                 liquidGlassModeEnabled = snapshot.liquidGlassModeEnabled,
+                adaptiveTextFonts = snapshot.adaptiveTextFonts,
             ) {
                 val viewModel: PurgeShotViewModel = hiltViewModel()
                 val presets: List<PurgeShotPreset> by viewModel.activePresets.collectAsStateWithLifecycle(initialValue = PurgeShotPreset.defaults())

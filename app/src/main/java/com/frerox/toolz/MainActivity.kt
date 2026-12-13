@@ -141,6 +141,7 @@ import com.frerox.toolz.ui.components.MarkdownContent
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzLoadingIndicator
 import com.frerox.toolz.ui.theme.ToolzTheme
+import com.frerox.toolz.ui.theme.effectiveFontScale
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.frerox.toolz.ui.theme.toolzBackground
@@ -545,7 +546,7 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
 
             val systemDensity = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(systemDensity.density, if (adaptiveTextFonts) systemDensity.fontScale else 1f)
+                LocalDensity provides Density(systemDensity.density, effectiveFontScale(adaptiveTextFonts, systemDensity.fontScale))
             ) {
             ToolzTheme(
                 darkTheme = isDark,
@@ -557,7 +558,8 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
                 hapticEnabled = hapticEnabled,
                 showTopAppBarDescriptions = showTopAppBarDescriptions,
                 vibrationManager = vibrationManager,
-                liquidGlassModeEnabled = liquidGlassModeEnabled
+                liquidGlassModeEnabled = liquidGlassModeEnabled,
+                adaptiveTextFonts = adaptiveTextFonts
             ) {
                 val rootBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
 
