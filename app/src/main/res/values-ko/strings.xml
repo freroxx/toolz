@@ -686,7 +686,7 @@
     <string name="st_SettingsScreen_e5f6">ACCEPT 변화</string>
     <string name="st_SettingsScreen_g7h8">공지사항</string>
     <string name="st_SettingsScreen_i9j0">모든 데이터 세트?</string>
-    <string name="st_SettingsScreen_k1l2">이것은 프로필과 모든 앱 설정을 기본으로 재설정합니다.</string>
+    <string name="st_SettingsScreen_k1l2">이 기기에서 다음 항목이 삭제됩니다:</string>
     <string name="st_SettingsScreen_m3n4">현재 위치</string>
     <string name="st_SettingsScreen_o5p6">주요 특징</string>
     <string name="st_SettingsScreen_q7r8">설정</string>
@@ -4241,7 +4241,7 @@
     <string name="st_Shortcut_AddToHome_Desc">빠른 액세스를위한 홈 화면에 바로 가기</string>
     <string name="st_Shortcut_Added">바로가기</string>
     <string name="st_Shortcut_Manage_Title">공구 단축키</string>
-    <string name="st_Shortcut_Manage_Desc">당신의 가정 스크린에 48의 공구든지 직접 핀으로 꼿습니다</string>
+    <string name="st_Shortcut_Manage_Desc">당신의 가정 스크린에 %1$d의 도구든지 직접 핀으로 꼿습니다</string>
     <string name="st_Shortcut_Manage_Search">검색 도구 ...</string>
     <string name="st_Shortcut_Pin">핀 핀</string>
     <string name="st_Shortcut_Pinned">연락처</string>
@@ -5573,6 +5573,9 @@
     <string name="lw_import_failed_detail">가져오기에 실패했습니다. 이 파일은 이 기기가 디코딩할 수 없는 형식을 사용했을 수 있습니다. 다른 클립, 더 짧은 구간 또는 낮은 품질을 시도해 보세요.</string>
     <string name="lw_import_source_gone">그 파일을 더 이상 사용할 수 없습니다. 다시 선택하세요.</string>
     <string name="lw_library_save_failed">Living Widgets 라이브러리를 저장할 수 없습니다. 저장 공간을 확보한 후 다시 시도하세요.</string>
+    <string name="lw_import_waiting_start">시작 대기 중…</string>
+    <string name="lw_import_restart">가져오기 다시 시작</string>
+    <string name="lw_import_timed_out">가져오기 시간이 초과되었습니다. 동영상이 손상되었거나 매우 클 수 있습니다. 더 짧은 클립이나 낮은 품질을 시도해 보세요.</string>
     <string name="lw_video_unreadable">그 비디오를 읽지 못했습니다.</string>
     <string name="lw_widget_updated">업데이트</string>
     <string name="lw_widget_update_failed">그 위젯은 업데이트 할 수 없습니다. 아래 참고를 참조하십시오.</string>

@@ -653,7 +653,7 @@
     <string name="st_SettingsScreen_e5f6">ACEITAR ALTERAÇÕES</string>
     <string name="st_SettingsScreen_g7h8">DESCARTAR</string>
     <string name="st_SettingsScreen_i9j0">REDEFINIR TODOS OS DADOS?</string>
-    <string name="st_SettingsScreen_k1l2">Isso redefinirá seu perfil e todas as configurações do aplicativo para o padrão.</string>
+    <string name="st_SettingsScreen_k1l2">Isso apaga os itens a seguir deste dispositivo:</string>
     <string name="st_SettingsScreen_m3n4">REDEFINIR AGORA</string>
     <string name="st_SettingsScreen_o5p6">CANCELAR</string>
     <string name="st_SettingsScreen_q7r8">Configurações</string>
@@ -3555,7 +3555,7 @@
     <string name="st_Shortcut_AddToHome_Desc">Crie um atalho na sua tela inicial para acesso rápido</string>
     <string name="st_Shortcut_Added">Atalho adicionado</string>
     <string name="st_Shortcut_Manage_Title">Atalhos de Ferramentas</string>
-    <string name="st_Shortcut_Manage_Desc">Fixe qualquer uma das 48 ferramentas direto na sua tela inicial</string>
+    <string name="st_Shortcut_Manage_Desc">Fixe qualquer uma das %1$d ferramentas direto na sua tela inicial</string>
     <string name="st_Shortcut_Manage_Search">Pesquisar ferramentas…</string>
     <string name="st_Shortcut_Pin">Fixar</string>
     <string name="st_Shortcut_Pinned">Fixado</string>
@@ -4861,6 +4861,9 @@
     <string name="lw_import_failed_detail">Falha na importação. Este arquivo pode usar um formato que este dispositivo não consegue decodificar. Tente outro clipe, um trecho menor ou qualidade menor.</string>
     <string name="lw_import_source_gone">Esse arquivo não está mais disponível. Selecione-o novamente.</string>
     <string name="lw_library_save_failed">Não foi possível salvar a biblioteca de Living Widgets. Libere espaço e tente novamente.</string>
+    <string name="lw_import_waiting_start">Aguardando início…</string>
+    <string name="lw_import_restart">Reiniciar importação</string>
+    <string name="lw_import_timed_out">A importação excedeu o tempo limite. O vídeo pode estar danificado ou ser muito grande. Tente um clipe mais curto ou qualidade menor.</string>
     <string name="lw_video_unreadable">Não foi possível ler esse vídeo.</string>
     <string name="lw_widget_updated">Widget atualizado</string>
     <string name="lw_widget_update_failed">Não foi possível atualizar esse widget. Veja a observação abaixo.</string>

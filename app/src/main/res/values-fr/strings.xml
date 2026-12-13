@@ -654,7 +654,7 @@
     <string name="st_SettingsScreen_e5f6">ACCEPTER LES CHANGEMENTS</string>
     <string name="st_SettingsScreen_g7h8">IGNORER</string>
     <string name="st_SettingsScreen_i9j0">RÉINITIALISER TOUTES LES DONNÉES ?</string>
-    <string name="st_SettingsScreen_k1l2">Cela réinitialisera votre profil et tous les paramètres de l\'application par défaut.</string>
+    <string name="st_SettingsScreen_k1l2">Cela efface les éléments suivants de cet appareil :</string>
     <string name="st_SettingsScreen_m3n4">RÉINITIALISER MAINTENANT</string>
     <string name="st_SettingsScreen_o5p6">ANNULER</string>
     <string name="st_SettingsScreen_q7r8">Paramètres</string>
@@ -3562,7 +3562,7 @@ La plupart des optimisations nécessitent Shizuku pour un accès shell privilég
     <string name="st_Shortcut_AddToHome_Desc">Créez un raccourci sur votre écran d\'accueil pour un accès rapide</string>
     <string name="st_Shortcut_Added">Raccourci ajouté</string>
     <string name="st_Shortcut_Manage_Title">Raccourcis d\'outils</string>
-    <string name="st_Shortcut_Manage_Desc">Épinglez l\'un des 48 outils directement sur votre écran d\'accueil</string>
+    <string name="st_Shortcut_Manage_Desc">Épinglez l\'un des %1$d outils directement sur votre écran d\'accueil</string>
     <string name="st_Shortcut_Manage_Search">Rechercher des outils…</string>
     <string name="st_Shortcut_Pin">Épingler</string>
     <string name="st_Shortcut_Pinned">Épinglé</string>
@@ -4868,6 +4868,9 @@ La plupart des optimisations nécessitent Shizuku pour un accès shell privilég
     <string name="lw_import_failed_detail">Échec de l’importation. Ce fichier utilise peut-être un format que cet appareil ne peut pas décoder. Essayez un autre clip, une section plus courte ou une qualité inférieure.</string>
     <string name="lw_import_source_gone">Ce fichier n’est plus disponible. Sélectionnez-le à nouveau.</string>
     <string name="lw_library_save_failed">Impossible d’enregistrer la bibliothèque Living Widgets. Libérez de l’espace puis réessayez.</string>
+    <string name="lw_import_waiting_start">En attente de démarrage…</string>
+    <string name="lw_import_restart">Redémarrer l’importation</string>
+    <string name="lw_import_timed_out">Délai d’importation dépassé. La vidéo est peut-être endommagée ou très volumineuse. Essayez un clip plus court ou une qualité inférieure.</string>
     <string name="lw_video_unreadable">Impossible de lire cette vidéo.</string>
     <string name="lw_widget_updated">Widget actualisé</string>
     <string name="lw_widget_update_failed">Impossible d’actualiser ce widget. Consultez la note en dessous.</string>

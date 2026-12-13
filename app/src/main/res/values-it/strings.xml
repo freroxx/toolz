@@ -686,7 +686,7 @@
     <string name="st_SettingsScreen_e5f6">ACCETTARE LE MODIFICHE</string>
     <string name="st_SettingsScreen_g7h8">IGNORARE</string>
     <string name="st_SettingsScreen_i9j0">RESETTARE TUTTI I DATI?</string>
-    <string name="st_SettingsScreen_k1l2">Ciò ripristinerà il tuo profilo e tutte le impostazioni dell\'app ai valori predefiniti.</string>
+    <string name="st_SettingsScreen_k1l2">Ciò cancella i seguenti elementi da questo dispositivo:</string>
     <string name="st_SettingsScreen_m3n4">RESET ORA</string>
     <string name="st_SettingsScreen_o5p6">ANNULLA</string>
     <string name="st_SettingsScreen_q7r8">Impostazioni</string>
@@ -4241,7 +4241,7 @@
     <string name="st_Shortcut_AddToHome_Desc">Crea una scorciatoia sulla schermata iniziale per un rapido accesso</string>
     <string name="st_Shortcut_Added">Taglio aggiunto</string>
     <string name="st_Shortcut_Manage_Title">Scorciatoie utensili</string>
-    <string name="st_Shortcut_Manage_Desc">Pin uno qualsiasi di 48 strumenti direttamente alla schermata iniziale</string>
+    <string name="st_Shortcut_Manage_Desc">Pin uno qualsiasi di %1$d strumenti direttamente alla schermata iniziale</string>
     <string name="st_Shortcut_Manage_Search">Strumenti di ricerca...</string>
     <string name="st_Shortcut_Pin">Perno</string>
     <string name="st_Shortcut_Pinned">Appuntato</string>
@@ -5573,6 +5573,9 @@
     <string name="lw_import_failed_detail">Importazione fallita. Questo file potrebbe usare un formato che questo dispositivo non riesce a decodificare. Prova un’altra clip, una sezione più breve o una qualità inferiore.</string>
     <string name="lw_import_source_gone">Quel file non è più disponibile. Selezionalo di nuovo.</string>
     <string name="lw_library_save_failed">Impossibile salvare la libreria Living Widgets. Libera spazio e riprova.</string>
+    <string name="lw_import_waiting_start">In attesa di avvio…</string>
+    <string name="lw_import_restart">Riavvia importazione</string>
+    <string name="lw_import_timed_out">Tempo di importazione scaduto. Il video potrebbe essere danneggiato o molto grande. Prova una clip più breve o una qualità inferiore.</string>
     <string name="lw_video_unreadable">Non ho potuto leggere quel video.</string>
     <string name="lw_widget_updated">Widget aggiornato</string>
     <string name="lw_widget_update_failed">Quel widget non poteva essere aggiornato. Vedi la nota sotto.</string>

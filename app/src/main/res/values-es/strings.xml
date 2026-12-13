@@ -653,7 +653,7 @@
     <string name="st_SettingsScreen_e5f6">ACEPTAR CAMBIOS</string>
     <string name="st_SettingsScreen_g7h8">DESCARTAR</string>
     <string name="st_SettingsScreen_i9j0">¿RESTABLECER TODOS LOS DATOS?</string>
-    <string name="st_SettingsScreen_k1l2">Esto restablecerá tu perfil y todos los ajustes de la aplicación a los valores predeterminados.</string>
+    <string name="st_SettingsScreen_k1l2">Esto borrará lo siguiente de este dispositivo:</string>
     <string name="st_SettingsScreen_m3n4">RESTABLECER AHORA</string>
     <string name="st_SettingsScreen_o5p6">CANCELAR</string>
     <string name="st_SettingsScreen_q7r8">Ajustes</string>
@@ -3561,7 +3561,7 @@
     <string name="st_Shortcut_AddToHome_Desc">Crea un acceso en tu pantalla de inicio para un acceso rápido</string>
     <string name="st_Shortcut_Added">Acceso añadido</string>
     <string name="st_Shortcut_Manage_Title">Accesos de herramientas</string>
-    <string name="st_Shortcut_Manage_Desc">Fija cualquiera de las 48 herramientas en tu pantalla de inicio</string>
+    <string name="st_Shortcut_Manage_Desc">Fija cualquiera de las %1$d herramientas en tu pantalla de inicio</string>
     <string name="st_Shortcut_Manage_Search">Buscar herramientas…</string>
     <string name="st_Shortcut_Pin">Fijar</string>
     <string name="st_Shortcut_Pinned">Fijado</string>
@@ -4891,6 +4891,9 @@
     <string name="lw_import_failed_detail">Error al importar. Es posible que este archivo use un formato que este dispositivo no puede decodificar. Prueba con otro clip, una sección más corta o una calidad menor.</string>
     <string name="lw_import_source_gone">Ese archivo ya no está disponible. Vuelve a seleccionarlo.</string>
     <string name="lw_library_save_failed">No se pudo guardar la biblioteca de Living Widgets. Libera espacio e inténtalo de nuevo.</string>
+    <string name="lw_import_waiting_start">Esperando para empezar…</string>
+    <string name="lw_import_restart">Reiniciar importación</string>
+    <string name="lw_import_timed_out">La importación tardó demasiado. Es posible que el video esté dañado o sea muy grande. Prueba un clip más corto o una calidad menor.</string>
     <string name="lw_video_unreadable">No se pudo leer ese vídeo.</string>
     <string name="lw_widget_updated">Widget actualizado</string>
     <string name="lw_widget_update_failed">No se pudo actualizar ese widget. Consulta la nota debajo.</string>
