@@ -439,26 +439,49 @@ object DatabaseModule {
         }
     }
 
+    /**
+     * Idempotent ADD COLUMN for the 66->79 migrations. Alpha builds shared
+     * mid-cycle can create a table already carrying a column that a later
+     * migration adds (entity changed before the DB version bump), and the
+     * unguarded ALTER then crashes startup with "duplicate column name",
+     * looping on every launch. Skipping columns that exist keeps canonical
+     * upgrades identical while letting skewed dev DBs through.
+     */
+    internal fun addColumnIfMissing(
+        db: SupportSQLiteDatabase,
+        table: String,
+        column: String,
+        ddl: String,
+    ) {
+        val exists = db.query("PRAGMA table_info(`$table`)").use { c ->
+            while (c.moveToNext()) {
+                if (c.getString(1) == column) return@use true
+            }
+            false
+        }
+        if (!exists) db.execSQL(ddl)
+    }
+
     // Clipboard rebuild 66->67: additive rich-clip fields, trash/expiry,
     // sensitive/lock model, AI state machine and the attachment metadata table.
     // No existing column is rewritten and no row is dropped; legacy clips keep
     // their content and become non-sensitive/unlocked until reclassified.
     internal val MIGRATION_66_67 = object : Migration(66, 67) {
         override fun migrate(db: SupportSQLiteDatabase) {
-            db.execSQL("ALTER TABLE clipboard_entries ADD COLUMN contentHashSha256 TEXT")
-            db.execSQL("ALTER TABLE clipboard_entries ADD COLUMN htmlContent TEXT")
-            db.execSQL("ALTER TABLE clipboard_entries ADD COLUMN mimeType TEXT")
-            db.execSQL("ALTER TABLE clipboard_entries ADD COLUMN sizeBytes INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE clipboard_entries ADD COLUMN attachmentCount INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE clipboard_entries ADD COLUMN isSensitive INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE clipboard_entries ADD COLUMN sensitivityReason TEXT")
-            db.execSQL("ALTER TABLE clipboard_entries ADD COLUMN isLocked INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE clipboard_entries ADD COLUMN passwordVaultMatch INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE clipboard_entries ADD COLUMN metadataJson TEXT")
-            db.execSQL("ALTER TABLE clipboard_entries ADD COLUMN deletedAt INTEGER")
-            db.execSQL("ALTER TABLE clipboard_entries ADD COLUMN expiresAt INTEGER")
-            db.execSQL("ALTER TABLE clipboard_entries ADD COLUMN aiState TEXT")
-            db.execSQL("ALTER TABLE clipboard_entries ADD COLUMN aiError TEXT")
+            addColumnIfMissing(db, "clipboard_entries", "contentHashSha256", "ALTER TABLE clipboard_entries ADD COLUMN contentHashSha256 TEXT")
+            addColumnIfMissing(db, "clipboard_entries", "htmlContent", "ALTER TABLE clipboard_entries ADD COLUMN htmlContent TEXT")
+            addColumnIfMissing(db, "clipboard_entries", "mimeType", "ALTER TABLE clipboard_entries ADD COLUMN mimeType TEXT")
+            addColumnIfMissing(db, "clipboard_entries", "sizeBytes", "ALTER TABLE clipboard_entries ADD COLUMN sizeBytes INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "clipboard_entries", "attachmentCount", "ALTER TABLE clipboard_entries ADD COLUMN attachmentCount INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "clipboard_entries", "isSensitive", "ALTER TABLE clipboard_entries ADD COLUMN isSensitive INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "clipboard_entries", "sensitivityReason", "ALTER TABLE clipboard_entries ADD COLUMN sensitivityReason TEXT")
+            addColumnIfMissing(db, "clipboard_entries", "isLocked", "ALTER TABLE clipboard_entries ADD COLUMN isLocked INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "clipboard_entries", "passwordVaultMatch", "ALTER TABLE clipboard_entries ADD COLUMN passwordVaultMatch INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "clipboard_entries", "metadataJson", "ALTER TABLE clipboard_entries ADD COLUMN metadataJson TEXT")
+            addColumnIfMissing(db, "clipboard_entries", "deletedAt", "ALTER TABLE clipboard_entries ADD COLUMN deletedAt INTEGER")
+            addColumnIfMissing(db, "clipboard_entries", "expiresAt", "ALTER TABLE clipboard_entries ADD COLUMN expiresAt INTEGER")
+            addColumnIfMissing(db, "clipboard_entries", "aiState", "ALTER TABLE clipboard_entries ADD COLUMN aiState TEXT")
+            addColumnIfMissing(db, "clipboard_entries", "aiError", "ALTER TABLE clipboard_entries ADD COLUMN aiError TEXT")
             db.execSQL(
                 "UPDATE clipboard_entries SET aiState = CASE WHEN isAiProcessed = 1 THEN 'DONE' ELSE 'IDLE' END",
             )
@@ -546,9 +569,7 @@ object DatabaseModule {
      */
     internal val MIGRATION_69_70 = object : Migration(69, 70) {
         override fun migrate(db: SupportSQLiteDatabase) {
-            db.execSQL(
-                "ALTER TABLE music_tracks ADD COLUMN totalListenMs INTEGER NOT NULL DEFAULT 0"
-            )
+            addColumnIfMissing(db, "music_tracks", "totalListenMs", "ALTER TABLE music_tracks ADD COLUMN totalListenMs INTEGER NOT NULL DEFAULT 0")
             db.execSQL(
                 "UPDATE music_tracks SET totalListenMs = " +
                     "CASE WHEN playCount > 0 AND duration > 0 THEN playCount * duration ELSE 0 END"
@@ -604,9 +625,7 @@ object DatabaseModule {
 
     internal val MIGRATION_71_72 = object : Migration(71, 72) {
         override fun migrate(db: SupportSQLiteDatabase) {
-            db.execSQL(
-                "ALTER TABLE `web_app_projects` ADD COLUMN `lastBuiltApkSizeBytes` INTEGER NOT NULL DEFAULT 0"
-            )
+            addColumnIfMissing(db, "web_app_projects", "lastBuiltApkSizeBytes", "ALTER TABLE `web_app_projects` ADD COLUMN `lastBuiltApkSizeBytes` INTEGER NOT NULL DEFAULT 0")
         }
     }
 
@@ -872,13 +891,13 @@ object DatabaseModule {
 
     internal val MIGRATION_74_75 = object : Migration(74, 75) {
         override fun migrate(db: SupportSQLiteDatabase) {
-            db.execSQL("ALTER TABLE `notifications` ADD COLUMN `isPinned` INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE `notifications` ADD COLUMN `deletedAt` INTEGER DEFAULT NULL")
-            db.execSQL("ALTER TABLE `notifications` ADD COLUMN `subText` TEXT DEFAULT NULL")
-            db.execSQL("ALTER TABLE `notifications` ADD COLUMN `bigText` TEXT DEFAULT NULL")
-            db.execSQL("ALTER TABLE `notifications` ADD COLUMN `channelName` TEXT DEFAULT NULL")
-            db.execSQL("ALTER TABLE `notifications` ADD COLUMN `notificationKey` TEXT DEFAULT NULL")
-            db.execSQL("ALTER TABLE `notifications` ADD COLUMN `isRemoved` INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "notifications", "isPinned", "ALTER TABLE `notifications` ADD COLUMN `isPinned` INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "notifications", "deletedAt", "ALTER TABLE `notifications` ADD COLUMN `deletedAt` INTEGER DEFAULT NULL")
+            addColumnIfMissing(db, "notifications", "subText", "ALTER TABLE `notifications` ADD COLUMN `subText` TEXT DEFAULT NULL")
+            addColumnIfMissing(db, "notifications", "bigText", "ALTER TABLE `notifications` ADD COLUMN `bigText` TEXT DEFAULT NULL")
+            addColumnIfMissing(db, "notifications", "channelName", "ALTER TABLE `notifications` ADD COLUMN `channelName` TEXT DEFAULT NULL")
+            addColumnIfMissing(db, "notifications", "notificationKey", "ALTER TABLE `notifications` ADD COLUMN `notificationKey` TEXT DEFAULT NULL")
+            addColumnIfMissing(db, "notifications", "isRemoved", "ALTER TABLE `notifications` ADD COLUMN `isRemoved` INTEGER NOT NULL DEFAULT 0")
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_notifications_timestamp` ON `notifications` (`timestamp`)")
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_notifications_deletedAt` ON `notifications` (`deletedAt`)")
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_notifications_isPinned` ON `notifications` (`isPinned`)")
@@ -893,7 +912,7 @@ object DatabaseModule {
     // by createdAt, id), matching the pre-migration pill/custom lists.
     internal val MIGRATION_75_76 = object : Migration(75, 76) {
         override fun migrate(db: SupportSQLiteDatabase) {
-            db.execSQL("ALTER TABLE `custom_actions` ADD COLUMN `sortOrder` INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "custom_actions", "sortOrder", "ALTER TABLE `custom_actions` ADD COLUMN `sortOrder` INTEGER NOT NULL DEFAULT 0")
         }
     }
 
@@ -904,10 +923,10 @@ object DatabaseModule {
     // Existing rows keep every stat; deletedAtMs defaults 0 (alive).
     internal val MIGRATION_76_77 = object : Migration(76, 77) {
         override fun migrate(db: SupportSQLiteDatabase) {
-            db.execSQL("ALTER TABLE `music_tracks` ADD COLUMN `fingerprint` TEXT NOT NULL DEFAULT ''")
-            db.execSQL("ALTER TABLE `music_tracks` ADD COLUMN `sizeBytes` INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE `music_tracks` ADD COLUMN `lastSeenMs` INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE `music_tracks` ADD COLUMN `deletedAtMs` INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "music_tracks", "fingerprint", "ALTER TABLE `music_tracks` ADD COLUMN `fingerprint` TEXT NOT NULL DEFAULT ''")
+            addColumnIfMissing(db, "music_tracks", "sizeBytes", "ALTER TABLE `music_tracks` ADD COLUMN `sizeBytes` INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "music_tracks", "lastSeenMs", "ALTER TABLE `music_tracks` ADD COLUMN `lastSeenMs` INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "music_tracks", "deletedAtMs", "ALTER TABLE `music_tracks` ADD COLUMN `deletedAtMs` INTEGER NOT NULL DEFAULT 0")
             db.execSQL(
                 "UPDATE `music_tracks` SET `fingerprint` = " +
                     "lower(trim(`title`)) || '|' || lower(trim(coalesce(`artist`, ''))) || '|' || " +
@@ -949,8 +968,8 @@ object DatabaseModule {
     // replies answered after a failed live search remain labelled. Additive.
     internal val MIGRATION_78_79 = object : Migration(78, 79) {
         override fun migrate(db: SupportSQLiteDatabase) {
-            db.execSQL("ALTER TABLE `ai_messages` ADD COLUMN `searchFailed` INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE `ai_messages` ADD COLUMN `searchQuery` TEXT")
+            addColumnIfMissing(db, "ai_messages", "searchFailed", "ALTER TABLE `ai_messages` ADD COLUMN `searchFailed` INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "ai_messages", "searchQuery", "ALTER TABLE `ai_messages` ADD COLUMN `searchQuery` TEXT")
         }
     }
 
@@ -1273,9 +1292,7 @@ object DatabaseModule {
             // Additive only: existing story rows keep their descriptor and
             // lifecycle state and read as "everyone" until the next sync
             // refreshes the real audience kind.
-            db.execSQL(
-                "ALTER TABLE whisper_story_local ADD COLUMN audienceKind TEXT NOT NULL DEFAULT 'everyone'",
-            )
+            addColumnIfMissing(db, "whisper_story_local", "audienceKind", "ALTER TABLE whisper_story_local ADD COLUMN audienceKind TEXT NOT NULL DEFAULT 'everyone'")
         }
     }
 

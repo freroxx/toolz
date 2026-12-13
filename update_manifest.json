@@ -1,8 +1,8 @@
 {
   "versionName": "1.1.8",
-  "versionCode": 19,
+  "versionCode": 20,
   "minimumVersionCode": 18,
-  "signature": "2Utud4xVJGLRBqpfyA3MdsoFaZ7cWphA1ZpGB9tpfB6juNXOVFe5xyGGLb36TKrHdnBNzgEofqAUPvrY+SFuBA==",
+  "signature": "Shiwp+sPIkhMp5qY2uOdVMWTOHcusDTrNnXlXUnhXrKPABB7iMHH/XOE1os/BbGQDQFBchUZHQ4Hi6DqMuWSDg==",
   "_comment": "Ed25519 signature (base64) over canonical JSON without signature/_comment fields.",
   "releases": [
     {

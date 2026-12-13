@@ -99,7 +99,7 @@ class UpdateManifestSignatureTest {
         val raw = """
             {
               "versionName": "1.1.8",
-              "versionCode": 19,
+              "versionCode": 20,
               "minimumVersionCode": 18,
               "signature": "ignored",
               "_comment": "ignored",
@@ -107,7 +107,7 @@ class UpdateManifestSignatureTest {
             }
         """.trimIndent().toByteArray(Charsets.UTF_8)
         val expected =
-            """{"versionName":"1.1.8","versionCode":19,"minimumVersionCode":18,""" +
+            """{"versionName":"1.1.8","versionCode":20,"minimumVersionCode":18,""" +
                 """"releases":[{"abi":"x86","downloadUrl":"https://example.com/a.apk"}]}"""
         assertEquals(
             expected,

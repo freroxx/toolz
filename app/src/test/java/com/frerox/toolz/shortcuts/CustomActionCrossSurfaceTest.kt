@@ -37,6 +37,9 @@ class CustomActionCrossSurfaceTest {
         iconName = "timer",
         colorHex = 0xFF43A047,
         paramsJson = paramsJson,
+        // Fixed: the default is currentTimeMillis(), which encodeDefaults=false
+        // omits at encode time and re-stamps at decode, breaking round-trips.
+        createdAt = 1_700_000_000_000L,
     )
 
     // ── Shortcut id mapping (ToolShortcutManager) ─────────────────────────
