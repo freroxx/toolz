@@ -170,11 +170,11 @@ fun TabManagementScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Surface(
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
                                 shape = RoundedCornerShape(22.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh
                             ) {
-                                Row(modifier = Modifier.fillMaxSize().padding(3.dp)) {
+                                Row(modifier = Modifier.fillMaxSize().height(48.dp).padding(3.dp)) {
                                     Surface(
                                         onClick = { showPrivateTabs = false },
                                         modifier = Modifier.weight(1f).fillMaxHeight()
