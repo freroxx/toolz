@@ -192,10 +192,13 @@ dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     // ── Liquid Glass (Apache 2.0, compatible with GPL-3.0) ──────────────────
-    implementation("io.github.kyant0:backdrop-android:2.0.1")
+    implementation("io.github.kyant0:backdrop-android:2.0.2")
     implementation("io.github.kyant0:shapes-android:1.2.1")
 
     implementation(libs.androidx.core.ktx)
+    // DocumentFile is used directly (MusicRepository, VoiceRecorderViewModel)
+    // but is no longer pulled in transitively by core-ktx, so declare it.
+    implementation("androidx.documentfile:documentfile:1.1.0")
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
