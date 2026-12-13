@@ -36,6 +36,7 @@ data class BatterySnapshot(
     val chargeCounterUah: Long?,
     val energyCounterNwh: Long?,
     val capacityMah: Int?,
+    val learnedCapacityMah: Int? = null,
     val timestampMs: Long,
     val sandbox: Boolean = false,
 ) {

@@ -22,6 +22,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.util.Log
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
 import com.frerox.toolz.data.developer.DevToolId
 import com.frerox.toolz.data.developer.SpoofParams
 import com.frerox.toolz.data.settings.SettingsRepository
@@ -40,12 +43,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
+
+private val Context.batteryLearnedDataStore by preferencesDataStore(name = "battery_learned")
 
 @Singleton
 class BatteryRepository @Inject constructor(
@@ -59,6 +65,9 @@ class BatteryRepository @Inject constructor(
 
     private val _isSandboxed = MutableStateFlow(false)
     val isSandboxed: StateFlow<Boolean> = _isSandboxed.asStateFlow()
+
+    private val learnedCapacity = MutableStateFlow<Int?>(null)
+    val learnedCapacityMah: StateFlow<Int?> = learnedCapacity.asStateFlow()
 
     @Volatile
     private var sandboxActive = false
@@ -89,6 +98,22 @@ class BatteryRepository @Inject constructor(
     }
 
     init {
+        appScope.launch {
+            try {
+                val stored = context.batteryLearnedDataStore.data.first()[LEARNED_CAPACITY_KEY]
+                if (stored != null && stored > 0) {
+                    synchronized(stateLock) {
+                        val current = learnedCapacity.value
+                        if (current == null || stored > current) learnedCapacity.value = stored
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to load learned battery capacity", e)
+            }
+        }
+
         try {
             if (!receiverRegistered) {
                 context.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -215,11 +240,40 @@ class BatteryRepository @Inject constructor(
         synchronized(stateLock) {
             // Re-check under the lock: a sandbox turn-on may have raced the read.
             if (sandboxActive && !snapshot.sandbox) return
+
+            // Learn true full-charge capacity from 100% readings: the charge
+            // counter at 100% may still creep (trickle), so keep the max seen.
+            if (!snapshot.sandbox) {
+                val level = snapshot.level
+                val counterUah = snapshot.chargeCounterUah
+                if (level != null && level >= 100 && counterUah != null) {
+                    val candidateMah = (counterUah / 1000L).toInt()
+                    val current = learnedCapacity.value
+                    if (candidateMah > 0 && (current == null || candidateMah > current)) {
+                        learnedCapacity.value = candidateMah
+                        appScope.launch {
+                            try {
+                                context.batteryLearnedDataStore.edit {
+                                    it[LEARNED_CAPACITY_KEY] = candidateMah
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.w(TAG, "Failed to persist learned battery capacity", e)
+                            }
+                        }
+                    }
+                }
+            }
+
+            val stamped = snapshot.copy(
+                learnedCapacityMah = if (snapshot.sandbox) null else learnedCapacity.value,
+            )
             val previous = _state.value
-            _state.value = if (snapshot.capacityMah == null && previous?.capacityMah != null) {
-                snapshot.copy(capacityMah = previous.capacityMah)
+            _state.value = if (stamped.capacityMah == null && previous?.capacityMah != null) {
+                stamped.copy(capacityMah = previous.capacityMah)
             } else {
-                snapshot
+                stamped
             }
         }
     }
@@ -258,6 +312,7 @@ class BatteryRepository @Inject constructor(
             chargeCounterUah = 2_100_000L,
             energyCounterNwh = null,
             capacityMah = 5000,
+            learnedCapacityMah = null,
             timestampMs = System.currentTimeMillis(),
             sandbox = true,
         )
@@ -324,6 +379,7 @@ class BatteryRepository @Inject constructor(
     private companion object {
         const val TAG = "BatteryRepository"
         val BATTERY_SPOOF_KEY = DevToolId.BATTERY.prefKey
+        val LEARNED_CAPACITY_KEY = intPreferencesKey("learned_capacity_mah")
         const val POLL_INTERVAL_MS = 20_000L
         const val SAMPLE_DEDUPE_WINDOW_MS = 5L * 60L * 1000L
         const val RETENTION_MS = 90L * 24L * 60L * 60L * 1000L
