@@ -44,10 +44,12 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -618,12 +620,18 @@ internal fun DetailView(
     val heroUrl = payloadImageUrl(payload)
     val heroHeight = remember(payload) { if (payloadImageUrl(payload).isBlank()) 120.dp else 220.dp }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isLarge = maxWidth >= 600.dp
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = if (isLarge) Alignment.CenterHorizontally else Alignment.Start,
+        ) {
         if (categories.size > 2) {
             LazyRow(
                 state = chipsState,
                 modifier = Modifier
                     .padding(vertical = 12.dp)
+                    .then(if (isLarge) Modifier.widthIn(max = 840.dp).fillMaxWidth() else Modifier)
                     .then(
                         if (performanceMode) {
                             Modifier
@@ -658,7 +666,8 @@ internal fun DetailView(
 
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f)
+                .then(if (isLarge) Modifier.widthIn(max = 840.dp).fillMaxWidth() else Modifier),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -673,6 +682,51 @@ internal fun DetailView(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    if (isLarge) {
+                        Row {
+                            Box(
+                                modifier = Modifier
+                                    .weight(0.42f)
+                                    .height(heroHeight)
+                                    .background(Color.White),
+                            ) {
+                                DeviceImage(
+                                    url = heroUrl,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Fit,
+                                    placeholderIconSize = 56.dp,
+                                    shape = RectangleShape,
+                                    showBorder = false,
+                                    crossfadeMs = 200,
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f).padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                DeviceSpecMapper.brandOf(name)
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?.let { brand ->
+                                        Text(
+                                            text = brand,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (heroFacts.isNotEmpty()) {
+                                    Spacer(Modifier.height(12.dp))
+                                    HeroFactsStrip(heroFacts)
+                                }
+                            }
+                        }
+                    } else {
                     Column {
                         Box(
                             modifier = Modifier
@@ -715,6 +769,7 @@ internal fun DetailView(
                                 HeroFactsStrip(heroFacts)
                             }
                         }
+                    }
                     }
                 }
             }
@@ -796,6 +851,7 @@ internal fun DetailView(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -940,6 +996,7 @@ internal fun CompareTray(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 560.dp)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .navigationBarsPadding(),
             contentAlignment = Alignment.BottomCenter,
@@ -1130,7 +1187,19 @@ internal fun CompareView(
             .take(5)
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isExtraWide = maxWidth > 960.dp
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = if (isExtraWide) Alignment.TopCenter else Alignment.TopStart,
+        ) {
+            Column(
+                modifier = if (isExtraWide) {
+                    Modifier.fillMaxHeight().widthIn(max = 960.dp).fillMaxWidth()
+                } else {
+                    Modifier.fillMaxSize()
+                },
+            ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1729,6 +1798,8 @@ internal fun CompareView(
                         }
                     }
                 }
+            }
+        }
             }
         }
     }

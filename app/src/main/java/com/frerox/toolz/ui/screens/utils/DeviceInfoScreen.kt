@@ -51,11 +51,13 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -66,8 +68,15 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -229,6 +238,8 @@ fun DeviceInfoScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize().toolzBackground()) {
+      BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isLarge = maxWidth >= 600.dp
         Column(modifier = Modifier.fillMaxSize()) {
             ExpressiveTopAppBar(
                 title = title,
@@ -291,6 +302,7 @@ fun DeviceInfoScreen(
                         DeviceTabs(
                             selected = state.tab,
                             onSelect = { tab -> viewModel.setTab(tab) },
+                            isLarge = isLarge,
                         )
                         AnimatedContent(
                             targetState = state.tab,
@@ -322,6 +334,7 @@ fun DeviceInfoScreen(
                                     scrollBehavior = tabsBehavior,
                                     onOpenBatteryInfo = onOpenBatteryInfo,
                                     bottomPadding = animatedBottom,
+                                    isLarge = isLarge,
                                 )
                                 DeviceInfoTab.CATALOG -> CatalogTab(
                                     state = state,
@@ -329,6 +342,7 @@ fun DeviceInfoScreen(
                                     listState = catalogListState,
                                     scrollBehavior = tabsBehavior,
                                     bottomPadding = animatedBottom,
+                                    isLarge = isLarge,
                                 )
                             }
                         }
@@ -403,6 +417,7 @@ fun DeviceInfoScreen(
             onCompare = { viewModel.setShowCompare(true) },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+      }
     }
 }
 
@@ -413,19 +428,41 @@ private fun isGsmarenaUrl(url: String): Boolean =
 private fun DeviceTabs(
     selected: DeviceInfoTab,
     onSelect: (DeviceInfoTab) -> Unit,
+    isLarge: Boolean = false,
 ) {
     val icons = listOf(Icons.Rounded.PhoneAndroid, Icons.Rounded.Apps)
-    ToolzConnectedButtonGroup(
-        selectedIndex = if (selected == DeviceInfoTab.CATALOG) 1 else 0,
-        options = listOf(
-            stringResource(R.string.st_Device2_TabMyDevice),
-            stringResource(R.string.st_Device2_TabCatalog),
-        ),
-        unCheckedIcons = icons,
-        checkedIcons = icons,
-        onOptionSelected = { onSelect(if (it == 1) DeviceInfoTab.CATALOG else DeviceInfoTab.MY_DEVICE) },
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(),
-    )
+    val groupModifier = if (isLarge) {
+        Modifier.padding(horizontal = 16.dp, vertical = 12.dp).widthIn(max = 560.dp).fillMaxWidth()
+    } else {
+        Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth()
+    }
+    if (isLarge) {
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            ToolzConnectedButtonGroup(
+                selectedIndex = if (selected == DeviceInfoTab.CATALOG) 1 else 0,
+                options = listOf(
+                    stringResource(R.string.st_Device2_TabMyDevice),
+                    stringResource(R.string.st_Device2_TabCatalog),
+                ),
+                unCheckedIcons = icons,
+                checkedIcons = icons,
+                onOptionSelected = { onSelect(if (it == 1) DeviceInfoTab.CATALOG else DeviceInfoTab.MY_DEVICE) },
+                modifier = groupModifier,
+            )
+        }
+    } else {
+        ToolzConnectedButtonGroup(
+            selectedIndex = if (selected == DeviceInfoTab.CATALOG) 1 else 0,
+            options = listOf(
+                stringResource(R.string.st_Device2_TabMyDevice),
+                stringResource(R.string.st_Device2_TabCatalog),
+            ),
+            unCheckedIcons = icons,
+            checkedIcons = icons,
+            onOptionSelected = { onSelect(if (it == 1) DeviceInfoTab.CATALOG else DeviceInfoTab.MY_DEVICE) },
+            modifier = groupModifier,
+        )
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -585,6 +622,7 @@ private fun MyDeviceTab(
     scrollBehavior: TopAppBarScrollBehavior,
     onOpenBatteryInfo: () -> Unit,
     bottomPadding: Dp = 32.dp,
+    isLarge: Boolean = false,
 ) {
     val pullState = rememberPullToRefreshState()
     val performanceMode = LocalPerformanceMode.current
@@ -627,9 +665,15 @@ private fun MyDeviceTab(
         },
         modifier = Modifier.fillMaxSize(),
     ) {
-        val listModifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection)
+        val listModifier = if (isLarge) {
+            Modifier.align(Alignment.TopCenter)
+                .fillMaxHeight()
+                .widthIn(max = 840.dp)
+                .fillMaxWidth()
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+        } else {
+            Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)
+        }
             .then(
                 if (performanceMode) {
                     Modifier
@@ -1595,6 +1639,225 @@ private fun DiscState(
 // Catalog tab
 // ---------------------------------------------------------------------------
 
+@Composable
+private fun CatalogStateDisc(state: DeviceInfoUiState, viewModel: DeviceInfoViewModel) {
+    when {
+        state.isSandboxed -> DiscState(
+            icon = Icons.Rounded.Info,
+            title = stringResource(R.string.st_Device2_SandboxCaption),
+        )
+        state.invalidQuery -> DiscState(
+            icon = Icons.Rounded.Close,
+            title = stringResource(R.string.st_Device2_InvalidSearch),
+            buttonText = stringResource(R.string.st_Device2_ClearSearch),
+            onButton = viewModel::clearQuery,
+        )
+        state.catalogError != null && state.rows.isEmpty() -> DiscState(
+            icon = Icons.Rounded.Refresh,
+            title = state.catalogError
+                ?: stringResource(R.string.st_Device2_CatalogUnavailable),
+            buttonText = stringResource(R.string.st_DeviceInfoScreen_o5p6),
+            onButton = viewModel::retryCatalog,
+        )
+        !state.isCatalogLoading && state.rows.isEmpty() -> DiscState(
+            icon = Icons.Rounded.Search,
+            title = stringResource(R.string.st_Device2_NoResults),
+            buttonText = if (state.query.isNotBlank() || state.brand != "All") {
+                stringResource(R.string.st_Device2_ClearSearch)
+            } else {
+                null
+            },
+            onButton = {
+                viewModel.setBrand("All")
+                viewModel.clearQuery()
+            },
+        )
+    }
+}
+
+@Composable
+private fun CatalogFooter(state: DeviceInfoUiState, viewModel: DeviceInfoViewModel) {
+    when {
+        state.isLoadingMore -> Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ToolzLoadingIndicator(modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = stringResource(R.string.st_Device2_LoadingMore),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        state.catalogError != null && state.rows.isNotEmpty() -> Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = state.catalogError ?: "",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            ToolzExpressiveTextButton(onClick = viewModel::retryLoadMore) {
+                Text(stringResource(R.string.st_DeviceInfoScreen_o5p6))
+            }
+        }
+
+        state.endReached && state.rows.isNotEmpty() -> Text(
+            text = stringResource(R.string.st_Device2_Attribution),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp),
+        )
+
+        else -> Spacer(Modifier.height(1.dp))
+    }
+}
+
+@Composable
+private fun CatalogRowItem(
+    row: CatalogRow,
+    state: DeviceInfoUiState,
+    viewModel: DeviceInfoViewModel,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        when (row) {
+            is CatalogRow.Enriched -> {
+                val inCompare = state.compare.any {
+                    deviceIdentity(it) == deviceIdentity(row.payload)
+                }
+                EnrichedRowCard(
+                    payload = row.payload,
+                    inCompare = inCompare,
+                    compareFull = state.compare.size >= 3 && !inCompare,
+                    onClick = { viewModel.openDetail(row.payload) },
+                    onToggleCompare = { viewModel.toggleCompare(row.payload) },
+                )
+            }
+            is CatalogRow.Index -> IndexRowCard(
+                entry = row.entry,
+                enrichState = row.enrichState,
+                onClick = { viewModel.openIndexRow(row.entry) },
+                onEnrichRequest = viewModel::enrichRow,
+            )
+        }
+    }
+}
+
+private fun LazyListScope.catalogListItems(
+    state: DeviceInfoUiState,
+    viewModel: DeviceInfoViewModel,
+    performanceMode: Boolean,
+    isScrolling: Boolean,
+    skeletonAlpha: Float,
+) {
+    when {
+        state.isSandboxed -> item(key = "sandbox") { CatalogStateDisc(state, viewModel) }
+        state.invalidQuery -> item(key = "invalid") { CatalogStateDisc(state, viewModel) }
+        state.catalogError != null && state.rows.isEmpty() -> item(key = "error") {
+            CatalogStateDisc(state, viewModel)
+        }
+        state.isCatalogLoading && state.rows.isEmpty() -> items(
+            5,
+            key = { "skeleton-$it" },
+        ) {
+            CatalogSkeletonRow(alpha = skeletonAlpha)
+        }
+        !state.isCatalogLoading && state.rows.isEmpty() -> item(key = "empty") {
+            CatalogStateDisc(state, viewModel)
+        }
+    }
+
+    items(
+        items = state.rows,
+        key = { it.stableKey },
+    ) { row ->
+        CatalogRowItem(
+            row = row,
+            state = state,
+            viewModel = viewModel,
+            modifier = Modifier.animateItem(
+                fadeInSpec = null,
+                fadeOutSpec = if (performanceMode) null else tween(90, easing = FastOutSlowInEasing),
+                placementSpec = if (performanceMode || isScrolling) {
+                    null
+                } else {
+                    spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
+                },
+            ),
+        )
+    }
+
+    item(key = "footer") { CatalogFooter(state, viewModel) }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun LazyGridScope.catalogGridItems(
+    state: DeviceInfoUiState,
+    viewModel: DeviceInfoViewModel,
+    performanceMode: Boolean,
+    isScrolling: Boolean,
+    skeletonAlpha: Float,
+) {
+    when {
+        state.isSandboxed -> item(span = { GridItemSpan(maxLineSpan) }, key = "sandbox") {
+            CatalogStateDisc(state, viewModel)
+        }
+        state.invalidQuery -> item(span = { GridItemSpan(maxLineSpan) }, key = "invalid") {
+            CatalogStateDisc(state, viewModel)
+        }
+        state.catalogError != null && state.rows.isEmpty() -> item(
+            span = { GridItemSpan(maxLineSpan) },
+            key = "error",
+        ) {
+            CatalogStateDisc(state, viewModel)
+        }
+        state.isCatalogLoading && state.rows.isEmpty() -> items(
+            5,
+            key = { "skeleton-$it" },
+        ) {
+            CatalogSkeletonRow(alpha = skeletonAlpha)
+        }
+        !state.isCatalogLoading && state.rows.isEmpty() -> item(
+            span = { GridItemSpan(maxLineSpan) },
+            key = "empty",
+        ) {
+            CatalogStateDisc(state, viewModel)
+        }
+    }
+
+    items(
+        items = state.rows,
+        key = { it.stableKey },
+    ) { row ->
+        CatalogRowItem(
+            row = row,
+            state = state,
+            viewModel = viewModel,
+            modifier = Modifier.animateItem(
+                fadeInSpec = null,
+                fadeOutSpec = if (performanceMode) null else tween(90, easing = FastOutSlowInEasing),
+                placementSpec = if (performanceMode || isScrolling) {
+                    null
+                } else {
+                    spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
+                },
+            ),
+        )
+    }
+
+    item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
+        CatalogFooter(state, viewModel)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun CatalogTab(
@@ -1603,13 +1866,18 @@ private fun CatalogTab(
     listState: LazyListState,
     scrollBehavior: TopAppBarScrollBehavior,
     bottomPadding: Dp = 32.dp,
+    isLarge: Boolean = false,
 ) {
+    val gridState = rememberLazyGridState()
     val pullState = rememberPullToRefreshState()
     val brandsState = rememberLazyListState()
     val performanceMode = LocalPerformanceMode.current
     val haptic = rememberToolzHapticFeedback()
     val isScrolling by remember(listState) {
         derivedStateOf { listState.isScrollInProgress }
+    }
+    val isGridScrolling by remember(gridState) {
+        derivedStateOf { gridState.isScrollInProgress }
     }
     LaunchedEffect(pullState) {
         snapshotFlow { pullState.distanceFraction >= 1f }.distinctUntilChanged().collect { if (it) haptic.tick() }
@@ -1631,9 +1899,13 @@ private fun CatalogTab(
         1f
     }
 
-    val shouldLoadMore by remember(state.rows.size, state.isLoadingMore, state.endReached) {
+    val shouldLoadMore by remember(state.rows.size, state.isLoadingMore, state.endReached, isLarge, listState, gridState) {
         derivedStateOf {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            val last = if (isLarge) {
+                gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            } else {
+                listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            }
             last >= state.rows.size - 8
         }
     }
@@ -1657,9 +1929,15 @@ private fun CatalogTab(
         },
         modifier = Modifier.fillMaxSize(),
     ) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = if (isLarge) Alignment.CenterHorizontally else Alignment.Start,
+    ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier
+                .then(if (isLarge) Modifier.widthIn(max = 840.dp) else Modifier)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ExpressiveSearchField(
@@ -1765,155 +2043,70 @@ private fun CatalogTab(
             }
         }
 
-            val listModifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .then(
-                    if (performanceMode) {
-                        Modifier
-                    } else {
-                        Modifier.fadingEdges(listState, top = 12.dp, bottom = 24.dp)
-                    },
-                )
-            LazyColumn(
-                state = listState,
-                modifier = listModifier,
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 8.dp,
-                    bottom = bottomPadding,
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                when {
-                    state.isSandboxed -> item(key = "sandbox") {
-                        DiscState(
-                            icon = Icons.Rounded.Info,
-                            title = stringResource(R.string.st_Device2_SandboxCaption),
-                        )
-                    }
-                    state.invalidQuery -> item(key = "invalid") {
-                        DiscState(
-                            icon = Icons.Rounded.Close,
-                            title = stringResource(R.string.st_Device2_InvalidSearch),
-                            buttonText = stringResource(R.string.st_Device2_ClearSearch),
-                            onButton = viewModel::clearQuery,
-                        )
-                    }
-                    state.catalogError != null && state.rows.isEmpty() -> item(key = "error") {
-                        DiscState(
-                            icon = Icons.Rounded.Refresh,
-                            title = state.catalogError
-                                ?: stringResource(R.string.st_Device2_CatalogUnavailable),
-                            buttonText = stringResource(R.string.st_DeviceInfoScreen_o5p6),
-                            onButton = viewModel::retryCatalog,
-                        )
-                    }
-                    state.isCatalogLoading && state.rows.isEmpty() -> items(
-                        5,
-                        key = { "skeleton-$it" },
-                    ) {
-                        CatalogSkeletonRow(alpha = skeletonAlpha)
-                    }
-                    !state.isCatalogLoading && state.rows.isEmpty() -> item(key = "empty") {
-                        DiscState(
-                            icon = Icons.Rounded.Search,
-                            title = stringResource(R.string.st_Device2_NoResults),
-                            buttonText = if (state.query.isNotBlank() || state.brand != "All") {
-                                stringResource(R.string.st_Device2_ClearSearch)
-                            } else {
-                                null
-                            },
-                            onButton = {
-                                viewModel.setBrand("All")
-                                viewModel.clearQuery()
-                            },
-                        )
-                    }
+            val activeIsScrolling = if (isLarge) isGridScrolling else isScrolling
+            if (isLarge) {
+                val gridModifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .then(
+                        if (performanceMode) {
+                            Modifier
+                        } else {
+                            Modifier.fadingEdges(gridState, top = 12.dp, bottom = 24.dp)
+                        },
+                    )
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 300.dp),
+                    state = gridState,
+                    modifier = gridModifier,
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = bottomPadding,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    catalogGridItems(
+                        state = state,
+                        viewModel = viewModel,
+                        performanceMode = performanceMode,
+                        isScrolling = activeIsScrolling,
+                        skeletonAlpha = skeletonAlpha,
+                    )
                 }
-
-                items(
-                    items = state.rows,
-                    key = { it.stableKey },
-                ) { row ->
-                    Box(
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = null,
-                            fadeOutSpec = if (performanceMode) null else tween(90, easing = FastOutSlowInEasing),
-                            placementSpec = if (performanceMode || isScrolling) {
-                                null
-                            } else {
-                                spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
-                            },
-                        ),
-                    ) {
-                        when (row) {
-                            is CatalogRow.Enriched -> {
-                                val inCompare = state.compare.any {
-                                    deviceIdentity(it) == deviceIdentity(row.payload)
-                                }
-                                EnrichedRowCard(
-                                    payload = row.payload,
-                                    inCompare = inCompare,
-                                    compareFull = state.compare.size >= 3 && !inCompare,
-                                    onClick = { viewModel.openDetail(row.payload) },
-                                    onToggleCompare = { viewModel.toggleCompare(row.payload) },
-                                )
-                            }
-                            is CatalogRow.Index -> IndexRowCard(
-                                entry = row.entry,
-                                enrichState = row.enrichState,
-                                onClick = { viewModel.openIndexRow(row.entry) },
-                                onEnrichRequest = viewModel::enrichRow,
-                            )
-                        }
-                    }
-                }
-
-                item(key = "footer") {
-                    when {
-                        state.isLoadingMore -> Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ToolzLoadingIndicator(modifier = Modifier.size(24.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                text = stringResource(R.string.st_Device2_LoadingMore),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
-                        state.catalogError != null && state.rows.isNotEmpty() -> Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                text = state.catalogError ?: "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            ToolzExpressiveTextButton(onClick = viewModel::retryLoadMore) {
-                                Text(stringResource(R.string.st_DeviceInfoScreen_o5p6))
-                            }
-                        }
-
-                        state.endReached && state.rows.isNotEmpty() -> Text(
-                            text = stringResource(R.string.st_Device2_Attribution),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 16.dp),
-                        )
-
-                        else -> Spacer(Modifier.height(1.dp))
-                    }
+            } else {
+                val listModifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .then(
+                        if (performanceMode) {
+                            Modifier
+                        } else {
+                            Modifier.fadingEdges(listState, top = 12.dp, bottom = 24.dp)
+                        },
+                    )
+                LazyColumn(
+                    state = listState,
+                    modifier = listModifier,
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = bottomPadding,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    catalogListItems(
+                        state = state,
+                        viewModel = viewModel,
+                        performanceMode = performanceMode,
+                        isScrolling = isScrolling,
+                        skeletonAlpha = skeletonAlpha,
+                    )
                 }
             }
         }
