@@ -467,6 +467,7 @@ private fun StopwatchMetricCard(
 ) {
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = modifier,
         shape = MediumExpressiveShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
@@ -523,6 +524,7 @@ private fun StopwatchLapsPanel(
 
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = modifier.fillMaxWidth(),
         shape = LargeExpressiveShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),

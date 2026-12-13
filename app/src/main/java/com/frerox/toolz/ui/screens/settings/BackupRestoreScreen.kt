@@ -850,6 +850,7 @@ private fun ActionSection(
 
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = Modifier.fillMaxWidth(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         compactGlass = true,
@@ -1058,6 +1059,7 @@ private fun AutoBackupSection(
 
         ExpressiveCard(
             onClick = {},
+            enabled = false,
             compactGlass = true,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -1181,6 +1183,7 @@ private fun CustomIntervalDialog(
     Dialog(onDismissRequest = onDismiss) {
         ExpressiveCard(
             onClick = {},
+            enabled = false,
             containerColor = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.extraLarge
         ) {

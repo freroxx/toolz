@@ -231,6 +231,7 @@ private fun QuickSheetContent(
         // ── Contextual Controls Panel ─────────────────────────────────────────
         ExpressiveCard(
             onClick = {},
+            enabled = false,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,

@@ -543,6 +543,7 @@ internal fun ControlsPanel(
 ) {
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = modifier.fillMaxWidth(),
         shape    = RoundedCornerShape(28.dp),
         containerColor    = MaterialTheme.colorScheme.surfaceContainerLow,

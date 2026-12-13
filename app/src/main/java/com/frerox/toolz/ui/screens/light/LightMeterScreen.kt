@@ -237,6 +237,7 @@ fun LightMeterScreen(
                     StaggeredEntrance(index = 2) {
                         ExpressiveCard(
                             onClick = {},
+                            enabled = false,
                             modifier = Modifier.fillMaxWidth().height(100.dp),
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             shape = RoundedCornerShape(24.dp),
@@ -326,6 +327,7 @@ private fun Float.toUnit(unit: LightUnit): Float {
 fun InfoCard(modifier: Modifier, label: String, value: String, unit: String, color: Color) {
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
         shape = RoundedCornerShape(24.dp),

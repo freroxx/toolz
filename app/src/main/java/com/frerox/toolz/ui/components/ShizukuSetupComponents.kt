@@ -81,6 +81,7 @@ fun ShizukuSetupBottomSheet(
     var denied by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         onDismissRequest = onDismiss,
         shape = ExtraLargeExpressiveShape
     ) {

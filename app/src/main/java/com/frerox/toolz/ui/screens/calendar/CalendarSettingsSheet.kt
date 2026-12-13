@@ -256,7 +256,7 @@ fun CalendarSettingsSheet(
                         }
                         IconButton(
                             onClick = { viewModel.clearSettingsMessage() },
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 Icons.Rounded.Close,

@@ -882,7 +882,7 @@ private fun HistoryCarousel(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                IconButton(onClick = onClear, modifier = Modifier.size(24.dp)) {
+                IconButton(onClick = onClear, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.DeleteSweep, null, tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f))
                 }
             }

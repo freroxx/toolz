@@ -18,6 +18,9 @@
 package com.frerox.toolz.ui.screens.pdf
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -1366,7 +1369,7 @@ private fun ReaderDetailsSheet(
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
-            Modifier.padding(horizontal = 24.dp),
+            Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text("About this file", style = MaterialTheme.typography.titleLarge)

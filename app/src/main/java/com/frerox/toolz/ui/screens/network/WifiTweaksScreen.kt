@@ -721,7 +721,7 @@ internal fun AnalyzerTab(
                 if (recommended.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         recommended.take(3).forEach { rec ->
-                            AssistChip(onClick = {}, label = { Text("Ch ${rec.channel} • ${rec.band}") }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null, Modifier.size(16.dp)) }, colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer))
+                            AssistChip(onClick = {}, enabled = false, label = { Text("Ch ${rec.channel} • ${rec.band}") }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null, Modifier.size(16.dp)) }, colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer))
                         }
                     }
                 }
@@ -853,6 +853,7 @@ private fun ChannelSpectrumCard(state: WifiTweaksUiState) {
                 state.congestion.filter { it.isRecommended }.forEach { rec ->
                     AssistChip(
                         onClick = {},
+                        enabled = false,
                         label = { Text("Ch ${rec.channel} • ${rec.band} ✓") },
                         leadingIcon = { Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(16.dp)) },
                         colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)

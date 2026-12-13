@@ -1540,7 +1540,7 @@ fun DashboardSectionHeader(
                     ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onMoveUp != null) {
-                    IconButton(onClick = onMoveUp, modifier = Modifier.size(30.dp)) {
+                    IconButton(onClick = onMoveUp, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowUpward,
                             contentDescription = stringResource(R.string.st_Grid_MoveSectionUp),
@@ -1550,7 +1550,7 @@ fun DashboardSectionHeader(
                     }
                 }
                 if (onMoveDown != null) {
-                    IconButton(onClick = onMoveDown, modifier = Modifier.size(30.dp)) {
+                    IconButton(onClick = onMoveDown, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowDownward,
                             contentDescription = stringResource(R.string.st_Grid_MoveSectionDown),
@@ -1560,7 +1560,7 @@ fun DashboardSectionHeader(
                     }
                 }
                 if (onToggleEnabled != null) {
-                    IconButton(onClick = onToggleEnabled, modifier = Modifier.size(30.dp)) {
+                    IconButton(onClick = onToggleEnabled, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = if (isEnabled) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                             contentDescription = stringResource(if (isEnabled) R.string.st_Grid_HideSection else R.string.st_Grid_ShowSection),
@@ -1570,7 +1570,7 @@ fun DashboardSectionHeader(
                     }
                 }
                 if (onRename != null) {
-                    IconButton(onClick = onRename, modifier = Modifier.size(30.dp)) {
+                    IconButton(onClick = onRename, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Edit,
                             contentDescription = stringResource(R.string.st_Grid_RenameSection),
@@ -1580,7 +1580,7 @@ fun DashboardSectionHeader(
                     }
                 }
                 if (onDelete != null) {
-                    IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
                             contentDescription = stringResource(R.string.st_Grid_DeleteSection),

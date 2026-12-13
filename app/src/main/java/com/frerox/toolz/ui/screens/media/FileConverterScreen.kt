@@ -658,6 +658,7 @@ private fun StagedFileItem(
 
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = Modifier.fillMaxWidth(),
         shape = MediumExpressiveShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1242,7 +1243,7 @@ private fun SuccessView(
                                 }
                                 context.startActivity(Intent.createChooser(intent, sf30))
                             }
-                        } catch (_: Exception) {}
+                        } catch (_: Exception) { android.widget.Toast.makeText(context, context.getString(R.string.st_FileConverterScreen_open_failed), android.widget.Toast.LENGTH_SHORT).show() }
                     },
                     modifier = Modifier.weight(1f).height(58.dp),
                     shape = LargeExpressiveShape,
@@ -1303,6 +1304,7 @@ private fun ConversionSummaryCard(
 
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = Modifier.fillMaxWidth(),
         shape = ExtraLargeExpressiveShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1520,7 +1522,7 @@ private fun ConversionSummaryCard(
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
                                 context.startActivity(Intent.createChooser(intent, oa38))
-                            } catch (_: Exception) {}
+                            } catch (_: Exception) { android.widget.Toast.makeText(context, context.getString(R.string.st_FileConverterScreen_open_failed), android.widget.Toast.LENGTH_SHORT).show() }
                         },
                         modifier = Modifier.fillMaxWidth(),
                         shape = LargeExpressiveShape,
@@ -1607,7 +1609,7 @@ private fun ConversionSummaryCard(
                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                         }
                                         context.startActivity(Intent.createChooser(intent, oa38))
-                                    } catch (_: Exception) {}
+                                    } catch (_: Exception) { android.widget.Toast.makeText(context, context.getString(R.string.st_FileConverterScreen_open_failed), android.widget.Toast.LENGTH_SHORT).show() }
                                 },
                                 modifier = Modifier.width(160.dp),
                                 shape = LargeExpressiveShape,
@@ -2149,6 +2151,7 @@ fun AllFormatsSheet(onDismiss: () -> Unit) {
                         val color = categoryColor(type.category)
                         ExpressiveCard(
                             onClick = {},
+                            enabled = false,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                             shape = MediumExpressiveShape,
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2194,7 +2197,7 @@ fun TypeOptionItem(type: ConversionEngine.ConversionType, onClick: () -> Unit) {
                     Text(type.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
                     if (type.isPopular) {
                         Surface(shape = CircleShape, color = Color(0xFFFFD700).copy(alpha = 0.15f)) {
-                            Text("⚡", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
+                            Text("Popular", modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -2259,7 +2262,7 @@ private fun RecentConversionItem(
                         }
                         context.startActivity(Intent.createChooser(intent, context.getString(R.string.st_FileConverterScreen_of56)))
                     }
-                } catch (_: Exception) {}
+                } catch (_: Exception) { android.widget.Toast.makeText(context, context.getString(R.string.st_FileConverterScreen_open_failed), android.widget.Toast.LENGTH_SHORT).show() }
             },
             modifier = Modifier.fillMaxWidth(),
             shape = MediumExpressiveShape,

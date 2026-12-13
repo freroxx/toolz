@@ -1058,7 +1058,10 @@ fun SleepTimerDialog(onDismiss: () -> Unit, onSet: (Int?) -> Unit) {
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 listOf(15, 30, 45, 60, 90).forEach { mins ->
                     Surface(
                         modifier = Modifier.fillMaxWidth().bouncyClick { onSet(mins); onDismiss() },
@@ -1571,9 +1574,6 @@ fun LyricCustomizationSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Typography", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                    ToolzExpressiveIconButton(onClick = { /* TODO: Font Picker */ }, modifier = Modifier.size(32.dp), shape = CircleShape) {
-                        Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    }
                 }
 
                 FlowRow(

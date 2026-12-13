@@ -237,6 +237,7 @@ fun ResultCard(
 
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = Modifier.fillMaxWidth(),
         shape    = RoundedCornerShape(32.dp),
         containerColor    = color.copy(alpha = 0.08f),
@@ -347,6 +348,7 @@ fun GoalCard(difference: Float, unit: String) {
 
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = Modifier.fillMaxWidth(),
         shape    = RoundedCornerShape(24.dp),
         containerColor    = color.copy(alpha = 0.1f),
@@ -403,6 +405,7 @@ private fun InputPanel(state: BmiState, viewModel: BmiViewModel, accentColor: Co
     val haptic = rememberToolzHapticFeedback()
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = Modifier.fillMaxWidth(),
         shape    = RoundedCornerShape(32.dp),
         containerColor    = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.8f),
@@ -785,6 +788,7 @@ fun BioImpactSection(state: BmiState, accentColor: Color) {
         
         ExpressiveCard(
             onClick = {},
+            enabled = false,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
             containerColor = accentColor.copy(alpha = 0.05f),
@@ -919,6 +923,7 @@ fun MetricCard(
 ) {
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = modifier,
         shape    = RoundedCornerShape(24.dp),
         containerColor    = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1026,6 +1031,7 @@ fun NutritionSection(state: BmiState, accentColor: Color) {
         // Water Intake
         ExpressiveCard(
             onClick = {},
+            enabled = false,
             modifier = Modifier.fillMaxWidth(),
             shape    = RoundedCornerShape(24.dp),
             containerColor    = Color(0xFFE3F2FD),
@@ -1063,6 +1069,7 @@ fun NutritionSection(state: BmiState, accentColor: Color) {
         // Macros
         ExpressiveCard(
             onClick = {},
+            enabled = false,
             modifier = Modifier.fillMaxWidth(),
             shape    = RoundedCornerShape(24.dp),
             containerColor    = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1110,6 +1117,7 @@ fun CalorieGoalCard(
 ) {
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         containerColor = color.copy(alpha = 0.08f),
@@ -1161,6 +1169,7 @@ fun BmiCategoryItem(
     )
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale },
         shape    = RoundedCornerShape(20.dp),
         containerColor    = if (isSelected) color.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceContainerLow,

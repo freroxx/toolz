@@ -181,7 +181,7 @@ fun CleanerDetailSheet(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.Close, null, Modifier.size(18.dp))
                 }
             }
@@ -216,7 +216,7 @@ fun CleanerDetailSheet(
                     leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.size(16.dp)) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }, modifier = Modifier.size(28.dp)) {
+                            IconButton(onClick = { query = "" }, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Rounded.Close, null, Modifier.size(16.dp))
                             }
                         }
@@ -539,7 +539,7 @@ private fun SimpleRow(
             }
             if (item is CleanItem.AppCache && (onAutoClearApp != null || onOpenAppSettings != null || onExcludeApp != null)) {
                 Box {
-                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Rounded.MoreVert, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {

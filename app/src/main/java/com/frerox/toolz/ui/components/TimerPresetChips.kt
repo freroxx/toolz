@@ -112,6 +112,7 @@ fun TimerPresetChips(
                         FilterChip(
                             selected = false,
                             onClick = {},
+                            enabled = false,
                             label = {
                                 Text(
                                     text = label,
@@ -119,10 +120,11 @@ fun TimerPresetChips(
                                     fontWeight = FontWeight.Black,
                                 )
                             },
-                            enabled = enabled,
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
                                 labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
+                                disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             ),
                         )
                     }

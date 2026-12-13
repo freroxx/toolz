@@ -408,7 +408,7 @@ private fun PomodoroStatsRow(state: PomodoroState, activeColor: Color) {
         StatCard(
             modifier = Modifier.weight(1f),
             icon = { Icon(Icons.Rounded.Flag, contentDescription = null) },
-            label = if (done >= goal && done > 0) "Goal reached 🎉" else stringResource(R.string.st_PomodoroScreen_f7g8),
+            label = if (done >= goal && done > 0) "Goal reached" else stringResource(R.string.st_PomodoroScreen_f7g8),
             value = sessionValue,
             accent = activeColor,
             progress = (done.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
@@ -434,6 +434,7 @@ private fun StatCard(
 ) {
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = modifier,
         shape = MediumExpressiveShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),

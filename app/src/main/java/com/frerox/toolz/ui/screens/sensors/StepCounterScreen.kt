@@ -1145,6 +1145,7 @@ private fun MilestoneCard(
 ) {
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = modifier.height(110.dp),
         shape = SquircleShape,
         containerColor = color.copy(alpha = 0.08f),
@@ -1279,6 +1280,7 @@ private fun DisabledInSettingsView(onEnable: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         ExpressiveCard(
             onClick = {},
+            enabled = false,
             modifier = Modifier.fillMaxWidth(),
             shape = LargeExpressiveShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f),

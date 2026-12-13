@@ -82,6 +82,7 @@ fun ColorPickerScreen(
     viewModel: ColorPickerViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    var showHelp by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val cameraPermissionState = rememberPermissionState(Manifest.permission.CAMERA)
     val clipboardManager = LocalClipboardManager.current
@@ -92,6 +93,19 @@ fun ColorPickerScreen(
     val zoomRatio by viewModel.zoomRatio
     val samplingBitmap by viewModel.samplingBitmap
     val colorHistory = viewModel.colorHistory
+
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text(stringResource(R.string.st_ColorPickerScreen_help_title)) },
+            text = { Text(stringResource(R.string.st_ColorPickerScreen_help_body)) },
+            confirmButton = {
+                TextButton(onClick = { showHelp = false }) {
+                    Text(stringResource(R.string.st_Common_Cancel))
+                }
+            },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -104,10 +118,10 @@ fun ColorPickerScreen(
                 },
                 actions = {
                     IconButton(
-                        onClick = { /* Help */ },
+                        onClick = { showHelp = true },
                         modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.Help, null)
+                        Icon(Icons.AutoMirrored.Rounded.Help, stringResource(R.string.st_ColorPickerScreen_help_title))
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent)

@@ -363,6 +363,7 @@ private fun RecordingStatusCard(
             ) {
                 AssistChip(
                     onClick = {},
+                    enabled = false,
                     label = {
                         Text(
                             text = if (uiState.isPaused) stringResource(R.string.st_VoiceRecorderScreen_p9a0) else stringResource(R.string.st_VoiceRecorderScreen_r1e3),
@@ -413,6 +414,7 @@ private fun RecordingStatusCard(
                         uiState.marks.takeLast(5).forEach { mark ->
                             SuggestionChip(
                                 onClick = {},
+                                enabled = false,
                                 label = {
                                     Text(
                                         text = formatDuration(mark),

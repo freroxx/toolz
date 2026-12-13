@@ -26,7 +26,7 @@ fun ShizukuBanner(isGranted: Boolean, onGrantClick: ()->Unit, onDismiss: ()->Uni
                 Text("Grant Shizuku for hidden caches & /data", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             TextButton(onClick = onGrantClick, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Grant", style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)) }
-            IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) { Icon(Icons.Rounded.Close, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=0.6f)) }
+            IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Close, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=0.6f)) }
         }
     }
 }

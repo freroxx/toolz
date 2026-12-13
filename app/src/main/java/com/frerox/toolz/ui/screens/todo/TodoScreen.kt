@@ -44,6 +44,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -1839,6 +1841,7 @@ private fun QuickAddBar(
                                     Icon(
                                         Icons.Rounded.Close, null,
                                         modifier = Modifier
+                                            .padding(17.dp)
                                             .size(14.dp)
                                             .clickable(
                                                 interactionSource = remember { MutableInteractionSource() },
@@ -1977,6 +1980,7 @@ private fun TaskDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
         ) {
@@ -2146,6 +2150,7 @@ private fun TaskDetailSheet(
                     leadingIcon = { Icon(Icons.Rounded.CalendarMonth, null, modifier = Modifier.size(14.dp)) },
                     trailingIcon = if (editDueDate != null) {
                         { Icon(Icons.Rounded.Close, null, modifier = Modifier
+                            .padding(17.dp)
                             .size(14.dp)
                             .clickable(remember { MutableInteractionSource() }, null) { editDueDate = null }) }
                     } else null,

@@ -191,6 +191,7 @@ fun StepCounterSettingsBottomSheet(
                     // Sensitivity
                     ExpressiveCard(
                         onClick = {},
+                        enabled = false,
                         modifier = Modifier.fillMaxWidth(),
                         shape = SmallExpressiveShape,
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -352,6 +353,7 @@ fun StepCounterSettingsBottomSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     ExpressiveCard(
                         onClick = {},
+                        enabled = false,
                         modifier = Modifier.fillMaxWidth(),
                         shape = MediumExpressiveShape,
                         containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
@@ -526,6 +528,7 @@ fun StepCounterSettingsBottomSheet(
             SettingsSection(title = "Privacy & Storage", icon = Icons.Rounded.Storage) {
                 ExpressiveCard(
                     onClick = {},
+                    enabled = false,
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f),
                     shape = LargeExpressiveShape,
@@ -578,6 +581,7 @@ private fun SettingsSection(
 ) {
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = Modifier.fillMaxWidth(),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         shape = MediumExpressiveShape,

@@ -272,6 +272,7 @@ fun ToolzNewsPopup(
         ) {
             ExpressiveCard(
                 onClick = {},
+                enabled = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)

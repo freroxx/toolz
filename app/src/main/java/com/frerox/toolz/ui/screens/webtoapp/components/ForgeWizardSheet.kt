@@ -272,7 +272,7 @@ fun ForgeWizardContent(
         when (currentStep) {
             0 -> {
                 // Step 1: Source & Mode
-                ExpressiveCard(onClick = {}, compactGlass = true) {
+                ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                     val modeScroll = rememberScrollState()
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(stringResource(R.string.w2a_default_mode), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -294,7 +294,7 @@ fun ForgeWizardContent(
                     }
                 }
 
-                ExpressiveCard(onClick = {}, compactGlass = true) {
+                ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(stringResource(R.string.w2a_input_source), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -511,7 +511,7 @@ fun ForgeWizardContent(
 
             1 -> {
                 // Step 2: Identity & Look
-                ExpressiveCard(onClick = {}, compactGlass = true) {
+                ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(stringResource(R.string.w2a_app_identity), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         OutlinedTextField(
@@ -572,7 +572,7 @@ fun ForgeWizardContent(
                     }
                 }
 
-                ExpressiveCard(onClick = {}, compactGlass = true) {
+                ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(stringResource(R.string.w2a_icon_colors_display), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -813,7 +813,7 @@ fun ForgeWizardContent(
 
             2 -> {
                 // Step 3: WebView, Link Routing & Native
-                ExpressiveCard(onClick = {}, compactGlass = true) {
+                ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(stringResource(R.string.w2a_webview_behavior), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         ToggleRow(stringResource(R.string.w2a_js_enabled), stringResource(R.string.w2a_js_enabled_desc), wvCfg.jsEnabled) { c ->
@@ -919,7 +919,7 @@ fun ForgeWizardContent(
                     }
                 }
 
-                ExpressiveCard(onClick = {}, compactGlass = true) {
+                ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                     val linkScroll = rememberScrollState()
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Link Routing", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -963,7 +963,7 @@ fun ForgeWizardContent(
                     }
                 }
 
-                ExpressiveCard(onClick = {}, compactGlass = true) {
+                ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Native Features & Bridge", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         ToggleRow("File Uploads & Downloads", "Native file picker and DownloadManager", nfCfg.allowFileUploads) { c ->
@@ -1007,7 +1007,7 @@ fun ForgeWizardContent(
 
             3 -> {
                 // Step 4: Sign & Build
-                ExpressiveCard(onClick = {}, compactGlass = true) {
+                ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(stringResource(R.string.w2a_remote_control_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         ToggleRow(
@@ -1034,7 +1034,7 @@ fun ForgeWizardContent(
                     }
                 }
 
-                ExpressiveCard(onClick = {}, compactGlass = true) {
+                ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(stringResource(R.string.w2a_apk_signing), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1163,6 +1163,7 @@ fun ForgeWizardContent(
 
                 ExpressiveCard(
                     onClick = {},
+                    enabled = false,
                     compactGlass = true,
                     containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
                 ) {
@@ -1181,7 +1182,7 @@ fun ForgeWizardContent(
 
                 when (buildEvent) {
                     is ApkBuildEvent.Progress -> {
-                        ExpressiveCard(onClick = {}, compactGlass = true) {
+                        ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(buildEvent.stage.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 LinearProgressIndicator(
@@ -1192,7 +1193,7 @@ fun ForgeWizardContent(
                         }
                     }
                     is ApkBuildEvent.Completed -> {
-                        ExpressiveCard(onClick = {}, compactGlass = true) {
+                        ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(Icons.Rounded.CheckCircle, null, tint = Color(0xFF10B981))
@@ -1310,6 +1311,7 @@ fun ForgeWizardContent(
                 if (installedMatch != null) {
                     ExpressiveCard(
                         onClick = {},
+                        enabled = false,
                         compactGlass = true,
                         containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
                     ) {

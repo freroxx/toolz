@@ -118,6 +118,7 @@ fun TipCalculatorScreen(
                 // Main Result Card
                 ExpressiveCard(
                     onClick = {},
+                    enabled = false,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(48.dp),
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -162,6 +163,7 @@ fun TipCalculatorScreen(
                 // Input Section
                 ExpressiveCard(
                     onClick = {},
+                    enabled = false,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(40.dp),
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),

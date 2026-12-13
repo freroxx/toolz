@@ -305,6 +305,7 @@ fun ElementDetailSheet(element: Element, onDismiss: () -> Unit) {
     val performanceMode = LocalPerformanceMode.current
     val scrollState = rememberScrollState()
     ModalBottomSheet(
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         onDismissRequest = onDismiss,
         dragHandle = { BottomSheetDefaults.DragHandle() },
         containerColor = MaterialTheme.colorScheme.surface,
@@ -475,6 +476,7 @@ fun ComparisonSheet(element1: Element, element2: Element, onDismiss: () -> Unit)
     val performanceMode = LocalPerformanceMode.current
     val scrollState = rememberScrollState()
     ModalBottomSheet(
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
@@ -564,6 +566,7 @@ fun ComparisonProperty(label: String, val1: String) {
 fun DetailCard(modifier: Modifier, label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color) {
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,

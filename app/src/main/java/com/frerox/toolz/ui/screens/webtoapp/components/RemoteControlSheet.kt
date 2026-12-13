@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -97,7 +98,10 @@ fun RemoteControlSheet(
         onPing()
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
         val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
@@ -133,7 +137,7 @@ fun RemoteControlSheet(
             }
 
             if (!isRemoteSupported) {
-                ExpressiveCard(onClick = {}, compactGlass = true) {
+                ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                     Text(
                         text = "Remote Control requires Android 9 (API 28) or higher for certificate-pinned caller verification.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -141,7 +145,7 @@ fun RemoteControlSheet(
                     )
                 }
             } else if (!app.remoteEnabled) {
-                ExpressiveCard(onClick = {}, compactGlass = true) {
+                ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                     Text(
                         text = "Remote Control is disabled in this app's build configuration. Enable it in Step 4 and rebuild to control it remotely.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -295,7 +299,7 @@ fun RemoteControlSheet(
                 val localPermStates = remember(app.packageName, permissionStates) {
                     mutableStateMapOf<String, Boolean>().apply { putAll(permissionStates) }
                 }
-                ExpressiveCard(onClick = {}, compactGlass = true) {
+                ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),

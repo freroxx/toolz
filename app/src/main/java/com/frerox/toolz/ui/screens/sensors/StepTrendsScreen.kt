@@ -312,6 +312,7 @@ fun StepTrendsScreen(
                                 
                                 ExpressiveCard(
                                     onClick = {},
+                                    enabled = false,
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = LargeExpressiveShape,
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.4f),
@@ -365,6 +366,7 @@ private fun ChartCard(
 
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = Modifier.fillMaxWidth(),
         shape = LargeExpressiveShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f),
@@ -487,6 +489,7 @@ private fun SummaryStat(
 ) {
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = modifier,
         shape = MediumExpressiveShape,
         containerColor = color.copy(alpha = 0.1f),

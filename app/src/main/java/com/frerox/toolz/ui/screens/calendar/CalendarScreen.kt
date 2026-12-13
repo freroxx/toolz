@@ -1976,7 +1976,7 @@ private fun CompactEventItem(
                         }
                         // More menu
                         Box {
-                            IconButton(onClick = { showMenu = true }, Modifier.size(30.dp)) {
+                            IconButton(onClick = { showMenu = true }, Modifier.size(48.dp)) {
                                 Icon(
                                     Icons.Rounded.MoreVert, null,
                                     modifier = Modifier.size(14.dp),
@@ -3388,8 +3388,8 @@ fun AiVisionSheetContent(
                         onClick  = onRemoveImage,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(10.dp)
-                            .size(28.dp),
+                            .padding(6.dp)
+                            .size(48.dp),
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = Color.Black.copy(0.55f),
                             contentColor   = Color.White

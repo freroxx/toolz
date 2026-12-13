@@ -755,6 +755,7 @@ fun MetricCard(
 ) {
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = modifier,
         shape    = SquircleShape,
         containerColor    = color.copy(alpha = 0.05f), // Refined glassy look
@@ -1261,7 +1262,7 @@ private fun UncategorizedAppsSection(
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ToolzTonalExpressiveIconButton(
                             onClick = { onClassify(app.packageName, true) },
-                            modifier = Modifier.weight(1f).height(30.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             shape = RoundedCornerShape(10.dp),
                             colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), contentColor = MaterialTheme.colorScheme.primary)
                         ) {
@@ -1269,7 +1270,7 @@ private fun UncategorizedAppsSection(
                         }
                         ToolzTonalExpressiveIconButton(
                             onClick = { onClassify(app.packageName, false) },
-                            modifier = Modifier.weight(1f).height(30.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             shape = RoundedCornerShape(10.dp),
                             colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.1f), contentColor = MaterialTheme.colorScheme.error)
                         ) {
@@ -1501,7 +1502,7 @@ fun EnhancedUsageItem(
                         }
                         ToolzTonalExpressiveButton(
                             onClick = { onQuickLimit(suggestedLimitMinutes) },
-                            modifier = Modifier.height(30.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
                             shape = CapsuleShape,
                             colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.1f), contentColor = MaterialTheme.colorScheme.error)
                         ) {
@@ -1534,6 +1535,7 @@ fun DailyBreakdownCard(
 
     ExpressiveCard(
         onClick = {},
+        enabled = false,
         modifier = Modifier.fillMaxWidth(),
         shape = BouncyShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.5f),

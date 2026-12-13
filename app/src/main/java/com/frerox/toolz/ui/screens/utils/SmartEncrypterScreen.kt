@@ -600,6 +600,7 @@ fun SmartEncrypterScreen(
                     
                     ExpressiveCard(
                         onClick = {},
+                        enabled = false,
                         containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp),
                         shape = RoundedCornerShape(32.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(0.2f))
@@ -959,6 +960,7 @@ private fun FileModePanel(
                         // Ready Panel
                         ExpressiveCard(
                             onClick = {},
+                            enabled = false,
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(0.3f),
                             shape = RoundedCornerShape(24.dp)
                         ) {

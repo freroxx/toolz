@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +55,10 @@ fun PrivilegedStatusSheet(
     onRequestShizukuPermission: () -> Unit,
     onOpenPrivilegedSettings: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
         val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
@@ -97,7 +101,7 @@ fun PrivilegedStatusSheet(
                 }
             }
 
-            ExpressiveCard(onClick = {}, compactGlass = true) {
+            ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -110,7 +114,7 @@ fun PrivilegedStatusSheet(
                 }
             }
 
-            ExpressiveCard(onClick = {}, compactGlass = true) {
+            ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
