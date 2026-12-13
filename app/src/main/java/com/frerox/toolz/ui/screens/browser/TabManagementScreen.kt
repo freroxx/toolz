@@ -454,23 +454,6 @@ private fun TabCard(
                 }
             }
 
-            // Bottom active indicator
-            if (isActive) {
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
-                    // No visible "Active" label (dot only, per user request).
-                }
-            }
         }
     }
 }
