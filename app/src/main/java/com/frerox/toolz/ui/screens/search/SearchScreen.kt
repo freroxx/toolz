@@ -96,6 +96,7 @@ fun SearchScreen(
     var showClearHistoryDialog by remember { mutableStateOf(false) }
     var showBookmarksAll       by remember { mutableStateOf(false) }
     var showHistory            by remember { mutableStateOf(false) }
+    var fullscreenVideo        by remember { mutableStateOf<SearchResult?>(null) }
     var longPressedResult      by remember { mutableStateOf<SearchResult?>(null) }
     var editingBookmark        by remember { mutableStateOf<BookmarkEntry?>(null) }
     var editingQuickLink       by remember { mutableStateOf<QuickLinkEntry?>(null) }
@@ -350,7 +351,8 @@ fun SearchScreen(
         )
     }
 
-    androidx.activity.compose.BackHandler(enabled = showHistory) { showHistory = false }
+    androidx.activity.compose.BackHandler(enabled = fullscreenVideo != null) { fullscreenVideo = null }
+    androidx.activity.compose.BackHandler(enabled = showHistory && fullscreenVideo == null) { showHistory = false }
 
     // ── Main layout ───────────────────────────────────────
 
@@ -634,6 +636,10 @@ fun SearchScreen(
                     onImageDownload = { url -> viewModel.downloadImage(url, context) },
                     activeVideoId = activeVideoId,
                     onStopVideo = viewModel::stopVideoPlayback,
+                    onVideoFullscreen = { result ->
+                        fullscreenVideo = result
+                        viewModel.stopVideoPlayback()
+                    },
                     onOpenHistory = { showHistory = true },
                     onCopyMathResult = { result ->
                         val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -683,6 +689,30 @@ fun SearchScreen(
                 onRemoveVisited = viewModel::removeBrowserHistory,
                 onClearVisited = viewModel::clearBrowserHistory,
             )
+        }
+
+        // ── Fullscreen video (root level, above everything) ──
+        fullscreenVideo?.let { fsResult ->
+            val fsVideoId = youTubeVideoId(fsResult.url)
+            if (fsVideoId != null) {
+                FullscreenVideoOverlay(
+                    result = fsResult,
+                    videoId = fsVideoId,
+                    playbackHeight = viewModel.preferredVideoHeight.value,
+                    onClose = { fullscreenVideo = null },
+                    onOpenInBrowser = {
+                        try {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("https://www.youtube.com/watch?v=$fsVideoId")
+                                )
+                            )
+                        } catch (_: Exception) { }
+                    },
+                    onDownload = { viewModel.showVideoDownloadSheet(fsResult) },
+                )
+            }
         }
 
         // ── Dim behind dropdown
@@ -829,6 +859,7 @@ private fun PageContent(
     onImageDownload: (String) -> Unit = {},
     activeVideoId: String? = null,
     onStopVideo: () -> Unit = {},
+    onVideoFullscreen: (SearchResult) -> Unit = {},
     onOpenHistory: () -> Unit = {},
 ) {
     val vibrationManager = LocalVibrationManager.current
@@ -933,6 +964,7 @@ private fun PageContent(
                 onImageDownload    = onImageDownload,
                 activeVideoId      = activeVideoId,
                 onStopVideo        = onStopVideo,
+                onVideoFullscreen  = onVideoFullscreen,
             )
 
             else -> HomePage(
@@ -1724,6 +1756,7 @@ private fun ResultsPage(
     onImageDownload: (String) -> Unit = {},
     activeVideoId: String? = null,
     onStopVideo: () -> Unit = {},
+    onVideoFullscreen: (SearchResult) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
 
@@ -1932,6 +1965,7 @@ private fun ResultsPage(
                         isPlaying = isPlaying,
                         videoId = ytId,
                         onClosePlayer = onStopVideo,
+                        onFullscreen = { onVideoFullscreen(result) },
                         modifier = Modifier.animateItem(
                             fadeInSpec    = tween(300, delayMillis = (index * 35).coerceAtMost(400)),
                             placementSpec = spring(Spring.DampingRatioLowBouncy, Spring.StiffnessLow),

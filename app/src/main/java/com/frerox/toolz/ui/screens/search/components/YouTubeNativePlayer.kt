@@ -26,6 +26,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.common.C
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -42,12 +46,14 @@ fun YouTubeNativePlayer(
     streamUrl: String,
     modifier: Modifier = Modifier,
     thumbnailUrl: String? = null,
+    audioStreamUrl: String? = null,
     onClose: () -> Unit,
+    showCloseButton: Boolean = true,
     onError: () -> Unit = {},
     autoPlay: Boolean = true,
 ) {
     val context = LocalContext.current
-    val exoPlayer = remember(streamUrl) {
+    val exoPlayer = remember(streamUrl, audioStreamUrl) {
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36")
             .setAllowCrossProtocolRedirects(true)
@@ -57,9 +63,28 @@ fun YouTubeNativePlayer(
             ))
         val mediaSourceFactory = DefaultMediaSourceFactory(context)
             .setDataSourceFactory(httpDataSourceFactory)
+        // Merged DASH pair: a video-only stream alone plays silently with no
+        // error. Merge audio whenever the plan provides a separate track.
+        val mediaSource = if (audioStreamUrl != null) {
+            val progressiveFactory = ProgressiveMediaSource.Factory(httpDataSourceFactory)
+            MergingMediaSource(
+                progressiveFactory.createMediaSource(MediaItem.fromUri(streamUrl)),
+                progressiveFactory.createMediaSource(MediaItem.fromUri(audioStreamUrl)),
+            )
+        } else {
+            mediaSourceFactory.createMediaSource(MediaItem.fromUri(streamUrl))
+        }
 
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(mediaSourceFactory)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                true,
+            )
+            .setHandleAudioBecomingNoisy(true)
             .build().apply {
                 addListener(object : Player.Listener {
                     override fun onPlayerError(error: PlaybackException) {
@@ -67,13 +92,13 @@ fun YouTubeNativePlayer(
                         onError()
                     }
                 })
-                setMediaItem(MediaItem.fromUri(streamUrl))
+                setMediaSource(mediaSource)
                 prepare()
                 playWhenReady = autoPlay
             }
     }
 
-    DisposableEffect(streamUrl) {
+    DisposableEffect(streamUrl, audioStreamUrl) {
         onDispose {
             try {
                 exoPlayer.stop()
@@ -86,6 +111,10 @@ fun YouTubeNativePlayer(
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
+                    // Compose AndroidView + SurfaceView black-screen fix
+                    // (androidx/media#1237) in media3 1.11.1.
+                    setEnableComposeSurfaceSyncWorkaround(true)
+                    (getVideoSurfaceView() as? android.view.SurfaceView)?.setZOrderMediaOverlay(false)
                     player = exoPlayer
                     useController = true
                     controllerAutoShow = true
@@ -97,7 +126,7 @@ fun YouTubeNativePlayer(
             modifier = Modifier.fillMaxSize(),
             update = { view -> view.player = exoPlayer }
         )
-        Box(
+        if (showCloseButton) Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .size(40.dp),
@@ -123,6 +152,7 @@ fun YouTubeNativeLoading(
     thumbnailUrl: String?,
     modifier: Modifier = Modifier,
     onClose: () -> Unit,
+    showCloseButton: Boolean = true,
 ) {
     Box(modifier = modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         if (thumbnailUrl != null) {
@@ -135,7 +165,7 @@ fun YouTubeNativeLoading(
             )
         }
         androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(32.dp), color = Color.White)
-        Box(
+        if (showCloseButton) Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .size(40.dp),

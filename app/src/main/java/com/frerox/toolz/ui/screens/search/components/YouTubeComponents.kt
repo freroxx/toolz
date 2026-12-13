@@ -84,6 +84,7 @@ fun YouTubeInlinePlayer(
     thumbnailUrl: String? = null,
     onTryNative: (() -> Unit)? = null,
     onOpenInBrowser: (() -> Unit)? = null,
+    showCloseButton: Boolean = true,
 ) {
     val context = LocalContext.current
     var isReady by remember(videoId) { mutableStateOf(false) }
@@ -232,9 +233,9 @@ fun YouTubeInlinePlayer(
                 }
             }
         }
-        // Close button: compact 28dp disc in a 40dp touch wrapper. The old
-        // 48dp filled disc read as a giant floating X over the video.
-        Box(
+        // Close button: compact 28dp disc in a 40dp touch wrapper. Hidden in
+        // fullscreen: the overlay chrome owns the single close button.
+        if (showCloseButton) Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .size(40.dp),

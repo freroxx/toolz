@@ -8,6 +8,19 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowCompat
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -471,6 +484,7 @@ fun NativeVideoCard(
     isPlaying: Boolean = false,
     videoId: String? = null,
     onClosePlayer: (() -> Unit)? = null,
+    onFullscreen: (() -> Unit)? = null,
 ) {
     val accentColor = sourceAccentColor(result.source)
     // Prefer native ExoPlayer to avoid WebView black screen (no audio/video) — WebView is fallback
@@ -515,6 +529,17 @@ fun NativeVideoCard(
                             onClose = { useNative=false; nativeUrl=null; onClosePlayer() },
                             onError = { useNative = false; nativeUrl = null }
                         )
+                        if (onFullscreen != null) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.5f),
+                                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                            ) {
+                                IconButton(onClick = onFullscreen, modifier = Modifier.size(34.dp)) {
+                                    Icon(Icons.Rounded.Fullscreen, "Play fullscreen", tint = Color.White, modifier = Modifier.size(17.dp))
+                                }
+                            }
+                        }
                     } else if (useNative && nativeLoading) {
                         YouTubeNativeLoading(thumbnailUrl = result.imageUrl, modifier = Modifier.fillMaxSize(), onClose = { useNative=false; nativeLoading=false; onClosePlayer() })
                     } else {
@@ -526,6 +551,17 @@ fun NativeVideoCard(
                             onTryNative = { useNative = true },
                             onOpenInBrowser = { try { val i = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$videoId")); context.startActivity(i) } catch (_: Exception){} },
                         )
+                        if (onFullscreen != null) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.5f),
+                                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                            ) {
+                                IconButton(onClick = onFullscreen, modifier = Modifier.size(34.dp)) {
+                                    Icon(Icons.Rounded.Fullscreen, "Play fullscreen", tint = Color.White, modifier = Modifier.size(17.dp))
+                                }
+                            }
+                        }
                     }
                 } else {
                     if (!sandboxed && !result.imageUrl.isNullOrBlank()) {
@@ -610,6 +646,152 @@ fun NativeVideoCard(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+// ══════════════════════════════════════════════════════════
+//  FULLSCREEN VIDEO OVERLAY (root-level in SearchScreen)
+// ══════════════════════════════════════════════════════════
+
+@Composable
+fun FullscreenVideoOverlay(
+    result: SearchResult,
+    videoId: String,
+    playbackHeight: Int,
+    onClose: () -> Unit,
+    onOpenInBrowser: () -> Unit,
+    onDownload: (() -> Unit)? = null,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var plan by remember(videoId, playbackHeight) {
+        mutableStateOf<com.frerox.toolz.util.PlaybackPlan?>(null)
+    }
+    var chromeVisible by remember { mutableStateOf(true) }
+    var interactionTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(interactionTick) {
+        chromeVisible = true
+        kotlinx.coroutines.delay(3000)
+        chromeVisible = false
+    }
+    LaunchedEffect(videoId, playbackHeight) {
+        plan = kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+            com.frerox.toolz.util.YouTubeStreamExtractor.extractPlaybackPlan(videoId, playbackHeight, context)
+        } ?: com.frerox.toolz.util.PlaybackPlan.WebViewFallback
+    }
+    // Portrait-first: follow device sensor by default (stays portrait in
+    // hand); rotate button overrides to landscape or back to portrait.
+    var orientationOverride by remember { mutableStateOf<Boolean?>(null) }
+    val activity = context as? android.app.Activity
+    val previousOrientation = remember {
+        activity?.requestedOrientation ?: android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+    DisposableEffect(orientationOverride) {
+        activity?.requestedOrientation = when (orientationOverride) {
+            true -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            false -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            null -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER
+        }
+        onDispose { }
+    }
+    DisposableEffect(Unit) {
+        val controller = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        onDispose {
+            activity?.requestedOrientation = previousOrientation
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.any { it.pressed && !it.previousPressed }) interactionTick++
+                    }
+                }
+            },
+    ) {
+        when (val p = plan) {
+            is com.frerox.toolz.util.PlaybackPlan.Merged -> YouTubeNativePlayer(
+                streamUrl = p.videoUrl,
+                audioStreamUrl = p.audioUrl,
+                modifier = Modifier.fillMaxSize(),
+                onClose = onClose,
+                showCloseButton = false,
+            )
+            is com.frerox.toolz.util.PlaybackPlan.Muxed -> YouTubeNativePlayer(
+                streamUrl = p.stream.url,
+                modifier = Modifier.fillMaxSize(),
+                onClose = onClose,
+                showCloseButton = false,
+            )
+            com.frerox.toolz.util.PlaybackPlan.WebViewFallback -> YouTubeInlinePlayer(
+                videoId = videoId,
+                modifier = Modifier.fillMaxSize(),
+                onClose = onClose,
+                showCloseButton = false,
+                thumbnailUrl = result.imageUrl,
+                onTryNative = null,
+                onOpenInBrowser = onOpenInBrowser,
+            )
+            null -> YouTubeNativeLoading(
+                thumbnailUrl = result.imageUrl,
+                modifier = Modifier.fillMaxSize(),
+                onClose = onClose,
+                showCloseButton = false,
+            )
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = chromeVisible,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
+            modifier = Modifier.align(Alignment.TopStart),
+        ) {
+            Row(
+                modifier = Modifier.statusBarsPadding().padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                @Composable
+                fun ChromeButton(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, onClick: () -> Unit) {
+                    Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.5f)) {
+                        IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+                            Icon(icon, desc, tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                ChromeButton(Icons.Rounded.Close, "Exit fullscreen", onClose)
+                ChromeButton(Icons.Rounded.ScreenRotation, "Rotate video") {
+                    orientationOverride = when (orientationOverride) {
+                        true -> false
+                        false -> true
+                        null -> true
+                    }
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                    Text(
+                        result.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        result.displayUrl,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.75f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (onDownload != null) ChromeButton(Icons.Rounded.Download, "Download video", onDownload)
+                ChromeButton(Icons.Rounded.OpenInBrowser, "Open in browser", onOpenInBrowser)
             }
         }
     }
