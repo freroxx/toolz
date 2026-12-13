@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#131641</color>
+    <!-- Matches the plum edge of the glossy master mark (toolz-logo.png). -->
+    <color name="ic_launcher_background">#120A22</color>
 </resources>
