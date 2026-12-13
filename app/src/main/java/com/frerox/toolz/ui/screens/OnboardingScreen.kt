@@ -307,6 +307,7 @@ fun OnboardingScreen(
         hapticEnabled = uiState.hapticFeedback,
         vibrationManager = outerHaptics,
         liquidGlassModeEnabled = uiState.liquidGlassEnabled,
+        adaptiveTextFonts = uiState.adaptiveTextFonts,
     ) {
         val onboardingBackdrop = rememberLayerBackdrop()
 

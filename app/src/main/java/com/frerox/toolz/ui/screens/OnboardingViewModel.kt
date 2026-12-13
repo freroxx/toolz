@@ -113,7 +113,12 @@ class OnboardingViewModel @Inject constructor(
     }
     fun updateGradient(enabled: Boolean) = _uiState.update { it.copy(backgroundGradient = enabled) }
     fun updateLiquidGlass(enabled: Boolean) = _uiState.update { it.copy(liquidGlassEnabled = enabled) }
-    fun updateAdaptiveTextFonts(enabled: Boolean) = _uiState.update { it.copy(adaptiveTextFonts = enabled) }
+    fun updateAdaptiveTextFonts(enabled: Boolean) {
+        _uiState.update { it.copy(adaptiveTextFonts = enabled) }
+        // Persist now, not only at finish: the toggle drives the live density
+        // in MainActivity, and a kill before the last step must not lose it.
+        viewModelScope.launch { settingsRepository.setAdaptiveTextFonts(enabled) }
+    }
     fun updatePerformanceMode(enabled: Boolean) = _uiState.update { it.copy(performanceMode = enabled) }
     fun updateGroqKey(key: String) = _uiState.update { it.copy(groqApiKey = key) }
     fun updateNotifications(enabled: Boolean) = _uiState.update { it.copy(notificationsEnabled = enabled) }
