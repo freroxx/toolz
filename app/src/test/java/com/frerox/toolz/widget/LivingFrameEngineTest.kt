@@ -16,6 +16,12 @@ import java.io.ByteArrayInputStream
 import com.frerox.toolz.data.livingframes.LivingFrameType
 import com.frerox.toolz.data.livingframes.LivingFrameValidation
 import com.frerox.toolz.widget.livingframes.LivingFramesSlideshow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -294,7 +300,7 @@ class LivingFrameEngineTest {
     }
 
     @Test
-    fun plan_staticBudgetsUniqueBitmapsNotRepeatedDisplayChildren() {
+    fun plan_staticBudgetsParcelChildrenNotUniqueBitmaps() {
         val p = LivingFrameEngine.planStatic(
             frameCount = 12,
             sourceFps = 12,
@@ -309,11 +315,17 @@ class LivingFrameEngineTest {
         val steps = LivingFrameEngine.displaySteps(
             12, 12, 60, 1f, LivingFrameLoopMode.LOOP, LivingFrameLoopTransition.NONE
         )
-        // 59 children, 12 pictures: charging all 59 would need ~2.4 MB.
+        // 59 children, 12 unique pictures. RemoteViews marshalling copies
+        // the bitmap into the parcel once per CHILD, so the budget must
+        // price children (59 × ~40 KB ARGB ≈ 2.4 MB > 1 MB budget), not
+        // unique pictures (12 × 40 KB would fit at full scale pretending
+        // repeats are free — the push then got rejected by the host and
+        // everything re-rendered at halved budgets). The planner now
+        // downscales slightly to fit honestly instead.
         assertEquals(steps.size, p.frames)
         assertEquals(12, steps.toHashSet().size)
         assertEquals(60, p.effectiveFps)
-        assertEquals(1f, p.scale)
+        assertTrue("parcel pricing must force a downscale here", p.scale < 1f)
         assertTrue(p.bytes <= 1_000_000L)
     }
 
@@ -1017,6 +1029,326 @@ class LivingFrameEngineTest {
         val faded = IntArray(64) { 60 }
         assertEquals(40, LivingFrameEngine.meanAbsDiff(a, faded))
         assertEquals(0, LivingFrameEngine.meanAbsDiff(intArrayOf(), a))
+    }
+
+    @Test
+    fun encodeJobScan_runningDeferredMustNotThrow() = runBlocking {
+        // Regression: Writer.add() scanned encode Deferreds with
+        // getCompletionExceptionOrNull() unguarded. On a still-running job
+        // JobSupport throws IllegalStateException("This job has not
+        // completed yet") — the exact message users saw, aborting video
+        // imports whenever a frame encode was in flight at the next add().
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val running = scope.async { delay(60_000L); 1L }
+            val done = scope.async { 2L }
+            done.await()
+            val jobs = listOf(running, done)
+            // Old unguarded scan: throws on the running job.
+            val threw = try {
+                jobs.firstNotNullOfOrNull { it.getCompletionExceptionOrNull() }
+                false
+            } catch (e: IllegalStateException) {
+                assertTrue(e.message!!.contains("not completed"))
+                true
+            }
+            assertTrue("unguarded scan should throw on a running Deferred", threw)
+            // Fixed guarded scan (completed jobs only): no throw, no failure.
+            val failure = jobs.firstOrNull { it.isCompleted }?.getCompletionExceptionOrNull()
+            assertNull(failure)
+            running.cancel()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    // -- exact milli-rate playback (regression pins, recomputed from formulas)
+
+    private fun rateFrame(milli: Long, captured: Int = 0, fps: Int = 60, n: Int = 300) =
+        LivingFrame(
+            id = "rate", name = "x", type = LivingFrameType.VIDEO,
+            frameCount = n, width = 100, height = 100,
+            fps = fps, capturedFps = captured, capturedFpsMilli = milli
+        )
+
+    @Test
+    fun sourceRateMilli_prefersExactMilliWithCapAndFallback() {
+        assertEquals(29970, LivingFrameEngine.sourceRateMilli(rateFrame(29970, captured = 12)))
+        assertEquals(23976, LivingFrameEngine.sourceRateMilli(rateFrame(23976, captured = 30)))
+        assertEquals(59940, LivingFrameEngine.sourceRateMilli(rateFrame(59940)))
+        assertEquals(24000, LivingFrameEngine.sourceRateMilli(rateFrame(0, captured = 24)))
+        // Sub-1fps milli is legitimate when uncontradicted (2 frames/10 s);
+        // normalize preserves it, sourceRateMilli must not discard it.
+        assertEquals(500, LivingFrameEngine.sourceRateMilli(rateFrame(500)))
+        assertEquals(120000, LivingFrameEngine.sourceRateMilli(rateFrame(200000)))
+        // Legacy fallback: min(snap(fps), 15) for video…
+        assertEquals(15000, LivingFrameEngine.sourceRateMilli(rateFrame(0, fps = 60)))
+        // …but GIF capture was never 15-capped: its fps IS the capture rate.
+        val gifLegacy = rateFrame(0, fps = 30).copy(type = LivingFrameType.GIF)
+        assertEquals(30000, LivingFrameEngine.sourceRateMilli(gifLegacy))
+        assertEquals(30, gifLegacy.sourceFps)
+        val videoLegacy = rateFrame(0, fps = 30)
+        assertEquals(15, videoLegacy.sourceFps)
+    }
+
+    @Test
+    fun playbackFpsExact_milliCeilingAndSpeed() {
+        fun pf(milli: Int, req: Int, speed: Float) =
+            LivingFrameEngine.playbackFpsExact(milli, req, speed)
+        assertEquals(24, pf(24000, 60, 1f))
+        assertEquals(25, pf(25000, 60, 1f))
+        assertEquals(30, pf(30000, 60, 1f))
+        assertEquals(48, pf(48000, 60, 1f))
+        assertEquals(50, pf(50000, 60, 1f))
+        assertEquals(60, pf(60000, 60, 1f))
+        assertEquals(24, pf(23976, 60, 1f))
+        assertEquals(30, pf(29970, 60, 1f))
+        assertEquals(60, pf(59940, 60, 1f))
+        assertEquals(30, pf(59940, 30, 1f))
+        assertEquals(48, pf(59940, 48, 1f))
+        assertEquals(48, pf(23976, 60, 2f))
+        assertEquals(60, pf(29970, 60, 2f))
+        assertEquals(30, pf(59940, 60, 0.5f))
+        assertEquals(15, pf(29970, 60, 0.5f))
+        assertEquals(40, pf(48000, 60, 0.75f))
+        assertEquals(20, pf(25000, 60, 0.75f))
+    }
+
+    @Test
+    fun exactMilli_nativeDisplayKeepsRealDurationAt1x() {
+        // hasAudio=true selects exact-duration resampling (the smooth
+        // identity path is pinned separately below). Expected steps are
+        // round(N/step) against the REAL flipper rate, not nominal.
+        data class Row(val milli: Long, val n: Int, val display: Int, val steps: Int, val durMs: Long)
+        val rows = listOf(
+            Row(23976, 240, 24, 238, 9996),
+            Row(24000, 240, 24, 238, 9996),
+            Row(25000, 250, 25, 250, 10000),
+            Row(29970, 300, 30, 303, 9999),
+            Row(30000, 300, 30, 303, 9999),
+            Row(48000, 480, 48, 476, 9996),
+            Row(50000, 500, 50, 500, 10000),
+            Row(59940, 599, 60, 588, 9996),
+            Row(60000, 600, 60, 588, 9996)
+        )
+        for (r in rows) {
+            val frame = rateFrame(r.milli, n = r.n).copy(hasAudio = true)
+            val display = LivingFrameEngine.playbackFps(frame)
+            assertEquals("display for milli=${r.milli}", r.display, display)
+            assertEquals("steps for milli=${r.milli}", r.steps, LivingFrameEngine.displaySteps(frame).size)
+            assertEquals(
+                "duration for milli=${r.milli}",
+                r.durMs,
+                LivingFrameEngine.displayDurationMs(frame, display)
+            )
+        }
+    }
+
+    @Test
+    fun displaySequenceExact_longLoopSeparatesExactMilliFromSnapped() {
+        fun dur(seq: List<Int>, display: Int) =
+            seq.size.toLong() * LivingFrameFps.intervalMs(display)
+        val s2997 = LivingFrameEngine.displaySequenceExact(2997, 29970, 30, 1f, LivingFrameLoopMode.LOOP)
+        assertEquals(3030, s2997.size)
+        assertEquals(99990L, dur(s2997, 30))
+        val s5994 = LivingFrameEngine.displaySequenceExact(5994, 59940, 60, 1f, LivingFrameLoopMode.LOOP)
+        assertEquals(5882, s5994.size)
+        assertEquals(99994L, dur(s5994, 60))
+        val s1200 = LivingFrameEngine.displaySequenceExact(1200, 23976, 24, 1f, LivingFrameLoopMode.LOOP)
+        assertEquals(1192, s1200.size)
+        assertEquals(50064L, dur(s1200, 24))
+    }
+
+    @Test
+    fun displaySequenceExact_dropsAndDuplicatesSpreadEvenly() {
+        fun missing(seq: List<Int>, n: Int) = (0 until n).filter { it !in seq.toSet() }
+        fun duplicated(seq: List<Int>) = seq.groupingBy { it }.eachCount().filter { it.value > 1 }.keys
+
+        val s60 = LivingFrameEngine.displaySequenceExact(600, 60000, 60, 1f, LivingFrameLoopMode.LOOP)
+        assertEquals(588, s60.size)
+        assertEquals(listOf(25, 76, 127, 178, 229, 280, 331, 382, 433, 484, 535, 586), missing(s60, 600))
+
+        val s5994 = LivingFrameEngine.displaySequenceExact(120, 59940, 60, 1f, LivingFrameLoopMode.LOOP)
+        assertEquals(118, s5994.size)
+        assertEquals(listOf(26, 80), missing(s5994, 120))
+
+        val s2997 = LivingFrameEngine.displaySequenceExact(100, 29970, 30, 1f, LivingFrameLoopMode.LOOP)
+        assertEquals(101, s2997.size)
+        assertEquals(setOf(44), duplicated(s2997))
+
+        val s23976 = LivingFrameEngine.displaySequenceExact(100, 23976, 24, 1f, LivingFrameLoopMode.LOOP)
+        assertEquals(99, s23976.size)
+        assertEquals(listOf(72), missing(s23976, 100))
+
+        val s24 = LivingFrameEngine.displaySequenceExact(240, 24000, 24, 1f, LivingFrameLoopMode.LOOP)
+        assertEquals(238, s24.size)
+        assertEquals(listOf(62, 188), missing(s24, 240))
+
+        val s48 = LivingFrameEngine.displaySequenceExact(480, 48000, 48, 1f, LivingFrameLoopMode.LOOP)
+        assertEquals(476, s48.size)
+        assertEquals(listOf(62, 188, 314, 440), missing(s48, 480))
+    }
+
+    @Test
+    fun displaySequenceExact_speedWithMilliRates() {
+        fun dur(seq: List<Int>, display: Int) =
+            seq.size.toLong() * LivingFrameFps.intervalMs(display)
+        fun missing(seq: List<Int>, n: Int) = (0 until n).filter { it !in seq.toSet() }
+        fun duplicated(seq: List<Int>) = seq.groupingBy { it }.eachCount().filter { it.value > 1 }.keys
+
+        val fast = LivingFrameEngine.displaySequenceExact(300, 29970, 60, 2f, LivingFrameLoopMode.LOOP)
+        assertEquals(294, fast.size)
+        assertEquals(4998L, dur(fast, 60))
+        assertEquals(listOf(26, 80, 134, 187, 241, 295), missing(fast, 300))
+
+        val slow = LivingFrameEngine.displaySequenceExact(599, 59940, 30, 0.5f, LivingFrameLoopMode.LOOP)
+        assertEquals(606, slow.size)
+        assertEquals(19998L, dur(slow, 30))
+        assertEquals(setOf(44, 134, 224, 314, 404, 494, 584), duplicated(slow))
+
+        val mid = LivingFrameEngine.displaySequenceExact(480, 48000, 60, 1.25f, LivingFrameLoopMode.LOOP)
+        assertEquals(471, mid.size)
+        assertEquals(8007L, dur(mid, 60))
+        assertEquals(listOf(25, 76, 127, 178, 229, 280, 331, 382, 433), missing(mid, 480))
+
+        val half = LivingFrameEngine.displaySequenceExact(240, 24000, 12, 0.5f, LivingFrameLoopMode.LOOP)
+        assertEquals(241, half.size)
+        assertEquals(20003L, dur(half, 12))
+        assertEquals(setOf(124), duplicated(half))
+    }
+
+    @Test
+    fun displaySequenceExact_boomerangWithMilliRates() {
+        val b2997 = LivingFrameEngine.displaySequenceExact(
+            101, 29970, 30, 1f, LivingFrameLoopMode.BOOMERANG
+        )
+        assertEquals(202, b2997.size)
+        assertEquals(listOf(100, 99, 98), b2997.subList(101, 104))
+        val b60 = LivingFrameEngine.displaySequenceExact(
+            61, 60000, 60, 1f, LivingFrameLoopMode.BOOMERANG
+        )
+        assertEquals(118, b60.size)
+        assertEquals(60, b60[59])
+    }
+
+    @Test
+    fun smoothCadence_identityWhenStepNearOneAndNoAudio() {
+        // No-audio sets at step≈1 play every stored frame once per loop:
+        // perfectly regular cadence at a <=2% uniform rate error, instead
+        // of periodic drop/hold hitches from exact-duration resampling.
+        val smooth = LivingFrameEngine.displaySequenceExact(
+            600, 60000, 60, 1f, LivingFrameLoopMode.LOOP, smoothCadence = true
+        )
+        assertEquals((0 until 600).toList(), smooth)
+        val resampled = LivingFrameEngine.displaySequenceExact(
+            600, 60000, 60, 1f, LivingFrameLoopMode.LOOP, smoothCadence = false
+        )
+        assertEquals(588, resampled.size)
+        // Frame-level: no-audio (and boomerang) sets take the smooth path.
+        val noAudio = rateFrame(60000, n = 600)
+        assertEquals(600, LivingFrameEngine.displaySteps(noAudio).size)
+        val withAudio = noAudio.copy(hasAudio = true)
+        assertEquals(588, LivingFrameEngine.displaySteps(withAudio).size)
+        val boomerangAudio = withAudio.copy(loopMode = LivingFrameLoopMode.BOOMERANG)
+        assertEquals(1198, LivingFrameEngine.displaySteps(boomerangAudio).size)
+    }
+
+    @Test
+    fun seamTransition_walksReservedFrames() {
+        // Seam blends must walk the reserved tail frames as blend sources;
+        // blending every reserved tick from `last` silently dropped them.
+        val steps = LivingFrameEngine.displayStepsExact(
+            48, 25000, 25, 1f, LivingFrameLoopMode.LOOP, LivingFrameLoopTransition.FADE
+        )
+        val shown = steps.flatMap { listOf(it.from, it.to) }.toSet()
+        assertEquals((0 until 48).toSet(), shown)
+        val blends = steps.filter { it.blended }
+        assertTrue("expected seam blends", blends.isNotEmpty())
+        // Reserved tail frames walk as blend sources: 45, 46, 47 → 0.
+        assertEquals(45, blends.first().from)
+        assertEquals(0, blends.first().to)
+        assertEquals(listOf(45, 46, 47), blends.map { it.from })
+    }
+
+    @Test
+    fun planStatic_sourceMilliOverridesLegacySourceFps() {
+        val plan1 = LivingFrameEngine.planStatic(
+            frameCount = 300, sourceFps = 0, speed = 1f, requestedFps = 30,
+            widthPx = 100, heightPx = 100, opaque = true,
+            budgetBytes = 500_000_000L, loopMode = LivingFrameLoopMode.LOOP,
+            sourceMilli = 29970
+        )
+        assertTrue(plan1 != null)
+        assertEquals(30, plan1!!.effectiveFps)
+        assertEquals(303, plan1.frames)
+
+        val plan2 = LivingFrameEngine.planStatic(
+            frameCount = 200, sourceFps = 12, speed = 1f, requestedFps = 24,
+            widthPx = 100, heightPx = 100, opaque = true,
+            budgetBytes = 500_000_000L, loopMode = LivingFrameLoopMode.LOOP,
+            sourceMilli = 23976
+        )
+        assertTrue(plan2 != null)
+        assertEquals(24, plan2!!.effectiveFps)
+        assertEquals(199, plan2.frames)
+
+        val plan3 = LivingFrameEngine.planStatic(
+            frameCount = 183, sourceFps = 60, speed = 1f, requestedFps = 60,
+            widthPx = 100, heightPx = 100, opaque = true,
+            budgetBytes = 500_000_000L, loopMode = LivingFrameLoopMode.LOOP,
+            sourceMilli = 59940
+        )
+        assertTrue(plan3 != null)
+        assertEquals(60, plan3!!.effectiveFps)
+        assertEquals(180, plan3.frames)
+    }
+
+    @Test
+    fun validation_milliReconciliation() {
+        fun norm(captured: Int, milli: Long): LivingFrame =
+            LivingFrameValidation.normalize(
+                rateFrame(milli, captured = captured)
+            )!!
+        val a = norm(0, 29970)
+        assertEquals(30, a.capturedFps)
+        assertEquals(29970, a.capturedFpsMilli)
+        assertEquals(29970, LivingFrameEngine.sourceRateMilli(a))
+        val b = norm(24, 23976)
+        assertEquals(24, b.capturedFps)
+        assertEquals(23976, b.capturedFpsMilli)
+        val c = norm(0, 59940)
+        assertEquals(60, c.capturedFps)
+        assertEquals(59940, c.capturedFpsMilli)
+        // Sub-1fps milli contradicted by an Int rate: Int wins.
+        val d = norm(24, 500)
+        assertEquals(24, d.capturedFps)
+        assertEquals(24000, d.capturedFpsMilli)
+        val e = norm(0, 500)
+        assertEquals(500, e.capturedFpsMilli)
+        assertEquals(500, LivingFrameEngine.sourceRateMilli(e))
+        val f = norm(999, 999999)
+        assertEquals(60, f.capturedFps)
+        assertEquals(120000, f.capturedFpsMilli)
+        val g = norm(29, 0)
+        assertEquals(29, g.capturedFps)
+        assertEquals(29000, g.capturedFpsMilli)
+    }
+
+    @Test
+    fun fps_intervalAndActualRatePins() {
+        assertEquals(42, LivingFrameFps.intervalMs(24))
+        assertEquals(67, LivingFrameFps.intervalMs(15))
+        assertEquals(50, LivingFrameFps.intervalMs(20))
+        assertEquals(100, LivingFrameFps.intervalMs(10))
+        assertEquals(125, LivingFrameFps.intervalMs(8))
+        assertEquals(167, LivingFrameFps.intervalMs(6))
+        assertEquals(200, LivingFrameFps.intervalMs(5))
+        assertEquals(250, LivingFrameFps.intervalMs(4))
+        assertEquals(500, LivingFrameFps.intervalMs(2))
+        assertEquals(1000.0 / 42.0, LivingFrameFps.actualRate(24), 1e-9)
+        assertEquals(1000.0 / 33.0, LivingFrameFps.actualRate(30), 1e-9)
+        assertEquals(1000.0 / 83.0, LivingFrameFps.actualRate(12), 1e-9)
+        assertEquals(1000.0 / 67.0, LivingFrameFps.actualRate(15), 1e-9)
     }
 
     @Test

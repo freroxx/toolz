@@ -118,16 +118,27 @@ class LivingFrameImporter @Inject constructor(
                 ?.toIntOrNull() ?: 0
             val rotation = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
                 ?.toIntOrNull() ?: 0
-            val fpsMilli = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)
+            // Native-rate cap priority: frame_count/duration AVERAGE first.
+            // CAPTURE_FRAMERATE is the sensor's nominal/peak rate, which for
+            // VFR phone video overstates the sustained container rate and
+            // made the importer oversample (duplicate-filled slots, steppy
+            // cadence) even though stored milli stayed duration-honest.
+            val captureMilli = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)
                 ?.toFloatOrNull()?.let { (it * 1000f).roundToInt() }?.takeIf { it > 0 } ?: 0
-            var fps = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)
+            val captureFps = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)
                 ?.toFloatOrNull()?.takeIf { it > 0f } ?: 0f
-            if (fps <= 0f) {
-                val frameCount = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)
-                    ?.toLongOrNull() ?: 0L
-                if (frameCount > 1L && dur > 0L) {
-                    fps = frameCount * 1000f / dur
-                }
+            val frameCount = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)
+                ?.toLongOrNull() ?: 0L
+            val avgFps = if (frameCount > 1L && dur > 0L) {
+                (frameCount * 1000f / dur).takeIf { it.isFinite() && it > 0f } ?: 0f
+            } else {
+                0f
+            }
+            var fps = if (avgFps > 0f) avgFps else captureFps
+            val fpsMilli = if (avgFps > 0f) {
+                (avgFps * 1000f).roundToInt().coerceIn(1, 240_000)
+            } else {
+                captureMilli
             }
             var hasAudio = false
             val extractor = MediaExtractor()
@@ -137,8 +148,10 @@ class LivingFrameImporter @Inject constructor(
                     val fmt = extractor.getTrackFormat(i)
                     val mime = fmt.getString(MediaFormat.KEY_MIME) ?: ""
                     if (mime.startsWith("video/") && fps <= 0f && fmt.containsKey(MediaFormat.KEY_FRAME_RATE)) {
-                        fps = runCatching { fmt.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat() }
-                            .getOrElse { runCatching { fmt.getFloat(MediaFormat.KEY_FRAME_RATE) }.getOrDefault(0f) }
+                        // Float first: integer reads truncate NTSC rates
+                        // (29.97 -> 29) where the muxer stored a float.
+                        fps = runCatching { fmt.getFloat(MediaFormat.KEY_FRAME_RATE) }
+                            .getOrElse { runCatching { fmt.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat() }.getOrDefault(0f) }
                     } else if (mime.startsWith("audio/")) {
                         hasAudio = true
                     }
@@ -198,8 +211,8 @@ class LivingFrameImporter @Inject constructor(
                         rotation = fmt.getInteger(MediaFormat.KEY_ROTATION)
                     }
                     if (fmt.containsKey(MediaFormat.KEY_FRAME_RATE)) {
-                        fps = runCatching { fmt.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat() }
-                            .getOrElse { runCatching { fmt.getFloat(MediaFormat.KEY_FRAME_RATE) }.getOrDefault(0f) }
+                        fps = runCatching { fmt.getFloat(MediaFormat.KEY_FRAME_RATE) }
+                            .getOrElse { runCatching { fmt.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat() }.getOrDefault(0f) }
                     }
                 } else if (mime.startsWith("audio/")) {
                     hasAudio = true
@@ -713,7 +726,8 @@ class LivingFrameImporter @Inject constructor(
             "android.", "java.", "Codec", "Decoder", "decoding", "Partial",
             "Frame conversion", "No video track", "No frames", "Staged",
             "presentationTimeUs", "MediaCodec", "MediaExtractor",
-            "failed to connect", "resource failed", "src/", "ContentProvider"
+            "failed to connect", "resource failed", "src/", "ContentProvider",
+            "not completed", "This job"
         )
         return markers.any { message.contains(it, ignoreCase = true) }
     }
@@ -749,9 +763,17 @@ class LivingFrameImporter @Inject constructor(
                 )
                 // Accept a substantially-covered codec result ONLY when its
                 // landed frames reach the window tail (its stored rate is
-                // derived over the full window). A prefix-only decode would
-                // play slowed and silent about the missing tail; the
-                // retriever redo fills the tail honestly instead.
+                // derived over the covered span — see Writer.noteSpan — but
+                // a prefix-only decode still means the tail content is gone;
+                // the retriever redo fills it honestly instead). Head
+                // shortfall is covered by the span denominator in finish:
+                // hold-fill makes head slots land as the first picture, so
+                // spanFirst is 0 whenever anything landed.
+                writer.noteSpan(
+                    extraction.firstLandedTargetIndex,
+                    extraction.lastLandedTargetIndex,
+                    count
+                )
                 val slotUs = len * 1_000L / count.coerceAtLeast(1)
                 val tailMissing = extraction.lastLandedTargetUs <
                     extraction.windowEndTargetUs - slotUs
@@ -762,8 +784,14 @@ class LivingFrameImporter @Inject constructor(
                     )
                 }
             } else {
-                retrieverToWriter(uri, start, len, count, quality, writer) {
-                    onProgress(it * 0.6f)
+                // Retriever only runs after the codec pass failed, so map
+                // it past the codec range: progress must never jump
+                // backwards to 0 and read as a restart/hang.
+                val span = retrieverToWriter(uri, start, len, count, quality, writer) {
+                    onProgress(0.6f + it * 0.3f)
+                }
+                if (span.first >= 0) {
+                    writer.noteSpan(span.first, span.second, count)
                 }
             }
             // Motion never rejects a video import (finish() downgrades a
@@ -818,7 +846,11 @@ class LivingFrameImporter @Inject constructor(
         quality: LivingFrameQuality,
         writer: Writer,
         onProgress: (Float) -> Unit
-    ) {
+    ): Pair<Int, Int> {
+        // (firstLandedSlot, lastLandedSlot) for the span denominator:
+        // the retriever historically accepted ANY coverage and the rate
+        // was derived over the full window, stretching partial content
+        // slow at 1.0x. The caller divides by the covered span instead.
         val r = MediaMetadataRetriever()
         try {
             r.setDataSource(context, uri)
@@ -842,6 +874,8 @@ class LivingFrameImporter @Inject constructor(
                 0 to 0
             }
             var loggedFrameFailure = false
+            var firstLandedSlot = -1
+            var lastLandedSlot = -1
             // Circuit breakers: once a retrieval method fails for this
             // source, retrying it per frame only multiplies seek-decodes
             // (up to 3 per frame). Remember and go straight to the method
@@ -944,10 +978,15 @@ class LivingFrameImporter @Inject constructor(
                         }
                         null
                     }
-                    if (d != null) writer.add(d)
+                    if (d != null) {
+                        writer.add(d)
+                        if (firstLandedSlot < 0) firstLandedSlot = i
+                        lastLandedSlot = i
+                    }
                 }
                 onProgress((i + 1) / count.toFloat())
             }
+            return firstLandedSlot to lastLandedSlot
         } finally {
             runCatching { r.release() }
         }
@@ -1021,6 +1060,22 @@ class LivingFrameImporter @Inject constructor(
         fun setDuration(duration: Long) {
             durationMs = duration.coerceAtLeast(0L)
         }
+
+        // Covered-span truth for the rate denominator (see finish): the
+        // first/last intended slot indices that actually landed, out of
+        // `spanTotalSlots` intended slots over `durationMs`. Unset (-1)
+        // for paths that land contiguously (photo/GIF/slideshow).
+        private var spanFirstSlot = -1
+        private var spanLastSlot = -1
+        private var spanTotalSlots = 0
+
+        fun noteSpan(firstSlot: Int, lastSlot: Int, totalSlots: Int) {
+            if (totalSlots > 0 && lastSlot >= firstSlot && firstSlot >= 0) {
+                spanFirstSlot = firstSlot
+                spanLastSlot = lastSlot
+                spanTotalSlots = totalSlots
+            }
+        }
         private var totalBytes = 0L
         private var previousHash: Long? = null
         private var previousMean: Int? = null
@@ -1066,10 +1121,19 @@ class LivingFrameImporter @Inject constructor(
                 encodeJobs.removeAll { job ->
                     job.isCompleted && job.getCompletionExceptionOrNull() == null
                 }
-                encodeJobs.firstNotNullOfOrNull { it.getCompletionExceptionOrNull() }?.let {
-                    encodeScope.cancel()
-                    throw it
-                }
+                // Surface a completed job's failure (storage/cancel) here
+                // instead of at finish(). MUST scan completed jobs only:
+                // getCompletionExceptionOrNull() on a still-running
+                // Deferred throws IllegalStateException("This job has not
+                // completed yet") from JobSupport — the exact message users
+                // saw, aborting the import whenever a frame encode was
+                // still in flight at the next add() (i.e. most videos).
+                encodeJobs.firstOrNull { it.isCompleted }
+                    ?.getCompletionExceptionOrNull()
+                    ?.let {
+                        encodeScope.cancel()
+                        throw it
+                    }
                 if (count >= maxFrames) {
                     throw LivingFrameStorageException(context.getString(R.string.lw_import_too_many_frames))
                 }
@@ -1436,7 +1500,8 @@ class LivingFrameImporter @Inject constructor(
                     val info = MediaCodec.BufferInfo()
                     var wroteAny = false
                     var basePts = -1L
-                    while (true) {
+                    var samples = 0
+                    while (samples < MAX_AUDIO_SAMPLES) {
                         currentCoroutineContext().ensureActive()
                         val sampleSize = extractor.readSampleData(buffer, 0)
                         if (sampleSize < 0) break
@@ -1451,7 +1516,12 @@ class LivingFrameImporter @Inject constructor(
                             muxer.writeSampleData(dstTrack, buffer, info)
                             wroteAny = true
                         }
-                        extractor.advance()
+                        samples++
+                        // advance() returning false = stream exhausted even
+                        // if readSampleData kept returning samples (broken
+                        // containers with constant timestamps looped here
+                        // forever, progress frozen, job never completing).
+                        if (!extractor.advance()) break
                     }
                     saved = wroteAny
                 } catch (e: CancellationException) {
@@ -1517,7 +1587,17 @@ class LivingFrameImporter @Inject constructor(
             note: String? = null,
             hasAudio: Boolean = false
         ): LivingFrameImportResult {
-            encodeJobs.awaitAll()
+            // Bounded drain: a wedged native encode must not hold finish
+            // (and the import job) hostage forever. On timeout the
+            // surviving-files logic below publishes what actually landed;
+            // a late-finishing job writes into a staging path that publish
+            // has moved away from and fails harmlessly.
+            val drained = kotlinx.coroutines.withTimeoutOrNull(120_000L) {
+                encodeJobs.awaitAll()
+            }
+            if (drained == null) {
+                Log.w(TAG, "Encode drain timed out; publishing landed frames only")
+            }
             encodeJobs.clear()
             // Compact survivors: per-frame encode failures left holes in the
             // numbering (dropped files), renumber contiguously before publish.
@@ -1527,6 +1607,19 @@ class LivingFrameImporter @Inject constructor(
                 f.name.removePrefix("frame_").removeSuffix(".webp").toIntOrNull() ?: Int.MAX_VALUE
             }.orEmpty()
             if (surviving.size != count) {
+                // Record the covered span from the survivors' ORIGINAL slot
+                // indices before renumbering: clustered encode failures at
+                // the head/tail otherwise shrink the covered span silently
+                // and the rate denominator in finish stretches the rest.
+                if (spanTotalSlots > 0 && surviving.isNotEmpty()) {
+                    val indices = surviving.mapNotNull {
+                        it.name.removePrefix("frame_").removeSuffix(".webp").toIntOrNull()
+                    }
+                    if (indices.isNotEmpty()) {
+                        spanFirstSlot = minOf(spanFirstSlot.takeIf { it >= 0 } ?: Int.MAX_VALUE, indices.min())
+                        spanLastSlot = maxOf(spanLastSlot, indices.max())
+                    }
+                }
                 // Verify every rename and recount from the final paths:
                 // trusting rename results or summing lengths over the
                 // pre-rename File objects (now moved away) shipped wrong
@@ -1652,12 +1745,27 @@ class LivingFrameImporter @Inject constructor(
             // landed; compaction may have dropped frames since. Recompute
             // from the final landed count whenever a real duration is known
             // so dropped frames cannot overstate the capture rate.
+            //
+            // Denominator must be the COVERED SPAN, not the full window:
+            // uniform interior loss is rate-honest either way, but a
+            // missing head/tail (retriever partial coverage, clustered
+            // encode failures) otherwise stretches the surviving content
+            // over the whole window — the "slowed at 1.0x" bug. With the
+            // span denominator the surviving motion plays at true speed.
             var effectiveFps = fps
             var effectiveCaptured = capturedFps
             var effectiveMilli = capturedFpsMilli
             if (animated && durationMs > 0L) {
-                effectiveMilli = (count * 1_000_000L / durationMs).coerceIn(1L, 120_000L)
-                effectiveCaptured = LivingFrameFps.snap(count * 1000f / durationMs)
+                val coveredMs = if (spanTotalSlots > 0 && spanLastSlot >= spanFirstSlot) {
+                    val spanSlots = (spanLastSlot - spanFirstSlot + 1)
+                        .coerceIn(count, spanTotalSlots)
+                    (durationMs.toDouble() * spanSlots / spanTotalSlots)
+                        .toLong().coerceAtLeast(1L)
+                } else {
+                    durationMs
+                }
+                effectiveMilli = (count * 1_000_000L / coveredMs).coerceIn(1L, 120_000L)
+                effectiveCaptured = LivingFrameFps.snap(count * 1000f / coveredMs)
                 effectiveFps = effectiveCaptured
             }
             val frame = LivingFrame(
@@ -1667,7 +1775,15 @@ class LivingFrameImporter @Inject constructor(
                 frameCount = count,
                 width = width.coerceAtLeast(1),
                 height = height.coerceAtLeast(1),
-                fps = LivingFrameFps.snap(effectiveFps),
+                // fps is the user's display-rate CEILING (playbackFpsExact
+                // mins it against source×speed). Storing the captured rate
+                // there (the old behaviour) meant speed >1 could never
+                // raise the flipper unless the user separately raised the
+                // fps slider — decimated, choppy fast playback. New sets
+                // start at the ceiling; the slider still caps it down.
+                // sourceFps reads capturedFps/milli, never this field, for
+                // sets that have them, so nothing else changes.
+                fps = if (animated) LivingFrameFps.MAX else LivingFrameFps.snap(effectiveFps),
                 avgFrameBytes = totalBytes / count.coerceAtLeast(1),
                 sourceLabel = sourceLabel.take(160),
                 capturedFps = effectiveCaptured.coerceIn(0, LivingFrameFps.MAX),
@@ -1719,7 +1835,12 @@ class LivingFrameImporter @Inject constructor(
             // Non-suspending on purpose: this runs from cancellation handlers,
             // where a suspending withContext would throw before deleting.
             encodeJobs.forEach { it.cancel() }
-            runBlocking { encodeJobs.joinAll() }
+            // Bounded: a job wedged in native compress cannot be
+            // interrupted; waiting for it forever also held importLock and
+            // blocked every later import. Proceed to delete staging.
+            runBlocking {
+                kotlinx.coroutines.withTimeoutOrNull(15_000L) { encodeJobs.joinAll() }
+            }
             encodeJobs.clear()
             if (!published) runCatching { dir.deleteRecursively() }
             repo.untrackImport(id)
@@ -1916,5 +2037,8 @@ class LivingFrameImporter @Inject constructor(
 
     companion object {
         private const val TAG = "LivingFrameImporter"
+
+        /** Hard bound for the audio remux loop (300 s of AAC is ~15k samples). */
+        private const val MAX_AUDIO_SAMPLES = 500_000
     }
 }

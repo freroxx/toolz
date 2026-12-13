@@ -202,12 +202,21 @@ data class LivingFrame(
 
     /**
      * Rate the frames were captured at. Old metadata has no capturedFps, and
-     * the importer used to cap video capture at 15 fps, so cap the fallback
+     * the importer used to cap VIDEO capture at 15 fps, so cap the fallback
      * there instead of claiming an old set was captured at a rate the user
-     * later raised the playback slider to.
+     * later raised the playback slider to. GIF capture was never capped
+     * that way (Movie decoded at native GIF rate), so a legacy GIF's own
+     * fps IS its capture rate — capping it at 15 played 30 fps GIFs at
+     * half speed. Type-aware fallback fixes that.
      */
     val sourceFps: Int get() =
-        if (capturedFps > 0) capturedFps else minOf(LivingFrameFps.snap(fps), 15)
+        if (capturedFps > 0) {
+            capturedFps
+        } else if (type == LivingFrameType.GIF) {
+            LivingFrameFps.snap(fps)
+        } else {
+            minOf(LivingFrameFps.snap(fps), 15)
+        }
 }
 
 /**

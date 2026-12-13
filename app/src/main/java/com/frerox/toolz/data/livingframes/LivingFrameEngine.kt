@@ -68,7 +68,10 @@ object LivingFrameEngine {
      */
     /** Exact source rate in milli-fps, falling back to the snapped legacy rate. */
     fun sourceRateMilli(frame: LivingFrame): Int =
-        if (frame.capturedFpsMilli >= 1_000L) {
+        if (frame.capturedFpsMilli > 0L) {
+            // Threshold must match LivingFrameValidation.normalize, which
+            // preserves legitimate sub-1fps rates (2 frames over 10 s).
+            // Discarding them here played such sets at the fallback rate.
             frame.capturedFpsMilli.coerceAtMost(120_000L).toInt()
         } else {
             frame.sourceFps * 1000
@@ -116,7 +119,8 @@ object LivingFrameEngine {
         sourceMilli: Int,
         displayFps: Int,
         speed: Float,
-        mode: LivingFrameLoopMode
+        mode: LivingFrameLoopMode,
+        smoothCadence: Boolean = false
     ): List<Int> {
         val base = playbackOrder(frameCount, mode)
         if (base.size <= 1) return base
@@ -124,19 +128,38 @@ object LivingFrameEngine {
         val display = LivingFrameFps.snap(displayFps).coerceAtLeast(1)
         val multiplier = LivingFrameSpeed.snap(speed).toDouble()
         // Source frames consumed per flipper tick.
-        val step = source * multiplier / LivingFrameFps.actualRate(display)
+        var step = source * multiplier / LivingFrameFps.actualRate(display)
+        // Smooth-cadence mode (no synced audio): when the flipper rate is
+        // within ~3% of the content rate, resampling to keep the duration
+        // mathematically exact spends the integer-ms rate error as a
+        // periodic dropped/duplicated frame — a visible hitch whose
+        // frequency grows with fps (every 0.85 s at 60 fps). Playing every
+        // frame once per loop is perfectly regular at the cost of a
+        // uniform <=2% speed error, which reads far better. Audio sets
+        // keep exact-duration resampling so picture stays married to sound.
+        if (smoothCadence && step in 0.97..1.03) return base
         // Hard cap before allocation: corrupt milli values (e.g. 1) with a
         // large boomerang base would otherwise try to build millions of steps.
-        val count = (base.size / step).roundToInt().coerceIn(1, MAX_DISPLAY_TICKS)
-        val result = List(count) { i ->
+        var count = (base.size / step).roundToInt().coerceIn(1, MAX_DISPLAY_TICKS)
+        if (count >= MAX_DISPLAY_TICKS && base.size / step > MAX_DISPLAY_TICKS) {
+            // Clamping the count alone would truncate the sampled range
+            // (only the first part of the loop played, then wrap). Widen
+            // the step so the whole loop still plays, just coarser.
+            step = base.size / MAX_DISPLAY_TICKS.toDouble()
+            count = MAX_DISPLAY_TICKS
+        }
+        val positions = List(count) { i ->
             // Sample modulo the loop length: at extreme decimation the centre
             // of the only display slot lies past the end of the base order, and
             // clamping would pin every loop to the last frame. Wrapping keeps
             // the sampled position spread across the loop instead.
-            val sourcePosition = floor((i + 0.5) * step + 1e-9).toInt() % base.size
-            base[sourcePosition.coerceAtLeast(0)]
+            floor((i + 0.5) * step + 1e-9).toInt() % base.size
         }
-        return if (result.size > 1 && result.last() == result.first()) {
+        val result = positions.map { base[it.coerceAtLeast(0)] }
+        // Drop the closing tick only when it wrapped back to loop position 0
+        // (a genuine duplicate of tick 0). Keying on source-index equality
+        // misfires for BOOMERANG, whose endpoints legitimately coincide.
+        return if (result.size > 1 && positions.last().coerceAtLeast(0) == 0) {
             result.dropLast(1)
         } else {
             result
@@ -250,9 +273,10 @@ object LivingFrameEngine {
         displayFps: Int,
         speed: Float,
         mode: LivingFrameLoopMode,
-        transition: LivingFrameLoopTransition
+        transition: LivingFrameLoopTransition,
+        smoothCadence: Boolean = false
     ): List<DisplayStep> {
-        val base = displaySequenceExact(frameCount, sourceMilli, displayFps, speed, mode)
+        val base = displaySequenceExact(frameCount, sourceMilli, displayFps, speed, mode, smoothCadence)
         val normal = base.map { DisplayStep(it, it, 0f) }
         if (transition == LivingFrameLoopTransition.NONE) return normal
         if (mode == LivingFrameLoopMode.BOOMERANG || base.size < 8) return normal
@@ -260,8 +284,10 @@ object LivingFrameEngine {
         val last = base.last()
         if (first == last) return normal
         // Reserve a few tail ticks for the dissolve instead of appending:
-        // total duration stays identical to NONE, and the blends run from
-        // the true last frame so no source frame is silently dropped.
+        // total duration stays identical to NONE. The reserved frames walk
+        // as blend sources (each blends FROM its own picture into the
+        // loop's first frame) so no source frame is dropped — blending
+        // every reserved tick from `last` silently ate the tail frames.
         // Capped at 3 so short loops never become mostly crossfade.
         val reserved = seamStepCount(displayFps)
             .coerceIn(1, 3)
@@ -269,7 +295,11 @@ object LivingFrameEngine {
         if (reserved < 1) return normal
         val kept = base.dropLast(reserved)
         val seam = List(reserved) { i ->
-            DisplayStep(last, first, (i + 1f) / (reserved + 1f))
+            DisplayStep(
+                base[base.size - reserved + i],
+                first,
+                (i + 1f) / (reserved + 1f)
+            )
         }
         return kept.map { DisplayStep(it, it, 0f) } + seam
     }
@@ -283,7 +313,11 @@ object LivingFrameEngine {
         displayFps,
         frame.speed,
         frame.loopMode,
-        frame.loopTransition
+        frame.loopTransition,
+        // Exact-duration resampling exists to keep picture married to the
+        // extracted audio loop (LOOP + hasAudio). Every other set plays
+        // smoother with uniform cadence at a <=2% rate error.
+        smoothCadence = !(frame.hasAudio && frame.loopMode == LivingFrameLoopMode.LOOP)
     )
 
     /** Rotate a loop so [first] becomes child 0; used when resuming from a pause. */
@@ -415,7 +449,8 @@ object LivingFrameEngine {
         transition: LivingFrameLoopTransition = LivingFrameLoopTransition.NONE,
         minFps: Int = MIN_STATIC_FPS,
         minScale: Float = MIN_STATIC_SCALE,
-        sourceMilli: Int = 0
+        sourceMilli: Int = 0,
+        smoothCadence: Boolean = false
     ): RenderPlan? {
         val n = frameCount.coerceAtLeast(1)
         if (n <= 1) return null
@@ -431,12 +466,14 @@ object LivingFrameEngine {
         val floor = minOf(minFps, top).coerceAtLeast(1)
         // Planner may decimate for budget/child-cap, but not below a third
         // of the requested rate (and never below MIN_STATIC_FPS): past that
-        // the cadence judders worse than streaming at full rate.
-        val decimationFloor = maxOf(MIN_STATIC_FPS, top / 3)
+        // the cadence judders worse than streaming at full rate. The floor
+        // must never exceed `top` itself, or slow requests (<=6 fps) would
+        // have no candidate rate at all and always stream.
+        val decimationFloor = minOf(top, maxOf(MIN_STATIC_FPS, top / 3))
         for (rate in LivingFrameFps.STEPS.filter { it in floor..top }.sortedDescending()) {
             if (rate < decimationFloor) break
             val steps = if (sourceMilli > 0) {
-                displayStepsExact(n, sourceMilli, rate, speed, loopMode, transition)
+                displayStepsExact(n, sourceMilli, rate, speed, loopMode, transition, smoothCadence)
             } else {
                 displaySteps(n, sourceFps, rate, speed, loopMode, transition)
             }
@@ -444,7 +481,13 @@ object LivingFrameEngine {
             // 60 fps request over a 12 fps source repeats each picture five
             // times, which is one bitmap but five RemoteViews children.
             if (steps.size > MAX_STATIC_CHILDREN) continue
-            val bitmaps = steps.toHashSet().size
+            // Budget by CHILDREN, not unique pictures: RemoteViews marshalling
+            // copies the bitmap bytes into the parcel once per child (the
+            // same Bitmap object added 300 times parcels 300 times), and the
+            // host ceiling/transaction limits bind on that total. Unique
+            // counting underpriced duplicate-heavy resamples ~2x, then the
+            // push was rejected and everything re-rendered at half budgets.
+            val bitmaps = steps.size
             val plan = bestFit(
                 children = steps.size,
                 bitmaps = bitmaps,

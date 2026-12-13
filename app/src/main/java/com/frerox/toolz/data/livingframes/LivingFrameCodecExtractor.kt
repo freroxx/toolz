@@ -58,7 +58,13 @@ import javax.inject.Singleton
 data class CodecExtraction(
     val emitted: Int,
     val lastLandedTargetUs: Long,
-    val windowEndTargetUs: Long
+    val windowEndTargetUs: Long,
+    /** First target slot that landed (hold-filled head slots count as 0). */
+    val firstLandedTargetIndex: Int,
+    /** Last target slot that landed (hold-filled slots count). */
+    val lastLandedTargetIndex: Int,
+    /** Slots filled by holding the previous picture instead of a new one. */
+    val heldSlots: Int
 )
 
 @Singleton
@@ -87,6 +93,9 @@ class LivingFrameCodecExtractor @Inject constructor(
         var extractor: MediaExtractor? = null
         var codec: MediaCodec? = null
         var emitted = 0
+        // Last landed picture, retained for hold-fill (see loop). Recycled
+        // when replaced and in the finally below.
+        var retainedBmp: Bitmap? = null
         try {
             extractor = MediaExtractor().also { it.setDataSource(context, uri, null) }
             var track = -1
@@ -108,7 +117,10 @@ class LivingFrameCodecExtractor @Inject constructor(
                 0
             }
             val startUs = startMs.coerceAtLeast(0L) * 1000L
-            val lengthUs = lengthMs.coerceAtLeast(100L) * 1000L
+            // Floor at 1 ms (not 100): the importer can request sub-100ms
+            // windows and divides landed count by ITS length; a 100 ms
+            // extractor floor made tiny clips play up to 2x fast.
+            val lengthUs = lengthMs.coerceAtLeast(1L) * 1000L
             if (startUs > 0L) extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             // Some containers start presentation time at a non-zero offset.
             // Anchor targets to the first real sample so they are all not
@@ -121,8 +133,14 @@ class LivingFrameCodecExtractor @Inject constructor(
             if (firstPts >= startUs + lengthUs) {
                 throw IOException("No frames in requested window")
             }
+            // Clamp in the SAME (timeBase) domain the targets are built in.
+            // Clamping to [startUs, startUs+len) collapsed every tail target
+            // onto one instant when the container pts carried an offset
+            // (MPEG-TS ~1.4 s): one frame then "covered" dozens of slots as
+            // duplicates — a frozen tail that passed the caller's span check.
             val targets = LongArray(count) { i ->
-                (timeBase + i * lengthUs / count).coerceIn(startUs, startUs + lengthUs - 1L)
+                (timeBase + i * lengthUs / count)
+                    .coerceIn(timeBase, timeBase + lengthUs - 1L)
             }
 
             val mime = format.getString(MediaFormat.KEY_MIME) ?: "video/avc"
@@ -173,6 +191,10 @@ class LivingFrameCodecExtractor @Inject constructor(
             var rebased = false
             var lastPtsSeen = Long.MIN_VALUE
             var lastLandedTargetUs = Long.MIN_VALUE
+            var firstLandedTargetIndex = -1
+            var lastLandedTargetIndex = -1
+            var heldSlots = 0
+            var pendingHeadSkips = 0
 
             // Pick the frame NEAREST each target, not the first one at or
             // after it. Targets are integer microseconds and frame pts are
@@ -186,8 +208,8 @@ class LivingFrameCodecExtractor @Inject constructor(
                 if (!format.containsKey(key)) {
                     0L
                 } else {
-                    val rate = runCatching { format.getInteger(key).toFloat() }
-                        .getOrElse { format.getFloat(key) }
+                    val rate = runCatching { format.getFloat(key) }
+                        .getOrElse { format.getInteger(key).toFloat() }
                     if (rate > 0f) (1_000_000f / rate).toLong() else 0L
                 }
             }.getOrDefault(0L)
@@ -263,42 +285,84 @@ class LivingFrameCodecExtractor @Inject constructor(
                             }
                             if (prevPts != Long.MIN_VALUE) {
                                 val delta = info.presentationTimeUs - prevPts
-                                if (delta >= 2_000L && (frameDeltaUs == 0L || delta < frameDeltaUs)) {
-                                    frameDeltaUs = delta
+                                if (delta >= 2_000L) {
+                                    // Local/adaptive period estimate: shrink-
+                                    // only learning pinned tolerance at the
+                                    // smallest burst delta forever (one 2 ms
+                                    // delta → ~1 ms tolerance → mass slot
+                                    // drops in slow stretches). EMA lets it
+                                    // grow back; a >2x jump (rate drop) resets
+                                    // immediately.
+                                    frameDeltaUs = when {
+                                        frameDeltaUs == 0L -> delta
+                                        delta > frameDeltaUs * 2 -> delta
+                                        else -> (frameDeltaUs * 3 + delta) / 4
+                                    }
                                 }
                             }
                             prevPts = info.presentationTimeUs
-                            // frameDeltaUs only ever shrinks (one bursty
-                            // small delta would pin tolerance near 1 ms and
-                            // miss every slot boundary), so floor the
-                            // tolerance at a quarter slot.
-                            val slotUs = lengthUs / count.coerceAtLeast(1)
-                            val toleranceUs = maxOf(frameDeltaUs / 2, slotUs / 4, 1_000L)
+                            // Tolerance = half the LOCAL source period,
+                            // clamped to [1 ms, slot/2]. Half a period is
+                            // what makes greedy selection nearest-neighbour:
+                            // the first frame within tol before a target is
+                            // at most half a period early, so no later frame
+                            // can be nearer by more than a tie. The old
+                            // slot/4 floor let frames a full period early
+                            // steal targets during decimation.
+                            val slotUs = (lengthUs + count.coerceAtLeast(1) - 1) /
+                                count.coerceAtLeast(1)
+                            val toleranceUs = if (frameDeltaUs > 0L) {
+                                (frameDeltaUs / 2).coerceIn(1_000L, maxOf(slotUs / 2, 1_000L))
+                            } else {
+                                maxOf(slotUs / 4, 1_000L)
+                            }
                             // Bound lateness too: without it the first frame
                             // past every target filled the whole loop (or a
                             // frame seconds late was stamped onto all
                             // remaining slots). A frame may be at most one
                             // target slot late for the target it covers.
-                            val maxLateUs = maxOf(
-                                toleranceUs,
-                                lengthUs / count.coerceAtLeast(1)
-                            )
-                            // Drop targets this frame is already too late for.
-                            // Without this, one VFR gap (or one frame whose
-                            // conversion failed) blocks the oldest target
-                            // forever: every later frame is even later, the
-                            // loop decodes to EOF, and the import either
-                            // stalls for minutes or falls through to the
-                            // retriever having wasted the whole decode.
-                            // Skipped slots simply never land; the caller
-                            // derives the honest rate from landed frames.
-                            var skippedAny = false
+                            // slotUs is CEILed: floored spacing flipped
+                            // boundary frames (late by 33.400 ms vs a
+                            // 33.333 ms floored slot) into drops.
+                            val maxLateUs = maxOf(toleranceUs, slotUs)
+                            // Hold-fill targets this frame is already too
+                            // late for instead of dropping them. Dropping
+                            // (the previous behaviour) makes stored milli
+                            // globally honest but locally wrong: slow
+                            // stretches played fast, everything else slow
+                            // to compensate — the "slowed at 1.0x" pulse on
+                            // VFR. Sample-and-hold repeats the last landed
+                            // picture; the writer's duplicate fast-path
+                            // (file copy) makes that nearly free. Before
+                            // the first picture lands, head skips are
+                            // counted and filled with that first picture.
+                            var staleSkipped = 0
                             while (next < count &&
                                 info.presentationTimeUs - targets[next] > maxLateUs
                             ) {
                                 next++
-                                skippedAny = true
+                                staleSkipped++
                             }
+                            if (staleSkipped > 0) {
+                                val held = retainedBmp
+                                if (held != null) {
+                                    repeat(staleSkipped) {
+                                        onFrame(held)
+                                        emitted++
+                                    }
+                                    heldSlots += staleSkipped
+                                    val lastHeldIdx = next - 1
+                                    if (firstLandedTargetIndex < 0) {
+                                        firstLandedTargetIndex = lastHeldIdx - staleSkipped + 1
+                                    }
+                                    lastLandedTargetIndex = lastHeldIdx
+                                    lastLandedTargetUs = targets[lastHeldIdx]
+                                    onProgress(next / count.toFloat())
+                                } else {
+                                    pendingHeadSkips += staleSkipped
+                                }
+                            }
+                            val skippedAny = staleSkipped > 0
                             // One decoded picture can satisfy several targets
                             // (slow clips or a low requested fps).
                             var covered = 0
@@ -316,28 +380,66 @@ class LivingFrameCodecExtractor @Inject constructor(
                                 val bmp = yuvToBitmap(codec, outIdx, targetSide, rotation, range)
                                 if (bmp != null) {
                                     nullConversions = 0
-                                    lastLandedTargetUs = targets[next + covered - 1]
-                                    try {
-                                        // One decoded picture can fill several
-                                        // slots. Reuse it rather than allocating
-                                        // hundreds of full-resolution copies.
-                                        repeat(covered) {
+                                    // Fill any head slots skipped before the
+                                    // first picture existed with THIS picture:
+                                    // timing stays honest (frozen head) instead
+                                    // of the whole loop shifting earlier.
+                                    val headFillCount = pendingHeadSkips
+                                    if (headFillCount > 0) {
+                                        repeat(headFillCount) {
                                             onFrame(bmp)
                                             emitted++
                                         }
-                                        next += covered
-                                        onProgress(next / count.toFloat())
-                                    } finally {
-                                        if (!bmp.isRecycled) bmp.recycle()
+                                        heldSlots += headFillCount
+                                        pendingHeadSkips = 0
+                                    }
+                                    val firstCoveredIdx = next
+                                    // One decoded picture can fill several
+                                    // slots. Reuse it rather than allocating
+                                    // hundreds of full-resolution copies.
+                                    repeat(covered) {
+                                        onFrame(bmp)
+                                        emitted++
+                                    }
+                                    next += covered
+                                    if (firstLandedTargetIndex < 0) {
+                                        firstLandedTargetIndex =
+                                            if (headFillCount > 0) 0 else firstCoveredIdx
+                                    }
+                                    lastLandedTargetIndex = next - 1
+                                    lastLandedTargetUs = targets[next - 1]
+                                    onProgress(next / count.toFloat())
+                                    // Retain as the hold-fill picture; the
+                                    // previous retained bitmap is released
+                                    // only now that its replacements landed.
+                                    val previous = retainedBmp
+                                    retainedBmp = bmp
+                                    if (previous != null && previous !== bmp &&
+                                        !previous.isRecycled
+                                    ) {
+                                        runCatching { previous.recycle() }
                                     }
                                 } else {
-                                    // Conversion failed for this picture: skip
-                                    // the slots it would have covered instead
-                                    // of stalling on them. Three failures in a
-                                    // row mean this output format cannot be
-                                    // converted at all: fail fast so the
-                                    // retriever starts now, not after a
-                                    // whole-window decode.
+                                    // Conversion failed for this picture:
+                                    // hold-fill its slots with the previous
+                                    // picture instead of dropping them (same
+                                    // reason as stale-skip above). Three
+                                    // failures in a row mean this output
+                                    // format cannot be converted at all:
+                                    // fail fast so the retriever starts now,
+                                    // not after a whole-window decode.
+                                    val held = retainedBmp
+                                    if (held != null) {
+                                        repeat(covered) {
+                                            onFrame(held)
+                                            emitted++
+                                        }
+                                        heldSlots += covered
+                                        lastLandedTargetIndex = next + covered - 1
+                                        lastLandedTargetUs = targets[next + covered - 1]
+                                    } else {
+                                        pendingHeadSkips += covered
+                                    }
                                     next += covered
                                     onProgress(next / count.toFloat())
                                     if (++nullConversions >= 3) {
@@ -360,7 +462,11 @@ class LivingFrameCodecExtractor @Inject constructor(
                         }
                     }
                 } else if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    lastOutputAt = SystemClock.elapsedRealtime()
+                    // Deliberately NOT refreshing the stall clock here: a
+                    // codec spamming format-changed results (with input
+                    // already EOS) would otherwise loop forever without
+                    // the guard ever tripping. Real format changes are
+                    // followed by advancing-pts pictures, which refresh.
                     runCatching {
                         val outFormat = codec.outputFormat
                         if (outFormat.containsKey(MediaFormat.KEY_COLOR_RANGE)) {
@@ -381,9 +487,13 @@ class LivingFrameCodecExtractor @Inject constructor(
             CodecExtraction(
                 emitted = emitted,
                 lastLandedTargetUs = lastLandedTargetUs,
-                windowEndTargetUs = targets[count - 1]
+                windowEndTargetUs = targets[count - 1],
+                firstLandedTargetIndex = firstLandedTargetIndex.coerceAtLeast(0),
+                lastLandedTargetIndex = lastLandedTargetIndex.coerceAtLeast(0),
+                heldSlots = heldSlots
             )
         } finally {
+            retainedBmp?.let { if (!it.isRecycled) runCatching { it.recycle() } }
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
             runCatching { extractor?.release() }
