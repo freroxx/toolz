@@ -42,6 +42,9 @@ class LivingFramesWidgetReceiver : AppWidgetProvider() {
         // Kept here for compatibility with existing PendingIntents and tests.
         const val ACTION_PINNED = "com.frerox.toolz.LIVING_FRAME_PINNED"
         const val EXTRA_FRAME_ID = "living_frame_id"
+
+        /** Last options size seen per widget, for same-size resize skips. */
+        private const val SIZE_PREFS = "living_frames_widget_sizes"
     }
 
     private fun repo(context: Context): LivingFramesRepository? = try {
@@ -74,18 +77,58 @@ class LivingFramesWidgetReceiver : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
+        // Seed last-seen sizes so a placement-settle options callback at
+        // the same size does not trigger a second, redundant render.
+        ids.forEach { id ->
+            storeSize(context, id, LivingFramesWidgetHelper.widgetSizeDp(context, mgr, id))
+        }
         LivingFramesRenderWorker.enqueue(context, ids)
         LivingFramesWatchdogWorker.schedule(context)
     }
 
-    /** Launchers fire this repeatedly while dragging a resize handle; render once it settles. */
+    /**
+     * Launchers fire this repeatedly while dragging a resize handle (and
+     * once more when placement settles at the same size). Render once it
+     * settles, but skip the render entirely when the size did not change
+     * and the last render succeeded: every push resets the flipper to
+     * frame 0, so a same-size re-push is a visible restart for no gain.
+     */
     override fun onAppWidgetOptionsChanged(
         context: Context,
         mgr: AppWidgetManager,
         appWidgetId: Int,
         newOptions: Bundle
     ) {
+        val newSize = LivingFramesWidgetHelper.sizeDpFromOptions(context, newOptions)
+        val previous = lastSize(context, appWidgetId)
+        storeSize(context, appWidgetId, newSize)
+        val info = LivingFramesWidgetHelper.readInfo(context, appWidgetId)
+        if (previous == newSize && info != null && info.error == null) return
         LivingFramesRenderWorker.enqueue(context, appWidgetId, delayMs = 800L)
+    }
+
+    private fun sizePrefs(context: Context) =
+        context.getSharedPreferences(SIZE_PREFS, Context.MODE_PRIVATE)
+
+    private fun lastSize(context: Context, appWidgetId: Int): Pair<Int, Int>? {
+        val raw = sizePrefs(context).getString("z_$appWidgetId", null) ?: return null
+        val parts = raw.split("|")
+        if (parts.size != 2) return null
+        val w = parts[0].toIntOrNull() ?: return null
+        val h = parts[1].toIntOrNull() ?: return null
+        return w to h
+    }
+
+    private fun storeSize(context: Context, appWidgetId: Int, size: Pair<Int, Int>) {
+        runCatching {
+            sizePrefs(context).edit()
+                .putString("z_$appWidgetId", "${size.first}|${size.second}")
+                .apply()
+        }
+    }
+
+    private fun clearSize(context: Context, appWidgetId: Int) {
+        runCatching { sizePrefs(context).edit().remove("z_$appWidgetId").apply() }
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {
@@ -96,6 +139,7 @@ class LivingFramesWidgetReceiver : AppWidgetProvider() {
             LivingFramesSlideshow.cancel(context, it)
             LivingFramesPause.clear(context, it)
             LivingFramesWidgetHelper.clearInfo(context, it)
+            clearSize(context, it)
             LivingFramesRenderWorker.cancel(context, it)
         }
         // Stop audio only when no surviving widget still plays a deleted set:
