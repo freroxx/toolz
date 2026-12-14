@@ -216,7 +216,12 @@ reclaimable orphan folders.
   bitmaps, not repeated display children, so a 60 fps request over a 12 fps
   source is not charged five times for the same picture. The plan returns null
   when the loop is too long, would need more than 240 children, or would have
-  to fall below the sharpness floor; then the widget streams. One exception:
+  to fall below the sharpness floor; then a deep-decimation static plan
+  (down to 8 fps, loop duration preserved) is tried before streaming,
+  because some launchers animate every newly loaded streaming child in
+  from its loading view, which reads as the widget repeatedly squishing
+  to a bottom sliver and growing back on every loop. Only when no static
+  plan fits at all does the widget stream. One exception:
   if streaming also fails (some launchers reject collection widgets entirely),
   a relaxed static loop at the 40% floor (`RELAXED_STATIC_SCALE`) is the last
   resort before the placeholder (`LivingFramesWidgetHelper.kt:553-559`).
@@ -387,6 +392,31 @@ For a full build check:
 ```
 
 ## Release notes
+
+### Living Widgets streaming grow-in fix
+
+- Some launchers animate every newly loaded streaming (`AdapterViewFlipper`)
+  child in from its loading view. On a long loop that stores too many
+  frames for the host view cache, every flip during playback therefore
+  squished the visible frame to a sliver at the bottom edge and grew it
+  back, repeating on every loop while short loops on the same home
+  screen played fine statically. The render push now tries a
+  deep-decimation static plan (down to 8 fps at the normal sharpness
+  floor, loop duration preserved) before streaming, so affected loops
+  play from one static push with no per-flip loads. Streaming remains
+  the fallback when no static plan fits.
+- The streaming loading view is now a neutral tile at the session's
+  exact output size instead of a 1x1 bitmap, so hosts that measure the
+  visible child by intrinsic size keep the full widget height while a
+  frame loads. It is still never a real frame, so loop restarts do not
+  flash frame zero.
+- Same-size resize callbacks no longer re-render: the provider records
+  the last options size per widget and skips the render when placement
+  settles at an unchanged size after a successful push (every push
+  otherwise resets the flipper to frame 0). The watchdog likewise no
+  longer enqueues over a render that is already queued or running,
+  which previously REPLACE-cancelled slow first decodes behind the
+  placeholder.
 
 ### Living Widgets scroll and edge-case hardening pass
 
