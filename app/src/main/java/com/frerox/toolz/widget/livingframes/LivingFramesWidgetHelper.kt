@@ -26,6 +26,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
@@ -90,8 +91,10 @@ object LivingFramesWidgetHelper {
     /**
      * Bump when rendering changes in a way that invalidates already-pushed
      * RemoteViews. The hourly watchdog re-renders older widgets once.
+     * 9: push now prefers deep-decimated static over streaming, so
+     * already-streamed widgets must re-render once to pick it up.
      */
-    const val RENDER_VERSION = 8
+    const val RENDER_VERSION = 9
 
     /**
      * Last-resort static floor for launchers that reject collection widgets.
@@ -127,6 +130,15 @@ object LivingFramesWidgetHelper {
         } catch (_: Exception) {
             null
         }
+        return sizeDpFromOptions(context, o)
+    }
+
+    /**
+     * Size in dp from an options bundle. Split out so the options-changed
+     * callback can read the NEW size from its `newOptions` argument instead
+     * of racing the manager's stored copy.
+     */
+    fun sizeDpFromOptions(context: Context, o: Bundle?): Pair<Int, Int> {
         val minW = o?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
         val maxW = o?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0) ?: 0
         val minH = o?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
@@ -549,7 +561,11 @@ object LivingFramesWidgetHelper {
         // every frame in memory and cannot miss one and fall back to frame 0.
         // planStatic returns null when the clip is too long or would need to
         // be blurred below 80% to fit; those stream instead.
-        suspend fun tryStatic(minScale: Float, startBudget: Long): Boolean {
+        suspend fun tryStatic(
+            minScale: Float,
+            startBudget: Long,
+            deepDecimation: Boolean = false
+        ): Boolean {
             var attemptBudget = startBudget
             for (attempt in 0 until 4) {
                 val plan = LivingFrameEngine.planStatic(
@@ -568,7 +584,8 @@ object LivingFramesWidgetHelper {
                     // Must match displaySteps(frame) exactly (Engine rule),
                     // or the planner counts different children than the
                     // renderer builds and the budget math lies.
-                    smoothCadence = !(frame.hasAudio && frame.loopMode == LivingFrameLoopMode.LOOP)
+                    smoothCadence = !(frame.hasAudio && frame.loopMode == LivingFrameLoopMode.LOOP),
+                    deepDecimation = deepDecimation
                 ) ?: return false
                 // The planner may trade fps for sharpness. The children and
                 // the flipper layout must use the rate it actually chose, or
@@ -665,6 +682,16 @@ object LivingFramesWidgetHelper {
         }
 
         if (tryStatic(LivingFrameEngine.MIN_STATIC_SCALE, budget)) {
+            return@withContext true
+        }
+
+        // Deep decimation before streaming: some launchers animate every
+        // newly loaded streaming child in from the loading view, which
+        // reads as the widget repeatedly squishing to a sliver at the
+        // bottom edge and growing back, on every loop. A static loop
+        // decimated to as low as MIN_STATIC_FPS keeps the correct loop
+        // duration with no per-flip loads, so it beats streaming there.
+        if (tryStatic(LivingFrameEngine.MIN_STATIC_SCALE, budget, deepDecimation = true)) {
             return@withContext true
         }
 

@@ -841,6 +841,31 @@ class LivingFrameEngineTest {
     }
 
     @Test
+    fun planStatic_deepDecimationAllowsRatesBelowThirdDownToMinStaticFps() {
+        // 1200 frames at 30 fps is a 40 s loop: at the normal decimation
+        // floor (top/3 = 10 fps) it needs 400 children, over the 360 cap,
+        // so the normal planner returns null and the caller streams.
+        val normal = LivingFrameEngine.planStatic(
+            frameCount = 1200, sourceFps = 30, speed = 1f, requestedFps = 30,
+            widthPx = 400, heightPx = 400, opaque = false,
+            budgetBytes = 500_000_000L, loopMode = LivingFrameLoopMode.LOOP
+        )
+        assertNull(normal)
+        // Deep decimation (attempted before streaming): 8 fps keeps the
+        // loop duration and fits 320 children, so it can play statically
+        // on hosts that mishandle streaming view loads.
+        val deep = LivingFrameEngine.planStatic(
+            frameCount = 1200, sourceFps = 30, speed = 1f, requestedFps = 30,
+            widthPx = 400, heightPx = 400, opaque = false,
+            budgetBytes = 500_000_000L, loopMode = LivingFrameLoopMode.LOOP,
+            deepDecimation = true
+        )!!
+        assertEquals(8, deep.effectiveFps)
+        assertEquals(LivingFrameEngine.MIN_STATIC_FPS, deep.effectiveFps)
+        assertTrue(deep.frames <= LivingFrameEngine.MAX_STATIC_CHILDREN)
+    }
+
+    @Test
     fun planStatic_dropsFpsWhenTopRateDoesNotFitAtFullScale() {
         val plan = LivingFrameEngine.planStatic(
             frameCount = 100, sourceFps = 30, speed = 1f, requestedFps = 30,

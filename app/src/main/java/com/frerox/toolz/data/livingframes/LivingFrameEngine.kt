@@ -450,7 +450,8 @@ object LivingFrameEngine {
         minFps: Int = MIN_STATIC_FPS,
         minScale: Float = MIN_STATIC_SCALE,
         sourceMilli: Int = 0,
-        smoothCadence: Boolean = false
+        smoothCadence: Boolean = false,
+        deepDecimation: Boolean = false
     ): RenderPlan? {
         val n = frameCount.coerceAtLeast(1)
         if (n <= 1) return null
@@ -464,12 +465,17 @@ object LivingFrameEngine {
         // lowering a faster request, not a reason to raise a slow one.
         val top = LivingFrameFps.snap(requestedFps).coerceAtLeast(1)
         val floor = minOf(minFps, top).coerceAtLeast(1)
-        // Planner may decimate for budget/child-cap, but not below a third
-        // of the requested rate (and never below MIN_STATIC_FPS): past that
-        // the cadence judders worse than streaming at full rate. The floor
-        // must never exceed `top` itself, or slow requests (<=6 fps) would
-        // have no candidate rate at all and always stream.
-        val decimationFloor = minOf(top, maxOf(MIN_STATIC_FPS, top / 3))
+        // Planner may decimate for budget/child-cap, but normally not below
+        // a third of the requested rate (and never below MIN_STATIC_FPS):
+        // past that the cadence judders worse than streaming at full rate.
+        // Deep decimation (only when the caller asks) drops that third-rate
+        // guard down to MIN_STATIC_FPS: a correct-duration loop shown at
+        // 8 fps still beats streaming on hosts that visibly mishandle
+        // per-frame view loads. The floor must never exceed `top` itself,
+        // or slow requests (<=6 fps) would have no candidate rate at all.
+        val decimationFloor =
+            if (deepDecimation) minOf(top, MIN_STATIC_FPS)
+            else minOf(top, maxOf(MIN_STATIC_FPS, top / 3))
         for (rate in LivingFrameFps.STEPS.filter { it in floor..top }.sortedDescending()) {
             if (rate < decimationFloor) break
             val steps = if (sourceMilli > 0) {
