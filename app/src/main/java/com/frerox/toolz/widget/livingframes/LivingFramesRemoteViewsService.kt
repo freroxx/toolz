@@ -182,10 +182,20 @@ private class LivingFramesFactory(
      * A one-pixel neutral tile, scaled by the host. Drawing it through the
      * rounded outline gives a clean loading state at any widget size without
      * pinning the first video frame into the host's permanent template.
+     * Used only until the first session sizes [loadingTile].
      */
     private val placeholder = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply {
         eraseColor(PLACEHOLDER_COLOR)
     }
+
+    /**
+     * Neutral loading tile at the session's exact output size. Hosts that
+     * measure the visible flipper child by intrinsic bitmap size would
+     * collapse a 1x1 tile to a sliver while a frame loads; a session-sized
+     * tile keeps the measured height at the full widget height. Still
+     * never a real frame, so no frame-zero flash on misses.
+     */
+    @Volatile private var loadingTile: Bitmap = placeholder
 
     private val sessionIds = AtomicInteger(0)
     private val proxies = LivingFrameProxyCache(context)
@@ -309,6 +319,18 @@ private class LivingFramesFactory(
 
         val density = context.resources.displayMetrics.density
         cornerDp = current.cornerRadiusDp
+        // Size the neutral loading tile to this session (see loadingTile).
+        // Output size is already host-capped above, so the tile stays
+        // within HOST_FRAME_BYTES. Failure keeps the previous tile.
+        val tileConfig = if (rgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+        val tile = loadingTile
+        if (tile.width != outW || tile.height != outH || tile.config != tileConfig) {
+            runCatching {
+                loadingTile = Bitmap.createBitmap(outW, outH, tileConfig).apply {
+                    eraseColor(PLACEHOLDER_COLOR)
+                }
+            }
+        }
         // Reuse the live session when nothing that shapes decoding changed:
         // a fresh Session per onDataSetChanged threw away the whole RAM
         // cache and invalidated every host-loaded view, so any re-push of
@@ -672,7 +694,7 @@ private class LivingFramesFactory(
         // A miss or the host's loading template gets the neutral tile, never
         // frame zero: the template is created once and reused for the life of
         // the widget, so a first frame here would flash back on every loop.
-        views.setImageViewBitmap(R.id.living_frame_item, bitmap ?: placeholder)
+        views.setImageViewBitmap(R.id.living_frame_item, bitmap ?: loadingTile)
         // The bitmap is square; the launcher measures the rounded outline in
         // its own pixels, so the radius is exact at every widget size.
         LivingFramesCorners.apply(views, R.id.living_frame_item, cornerDp)
@@ -682,9 +704,10 @@ private class LivingFramesFactory(
     override fun getCount(): Int = session?.steps?.size ?: 0
 
     /**
-     * Neutral, not the last frame: the host fixes this template at metadata
-     * load time. Returning [last] there would keep showing that one frame on
-     * every later miss, which reads as a jump back to the start of the loop.
+     * Neutral session-sized tile, not the last frame: the host fixes this
+     * template at metadata load time. Returning [last] there would keep
+     * showing that one frame on every later miss, which reads as a jump
+     * back to the start of the loop.
      */
     override fun getLoadingView(): RemoteViews = frameViews(null)
 
@@ -711,6 +734,7 @@ private class LivingFramesFactory(
         session = null
         old?.release()
         last = null
+        loadingTile = placeholder
         cornerDp = 0
     }
 
