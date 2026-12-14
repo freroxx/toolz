@@ -21,6 +21,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
 import android.os.IBinder
+import android.os.RemoteException
 import com.frerox.toolz.ICommandCallback
 import com.frerox.toolz.IUserService
 import com.frerox.toolz.util.shizuku.ShizukuUserService
@@ -204,6 +205,9 @@ class ShizukuShellExecutor @Inject constructor(
         try {
             service.runCommandWithCallback(command, callback)
         } catch (e: Exception) {
+            if (e is RemoteException && userService === service) {
+                userService = null
+            }
             trySend(ShellOutput.Error("Remote error: ${e.message}"))
             close()
         }
@@ -292,6 +296,24 @@ class ShizukuShellExecutor @Inject constructor(
             }
             try {
                 service.runCommandWithCallback(command, callback)
+            } catch (e: RemoteException) {
+                // Binder died mid-command. Report failure instead of crashing callers;
+                // never retry here, the command may have partially run server-side.
+                if (userService === service) {
+                    userService = null
+                }
+                if (continuation.isActive) {
+                    val capturedStderr = stderr.toString().trim()
+                    continuation.resume(
+                        ShellCommandResult(
+                            command = command,
+                            exitCode = -1,
+                            stdout = stdout.toString().trim(),
+                            stderr = "Shizuku service connection lost (${e.javaClass.simpleName})" +
+                                if (capturedStderr.isBlank()) "" else "\n$capturedStderr",
+                        )
+                    )
+                }
             } catch (e: Exception) {
                 if (continuation.isActive) {
                     continuation.resumeWithException(e)
