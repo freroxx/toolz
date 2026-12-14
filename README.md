@@ -340,6 +340,7 @@ Toolz is an independent project, made substantially better by early adopters and
 | **Demo** (`demouser1991`)      | Suggested the liquid glass option to Toolz UI/UX                                                        | [Discord Profile](https://discord.com/users/1230816910468452454) |
 | **PrncDENZ'_254KE** (`prncdenz_254ke`)  | Helped diagnose & fix an app crash (AI Assistant missing Ktor HttpTimeout dependency)                     | [Discord Profile](https://discord.com/users/971114628883046471) |
 | **MinosPrime** (`tkodrift`)             | Major bug reports and suggestions (OG member)                                                            | [Discord Profile](https://discord.com/users/747397160558919692) |
+| **Gigi_15** (`gigijpr0palestine_90200`) | Suggested adding the Italian language to Toolz (now available as Italiano)                               | [Discord Profile](https://discord.com/users/1387362642989154337) |
 
 *Report bugs with Developer Mode Fast Reports, open pull requests, or share ideas in the [Discord server](https://discord.gg/aAswRUerwh).*
 
