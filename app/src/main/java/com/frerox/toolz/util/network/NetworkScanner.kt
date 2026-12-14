@@ -42,6 +42,8 @@ class NetworkScanner @Inject constructor(
      * No permissions required. Returns ip → friendly label; failures yield empty map.
      */
     suspend fun mdnsDiscover(timeoutMs: Long = 4_000L): Map<String, String> = withContext(Dispatchers.IO) {
+        // Android 17 Local Network Protection: mDNS needs ACCESS_LOCAL_NETWORK.
+        if (!LocalNetworkAccess.isGranted(appContext)) return@withContext emptyMap()
         val types = listOf("_googlecast._tcp", "_airplay._tcp", "_ipp._tcp", "_hap._tcp", "_smb._tcp")
         val found = java.util.concurrent.ConcurrentHashMap<String, String>()
         try {
@@ -112,6 +114,8 @@ class NetworkScanner @Inject constructor(
     }
 
     fun scanSubnetDelta(gateway: String): Flow<NetworkDevice> = channelFlow {
+        // Android 17 Local Network Protection: subnet probes are LAN socket traffic.
+        if (!LocalNetworkAccess.isGranted(appContext)) return@channelFlow
         val subnet = gateway.substringBeforeLast(".", missingDelimiterValue = "")
         if (subnet.isEmpty() || !gateway.contains(".")) return@channelFlow
 
@@ -168,6 +172,10 @@ class NetworkScanner @Inject constructor(
         ip: String,
         ports: List<Int> = listOf(22, 53, 80, 123, 139, 443, 445, 8080, 8443, 9000)
     ): List<ScannedPort> = withContext(Dispatchers.IO) {
+        // Internet targets stay scannable without the permission; LAN targets do not.
+        if (LocalNetworkAccess.isLanAddress(ip) && !LocalNetworkAccess.isGranted(appContext)) {
+            return@withContext emptyList()
+        }
         coroutineScope {
             ports.map { port ->
                 async(Dispatchers.IO) {
@@ -219,6 +227,7 @@ class NetworkScanner @Inject constructor(
     /** P9 WoL: send magic packet to [mac] via UDP 9. Returns true if sent (not guaranteed delivery). */
     suspend fun wakeOnLan(mac: String, broadcastIp: String = "255.255.255.255", port: Int = 9): Boolean =
         withContext(Dispatchers.IO) {
+            if (!LocalNetworkAccess.isGranted(appContext)) return@withContext false
             val clean = mac.filter { it.isLetterOrDigit() }
             if (clean.length != 12) return@withContext false
             try {

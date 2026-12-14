@@ -182,7 +182,14 @@ fun NetworkSuiteScreen(
     }
 
     val permissions = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (Build.VERSION.SDK_INT >= 37) {
+            // Android 17: Wi-Fi scan results still need NEARBY_WIFI_DEVICES, and
+            // LAN device scans additionally need ACCESS_LOCAL_NETWORK (same group).
+            listOf(
+                Manifest.permission.NEARBY_WIFI_DEVICES,
+                com.frerox.toolz.util.network.LocalNetworkAccess.PERMISSION
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Manifest declares NEARBY_WIFI_DEVICES with neverForLocation — location not required on T+ (Android 13+).
             listOf(Manifest.permission.NEARBY_WIFI_DEVICES)
         } else {
@@ -193,7 +200,12 @@ fun NetworkSuiteScreen(
         }
     }
     val permissionState = rememberMultiplePermissionsState(permissions)
-    val hasWifiPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    val hasWifiPermission = if (Build.VERSION.SDK_INT >= 37) {
+        // Both Nearby-devices permissions are required before LAN features run.
+        val byName = permissionState.permissions.associateBy { it.permission }
+        byName[Manifest.permission.NEARBY_WIFI_DEVICES]?.status?.isGranted == true &&
+            byName[com.frerox.toolz.util.network.LocalNetworkAccess.PERMISSION]?.status?.isGranted == true
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         permissionState.permissions.any {
             it.permission == Manifest.permission.NEARBY_WIFI_DEVICES && it.status.isGranted
         }
@@ -626,7 +638,11 @@ private fun PermissionOnboardingDialog(
         title = { Text("Allow Wi-Fi scanning?", fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
         text = {
             Text(
-                "To find nearby networks and check signal, allow Nearby Wi-Fi devices (or Location on older Android).\n\nYour location is never collected — only network names are read. You can grant now or later from settings.",
+                if (Build.VERSION.SDK_INT >= 37) {
+                    "To find nearby networks, check signal, and scan devices on your LAN, allow Nearby Wi-Fi devices and Local network access.\n\nYour location is never collected. Only the network you are connected to is read."
+                } else {
+                    "To find nearby networks and check signal, allow Nearby Wi-Fi devices (or Location on older Android).\n\nYour location is never collected — only network names are read. You can grant now or later from settings."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
