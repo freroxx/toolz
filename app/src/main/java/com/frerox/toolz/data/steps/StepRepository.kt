@@ -74,6 +74,10 @@ class StepRepository @Inject constructor(
     fun getStepsInRangeAsc(startDate: String, endDate: String): Flow<List<StepEntry>> =
         stepDao.getStepsInRangeAsc(startDate, endDate)
 
+    /** One-shot ascending range read for background sync (Health Connect). */
+    suspend fun stepsInRangeAscOneShot(startDate: String, endDate: String): List<StepEntry> =
+        stepDao.getStepsInRangeAsc(startDate, endDate).first()
+
     suspend fun getStatsForLastNDays(days: Int): StepStats {
         val end = LocalDate.now()
         val start = end.minusDays((days - 1).toLong())

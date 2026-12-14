@@ -518,6 +518,8 @@ class SettingsRepository @Inject constructor(
 
     // Step Counter Toggle
     private val STEP_COUNTER_ENABLED = booleanPreferencesKey("step_counter_enabled")
+    private val HEALTH_CONNECT_SYNC_ENABLED = booleanPreferencesKey("health_connect_sync_enabled")
+    private val HEALTH_CONNECT_LAST_SYNCED_DAY = stringPreferencesKey("health_connect_last_synced_day")
     private val STEP_HISTORY_RETENTION = stringPreferencesKey("step_history_retention")
     private val AI_FITNESS_AGENT_ENABLED = booleanPreferencesKey("ai_fitness_agent_enabled")
     private val AI_FITNESS_AGENT_PROVIDER = stringPreferencesKey("ai_fitness_agent_provider")
@@ -1200,6 +1202,8 @@ class SettingsRepository @Inject constructor(
     val adaptiveTextFonts: Flow<Boolean> = dataStore.data.map { it[ADAPTIVE_TEXT_FONTS] ?: true }
 
     val stepCounterEnabled: Flow<Boolean> = dataStore.data.map { it[STEP_COUNTER_ENABLED] ?: false }
+    val healthConnectSyncEnabled: Flow<Boolean> = dataStore.data.map { it[HEALTH_CONNECT_SYNC_ENABLED] ?: false }
+    val healthConnectLastSyncedDay: Flow<String?> = dataStore.data.map { it[HEALTH_CONNECT_LAST_SYNCED_DAY] }
     val stepHistoryRetention: Flow<String> = dataStore.data.map { it[STEP_HISTORY_RETENTION] ?: "Forever" }
     val aiFitnessAgentEnabled: Flow<Boolean> = dataStore.data.map { it[AI_FITNESS_AGENT_ENABLED] ?: false }
     val aiFitnessAgentProvider: Flow<String> = dataStore.data.map { it[AI_FITNESS_AGENT_PROVIDER] ?: "Gemini" }
@@ -1983,6 +1987,8 @@ class SettingsRepository @Inject constructor(
     }
 
     suspend fun setStepCounterEnabled(enabled: Boolean) { dataStore.edit { it[STEP_COUNTER_ENABLED] = enabled } }
+    suspend fun setHealthConnectSyncEnabled(enabled: Boolean) { dataStore.edit { it[HEALTH_CONNECT_SYNC_ENABLED] = enabled } }
+    suspend fun setHealthConnectLastSyncedDay(day: String) { dataStore.edit { it[HEALTH_CONNECT_LAST_SYNCED_DAY] = day } }
     suspend fun setStepHistoryRetention(retention: String) { dataStore.edit { it[STEP_HISTORY_RETENTION] = retention } }
     suspend fun setAiFitnessAgentEnabled(enabled: Boolean) { dataStore.edit { it[AI_FITNESS_AGENT_ENABLED] = enabled } }
     suspend fun setAiFitnessAgentProvider(provider: String) { dataStore.edit { it[AI_FITNESS_AGENT_PROVIDER] = provider } }

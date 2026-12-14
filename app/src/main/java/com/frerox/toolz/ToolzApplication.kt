@@ -118,6 +118,7 @@ class ToolzApplication : Application(), Configuration.Provider {
         }
         scheduleWhisperLocalCleanup()
         scheduleWhisperDelivery()
+        scheduleHealthConnectSync()
         // Idempotent: the hub also calls start(), so notifications survive a
         // screen teardown without ever double-subscribing the inbox channel.
         whisperNotificationMonitor.start()
@@ -306,6 +307,19 @@ class ToolzApplication : Application(), Configuration.Provider {
             "PurgeShotDetect",
             ExistingPeriodicWorkPolicy.UPDATE,
             detect,
+        )
+    }
+
+    private fun scheduleHealthConnectSync() {
+        // Daily completed-days sync; the worker itself no-ops unless the user
+        // enabled Health Connect sync in Step Counter settings.
+        val request = PeriodicWorkRequestBuilder<com.frerox.toolz.worker.HealthConnectSyncWorker>(24, TimeUnit.HOURS)
+            .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(false).build())
+            .build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "HealthConnectStepsSync",
+            ExistingPeriodicWorkPolicy.UPDATE,
+            request,
         )
     }
 

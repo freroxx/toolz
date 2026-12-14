@@ -80,6 +80,8 @@ data class StepState(
     val stepNotifications: Boolean = true,
     val stepSensitivity: Int = 50,
     val stepEngineMode: String = "STRICT",
+    val healthConnectSyncEnabled: Boolean = false,
+    val healthConnectAvailable: Boolean = false,
     val streak: Int = 0,
     val activeDaysCount: Int = 0,
     val rawHistoryForRange: List<StepEntry> = emptyList(),
@@ -97,7 +99,11 @@ class StepCounterViewModel @Inject constructor(
     private val offlineManager: OfflineManager,
     private val aiDao: com.frerox.toolz.data.ai.AiDao,
     private val gate: com.frerox.toolz.data.developer.SpoofGate,
+    private val healthConnectSyncer: com.frerox.toolz.data.steps.HealthConnectStepSyncer,
 ) : ViewModel() {
+
+    /** Computed once: Health Connect availability does not change at runtime. */
+    private val healthConnectAvailableState = MutableStateFlow(healthConnectSyncer.isAvailable())
 
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val stepSensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
@@ -219,7 +225,9 @@ class StepCounterViewModel @Inject constructor(
         _streak,
         _rawHistoryForRange,
         _debugLogs,
-        _motionStatus
+        _motionStatus,
+        settingsRepository.healthConnectSyncEnabled,
+        healthConnectAvailableState
     ) { args ->
         val currentSteps = args[0] as? Int ?: 0
         val goal = args[1] as? Int ?: 10000
@@ -270,6 +278,8 @@ class StepCounterViewModel @Inject constructor(
         val activeDaysCount = rawHistory.count { it.steps >= 250 }
         val debugLogs = args[27] as? List<String> ?: emptyList()
         val motionStatus = args[28] as? String ?: "IDLE"
+        val healthSync = args[29] as? Boolean ?: false
+        val healthAvailable = args[30] as? Boolean ?: false
 
         StepState(
             steps = currentSteps,
@@ -306,6 +316,8 @@ class StepCounterViewModel @Inject constructor(
             stepNotifications = stepNotif,
             stepSensitivity = sensitivity,
             stepEngineMode = engineMode,
+            healthConnectSyncEnabled = healthSync,
+            healthConnectAvailable = healthAvailable,
             streak = streak,
             activeDaysCount = activeDaysCount,
             rawHistoryForRange = rawHistory,
@@ -714,6 +726,18 @@ RULES:
 
     fun toggleNotifications(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setStepNotifications(enabled) }
+    }
+
+    /** Called by the screen only after Health Connect permission was granted. */
+    fun enableHealthSync() {
+        viewModelScope.launch {
+            settingsRepository.setHealthConnectSyncEnabled(true)
+            runCatching { healthConnectSyncer.syncCompletedDays() }
+        }
+    }
+
+    fun disableHealthSync() {
+        viewModelScope.launch { settingsRepository.setHealthConnectSyncEnabled(false) }
     }
 
     fun updateStepSensitivity(sensitivity: Int) {

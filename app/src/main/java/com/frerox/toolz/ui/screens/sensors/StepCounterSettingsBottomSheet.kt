@@ -83,7 +83,10 @@ fun StepCounterSettingsBottomSheet(
     stepSensitivity: Int,
     onStepSensitivityChange: (Int) -> Unit,
     stepEngineMode: String,
-    onStepEngineModeChange: (String) -> Unit
+    onStepEngineModeChange: (String) -> Unit,
+    healthConnectSyncEnabled: Boolean = false,
+    onHealthConnectSyncEnabledChange: (Boolean) -> Unit = {},
+    healthConnectAvailable: Boolean = false
 ) {
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val isStrict = stepEngineMode == "STRICT"
@@ -344,6 +347,28 @@ fun StepCounterSettingsBottomSheet(
                             Text("Daily progress & goal alerts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                         }
                         ExpressiveSwitch(checked = notificationsEnabled, onCheckedChange = onNotificationsEnabledChange)
+                    }
+
+                    // Health Connect sync (opt-in, completed days only)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Sync to Health Connect", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (healthConnectAvailable) "Shares finished days with other health apps. Toolz never writes a day that is still in progress."
+                                else "Health Connect is not available on this device",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        }
+                        ExpressiveSwitch(
+                            checked = healthConnectSyncEnabled,
+                            onCheckedChange = onHealthConnectSyncEnabledChange,
+                            enabled = healthConnectAvailable
+                        )
                     }
                 }
             }

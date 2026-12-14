@@ -56,6 +56,10 @@ import kotlinx.coroutines.delay
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.frerox.toolz.data.steps.StepEntry
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.StepsRecord
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import com.frerox.toolz.ui.components.*
@@ -114,6 +118,18 @@ fun StepCounterScreen(
     val locationGranted = locationPermissionState.status.isGranted
     val needsLocation = state.stepEngineMode == "STRICT" || state.useGps
 
+    // Health Connect permission: launched only when the user turns sync on.
+    // Denial leaves the setting off (the switch reflects persisted state).
+    val healthPermissionLauncher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract()
+    ) { granted ->
+        val needed = setOf(
+            HealthPermission.getReadPermission(StepsRecord::class),
+            HealthPermission.getWritePermission(StepsRecord::class)
+        )
+        if (granted.containsAll(needed)) viewModel.enableHealthSync()
+    }
+
     if (showSettings) {
         StepCounterSettingsBottomSheet(
             onDismissRequest = { showSettings = false },
@@ -155,6 +171,20 @@ fun StepCounterScreen(
                 // STRICT requires GPS — auto-enable so the engine gets fixes.
                 // Permission itself is prompted via the banner below.
                 if (it == "STRICT" && !state.useGps) viewModel.toggleUseGps(true)
+            },
+            healthConnectSyncEnabled = state.healthConnectSyncEnabled,
+            healthConnectAvailable = state.healthConnectAvailable,
+            onHealthConnectSyncEnabledChange = { enabled ->
+                if (!enabled) {
+                    viewModel.disableHealthSync()
+                } else if (state.healthConnectAvailable) {
+                    healthPermissionLauncher.launch(
+                        setOf(
+                            HealthPermission.getReadPermission(StepsRecord::class),
+                            HealthPermission.getWritePermission(StepsRecord::class)
+                        )
+                    )
+                }
             }
         )
     }
@@ -290,9 +320,12 @@ fun StepCounterScreen(
         ) {
             when {
                 !state.isEnabledInSettings -> {
-                    DisabledInSettingsView { 
+                    DisabledInSettingsView(
+                        state = state,
+                        onOpenHealthSettings = { showSettings = true }
+                    ) {
                         vibrationManager?.vibrateClick()
-                        viewModel.toggleStepCounter(true) 
+                        viewModel.toggleStepCounter(true)
                     }
                 }
                 !hasActivityPermission -> {
@@ -302,7 +335,7 @@ fun StepCounterScreen(
                     }
                 }
                 !state.isSensorPresent -> {
-                    NoSensorView()
+                    NoSensorView(state = state, onOpenHealthSettings = { showSettings = true })
                 }
                 else -> {
                     StepContentLayout(
@@ -312,7 +345,8 @@ fun StepCounterScreen(
                         onNavigateToTrends = onNavigateToTrends,
                         needsLocation = needsLocation,
                         locationGranted = locationGranted,
-                        onRequestLocation = { locationPermissionState.launchPermissionRequest() }
+                        onRequestLocation = { locationPermissionState.launchPermissionRequest() },
+                        onOpenHealthSettings = { showSettings = true }
                     )
                 }
             }
@@ -659,7 +693,8 @@ private fun StepContentLayout(
     onNavigateToTrends: () -> Unit,
     needsLocation: Boolean = false,
     locationGranted: Boolean = true,
-    onRequestLocation: () -> Unit = {}
+    onRequestLocation: () -> Unit = {},
+    onOpenHealthSettings: () -> Unit = {}
 ) {
     val performanceMode = LocalPerformanceMode.current
     val selectedChartEntry by viewModel.selectedChartEntry.collectAsStateWithLifecycle()
@@ -695,6 +730,12 @@ private fun StepContentLayout(
                 StaggeredEntrance(index = 1) {
                     AiFitnessAgentPill(state, onChat = onShowChat)
                 }
+            }
+        }
+
+        item {
+            StaggeredEntrance(index = 2) {
+                HealthConnectStatusCard(state = state, onClick = onOpenHealthSettings)
             }
         }
 
@@ -743,6 +784,75 @@ private fun StepContentLayout(
         
         item {
             Spacer(Modifier.height(120.dp))
+        }
+    }
+}
+
+@Composable
+private fun HealthConnectStatusCard(state: StepState, onClick: () -> Unit) {
+    val vibrationManager = LocalVibrationManager.current
+    val statusText = when {
+        !state.healthConnectAvailable -> "Not available on this device"
+        state.healthConnectSyncEnabled -> "On"
+        else -> "Off"
+    }
+    val subtitleText = when {
+        !state.healthConnectAvailable -> "Health Connect is not available here, so steps cannot be shared."
+        state.healthConnectSyncEnabled -> "Finished days sync to Health Connect. Tap to manage."
+        else -> "Share finished days with other health apps. Tap to turn on."
+    }
+    ExpressiveCard(
+        onClick = {
+            vibrationManager?.vibrateClick()
+            onClick()
+        },
+        modifier = Modifier.fillMaxWidth(),
+        shape = SmallExpressiveShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        elevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(40.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.MonitorHeart,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "Health Connect",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Black,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    subtitleText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+            }
+            Text(
+                statusText,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = if (state.healthConnectSyncEnabled && state.healthConnectAvailable) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.outline
+                }
+            )
         }
     }
 }
@@ -1276,8 +1386,16 @@ private fun ActivityStatCard(
 }
 
 @Composable
-private fun DisabledInSettingsView(onEnable: () -> Unit) {
-    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+private fun DisabledInSettingsView(
+    state: StepState,
+    onOpenHealthSettings: () -> Unit,
+    onEnable: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         ExpressiveCard(
             onClick = {},
             enabled = false,
@@ -1318,6 +1436,8 @@ private fun DisabledInSettingsView(onEnable: () -> Unit) {
                 }
             }
         }
+        Spacer(modifier = Modifier.height(16.dp))
+        HealthConnectStatusCard(state = state, onClick = onOpenHealthSettings)
     }
 }
 
@@ -1341,7 +1461,7 @@ private fun PermissionDeniedView(onGrant: () -> Unit) {
 }
 
 @Composable
-private fun NoSensorView() {
+private fun NoSensorView(state: StepState, onOpenHealthSettings: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize().padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(Icons.Rounded.SentimentVeryDissatisfied, null, modifier = Modifier.size(100.dp).alpha(0.15f), tint = MaterialTheme.colorScheme.error)
         Spacer(modifier = Modifier.height(40.dp))
@@ -1353,5 +1473,7 @@ private fun NoSensorView() {
             modifier = Modifier.padding(top = 16.dp),
             style = MaterialTheme.typography.bodyLarge
         )
+        Spacer(modifier = Modifier.height(24.dp))
+        HealthConnectStatusCard(state = state, onClick = onOpenHealthSettings)
     }
 }
