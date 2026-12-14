@@ -24,6 +24,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.frerox.toolz.data.livingframes.LivingFramesRepository
@@ -105,6 +106,28 @@ class LivingFramesRenderWorker @AssistedInject constructor(
 
         fun enqueue(context: Context, appWidgetId: Int, delayMs: Long = 0L) {
             enqueue(context, intArrayOf(appWidgetId), delayMs)
+        }
+
+        /**
+         * True while a render for this widget is queued or running. The
+         * watchdog uses this so it never REPLACE-cancels the very render
+         * it is waiting to see land: `info == null` is also the state of
+         * a widget whose first render is still decoding, and cancelling
+         * it restarts the decode and prolongs the placeholder.
+         * Unknown on any lookup failure (safe direction: allow enqueue).
+         */
+        fun isEnqueuedOrRunning(context: Context, appWidgetId: Int): Boolean = try {
+            val infos = WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWork("$UNIQUE_PREFIX$appWidgetId")
+                .get(5, java.util.concurrent.TimeUnit.SECONDS)
+            infos.any {
+                it.state == WorkInfo.State.ENQUEUED ||
+                    it.state == WorkInfo.State.RUNNING ||
+                    it.state == WorkInfo.State.BLOCKED
+            }
+        } catch (e: Exception) {
+            if (e is InterruptedException) Thread.currentThread().interrupt()
+            false
         }
 
         fun cancel(context: Context, appWidgetId: Int) {

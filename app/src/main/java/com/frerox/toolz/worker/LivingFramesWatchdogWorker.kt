@@ -92,8 +92,11 @@ class LivingFramesWatchdogWorker @AssistedInject constructor(
                             val frame = repo.get(binding)
                             if (frame == null) {
                                 // Binding points at a missing set; refresh
-                                // tombstones it.
-                                LivingFramesRenderWorker.enqueue(ctx, id)
+                                // tombstones it. Skipped while a render is
+                                // already in flight for this widget.
+                                if (!LivingFramesRenderWorker.isEnqueuedOrRunning(ctx, id)) {
+                                    LivingFramesRenderWorker.enqueue(ctx, id)
+                                }
                             } else {
                                 val info = LivingFramesWidgetHelper.readInfo(ctx, id)
                                 val moved = if (frame.isSlideshow) {
@@ -110,7 +113,11 @@ class LivingFramesWatchdogWorker @AssistedInject constructor(
                                     info.slideshowPos >= 0 &&
                                     info.slideshowPos !=
                                         LivingFramesSlideshow.currentPosition(ctx, id)
-                                if (moved ||
+                                // Never REPLACE-cancel a render that is
+                                // already queued or running (info == null is
+                                // also its mid-decode state): the next
+                                // watchdog pass re-checks whatever remains.
+                                if ((moved ||
                                     info == null ||
                                     // Bound widgets that failed to render get one
                                     // healing attempt per watchdog pass; unbound
@@ -119,7 +126,8 @@ class LivingFramesWatchdogWorker @AssistedInject constructor(
                                     info.renderVersion < LivingFramesWidgetHelper.RENDER_VERSION ||
                                     settingsMismatch ||
                                     pausedMismatch ||
-                                    posMismatch
+                                    posMismatch) &&
+                                    !LivingFramesRenderWorker.isEnqueuedOrRunning(ctx, id)
                                 ) {
                                     LivingFramesRenderWorker.enqueue(ctx, id)
                                 }
