@@ -17,91 +17,167 @@
 
 package com.frerox.toolz.ui.screens.math
 
-import androidx.compose.ui.res.stringResource
-import com.frerox.toolz.R
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.Cable
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ElectricBolt
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LocalGasStation
+import androidx.compose.material.icons.rounded.MonitorWeight
+import androidx.compose.material.icons.rounded.Opacity
+import androidx.compose.material.icons.rounded.Paid
+import androidx.compose.material.icons.rounded.Power
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Scale
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SdCard
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.TireRepair
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.ChangeHistory
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
-import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.frerox.toolz.R
+import com.frerox.toolz.ui.components.ExpressiveCard
+import com.frerox.toolz.ui.components.ExpressiveSearchField
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
+import com.frerox.toolz.ui.components.StaggeredEntrance
+import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.fadingEdges
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.delay
-import kotlin.math.abs
 
 /**
- * M3 Expressive redesign v2 of the unit converter.
+ * Unit converter, rebuilt around the job: type a number, see every unit.
  *
- * Signature element: the **Dial** — a circular conversion gauge that sits at the waist of the
- * ribbon in place of a plain swap button. The dial's filled arc communicates the *scale* of the
- * current conversion (a huge multiplier like Byte -> Bit fills the ring; a near-1:1 conversion
- * like Meter -> Yard barely fills it), so the shape itself becomes a piece of information, not
- * just a control. Tapping the dial still swaps units, with the arc animating to its new value
- * and the whole ring doing a spring-driven flip.
+ * The value field comes first in the hero card and takes focus on entry, so
+ * the first thing on screen is the thing you type into. The result field is
+ * editable too, conversion runs both ways. Below the card, every unit in the
+ * category shows its converted value at once, and tapping a row makes that
+ * unit the result. Category chips always show their label, and unit pickers
+ * are searchable lists with an explicit pin button.
  *
- * Secondary additions:
- *  - A quick-scrub slider under the input field for fast scanning through values.
- *  - A star/favorite affordance for units (separate from the existing long-press pin), shown as
- *    a small starred row above the category chips for one-tap access to favorite conversions.
- *  - A compact/expanded density toggle in the top bar so the tool works well both for a single
- *    quick lookup and for leaving on screen while cooking/building/traveling.
+ * Reading this as: utility tool screen for quick conversion, in the Toolz
+ * Material 3 Expressive language, dial ENERGY 2 / RHYTHM 2 / MOTION 2.
+ * Cards come from ui/components, so the liquid glass setting applies to the
+ * hero card in full and to dense rows as a compact tile.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UnitConverterScreen(
     viewModel: UnitConverterViewModel,
     onBack: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
-    val units = state.availableUnits
     val haptics = rememberToolzHapticFeedback()
     val clipboard = LocalClipboardManager.current
-    var compact by rememberSaveable { mutableStateOf(false) }
+    val isFavorite = viewModel.isCurrentFavorite()
 
     Scaffold(
         topBar = {
             ExpressiveTopAppBar(
                 title = stringResource(R.string.st_UnitConverterScreen_f1a2),
-                subtitle = if (compact) stringResource(R.string.st_UnitConverterScreen_3d5b) else stringResource(R.string.st_UnitConverterScreen_9e2c),
+                subtitle = stringResource(R.string.st_UnitConverterScreen_9e2c),
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -110,23 +186,31 @@ fun UnitConverterScreen(
                             .clip(RoundedCornerShape(16.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.st_UnitConverterScreen_1a2b))
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.st_UnitConverterScreen_1a2b)
+                        )
                     }
                 },
                 actions = {
                     IconButton(
                         onClick = {
-                            compact = !compact
-                            haptics.tick()
+                            haptics.longClick()
+                            viewModel.toggleFavorite()
                         },
                         modifier = Modifier
-                            .padding(end = 4.dp)
+                            .padding(end = 8.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     ) {
                         Icon(
-                            imageVector = if (compact) Icons.Rounded.UnfoldMore else Icons.Rounded.UnfoldLess,
-                            contentDescription = if (compact) stringResource(R.string.st_UnitConverterScreen_7c4d) else stringResource(R.string.st_UnitConverterScreen_5f6e)
+                            imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                            contentDescription = stringResource(
+                                if (isFavorite) R.string.st_UnitConverterScreen_1b2c
+                                else R.string.st_UnitConverterScreen_3c4d
+                            ),
+                            tint = if (isFavorite) MaterialTheme.colorScheme.tertiary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
@@ -148,73 +232,78 @@ fun UnitConverterScreen(
                     .fillMaxSize()
                     .fadingEdges(top = 24.dp, bottom = 24.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                CategoryChipRow(
-                    selected = state.type,
-                    onSelect = {
-                        haptics.tick()
-                        viewModel.onTypeChange(it)
-                    }
-                )
+                StaggeredEntrance(index = 0) {
+                    CategoryChipRow(
+                        selected = state.type,
+                        onSelect = { type ->
+                            haptics.tick()
+                            viewModel.onTypeChange(type)
+                        }
+                    )
+                }
 
-                Spacer(Modifier.height(24.dp))
-
-                DialRibbon(
-                    state = state,
-                    units = units,
-                    compact = compact,
-                    onInputChange = viewModel::onInputValueChange,
-                    onFromUnitChange = viewModel::onFromUnitChange,
-                    onToUnitChange = viewModel::onToUnitChange,
-                    onSwap = {
-                        haptics.longClick()
-                        viewModel.swapUnits()
-                    },
-                    onTogglePin = { unit -> viewModel.togglePinned(state.type, unit) },
-                    isFavorite = viewModel.isCurrentFavorite(),
-                    onToggleFavorite = {
-                        haptics.longClick()
-                        viewModel.toggleFavorite()
-                    }
-                )
-
-                if (!compact) {
-                    Spacer(Modifier.height(14.dp))
-                    FormulaHintRow(state = state)
-
-                    Spacer(Modifier.height(18.dp))
-                    ResultCopyBar(
+                StaggeredEntrance(index = 1) {
+                    ConverterCard(
                         state = state,
-                        onCopy = {
-                            clipboard.setText(AnnotatedString("${state.inputValue} ${state.fromUnit} = ${state.outputValue} ${state.toUnit}"))
+                        onInputChange = viewModel::onInputValueChange,
+                        onOutputChange = viewModel::onOutputValueChange,
+                        onFromUnitChange = viewModel::onFromUnitChange,
+                        onToUnitChange = viewModel::onToUnitChange,
+                        onSwap = {
+                            haptics.longClick()
+                            viewModel.swapUnits()
+                        },
+                        onNudge = { direction ->
+                            haptics.tick()
+                            viewModel.nudgeInput(direction)
+                        },
+                        onTogglePin = { unit -> viewModel.togglePinned(state.type, unit) },
+                        onCopyResult = {
+                            clipboard.setText(
+                                AnnotatedString(
+                                    "${state.inputValue} ${state.fromUnit} = ${state.outputValue} ${state.toUnit}"
+                                )
+                            )
                             haptics.tick()
                         }
                     )
-
-                    val favoritesForType = state.favorites[state.type].orEmpty()
-                    if (favoritesForType.isNotEmpty() || state.history.isNotEmpty()) {
-                        Spacer(Modifier.height(22.dp))
-                        ConversionShelf(
-                            favorites = favoritesForType,
-                            history = state.history,
-                            onSelect = { entry ->
-                                haptics.tick()
-                                viewModel.applyHistory(entry)
-                            }
-                        )
-                    }
-
-                    if (state.type == ConversionType.CURRENCY) {
-                        Spacer(Modifier.height(18.dp))
-                        NoticeBanner(
-                            text = stringResource(R.string.st_UnitConverterScreen_c3d4),
-                            icon = Icons.Rounded.Info
-                        )
-                    }
                 }
 
-                Spacer(Modifier.height(40.dp))
+                if (state.type == ConversionType.CURRENCY) {
+                    NoticeBanner(text = stringResource(R.string.st_UnitConverterScreen_c3d4))
+                }
+
+                StaggeredEntrance(index = 2) {
+                    AllUnitsSection(
+                        state = state,
+                        onSelect = { unit ->
+                            haptics.tick()
+                            viewModel.onToUnitChange(unit)
+                        },
+                        onCopy = { row ->
+                            row.value?.let { value ->
+                                clipboard.setText(AnnotatedString("${formatConversionValue(value)} ${row.name}"))
+                                haptics.tick()
+                            }
+                        }
+                    )
+                }
+
+                StaggeredEntrance(index = 3) {
+                    ConversionShelf(
+                        favorites = state.favorites[state.type].orEmpty(),
+                        history = state.history,
+                        onSelect = { entry ->
+                            haptics.tick()
+                            viewModel.applyHistory(entry)
+                        }
+                    )
+                }
+
+                Spacer(Modifier.height(24.dp))
                 Spacer(Modifier.navigationBarsPadding())
             }
         }
@@ -222,508 +311,392 @@ fun UnitConverterScreen(
 }
 
 // ---------------------------------------------------------------------------------------
-// Category picker: shape-morphing chips (rounded -> squircle on selection), horizontal scroll.
+// Category chips: label always visible, selected chip scrolls into view.
 // ---------------------------------------------------------------------------------------
 
 @Composable
-private fun CategoryChipRow(
-    selected: ConversionType,
-    onSelect: (ConversionType) -> Unit
-) {
+private fun CategoryChipRow(selected: ConversionType, onSelect: (ConversionType) -> Unit) {
+    val listState = rememberLazyListState()
+    val types = ConversionType.entries
+    LaunchedEffect(selected) {
+        val index = types.indexOf(selected)
+        if (index >= 0) listState.animateScrollToItem(index)
+    }
     LazyRow(
+        state = listState,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(horizontal = 4.dp)
     ) {
-        items(ConversionType.entries) { type ->
-            CategoryChip(
-                type = type,
-                isSelected = type == selected,
-                onClick = { onSelect(type) }
-            )
+        items(types, key = { it.name }) { type ->
+            CategoryChip(type = type, isSelected = type == selected, onClick = { onSelect(type) })
         }
     }
 }
 
 @Composable
-private fun CategoryChip(
-    type: ConversionType,
-    isSelected: Boolean,
-    onClick: () -> Unit
-) {
-    val corner by animateDpAsState(
-        targetValue = if (isSelected) 18.dp else 26.dp,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "chipCorner"
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1f else 0.94f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-        label = "chipScale"
-    )
+private fun CategoryChip(type: ConversionType, isSelected: Boolean, onClick: () -> Unit) {
     val containerColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.surfaceContainerHigh,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "chipColor"
     )
-    val contentColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        label = "chipContentColor"
-    )
-
-    Surface(
+    ExpressiveCard(
         onClick = onClick,
-        modifier = Modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .height(50.dp),
-        shape = RoundedCornerShape(corner),
-        color = containerColor,
-        contentColor = contentColor,
-        border = if (!isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)) else null
+        modifier = Modifier.height(52.dp),
+        shape = RoundedCornerShape(18.dp),
+        containerColor = containerColor,
+        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        border = if (isSelected) null
+        else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+        compactGlass = true
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(getIconForType(type), contentDescription = null, modifier = Modifier.size(19.dp))
-            AnimatedVisibility(
-                visible = isSelected,
-                enter = expandHorizontally(spring(stiffness = Spring.StiffnessMedium)) + fadeIn(),
-                exit = shrinkHorizontally(spring(stiffness = Spring.StiffnessMedium)) + fadeOut()
-            ) {
-                Text(
-                    text = type.displayName(),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = categoryName(type),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
 
 // ---------------------------------------------------------------------------------------
-// The Dial Ribbon: signature element. One continuous surface with input on top, output on
-// bottom, and a circular gauge at the waist that both swaps units and visualizes scale.
+// Hero card: value first, swap in the middle, editable result below.
 // ---------------------------------------------------------------------------------------
 
+private enum class PickerSide { FROM, TO }
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DialRibbon(
+private fun ConverterCard(
     state: UnitConverterState,
-    units: List<String>,
-    compact: Boolean,
     onInputChange: (String) -> Unit,
+    onOutputChange: (String) -> Unit,
     onFromUnitChange: (String) -> Unit,
     onToUnitChange: (String) -> Unit,
     onSwap: () -> Unit,
+    onNudge: (Int) -> Unit,
     onTogglePin: (String) -> Unit,
-    isFavorite: Boolean,
-    onToggleFavorite: () -> Unit
+    onCopyResult: () -> Unit
 ) {
-    Surface(
+    val haptics = rememberToolzHapticFeedback()
+    val focusManager = LocalFocusManager.current
+    val valueFocus = remember { FocusRequester() }
+    var pickerSide by rememberSaveable { mutableStateOf<PickerSide?>(null) }
+    var flipped by rememberSaveable { mutableStateOf(false) }
+    val swapRotation by animateFloatAsState(
+        targetValue = if (flipped) 180f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        label = "swapRotation"
+    )
+
+    LaunchedEffect(Unit) { valueFocus.requestFocus() }
+
+    val fromDef = UnitCatalog.unit(state.type, state.fromUnit)
+    val toDef = UnitCatalog.unit(state.type, state.toUnit)
+    val pinned = state.pinnedUnits[state.type].orEmpty()
+
+    ExpressiveCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+        elevation = 0.dp
     ) {
         Column(
-            modifier = Modifier.padding(
-                horizontal = 22.dp,
-                vertical = if (compact) 18.dp else 26.dp
-            )
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (!compact) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    FavoriteStar(isFavorite = isFavorite, onClick = onToggleFavorite)
-                }
-                Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.st_UnitConverterScreen_2b8a),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.weight(1f))
+                UnitSelectorButton(
+                    name = state.fromUnit,
+                    symbol = fromDef?.symbol.orEmpty(),
+                    onClick = { pickerSide = PickerSide.FROM }
+                )
             }
 
-            RibbonField(
-                label = stringResource(R.string.st_UnitConverterScreen_2b8a),
-                isInput = true,
-                value = state.inputValue,
-                unit = state.fromUnit,
-                units = units,
-                compact = compact,
-                onValueChange = onInputChange,
-                onUnitChange = onFromUnitChange,
-                onTogglePin = onTogglePin,
-                pinnedUnits = state.pinnedUnits[state.type].orEmpty().toSet()
-            )
-
-            if (!compact) {
-                Spacer(Modifier.height(10.dp))
-                ScrubSlider(value = state.inputValue, onValueChange = onInputChange)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                StepButton(
+                    icon = Icons.Rounded.Remove,
+                    contentDescription = stringResource(R.string.st_UnitConverter_DecreaseValue),
+                    onClick = { onNudge(-1) }
+                )
+                OutlinedTextField(
+                    value = state.inputValue,
+                    onValueChange = onInputChange,
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(valueFocus),
+                    label = { Text(stringResource(R.string.st_UnitConverter_Value)) },
+                    placeholder = { Text("0") },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                    trailingIcon = if (state.inputValue.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { onInputChange("") }) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.st_UnitConverter_ClearValue),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    } else null,
+                    isError = state.hasInputError,
+                    supportingText = {
+                        Text(
+                            text = when {
+                                state.hasInputError -> stringResource(R.string.st_UnitConverter_InvalidValue)
+                                state.inputValue.isEmpty() -> stringResource(R.string.st_UnitConverter_EnterValueHint)
+                                else -> stringResource(R.string.st_UnitConverter_EditEitherSide)
+                            }
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(20.dp),
+                    textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = if (state.hasInputError) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    )
+                )
+                StepButton(
+                    icon = Icons.Rounded.Add,
+                    contentDescription = stringResource(R.string.st_UnitConverter_IncreaseValue),
+                    onClick = { onNudge(1) }
+                )
             }
 
             Box(
-                modifier = Modifier.fillMaxWidth().padding(vertical = if (compact) 4.dp else 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
-                ConversionDial(
-                    sweepFraction = state.dialSweep,
-                    compact = compact,
-                    onClick = onSwap
-                )
-            }
-
-            RibbonField(
-                label = stringResource(R.string.st_UnitConverterScreen_4d9c),
-                isInput = false,
-                value = state.outputValue,
-                unit = state.toUnit,
-                units = units,
-                compact = compact,
-                onValueChange = {},
-                onUnitChange = onToUnitChange,
-                onTogglePin = onTogglePin,
-                pinnedUnits = state.pinnedUnits[state.type].orEmpty().toSet()
-            )
-        }
-    }
-}
-
-/**
- * The dial: a circular gauge whose filled arc length encodes how large the effective
- * multiplier from -> to is on a log scale (clamped). Doubles as the swap button — tapping it
- * flips fromUnit/toUnit and the arc animates from its old sweep to its new one, plus a 180°
- * flip of the whole dial so the direction of the swap reads visually, not just numerically.
- */
-@Composable
-private fun ConversionDial(
-    sweepFraction: Float,
-    compact: Boolean,
-    onClick: () -> Unit
-) {
-    val size = if (compact) 48.dp else 60.dp
-
-    var flipped by remember { mutableStateOf(false) }
-    val rotation by animateFloatAsState(
-        targetValue = if (flipped) 180f else 0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-        label = "dialRotation"
-    )
-    val animatedSweep by animateFloatAsState(
-        targetValue = sweepFraction,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow),
-        label = "dialSweep"
-    )
-
-    val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-    val arcColor = MaterialTheme.colorScheme.primary
-    val containerColor = MaterialTheme.colorScheme.primaryContainer
-    val iconColor = MaterialTheme.colorScheme.onPrimaryContainer
-
-    Surface(
-        onClick = {
-            flipped = !flipped
-            onClick()
-        },
-        modifier = Modifier.size(size),
-        shape = CircleShape,
-        color = containerColor,
-        shadowElevation = 3.dp
-    ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(5.dp)
-                    .graphicsLayer { rotationZ = rotation }
-            ) {
-                val stroke = 4.dp.toPx()
-                drawArc(
-                    color = trackColor,
-                    startAngle = -90f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke, cap = StrokeCap.Round)
-                )
-                drawArc(
-                    color = arcColor,
-                    startAngle = -90f,
-                    sweepAngle = 360f * animatedSweep,
-                    useCenter = false,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke, cap = StrokeCap.Round)
-                )
-            }
-            Icon(
-                imageVector = Icons.Rounded.SwapVert,
-                contentDescription = stringResource(R.string.st_UnitConverterScreen_6a1b),
-                tint = iconColor,
-                modifier = Modifier
-                    .size(if (compact) 20.dp else 24.dp)
-                    .graphicsLayer { rotationZ = rotation }
-            )
-        }
-    }
-}
-
-/**
- * Small star toggle for marking the current from/to pair as a favorite. Separate from the
- * existing long-press-to-pin-a-unit gesture: pinning affects where a unit sits in its picker
- * list, while favoriting bookmarks a specific from -> to pair for instant recall later.
- */
-@Composable
-private fun FavoriteStar(isFavorite: Boolean, onClick: () -> Unit) {
-    val scale by animateFloatAsState(
-        targetValue = if (isFavorite) 1.15f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioHighBouncy, stiffness = Spring.StiffnessMedium),
-        label = "favoriteScale"
-    )
-    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
-        Icon(
-            imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-            contentDescription = if (isFavorite) stringResource(R.string.st_UnitConverterScreen_1b2c) else stringResource(R.string.st_UnitConverterScreen_3c4d),
-            tint = if (isFavorite) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp).graphicsLayer { scaleX = scale; scaleY = scale }
-        )
-    }
-}
-
-/**
- * Horizontal drag strip beneath the input field for fast scrubbing through values without
- * the keyboard. Center is neutral; dragging right/left nudges the numeric value up/down with
- * velocity proportional to drag distance from center, springing back to center on release.
- */
-@Composable
-private fun ScrubSlider(value: String, onValueChange: (String) -> Unit) {
-    var dragOffsetPx by remember { mutableStateOf(0f) }
-    val animatedOffset by animateFloatAsState(
-        targetValue = dragOffsetPx,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "scrubOffset"
-    )
-    val haptics = rememberToolzHapticFeedback()
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(20.dp)
-            .pointerInput(Unit) {
-                var accumulated = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { accumulated = 0f },
-                    onDragEnd = { dragOffsetPx = 0f },
-                    onDragCancel = { dragOffsetPx = 0f }
-                ) { change, delta ->
-                    change.consume()
-                    accumulated += delta
-                    dragOffsetPx = accumulated.coerceIn(-120f, 120f)
-                    val current = value.toDoubleOrNull() ?: 0.0
-                    val step = if (abs(current) < 10) 0.1 else if (abs(current) < 1000) 1.0 else current * 0.01
-                    val direction = if (delta > 0) 1 else -1
-                    if (abs(delta) > 2f) {
-                        val next = (current + direction * step).let {
-                            if (it < 0) 0.0 else it
-                        }
-                        val formatted = if (next % 1.0 == 0.0) next.toLong().toString()
-                        else String.format("%.3f", next).trimEnd('0').trimEnd('.')
-                        onValueChange(formatted)
-                        haptics.tick()
-                    }
-                }
-            }
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val midY = size.height / 2
-            val trackWidth = size.width * 0.9f
-            val startX = (size.width - trackWidth) / 2
-            drawLine(
-                color = Color.Gray.copy(alpha = 0.25f),
-                start = Offset(startX, midY),
-                end = Offset(startX + trackWidth, midY),
-                strokeWidth = 3.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-            val handleX = (size.width / 2) + animatedOffset
-            drawCircle(
-                color = Color.Gray.copy(alpha = 0.55f),
-                radius = 5.dp.toPx(),
-                center = Offset(handleX.coerceIn(startX, startX + trackWidth), midY)
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun RibbonField(
-    label: String,
-    isInput: Boolean,
-    value: String,
-    unit: String,
-    units: List<String>,
-    compact: Boolean,
-    onValueChange: (String) -> Unit,
-    onUnitChange: (String) -> Unit,
-    onTogglePin: (String) -> Unit,
-    pinnedUnits: Set<String> = emptySet()
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (!compact) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(8.dp))
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (isInput) {
-                TextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    textStyle = (if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall)
-                        .copy(fontWeight = FontWeight.Bold),
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                ToolzExpressiveButton(
+                    onClick = {
+                        flipped = !flipped
+                        onSwap()
+                    },
                     shape = RoundedCornerShape(18.dp),
-                    colors = TextFieldDefaults.colors(
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent
-                    ),
-                    singleLine = true
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = if (compact) 48.dp else 64.dp),
-                    contentAlignment = Alignment.CenterStart
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
                 ) {
-                    AnimatedContent(
-                        targetState = value,
-                        transitionSpec = {
-                            (slideInVertically { it / 2 } + fadeIn()) togetherWith
-                                (slideOutVertically { -it / 2 } + fadeOut())
-                        },
-                        label = "outputValue"
-                    ) { animatedValue ->
-                        Text(
-                            text = animatedValue,
-                            style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Icon(
+                        Icons.Rounded.SwapVert,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .graphicsLayer { rotationZ = swapRotation }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(R.string.st_UnitConverterScreen_6a1b),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
-            UnitSelector(unit, units, compact, onUnitChange, onTogglePin, pinnedUnits)
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.st_UnitConverterScreen_4d9c),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.weight(1f))
+                UnitSelectorButton(
+                    name = state.toUnit,
+                    symbol = toDef?.symbol.orEmpty(),
+                    onClick = { pickerSide = PickerSide.TO }
+                )
+            }
+
+            ResultField(state = state, onOutputChange = onOutputChange, onCopyResult = onCopyResult)
+        }
+    }
+
+    when (pickerSide) {
+        PickerSide.FROM -> UnitPickerSheet(
+            type = state.type,
+            selectedUnit = state.fromUnit,
+            pinnedUnits = pinned,
+            onDismiss = { pickerSide = null },
+            onUnitChange = { unit ->
+                haptics.tick()
+                onFromUnitChange(unit)
+                pickerSide = null
+            },
+            onTogglePin = onTogglePin
+        )
+        PickerSide.TO -> UnitPickerSheet(
+            type = state.type,
+            selectedUnit = state.toUnit,
+            pinnedUnits = pinned,
+            onDismiss = { pickerSide = null },
+            onUnitChange = { unit ->
+                haptics.tick()
+                onToUnitChange(unit)
+                pickerSide = null
+            },
+            onTogglePin = onTogglePin
+        )
+        null -> Unit
+    }
+}
+
+@Composable
+private fun StepButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.size(52.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(22.dp))
         }
     }
 }
 
-/**
- * Unit picker trigger: a compact pill that, on tap, raises a full M3 Expressive modal bottom
- * sheet containing a scrollable grid of unit tiles (replacing the old horizontal wheel/dropdown).
- * Pinned units get their own row up top; tapping a tile selects it with a spring pop, long-press
- * still toggles the pin. The trigger pill itself does a small squash/stretch on open/close so it
- * reads as the thing that "opens into" the sheet, not an unrelated control.
- */
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun UnitSelector(
-    selectedUnit: String,
-    units: List<String>,
-    compact: Boolean,
-    onUnitChange: (String) -> Unit,
-    onTogglePin: (String) -> Unit,
-    pinnedUnits: Set<String> = emptySet()
-) {
-    var sheetOpen by rememberSaveable { mutableStateOf(false) }
-    val haptics = rememberToolzHapticFeedback()
-    val height = if (compact) 48.dp else 64.dp
-
-    val pillScale by animateFloatAsState(
-        targetValue = if (sheetOpen) 0.95f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "unitPillScale"
-    )
-
+private fun UnitSelectorButton(name: String, symbol: String, onClick: () -> Unit) {
     Surface(
-        onClick = {
-            haptics.tick()
-            sheetOpen = true
-        },
+        onClick = onClick,
         modifier = Modifier
-            .height(height)
-            .widthIn(min = 104.dp)
-            .graphicsLayer { scaleX = pillScale; scaleY = pillScale },
+            .widthIn(min = 132.dp, max = 210.dp)
+            .height(52.dp),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                selectedUnit,
+                text = if (symbol.isEmpty()) name else "$name ($symbol)",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f, fill = false)
             )
-            Icon(
-                Icons.Rounded.UnfoldMore,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(19.dp)
-            )
+            Icon(Icons.Rounded.ExpandMore, contentDescription = null, modifier = Modifier.size(19.dp))
         }
-    }
-
-    if (sheetOpen) {
-        UnitPickerSheet(
-            selectedUnit = selectedUnit,
-            units = units,
-            pinnedUnits = pinnedUnits,
-            onDismiss = { sheetOpen = false },
-            onUnitChange = {
-                onUnitChange(it)
-                sheetOpen = false
-            },
-            onTogglePin = onTogglePin
-        )
     }
 }
 
-/**
- * The grid itself. Pinned units (if any) render first in their own labeled section so frequent
- * conversions stay one tap away; everything else follows in a 3-column adaptive grid. Each tile
- * is a self-contained toggle: selected state gets a filled primary tile with a spring pop and a
- * check mark, unselected tiles are quiet outlined surfaces. Long-press pins/unpins.
- */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun ResultField(
+    state: UnitConverterState,
+    onOutputChange: (String) -> Unit,
+    onCopyResult: () -> Unit
+) {
+    val focusManager = LocalFocusManager.current
+    var justCopied by remember { mutableStateOf(false) }
+    LaunchedEffect(justCopied) {
+        if (justCopied) {
+            delay(1600)
+            justCopied = false
+        }
+    }
+    OutlinedTextField(
+        value = state.outputValue,
+        onValueChange = onOutputChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.st_UnitConverter_Result)) },
+        placeholder = { Text("--") },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Decimal,
+            imeAction = ImeAction.Done
+        ),
+        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+        trailingIcon = {
+            IconButton(
+                onClick = {
+                    onCopyResult()
+                    justCopied = true
+                },
+                enabled = state.outputValue.isNotEmpty()
+            ) {
+                Crossfade(targetState = justCopied, label = "copyIcon") { copied ->
+                    Icon(
+                        imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                        contentDescription = stringResource(R.string.st_UnitConverterScreen_5d6e),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        },
+        supportingText = if (state.formulaHint.isNotBlank()) {
+            { Text(state.formulaHint) }
+        } else null,
+        singleLine = true,
+        shape = RoundedCornerShape(20.dp),
+        textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = Color.Transparent,
+            focusedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            unfocusedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            focusedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            unfocusedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            focusedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            unfocusedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+            focusedTrailingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            unfocusedTrailingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            disabledTrailingIconColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.4f)
+        )
+    )
+}
+
+// ---------------------------------------------------------------------------------------
+// Unit picker: searchable list, pinned section, explicit pin button on every row.
+// ---------------------------------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun UnitPickerSheet(
+    type: ConversionType,
     selectedUnit: String,
-    units: List<String>,
     pinnedUnits: Set<String>,
     onDismiss: () -> Unit,
     onUnitChange: (String) -> Unit,
     onTogglePin: (String) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    val pinned = units.filter { it in pinnedUnits }
-    val rest = units.filterNot { it in pinnedUnits }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var query by rememberSaveable { mutableStateOf("") }
+    val all = UnitCatalog.units(type)
+    val searching = query.isNotBlank()
+    val results = if (searching) UnitCatalog.search(type, query) else all
+    val pinnedDefs = if (searching) emptyList() else all.filter { it.name in pinnedUnits }
+    val restDefs = if (searching) results else all.filterNot { it.name in pinnedUnits }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -735,34 +708,61 @@ private fun UnitPickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                stringResource(R.string.st_UnitConverterScreen_e5f6),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                stringResource(R.string.st_UnitConverterScreen_g7h8),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(16.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    stringResource(R.string.st_UnitConverterScreen_e5f6),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = categoryName(type),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.heightIn(max = 420.dp)
+            ExpressiveSearchField(
+                query = query,
+                onQueryChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(R.string.st_UnitConverter_SearchUnits)) },
+                leadingIcon = {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.st_UnitConverter_ClearSearch),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                } else null
+            )
+
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
             ) {
-                if (pinned.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                if (pinnedDefs.isNotEmpty()) {
+                    item(key = "pinned-header") {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(bottom = 2.dp)
+                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                         ) {
                             Icon(
                                 Icons.Rounded.PushPin,
@@ -778,196 +778,149 @@ private fun UnitPickerSheet(
                             )
                         }
                     }
-                    items(pinned, key = { "pinned-$it" }) { unit ->
-                        UnitTile(
-                            unit = unit,
-                            isSelected = unit == selectedUnit,
+                    items(pinnedDefs, key = { "pinned-${it.name}" }) { def ->
+                        PickerUnitRow(
+                            def = def,
+                            isSelected = def.name == selectedUnit,
                             isPinned = true,
-                            onClick = { onUnitChange(unit) },
-                            onLongClick = { onTogglePin(unit) }
+                            onClick = { onUnitChange(def.name) },
+                            onTogglePin = { onTogglePin(def.name) }
                         )
                     }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Spacer(Modifier.height(6.dp))
-                    }
                 }
-                items(rest, key = { it }) { unit ->
-                    UnitTile(
-                        unit = unit,
-                        isSelected = unit == selectedUnit,
-                        isPinned = false,
-                        onClick = { onUnitChange(unit) },
-                        onLongClick = { onTogglePin(unit) }
-                    )
+                if (results.isEmpty()) {
+                    item(key = "empty") {
+                        Text(
+                            text = stringResource(R.string.st_UnitConverter_NoUnitsMatch),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 24.dp)
+                        )
+                    }
+                } else {
+                    items(restDefs, key = { it.name }) { def ->
+                        PickerUnitRow(
+                            def = def,
+                            isSelected = def.name == selectedUnit,
+                            isPinned = def.name in pinnedUnits,
+                            onClick = { onUnitChange(def.name) },
+                            onTogglePin = { onTogglePin(def.name) }
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun UnitTile(
-    unit: String,
+private fun PickerUnitRow(
+    def: ConverterUnitDef,
     isSelected: Boolean,
     isPinned: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onTogglePin: () -> Unit
 ) {
-    val haptics = rememberToolzHapticFeedback()
-    val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1.03f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "unitTileScale"
-    )
     val containerColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-        label = "unitTileColor"
+        targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceContainerHigh,
+        label = "pickerRowColor"
     )
-    val contentColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        label = "unitTileContentColor"
-    )
-    val corner by animateDpAsState(
-        targetValue = if (isSelected) 20.dp else 16.dp,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "unitTileCorner"
-    )
-    val interactionSource = remember { MutableInteractionSource() }
-
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(1.4f)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-                onLongClick = {
-                    haptics.longClick()
-                    onLongClick()
-                }
-            ),
-        shape = RoundedCornerShape(corner),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
         color = containerColor,
-        border = if (!isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)) else null
+        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+        else MaterialTheme.colorScheme.onSurface
     ) {
-        Box(modifier = Modifier.fillMaxSize().padding(10.dp)) {
-            if (isPinned && !isSelected) {
-                Icon(
-                    Icons.Rounded.PushPin,
-                    contentDescription = null,
-                    modifier = Modifier.size(12.dp).align(Alignment.TopEnd),
-                    tint = MaterialTheme.colorScheme.tertiary
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = def.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = def.symbol,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
             }
             if (isSelected) {
                 Icon(
                     Icons.Rounded.Check,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp).align(Alignment.TopEnd),
-                    tint = MaterialTheme.colorScheme.onPrimary
+                    modifier = Modifier.size(20.dp)
                 )
             }
-            Text(
-                text = unit,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = contentColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.BottomStart)
-            )
+            IconButton(onClick = onTogglePin) {
+                Icon(
+                    Icons.Rounded.PushPin,
+                    contentDescription = stringResource(
+                        if (isPinned) R.string.st_UnitConverter_UnpinUnit
+                        else R.string.st_UnitConverter_PinUnit
+                    ),
+                    modifier = Modifier.size(19.dp),
+                    tint = if (isPinned) MaterialTheme.colorScheme.tertiary
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                )
+            }
         }
     }
 }
 
 // ---------------------------------------------------------------------------------------
-// Formula hint: small, quiet line showing the active multiplier/formula.
+// Every unit in the category with its converted value. Tap to make it the result.
 // ---------------------------------------------------------------------------------------
 
 @Composable
-private fun FormulaHintRow(state: UnitConverterState) {
-    AnimatedVisibility(
-        visible = state.formulaHint.isNotBlank(),
-        enter = fadeIn(),
-        exit = fadeOut()
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.Rounded.Functions,
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.width(6.dp))
+private fun AllUnitsSection(
+    state: UnitConverterState,
+    onSelect: (String) -> Unit,
+    onCopy: (ConvertedUnit) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = state.formulaHint,
+                text = stringResource(R.string.st_UnitConverter_AllUnits, categoryName(state.type)),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = stringResource(R.string.st_UnitConverter_AllUnitsSubtitle),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-    }
-}
 
-// ---------------------------------------------------------------------------------------
-// Result summary with copy action.
-// ---------------------------------------------------------------------------------------
-
-@Composable
-private fun ResultCopyBar(state: UnitConverterState, onCopy: () -> Unit) {
-    var justCopied by remember { mutableStateOf(false) }
-    LaunchedEffect(justCopied) {
-        if (justCopied) {
-            delay(1600)
-            justCopied = false
-        }
-    }
-
-    AnimatedVisibility(
-        visible = state.inputValue.isNotEmpty(),
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut()
-    ) {
-        Surface(
+        ExpressiveCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.primaryContainer
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+            elevation = 0.dp
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "${state.inputValue} ${state.fromUnit} = ${state.outputValue} ${state.toUnit}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                state.allResults.forEachIndexed { index, row ->
+                    AllUnitRow(
+                        row = row,
+                        isSelected = row.name == state.toUnit,
+                        onClick = { onSelect(row.name) },
+                        onCopy = { onCopy(row) }
                     )
-                    if (state.isApproximate) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = stringResource(R.string.st_UnitConverterScreen_7e8f),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
-                        )
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                IconButton(onClick = { onCopy(); justCopied = true }) {
-                    Crossfade(targetState = justCopied, label = "copyIcon") { copied ->
-                        Icon(
-                            imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                            contentDescription = stringResource(R.string.st_UnitConverterScreen_5d6e),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    if (index < state.allResults.lastIndex) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp)
                         )
                     }
                 }
@@ -976,12 +929,77 @@ private fun ResultCopyBar(state: UnitConverterState, onCopy: () -> Unit) {
     }
 }
 
+@Composable
+private fun AllUnitRow(
+    row: ConvertedUnit,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onCopy: () -> Unit
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        label = "allUnitRowColor"
+    )
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = containerColor
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = row.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = row.symbol,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = row.value?.let { formatConversionValue(it) } ?: "--",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (isSelected) {
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+            IconButton(onClick = onCopy, enabled = row.value != null) {
+                Icon(
+                    Icons.Rounded.ContentCopy,
+                    contentDescription = stringResource(R.string.st_UnitConverterScreen_5d6e),
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------------------
-// Conversion shelf: unifies Favorites + Recent behind one M3 Expressive segmented switcher
-// instead of two separately-styled rows. A pill-shaped SingleChoiceSegmentedButtonRow flips
-// between the two lists with a crossfade + slide; each entry is a proper elevated card with
-// clear from/to hierarchy (not a flat text chip), and favorites get a small filled star badge
-// so the two states stay visually distinguishable even after the switch.
+// Favorites and recent shelf, with honest empty states.
 // ---------------------------------------------------------------------------------------
 
 private enum class ShelfTab { FAVORITES, RECENT }
@@ -993,93 +1011,83 @@ private fun ConversionShelf(
     history: List<ConversionHistoryEntry>,
     onSelect: (ConversionHistoryEntry) -> Unit
 ) {
-    val hasFavorites = favorites.isNotEmpty()
-    val hasHistory = history.isNotEmpty()
-    var tab by remember(hasFavorites, hasHistory) {
-        mutableStateOf(if (hasFavorites) ShelfTab.FAVORITES else ShelfTab.RECENT)
-    }
+    var tab by rememberSaveable { mutableStateOf(ShelfTab.FAVORITES) }
 
-    Surface(
+    ExpressiveCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)),
+        elevation = 0.dp
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            if (hasFavorites && hasHistory) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = tab == ShelfTab.FAVORITES,
-                        onClick = { tab = ShelfTab.FAVORITES },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        icon = {},
-                        label = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Text(stringResource(R.string.st_UnitConverterScreen_9f0a), fontWeight = FontWeight.SemiBold)
-                            }
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = tab == ShelfTab.FAVORITES,
+                    onClick = { tab = ShelfTab.FAVORITES },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    icon = {},
+                    label = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Text(stringResource(R.string.st_UnitConverterScreen_9f0a), fontWeight = FontWeight.SemiBold)
                         }
-                    )
-                    SegmentedButton(
-                        selected = tab == ShelfTab.RECENT,
-                        onClick = { tab = ShelfTab.RECENT },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        icon = {},
-                        label = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Text(stringResource(R.string.st_UnitConverterScreen_a1b2), fontWeight = FontWeight.SemiBold)
-                            }
+                    }
+                )
+                SegmentedButton(
+                    selected = tab == ShelfTab.RECENT,
+                    onClick = { tab = ShelfTab.RECENT },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    icon = {},
+                    label = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Text(stringResource(R.string.st_UnitConverterScreen_a1b2), fontWeight = FontWeight.SemiBold)
                         }
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-            } else {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(start = 4.dp, bottom = 10.dp)
-                ) {
-                    Icon(
-                        imageVector = if (hasFavorites) Icons.Rounded.Star else Icons.Rounded.History,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = if (hasFavorites) stringResource(R.string.st_UnitConverterScreen_9f0a) else stringResource(R.string.st_UnitConverterScreen_a1b2),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                    }
+                )
             }
+            Spacer(Modifier.height(14.dp))
 
             AnimatedContent(
                 targetState = tab,
                 transitionSpec = {
-                    (fadeIn(spring(stiffness = Spring.StiffnessMedium)) + slideInHorizontally(spring(stiffness = Spring.StiffnessMedium)) { it / 6 }) togetherWith
-                        (fadeOut(spring(stiffness = Spring.StiffnessMedium)) + slideOutHorizontally(spring(stiffness = Spring.StiffnessMedium)) { -it / 6 })
+                    (fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
+                        slideInHorizontally(spring(stiffness = Spring.StiffnessMedium)) { it / 6 }) togetherWith
+                        (fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+                            slideOutHorizontally(spring(stiffness = Spring.StiffnessMedium)) { -it / 6 })
                 },
                 label = "shelfTab"
             ) { selectedTab ->
                 val entries = if (selectedTab == ShelfTab.FAVORITES) favorites else history
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(vertical = 2.dp)
-                ) {
-                    items(entries, key = { "${selectedTab}-${it.fromUnit}-${it.toUnit}" }) { entry ->
-                        ShelfEntryCard(
-                            entry = entry,
-                            isFavorite = selectedTab == ShelfTab.FAVORITES,
-                            onClick = { onSelect(entry) }
-                        )
+                if (entries.isEmpty()) {
+                    Text(
+                        text = stringResource(
+                            if (selectedTab == ShelfTab.FAVORITES) R.string.st_UnitConverter_NoFavoritesYet
+                            else R.string.st_UnitConverter_NoRecentYet
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+                    )
+                } else {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(vertical = 2.dp)
+                    ) {
+                        items(entries, key = { "${selectedTab}-${it.type}-${it.fromUnit}-${it.toUnit}" }) { entry ->
+                            ShelfEntryCard(
+                                entry = entry,
+                                isFavorite = selectedTab == ShelfTab.FAVORITES,
+                                onClick = { onSelect(entry) }
+                            )
+                        }
                     }
                 }
             }
@@ -1088,36 +1096,17 @@ private fun ConversionShelf(
 }
 
 @Composable
-private fun ShelfEntryCard(
-    entry: ConversionHistoryEntry,
-    isFavorite: Boolean,
-    onClick: () -> Unit
-) {
-    var pressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
-        label = "shelfCardScale"
-    )
-
-    Surface(
-        onClick = {
-            pressed = true
-            onClick()
-        },
-        modifier = Modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .widthIn(min = 132.dp),
+private fun ShelfEntryCard(entry: ConversionHistoryEntry, isFavorite: Boolean, onClick: () -> Unit) {
+    ExpressiveCard(
+        onClick = onClick,
+        modifier = Modifier.widthIn(min = 132.dp),
         shape = RoundedCornerShape(18.dp),
-        color = if (isFavorite) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = if (!isFavorite) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)) else null
+        containerColor = if (isFavorite) MaterialTheme.colorScheme.tertiaryContainer
+        else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (isFavorite) MaterialTheme.colorScheme.onTertiaryContainer
+        else MaterialTheme.colorScheme.onSurface,
+        compactGlass = true
     ) {
-        LaunchedEffect(pressed) {
-            if (pressed) {
-                delay(120)
-                pressed = false
-            }
-        }
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1130,47 +1119,33 @@ private fun ShelfEntryCard(
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = if (isFavorite) MaterialTheme.colorScheme.onTertiaryContainer
-                    else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (isFavorite) {
                     Icon(
                         Icons.Rounded.Star,
                         contentDescription = null,
-                        modifier = Modifier.size(12.dp).padding(start = 6.dp),
-                        tint = MaterialTheme.colorScheme.onTertiaryContainer
+                        modifier = Modifier.size(12.dp).padding(start = 6.dp)
                     )
                 }
             }
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(
-                    Icons.Rounded.ArrowDownward,
-                    contentDescription = null,
-                    modifier = Modifier.size(12.dp),
-                    tint = if (isFavorite) MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f)
-                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                )
+                Icon(Icons.Rounded.ArrowDownward, contentDescription = null, modifier = Modifier.size(12.dp))
                 Text(
                     entry.toUnit,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = if (isFavorite) MaterialTheme.colorScheme.onTertiaryContainer
-                    else MaterialTheme.colorScheme.onSurface
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
     }
 }
 
-// ---------------------------------------------------------------------------------------
-// Generic quiet notice banner (used for the currency disclaimer).
-// ---------------------------------------------------------------------------------------
-
 @Composable
-private fun NoticeBanner(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+private fun NoticeBanner(text: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
@@ -1181,7 +1156,12 @@ private fun NoticeBanner(text: String, icon: androidx.compose.ui.graphics.vector
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Icon(
+                Icons.Rounded.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodySmall,
@@ -1191,23 +1171,58 @@ private fun NoticeBanner(text: String, icon: androidx.compose.ui.graphics.vector
     }
 }
 
-private fun ConversionType.displayName(): String =
-    name.lowercase().replaceFirstChar { it.uppercase() }.replace("_", " ")
+@Composable
+private fun categoryName(type: ConversionType): String =
+    stringResource(
+        when (type) {
+            ConversionType.LENGTH -> R.string.st_UnitConverter_Category_LENGTH
+            ConversionType.WEIGHT -> R.string.st_UnitConverter_Category_WEIGHT
+            ConversionType.TEMPERATURE -> R.string.st_UnitConverter_Category_TEMPERATURE
+            ConversionType.AREA -> R.string.st_UnitConverter_Category_AREA
+            ConversionType.VOLUME -> R.string.st_UnitConverter_Category_VOLUME
+            ConversionType.SPEED -> R.string.st_UnitConverter_Category_SPEED
+            ConversionType.TIME -> R.string.st_UnitConverter_Category_TIME
+            ConversionType.DIGITAL_STORAGE -> R.string.st_UnitConverter_Category_DIGITAL_STORAGE
+            ConversionType.ENERGY -> R.string.st_UnitConverter_Category_ENERGY
+            ConversionType.FORCE -> R.string.st_UnitConverter_Category_FORCE
+            ConversionType.PRESSURE -> R.string.st_UnitConverter_Category_PRESSURE
+            ConversionType.POWER -> R.string.st_UnitConverter_Category_POWER
+            ConversionType.CURRENCY -> R.string.st_UnitConverter_Category_CURRENCY
+            ConversionType.ANGLE -> R.string.st_UnitConverter_Category_ANGLE
+            ConversionType.FREQUENCY -> R.string.st_UnitConverter_Category_FREQUENCY
+            ConversionType.TORQUE -> R.string.st_UnitConverter_Category_TORQUE
+            ConversionType.DENSITY -> R.string.st_UnitConverter_Category_DENSITY
+            ConversionType.DATA_RATE -> R.string.st_UnitConverter_Category_DATA_RATE
+            ConversionType.FUEL_ECONOMY -> R.string.st_UnitConverter_Category_FUEL_ECONOMY
+            ConversionType.VOLTAGE -> R.string.st_UnitConverter_Category_VOLTAGE
+            ConversionType.ELECTRIC_CURRENT -> R.string.st_UnitConverter_Category_ELECTRIC_CURRENT
+            ConversionType.RESISTANCE -> R.string.st_UnitConverter_Category_RESISTANCE
+            ConversionType.ACCELERATION -> R.string.st_UnitConverter_Category_ACCELERATION
+        }
+    )
 
-private fun getIconForType(type: ConversionType): androidx.compose.ui.graphics.vector.ImageVector {
-    return when (type) {
-        ConversionType.LENGTH -> Icons.Rounded.Straighten
-        ConversionType.WEIGHT -> Icons.Rounded.MonitorWeight
-        ConversionType.TEMPERATURE -> Icons.Rounded.Thermostat
-        ConversionType.VOLUME -> Icons.Rounded.Opacity
-        ConversionType.AREA -> Icons.Rounded.Layers
-        ConversionType.SPEED -> Icons.Rounded.Speed
-        ConversionType.TIME -> Icons.Rounded.Schedule
-        ConversionType.DIGITAL_STORAGE -> Icons.Rounded.SdCard
-        ConversionType.ENERGY -> Icons.Rounded.Bolt
-        ConversionType.FORCE -> Icons.Rounded.FitnessCenter
-        ConversionType.PRESSURE -> Icons.Rounded.TireRepair
-        ConversionType.POWER -> Icons.Rounded.ElectricBolt
-        ConversionType.CURRENCY -> Icons.Rounded.Paid
-    }
+private fun getIconForType(type: ConversionType): ImageVector = when (type) {
+    ConversionType.LENGTH -> Icons.Rounded.Straighten
+    ConversionType.WEIGHT -> Icons.Rounded.MonitorWeight
+    ConversionType.TEMPERATURE -> Icons.Rounded.Thermostat
+    ConversionType.VOLUME -> Icons.Rounded.Opacity
+    ConversionType.AREA -> Icons.Rounded.Layers
+    ConversionType.SPEED -> Icons.Rounded.Speed
+    ConversionType.TIME -> Icons.Rounded.Schedule
+    ConversionType.DIGITAL_STORAGE -> Icons.Rounded.SdCard
+    ConversionType.ENERGY -> Icons.Rounded.FlashOn
+    ConversionType.FORCE -> Icons.Rounded.FitnessCenter
+    ConversionType.PRESSURE -> Icons.Rounded.TireRepair
+    ConversionType.POWER -> Icons.Rounded.ElectricBolt
+    ConversionType.CURRENCY -> Icons.Rounded.Paid
+    ConversionType.ANGLE -> Icons.Rounded.ChangeHistory
+    ConversionType.FREQUENCY -> Icons.Rounded.GraphicEq
+    ConversionType.TORQUE -> Icons.Rounded.RotateRight
+    ConversionType.DENSITY -> Icons.Rounded.Scale
+    ConversionType.DATA_RATE -> Icons.Rounded.Wifi
+    ConversionType.FUEL_ECONOMY -> Icons.Rounded.LocalGasStation
+    ConversionType.VOLTAGE -> Icons.Rounded.Power
+    ConversionType.ELECTRIC_CURRENT -> Icons.Rounded.Bolt
+    ConversionType.RESISTANCE -> Icons.Rounded.Cable
+    ConversionType.ACCELERATION -> Icons.Rounded.TrendingUp
 }
