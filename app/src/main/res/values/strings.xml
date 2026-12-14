@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">Toolz</string>
+    <string name="health_permissions_rationale_body">Toolz uses Health Connect only for step counting, and only when you turn on “Sync to Health Connect” in Step Counter settings. Sync is one-way and write-only: completed days are written as step totals so other health apps can see your Toolz step history. Toolz never writes partial days, never uploads step data anywhere, and stops syncing the moment you turn the setting off or revoke permission. Toolz step data stays in its on-device encrypted database either way. See PRIVACY.md in the Toolz repository for the full policy.</string>
     <string name="accessibility_description">Enables Focus Flow to monitor app usage and apply hard locks when limits are reached.</string>
     <string name="accessibility_purgeshot_description">Monitors system screenshot notifications to offer timed deletion, even when Toolz is in background. No content is read.</string>
     <string name="accessibility_cleaner_description">Optional. Only when you tap Auto-clear: opens each selected app\'s Storage settings and taps Clear cache. Never runs in background, never reads content.</string>
@@ -2179,6 +2180,46 @@
     <string name="st_UnitConverterScreen_e5f6">Choose a unit</string>
     <string name="st_UnitConverterScreen_g7h8">Tap to select · hold to pin to the top</string>
     <string name="st_UnitConverterScreen_i9j0">Pinned</string>
+    <string name="st_UnitConverter_Value">Value</string>
+    <string name="st_UnitConverter_Result">Result</string>
+    <string name="st_UnitConverter_EnterValueHint">Type a number to convert it into every unit below</string>
+    <string name="st_UnitConverter_ClearValue">Clear value</string>
+    <string name="st_UnitConverter_DecreaseValue">Decrease value</string>
+    <string name="st_UnitConverter_IncreaseValue">Increase value</string>
+    <string name="st_UnitConverter_EditEitherSide">Type in either field, the other one updates</string>
+    <string name="st_UnitConverter_SearchUnits">Search by name or symbol</string>
+    <string name="st_UnitConverter_ClearSearch">Clear search</string>
+    <string name="st_UnitConverter_PinUnit">Pin unit</string>
+    <string name="st_UnitConverter_UnpinUnit">Unpin unit</string>
+    <string name="st_UnitConverter_NoUnitsMatch">No units match your search</string>
+    <string name="st_UnitConverter_AllUnits">All %1$s units</string>
+    <string name="st_UnitConverter_AllUnitsSubtitle">Tap a unit to make it the result</string>
+    <string name="st_UnitConverter_NoFavoritesYet">No favorites yet. Tap the star to keep this conversion here.</string>
+    <string name="st_UnitConverter_NoRecentYet">No recent conversions yet. Conversions you make will show up here.</string>
+    <string name="st_UnitConverter_InvalidValue">Enter a valid number</string>
+    <string name="st_UnitConverter_Category_LENGTH">Length</string>
+    <string name="st_UnitConverter_Category_WEIGHT">Weight</string>
+    <string name="st_UnitConverter_Category_TEMPERATURE">Temperature</string>
+    <string name="st_UnitConverter_Category_AREA">Area</string>
+    <string name="st_UnitConverter_Category_VOLUME">Volume</string>
+    <string name="st_UnitConverter_Category_SPEED">Speed</string>
+    <string name="st_UnitConverter_Category_TIME">Time</string>
+    <string name="st_UnitConverter_Category_DIGITAL_STORAGE">Digital storage</string>
+    <string name="st_UnitConverter_Category_ENERGY">Energy</string>
+    <string name="st_UnitConverter_Category_FORCE">Force</string>
+    <string name="st_UnitConverter_Category_PRESSURE">Pressure</string>
+    <string name="st_UnitConverter_Category_POWER">Power</string>
+    <string name="st_UnitConverter_Category_CURRENCY">Currency</string>
+    <string name="st_UnitConverter_Category_ANGLE">Angle</string>
+    <string name="st_UnitConverter_Category_FREQUENCY">Frequency</string>
+    <string name="st_UnitConverter_Category_TORQUE">Torque</string>
+    <string name="st_UnitConverter_Category_DENSITY">Density</string>
+    <string name="st_UnitConverter_Category_DATA_RATE">Data rate</string>
+    <string name="st_UnitConverter_Category_FUEL_ECONOMY">Fuel economy</string>
+    <string name="st_UnitConverter_Category_VOLTAGE">Voltage</string>
+    <string name="st_UnitConverter_Category_ELECTRIC_CURRENT">Electric current</string>
+    <string name="st_UnitConverter_Category_RESISTANCE">Resistance</string>
+    <string name="st_UnitConverter_Category_ACCELERATION">Acceleration</string>
 
     <!-- NetworkPowerSuiteScreen -->
     <string name="st_NetworkPowerSuiteScreen_f1a2">NETWORK SUITE</string>
@@ -5014,6 +5055,8 @@
     <string name="st_Whisper_DailyUp_ErrDecode">Couldn\'t read that photo.</string>
     <string name="st_Whisper_DailyUp_ErrMetadata">That photo\'s data couldn\'t be cleared — choose a different one.</string>
     <string name="st_Whisper_DailyUp_ErrLocked">This Daily Up is locked — it can\'t be opened here.</string>
+    <string name="st_Whisper_DailyUp_ErrNoReachable">None of the selected friends\' secure sessions can receive this yet. Open a chat with them first, then try again.</string>
+    <string name="st_Whisper_DailyUp_PublishedSkipped">Daily Up shared · %1$d skipped — their secure session needs re-verifying</string>
     <string name="st_Whisper_DailyUp_ErrCorrupt">This Daily Up is damaged.</string>
     <string name="st_Whisper_DailyUp_ErrExpired">This Daily Up has expired.</string>
     <string name="st_Whisper_DailyUp_ErrUpload">Upload failed — check your connection and retry.</string>

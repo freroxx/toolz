@@ -4289,6 +4289,8 @@ La plupart des optimisations nécessitent Shizuku pour un accès shell privilég
     <string name="st_Whisper_DailyUp_ErrExpired">Ce Daily Up a expiré.</string>
     <string name="st_Whisper_DailyUp_ErrLoad">Impossible de charger ce Daily Up.</string>
     <string name="st_Whisper_DailyUp_ErrLocked">Ce Daily Up est verrouillé — impossible de l\'ouvrir ici.</string>
+    <string name="st_Whisper_DailyUp_ErrNoReachable">Aucun des amis sélectionnés ne peut encore recevoir ceci. Ouvrez d\'abord une discussion avec eux.</string>
+    <string name="st_Whisper_DailyUp_PublishedSkipped">Daily Up partagé · %1$d ignorés : leur session sécurisée doit être revérifiée</string>
     <string name="st_Whisper_DailyUp_ErrMetadata">Impossible d\'effacer les métadonnées de cette photo — choisissez-en une autre.</string>
     <string name="st_Whisper_DailyUp_ErrNotFriend">Seuls vos amis actuels peuvent recevoir un Daily Up.</string>
     <string name="st_Whisper_DailyUp_ErrQuota">Vous avez partagé vos 5 Daily Ups pour aujourd\'hui. Revenez demain.</string>

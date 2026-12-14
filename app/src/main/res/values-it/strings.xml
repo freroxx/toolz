@@ -4688,6 +4688,8 @@
     <string name="st_Whisper_DailyUp_ErrDecode">Non ho potuto leggere quella foto.</string>
     <string name="st_Whisper_DailyUp_ErrMetadata">I dati di quella foto non potrebbero essere cancellati - scegliere uno diverso.</string>
     <string name="st_Whisper_DailyUp_ErrLocked">Questo Daily Up è bloccato — non può essere aperto qui.</string>
+    <string name="st_Whisper_DailyUp_ErrNoReachable">Nessuno degli amici selezionati può ancora ricevere questo. Apri prima una chat con loro.</string>
+    <string name="st_Whisper_DailyUp_PublishedSkipped">Daily Up condiviso · %1$d saltati: la loro sessione sicura va riverificata</string>
     <string name="st_Whisper_DailyUp_ErrCorrupt">Questo Daily Up è danneggiato.</string>
     <string name="st_Whisper_DailyUp_ErrExpired">Questo Daily Up è scaduto.</string>
     <string name="st_Whisper_DailyUp_ErrUpload">Carica non riuscita — controllare la connessione e riprovare.</string>

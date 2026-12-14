@@ -4688,6 +4688,8 @@
     <string name="st_Whisper_DailyUp_ErrDecode">사진을 읽지 못했습니다.</string>
     <string name="st_Whisper_DailyUp_ErrMetadata">사진의 데이터가 명확하지 못했습니다 - 다른 것을 선택하십시오.</string>
     <string name="st_Whisper_DailyUp_ErrLocked">이 Daily Up은 잠겨 있습니다. 여기에 열 수 없습니다.</string>
+    <string name="st_Whisper_DailyUp_ErrNoReachable">선택한 친구들의 보안 세션 중 이 업을 받을 수 있는 세션이 없습니다. 먼저 채팅을 열어보세요.</string>
+    <string name="st_Whisper_DailyUp_PublishedSkipped">Daily Up 공유됨 · %1$d명 건너뜀 — 보안 세션 재확인이 필요합니다</string>
     <string name="st_Whisper_DailyUp_ErrCorrupt">이 일일이 손상됩니다.</string>
     <string name="st_Whisper_DailyUp_ErrExpired">이 일일이 만료되었습니다.</string>
     <string name="st_Whisper_DailyUp_ErrUpload">업로드 실패 — 연결과 재시동을 확인합니다.</string>

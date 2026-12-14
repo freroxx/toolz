@@ -4282,6 +4282,8 @@
     <string name="st_Whisper_DailyUp_ErrExpired">Este Daily Up expirou.</string>
     <string name="st_Whisper_DailyUp_ErrLoad">Não foi possível carregar este Daily Up.</string>
     <string name="st_Whisper_DailyUp_ErrLocked">Este Daily Up está bloqueado — não pode ser aberto aqui.</string>
+    <string name="st_Whisper_DailyUp_ErrNoReachable">Nenhum dos amigos selecionados pode receber isto ainda. Abra uma conversa com eles primeiro.</string>
+    <string name="st_Whisper_DailyUp_PublishedSkipped">Daily Up compartilhado · %1$d pulados: a sessão segura deles precisa ser reverificada</string>
     <string name="st_Whisper_DailyUp_ErrMetadata">Não foi possível limpar os metadados dessa foto — escolha outra.</string>
     <string name="st_Whisper_DailyUp_ErrNotFriend">Apenas amigos atuais podem receber um Daily Up.</string>
     <string name="st_Whisper_DailyUp_ErrQuota">Você já compartilhou seus 5 Daily Ups de hoje. Volte amanhã.</string>
