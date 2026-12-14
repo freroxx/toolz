@@ -22,6 +22,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import com.frerox.toolz.R
 
 object NotificationHelper {
@@ -348,7 +349,7 @@ object NotificationHelper {
         text: String?,
         progress: Int
     ): NotificationCompat.Builder {
-        return NotificationCompat.Builder(context, channelId)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(safeSmallIcon(context))
             .setColor(ACCENT_COLOR)
             .setContentTitle(title)
@@ -360,6 +361,31 @@ object NotificationHelper {
             .setProgress(100, progress.coerceIn(0, 100), progress == 0)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+        // User-initiated, in-progress downloads/conversions qualify for Live
+        // Update promotion on Android 16+; elsewhere this is a no-op extra.
+        return markLiveUpdate(context, builder, progress in 1..99)
+    }
+
+    /**
+     * Requests Live Update promotion (Android 16+) when [promote] is true and
+     * the user has not disabled promoted notifications for the app. Returns the
+     * builder for chaining. Never throws: on pre-36 or any failure the flag is
+     * simply not set and the notification posts as a standard one.
+     */
+    fun markLiveUpdate(
+        context: Context,
+        builder: NotificationCompat.Builder,
+        promote: Boolean
+    ): NotificationCompat.Builder {
+        if (!promote) return builder
+        return try {
+            if (NotificationManagerCompat.from(context).canPostPromotedNotifications()) {
+                builder.setRequestPromotedOngoing(true)
+            }
+            builder
+        } catch (_: Exception) {
+            builder
+        }
     }
 
     /** Terminal builder: clears the progress bar, alerts once, swipe-dismissable. */

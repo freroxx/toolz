@@ -279,6 +279,7 @@ class VoiceRecorderService : Service() {
             builder.setUsesChronometer(true)
             builder.setWhen(System.currentTimeMillis() - (_durationMillis.value))
             builder.setContentText("Recording in progress")
+            NotificationHelper.markLiveUpdate(this, builder, true)
         } else {
             builder.setContentText("Duration: ${formatDuration(_durationMillis.value)}")
         }

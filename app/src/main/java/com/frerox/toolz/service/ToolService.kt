@@ -2218,6 +2218,7 @@ class ToolService : Service() {
             builder.setShowWhen(true)
             builder.setWhen(System.currentTimeMillis() - _stopwatchTime.value)
             builder.setContentText("${formatStopwatchElapsed(_stopwatchTime.value)} elapsed")
+            NotificationHelper.markLiveUpdate(this, builder, true)
         } else {
             builder.setShowWhen(false)
             builder.setContentText("Paused: ${formatStopwatchElapsed(_stopwatchTime.value)}")
@@ -2284,6 +2285,7 @@ class ToolService : Service() {
             builder.setWhen(System.currentTimeMillis() + _timerRemaining.value)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) builder.setChronometerCountDown(true)
             builder.setContentText("${formatTime(_timerRemaining.value)} left")
+            NotificationHelper.markLiveUpdate(this, builder, true)
         } else {
             builder.setShowWhen(false)
             builder.setContentText(text ?: formatTime(_timerRemaining.value))
@@ -2354,6 +2356,7 @@ class ToolService : Service() {
             // P-P1-03: SDK guard (Timer path already guards; Pomodoro must match).
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) builder.setChronometerCountDown(true)
             builder.setContentText("Focusing... • ${formatTime(remainingMs)} left")
+            NotificationHelper.markLiveUpdate(this, builder, true)
             // P-P2-05: guard setProgress(0,0) — max coerced >= 1, progress clamped.
             builder.setProgress(
                 totalMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt().coerceAtLeast(1),
@@ -2396,7 +2399,7 @@ class ToolService : Service() {
         val stopIntent = Intent(this, ToolService::class.java).apply { action = ACTION_TODO_STOP }
         val stopPI = PendingIntent.getService(this, 41, stopIntent, PendingIntent.FLAG_IMMUTABLE)
 
-        return NotificationHelper.baseBuilder(
+        val builder = NotificationHelper.baseBuilder(
             this,
             NotificationHelper.CHANNEL_TOOL_ACTIVE,
             showLargeIcon = false
@@ -2409,7 +2412,7 @@ class ToolService : Service() {
             .setUsesChronometer(true)
             .setWhen(System.currentTimeMillis() - _todoSessionTime.value)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop Session", stopPI)
-            .build()
+        return NotificationHelper.markLiveUpdate(this, builder, true).build()
     }
 
     private fun updateTodoNotification() {
