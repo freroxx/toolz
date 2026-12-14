@@ -121,6 +121,12 @@ class WhisperDailyUpsComposeViewModel @Inject constructor(
         val publishing: Boolean = false,
         /** One-shot success marker; the screen dismisses on it. */
         val published: Boolean = false,
+        /**
+         * Preformatted success notice replacing the generic "posted" label
+         * when some selected friends were skipped (unreachable secure
+         * session). One-shot like [error]; cleared by [resetDraft].
+         */
+        val publishedNotice: String? = null,
         val error: String? = null,
     ) {
         val remaining: Int get() = (WhisperDailyUpsConfig.DAILY_LIMIT - quotaUsed).coerceAtLeast(0)
@@ -389,7 +395,7 @@ class WhisperDailyUpsComposeViewModel @Inject constructor(
         // Re-bind here as well: a cold start can open the composer before the
         // session restore finishes, and the id must not stay "anonymous".
         preferences.bindCurrentAccount()
-        _state.update { it.copy(published = false, error = null) }
+        _state.update { it.copy(published = false, publishedNotice = null, error = null) }
         refreshQuota()
         // The composer view model outlives a single opening (it is scoped to
         // the hub entry), so a friend added or removed since the last open
@@ -410,6 +416,7 @@ class WhisperDailyUpsComposeViewModel @Inject constructor(
                 photo = null,
                 publishing = false,
                 published = false,
+                publishedNotice = null,
                 error = null,
             )
         }
@@ -444,12 +451,30 @@ class WhisperDailyUpsComposeViewModel @Inject constructor(
                 audienceIds = audience,
                 audienceKind = kind,
             )
-                .onSuccess {
+                .onSuccess { outcome ->
                     // Dismiss first: the composer must not wait on a
                     // best-effort gallery write (and a slow decode must never
                     // look like a stuck publish).
                     val saveToDevice = current.saveToDevice
-                    _state.update { it.copy(publishing = false, published = true) }
+                    // Skipped friends (unreachable secure session) must be
+                    // visible, not silent: the hub snackbar swaps its generic
+                    // "posted" label for this count notice. Formatted here
+                    // like dailyUpErrorText so the hub stays a dumb host.
+                    val notice = if (outcome.skippedCount > 0) {
+                        appContext.getString(
+                            R.string.st_Whisper_DailyUp_PublishedSkipped,
+                            outcome.skippedCount,
+                        )
+                    } else {
+                        null
+                    }
+                    _state.update {
+                        it.copy(
+                            publishing = false,
+                            published = true,
+                            publishedNotice = notice,
+                        )
+                    }
                     if (saveToDevice) {
                         // Best effort: a gallery write must never turn a
                         // successful publish into an error. The composer view

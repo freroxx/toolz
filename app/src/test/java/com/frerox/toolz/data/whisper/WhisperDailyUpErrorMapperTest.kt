@@ -92,6 +92,16 @@ class WhisperDailyUpErrorMapperTest {
     }
 
     @Test
+    fun mapsPublishNoReachableAudience() {
+        // Publish-side zero-sealable audience: distinct copy from the
+        // viewer-side locked error, and it must win over "locked story".
+        assertEquals(
+            R.string.st_Whisper_DailyUp_ErrNoReachable,
+            mapDailyUpError("no reachable audience"),
+        )
+    }
+
+    @Test
     fun mapsSessionAndTimeoutFailures() {
         assertEquals(
             R.string.st_Whisper_DailyUp_ErrUnreachable,

@@ -1791,11 +1791,25 @@ first blocker in Busy → NoPhoto → NoAudience → NoQuota order.
 Back (system or top bar) on a picked draft opens Discard / Keep editing instead
 of silently dropping it; a successful publish clears the guard and hands off
 through `onPublished`, which closes the overlay, refreshes the hub and shows an
-in-app confirmation (no raw Toast). Upload chain: preprocess → seal → host →
-one sealed leg per friend → publish RPC (carrying the audience label) →
-self-sealed own row → opportunistic sweep kick. Any failure up-chain maps to a
-fixed vocabulary of errors; a failure *before* the publish RPC leaves zero
-server truth (nothing partial ever exists). Retries keep the draft.
+in-app confirmation (no raw Toast). Upload chain: partition audience →
+preprocess → seal → host → one sealed leg per reachable friend → publish RPC
+(carrying the audience label) → self-sealed own row → opportunistic sweep
+kick. Any failure up-chain maps to a fixed vocabulary of errors; a failure
+*before* the publish RPC leaves zero server truth (nothing partial ever
+exists). Retries keep the draft.
+
+**Audience partition (post-lockup fix).** Sealing is fail-closed *per leg*,
+not per publish: a friend whose ECDH key rotated without a chainable ROTv2
+cert is skipped for that publish (never sealed to the untrusted fresh key
+alone) and counted in the post-publish notice ("N skipped — their secure
+session needs re-verifying"), while reachable friends still receive the up.
+Any skip downgrades the stored audience label to `custom`, so the label
+always describes the published snapshot. Only when *no* selected friend is
+reachable does the publish fail closed before upload (no host blob, no quota
+spend). This replaced the all-or-nothing M11 preflight, which locked every
+poster out whenever any one friend had rotated without a cert — with 30-day
+rotations and most of the fleet holding no cert yet, that was effectively
+everyone.
 
 ### 12.6 Cleanup and honest notes
 

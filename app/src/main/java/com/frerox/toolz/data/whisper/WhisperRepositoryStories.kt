@@ -248,17 +248,61 @@ fun WhisperRepository.observeMyDailyUps(nowMs: Long = System.currentTimeMillis()
 // ────────────────────────────────────────────────────────────────────────────
 
 /**
+ * Outcome of a successful publish: the descriptor that was shared, how many
+ * friends actually received a leg, and how many were skipped because their
+ * secure session could not be sealed to (rotated key without a chainable
+ * cert — see [partitionStoryAudience]). Skipped friends simply have no
+ * recipient row; the UI surfaces the count so the shrink is never silent.
+ */
+data class DailyUpPublishOutcome(
+    val descriptor: WhisperStoryDescriptor,
+    val sharedWithCount: Int,
+    val skippedCount: Int,
+)
+
+/**
+ * Pure partition of a wanted audience into publishable legs vs skipped
+ * friends. The stored audience label must describe the snapshot actually
+ * published, so ANY skip downgrades the label to CUSTOM — a subset publish
+ * labelled "everyone"/"close" would misstate who can open it. Order of the
+ * wanted list is preserved; duplicates collapse first.
+ */
+internal data class StoryAudiencePartition(
+    val publishTo: List<String>,
+    val skipped: List<String>,
+    val effectiveKind: WhisperStoryAudience,
+)
+
+internal fun partitionStoryAudience(
+    wanted: List<String>,
+    sealable: Set<String>,
+    kind: WhisperStoryAudience,
+): StoryAudiencePartition {
+    val distinct = wanted.distinct()
+    val publishTo = distinct.filter { it in sealable }
+    val skipped = distinct.filterNot { it in sealable }
+    return StoryAudiencePartition(
+        publishTo = publishTo,
+        skipped = skipped,
+        effectiveKind = if (skipped.isEmpty()) kind else WhisperStoryAudience.CUSTOM,
+    )
+}
+
+/**
  * Publishes one story to the explicit [audienceIds] snapshot with [audienceKind]
  * as its label (everyone / close friends / custom). The caller computes the
  * snapshot from the device-local close-friends list and/or a hand-picked set;
  * the server still validates that every recipient is a current, unblocked
  * friend, so a stale local list can only shrink the audience, never widen it.
  *
- * Fail-closed ordering: preprocess → seal → upload → seal audience legs →
- * ONE publish RPC (atomic server side: story + recipients + quota) → local
- * own-row. If any seal-leg fails, NOTHING is sent: a story seen by half the
- * audience is worse than no story. Throws [IllegalStateException]s mapped by
- * [mapDailyUpError]; the caller toasts and keeps the draft.
+ * Fail-closed ordering: partition audience → preprocess → seal → host →
+ * seal audience legs → ONE publish RPC (atomic server side: story +
+ * recipients + quota) → local own-row. Sealing stays fail-closed PER LEG:
+ * a friend whose key rotated without a chainable cert is skipped (never
+ * sealed to an untrusted fresh key) and reported in the outcome; only a
+ * fully unreachable audience fails the whole publish, before any upload.
+ * Throws [IllegalStateException]s mapped by [mapDailyUpError]; the caller
+ * toasts and keeps the draft.
  */
 suspend fun WhisperRepository.publishDailyUp(
     photoBytes: ByteArray,
@@ -266,7 +310,7 @@ suspend fun WhisperRepository.publishDailyUp(
     receiptsEnabled: Boolean,
     audienceIds: Set<String>,
     audienceKind: WhisperStoryAudience,
-): Result<WhisperStoryDescriptor> = runCatching {
+): Result<DailyUpPublishOutcome> = runCatching {
     requireDailyUpsEnabled()
     val me = requireStoryMe()
     storyIo(WhisperDailyUpsConfig.PUBLISH_TIMEOUT_MS) {
@@ -281,13 +325,19 @@ suspend fun WhisperRepository.publishDailyUp(
             "audience too large (${audience.size})"
         }
 
-        // Audit M11 preflight: every audience leg must seal to a READABLE
-        // current key BEFORE upload — a friend who rotated their ECDH key
-        // (pin now dead) would otherwise receive a permanently locked
-        // descriptor while the story still publishes. Draft is kept.
-        for (friendId in audience) {
-            check(canSealStaticTo(friendId)) { "locked story" }
-        }
+        // M11 successor: partition BEFORE upload, fail-closed PER LEG. A
+        // leg seals only to a READABLE current key (pinned==fresh or
+        // cert-chained — WireProtocol.storyRecipientKey; a rotated-away
+        // pin is a permanently locked descriptor). Friends who rotated
+        // without a chainable cert are skipped for THIS publish (reported
+        // in the outcome, never sealed to the untrusted fresh key alone)
+        // instead of blocking the whole audience — with 30-day rotations
+        // that all-or-nothing check locked every poster out entirely.
+        // Zero sealable legs still fails here, before any upload or quota
+        // spend. Draft is kept either way.
+        val sealable = audience.filter { canSealStaticTo(it) }
+        val partition = partitionStoryAudience(audience, sealable.toSet(), audienceKind)
+        check(partition.publishTo.isNotEmpty()) { "no reachable audience" }
 
         val prep = preprocessDailyUpPhoto(appContext, photoBytes, mimeType)
         val photo = when (prep) {
@@ -310,10 +360,26 @@ suspend fun WhisperRepository.publishDailyUp(
             expiresAtMs = System.currentTimeMillis() + WhisperDailyUpsConfig.TTL_MS,
             receiptsEnabled = receiptsEnabled,
         )
-        val legs = audience.map { friendId ->
+        // Seal legs for the preflighted subset. A leg that fails HERE (key
+        // changed between preflight and sealing) is skipped like a
+        // preflight skip — the publish proceeds for the remaining legs.
+        // If every leg fails we still publish nothing; the hosted blob
+        // self-expires on the host within 24h.
+        val legs = mutableListOf<Pair<String, String>>()
+        val legSkipped = mutableListOf<String>()
+        for (friendId in partition.publishTo) {
             val sealedDescriptor = sealStaticEnvelope(baseDescriptor.encode(), friendId)
-                ?: throw IllegalStateException("could not start your secure session")
-            friendId to sealedDescriptor
+            if (sealedDescriptor == null) legSkipped += friendId
+            else legs += friendId to sealedDescriptor
+        }
+        check(legs.isNotEmpty()) { "no reachable audience" }
+        val skipped = partition.skipped + legSkipped
+        // The stored label must describe the snapshot actually published:
+        // a subset publish is a custom audience whatever was picked.
+        val effectiveKind =
+            if (skipped.isEmpty()) audienceKind else WhisperStoryAudience.CUSTOM
+        if (skipped.isNotEmpty()) {
+            ProtocolDiagnostics.increment("story.publishSkippedAudience")
         }
 
         // Seal the poster's own copy BEFORE the publish RPC. If this fails the
@@ -335,7 +401,7 @@ suspend fun WhisperRepository.publishDailyUp(
             put("p_host_url", hostUrl)
             put("p_host_object_id", attachmentId)
             put("p_receipts_enabled", receiptsEnabled)
-            put("p_audience_kind", audienceKind.wire)
+            put("p_audience_kind", effectiveKind.wire)
             put("p_recipients", buildJsonArray {
                 legs.forEach { (rid, sealed) ->
                     add(buildJsonObject {
@@ -380,7 +446,7 @@ suspend fun WhisperRepository.publishDailyUp(
                     receiptsEnabled = receiptsEnabled,
                     state = STORY_STATE_OWN,
                     updatedAtMs = System.currentTimeMillis(),
-                    audienceKind = audienceKind.wire,
+                    audienceKind = effectiveKind.wire,
                 ),
             )
         }.onFailure { e ->
@@ -390,7 +456,11 @@ suspend fun WhisperRepository.publishDailyUp(
             )
         }
         kickDailyUpSweep()
-        baseDescriptor
+        DailyUpPublishOutcome(
+            descriptor = baseDescriptor,
+            sharedWithCount = legs.size,
+            skippedCount = skipped.size,
+        )
     }
 }
 
@@ -894,6 +964,11 @@ fun mapDailyUpError(raw: String?): Int? {
             R.string.st_Whisper_DailyUp_ErrDecode
         "photo metadata could not be stripped" in msg ->
             R.string.st_Whisper_DailyUp_ErrMetadata
+        // Publish-side: NO selected friend could be sealed to. Distinct
+        // copy from the viewer-side "locked" — nothing was uploaded and
+        // the remedy is opening a chat (re-verify), not "opening" this up.
+        "no reachable audience" in msg ->
+            R.string.st_Whisper_DailyUp_ErrNoReachable
         "locked story" in msg ->
             R.string.st_Whisper_DailyUp_ErrLocked
         "corrupt story image" in msg ->

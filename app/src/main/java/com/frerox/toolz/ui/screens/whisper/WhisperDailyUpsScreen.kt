@@ -493,10 +493,14 @@ fun WhisperDailyUpsScreen(
                 composerViewModel.resetDraft()
             },
             onPublished = {
+                // Read BEFORE resetDraft clears it: a subset publish (some
+                // friends skipped, unreachable secure session) swaps the
+                // generic label for the honest count notice.
+                val notice = composerViewModel.state.value.publishedNotice
                 showComposer = false
                 composerViewModel.resetDraft()
                 viewModel.refresh()
-                scope.launch { snackbar.showSnackbar(postedLabel) }
+                scope.launch { snackbar.showSnackbar(notice ?: postedLabel) }
             },
         )
     }
