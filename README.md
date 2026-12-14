@@ -250,7 +250,7 @@ Optional configuration: copy `local.properties.example` to `local.properties` to
 | **Vision / Docs** | ZXing core 3.5.4 (QR/barcode), Tesseract4Android 4.8.0 (OCR), PdfBox-Android 2.0.27.0, AndroidSVG 1.4 |
 | **Background Remover** | ONNX Runtime Mobile 1.32.0, with SHA-256 pinned models downloaded on demand |
 | **Whisper Backend** | Supabase BOM 3.9.0 (auth/postgrest/realtime/storage), Tink Android 1.24.0 (X25519), UnifiedPush connector 3.3.6 + embedded-fcm-distributor 3.1.0 |
-| **System** | Shizuku 13.1.5 (optional), Biometric 1.4.0, AI providers over OpenAI-compatible HTTP endpoints (Gemini, ChatGPT, Groq, Claude, DeepSeek, OpenRouter); no Google GenerativeAI SDK |
+| **System** | Shizuku 13.1.5 (optional), Biometric 1.4.0, Health Connect client 1.1.0 (opt-in steps sync), AI providers over OpenAI-compatible HTTP endpoints (Gemini, ChatGPT, Groq, Claude, DeepSeek, OpenRouter); no Google GenerativeAI SDK |
 
 ---
 
@@ -263,7 +263,7 @@ All permissions are requested with in-app explanations and degrade gracefully if
 
 | Feature Area | Permissions | Purpose |
 |---|---|---|
-| **Core / Network** | `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`, `NEARBY_WIFI_DEVICES`, `WAKE_LOCK` | Web Search, AI providers, updates, Wi-Fi diagnostics |
+| **Core / Network** | `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`, `NEARBY_WIFI_DEVICES`, `ACCESS_LOCAL_NETWORK` (Android 17+, LAN scans only), `WAKE_LOCK` | Web Search, AI providers, updates, Wi-Fi diagnostics |
 | **Camera / Light** | `CAMERA`, `FLASHLIGHT` | Scanner, magnifier, color picker, flashlight + QS tile |
 | **Audio / Music** | `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` | Voice recorder, sound meter, Media3 player |
 | **Location / Motion** | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACTIVITY_RECOGNITION`, `HIGH_SAMPLING_RATE_SENSORS` | Speedometer, altimeter, compass, step counter |
