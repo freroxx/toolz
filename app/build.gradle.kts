@@ -312,6 +312,7 @@ dependencies {
     // Password Vault - SQLCipher & Biometrics
     implementation(libs.sqlcipher)
     implementation(libs.sqlite.framework)
+    implementation(libs.health.connect.client)
     implementation(libs.androidx.biometric)
 
     testImplementation(libs.junit)
