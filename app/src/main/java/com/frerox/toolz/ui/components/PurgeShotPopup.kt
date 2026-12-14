@@ -239,7 +239,7 @@ fun PurgeShotPopup(
                                     Text(
                                         fileSizeLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         fontSize = 11.sp
                                     )
@@ -251,7 +251,11 @@ fun PurgeShotPopup(
                             Spacer(Modifier.height(10.dp))
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                // Opaque scheme pair (no alpha): ToolzTheme derives
+                                // onPrimaryContainer for contrast against the
+                                // container as-is; fading either side over the
+                                // card broke that derivation for pale accents.
+                                color = MaterialTheme.colorScheme.primaryContainer,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .semantics { contentDescription = strictModeDescription }
@@ -277,7 +281,7 @@ fun PurgeShotPopup(
                                     Text(
                                         stringResource(R.string.st_PurgeShot_StrictMode_Desc),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -640,7 +644,7 @@ private fun PurgePresetChip(
                     Text(
                         durationToHumane(preset.durationMillis),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 10.sp,
                         maxLines = 1
                     )

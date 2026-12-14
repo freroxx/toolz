@@ -22,6 +22,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import com.frerox.toolz.data.dashboard.DashboardDensity
 import com.frerox.toolz.data.developer.DevToolId
+import com.frerox.toolz.data.skin.IconCatalog
+import com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults
 import com.frerox.toolz.util.haptics.HapticMapping
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -50,6 +52,16 @@ data class PurgeShotThemeSnapshot(
     val showTopAppBarDescriptions: Boolean = false,
     val liquidGlassModeEnabled: Boolean = false,
     val adaptiveTextFonts: Boolean = true,
+    // Skin fields: without these the popup fell back to the static brand
+    // palette whenever a skin relied on its icon preset's tuned accents
+    // (dynamic off, no explicit custom pick) instead of matching MainActivity.
+    val iconPresetId: String = IconCatalog.DEFAULT_ID,
+    val iconAdaptTheme: Boolean = true,
+    // Liquid-glass slider values, clamped to the same ranges as the
+    // individual flows below so the popup's glass matches the app's.
+    val liquidGlassBlurRadiusDp: Float = LiquidGlassDefaults.BLUR_DP,
+    val liquidGlassTintAlpha: Float = LiquidGlassDefaults.TINT_ALPHA,
+    val liquidGlassRefractionDp: Float = LiquidGlassDefaults.REFRACTION_DP,
 )
 
 @Singleton
@@ -896,11 +908,26 @@ class SettingsRepository @Inject constructor(
     }
     val backgroundGradientEnabled: Flow<Boolean> = dataStore.data.map { it[BACKGROUND_GRADIENT_ENABLED] ?: true }
 
+    private fun Preferences.glassBlurRadiusDp(): Float =
+        (this[LIQUID_GLASS_BLUR_RADIUS] ?: LiquidGlassDefaults.BLUR_DP)
+            .coerceIn(LiquidGlassDefaults.BLUR_MIN_DP, LiquidGlassDefaults.BLUR_MAX_DP)
+
+    private fun Preferences.glassTintAlpha(): Float =
+        (this[LIQUID_GLASS_TINT_ALPHA] ?: LiquidGlassDefaults.TINT_ALPHA)
+            .coerceIn(LiquidGlassDefaults.TINT_MIN, LiquidGlassDefaults.TINT_MAX)
+
+    private fun Preferences.glassRefractionDp(): Float =
+        (this[LIQUID_GLASS_REFRACTION] ?: LiquidGlassDefaults.REFRACTION_DP)
+            .coerceIn(LiquidGlassDefaults.REFRACTION_MIN_DP, LiquidGlassDefaults.REFRACTION_MAX_DP)
+
     /**
      * One atomic snapshot of the appearance settings used by the PurgeShot
      * popup. The popup activity renders nothing until this emits, so it never
      * flashes the default (uncustomised) Material palette before the user's
-     * dynamic/custom colours are known.
+     * dynamic/custom colours are known. Carries every appearance input
+     * MainActivity resolves (theme mode, dynamic/custom colours, skin icon
+     * preset accents, gradient, performance, haptics, liquid glass mode +
+     * sliders, adaptive fonts) so the popup matches the app under any skin.
      */
     val purgeShotThemeSnapshot: Flow<PurgeShotThemeSnapshot> = dataStore.data.map { prefs ->
         PurgeShotThemeSnapshot(
@@ -915,6 +942,11 @@ class SettingsRepository @Inject constructor(
             showTopAppBarDescriptions = prefs[SHOW_TOP_APP_BAR_DESCRIPTIONS] ?: false,
             liquidGlassModeEnabled = prefs[LIQUID_GLASS_MODE] ?: false,
             adaptiveTextFonts = prefs[ADAPTIVE_TEXT_FONTS] ?: true,
+            iconPresetId = prefs[APP_ICON_PRESET_ID] ?: IconCatalog.DEFAULT_ID,
+            iconAdaptTheme = prefs[APP_ICON_ADAPT_THEME] ?: true,
+            liquidGlassBlurRadiusDp = prefs.glassBlurRadiusDp(),
+            liquidGlassTintAlpha = prefs.glassTintAlpha(),
+            liquidGlassRefractionDp = prefs.glassRefractionDp(),
         )
     }
     // App Skin flows
@@ -1926,33 +1958,15 @@ class SettingsRepository @Inject constructor(
     suspend fun setLiquidGlassModeEnabled(enabled: Boolean) { dataStore.edit { it[LIQUID_GLASS_MODE] = enabled } }
 
     private val LIQUID_GLASS_BLUR_RADIUS = floatPreferencesKey("liquid_glass_blur_radius")
-    val liquidGlassBlurRadius: Flow<Float> = dataStore.data.map { prefs ->
-        (prefs[LIQUID_GLASS_BLUR_RADIUS] ?: com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.BLUR_DP)
-            .coerceIn(
-                com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.BLUR_MIN_DP,
-                com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.BLUR_MAX_DP,
-            )
-    }
+    val liquidGlassBlurRadius: Flow<Float> = dataStore.data.map { it.glassBlurRadiusDp() }
     suspend fun setLiquidGlassBlurRadius(radius: Float) { dataStore.edit { it[LIQUID_GLASS_BLUR_RADIUS] = radius } }
 
     private val LIQUID_GLASS_TINT_ALPHA = floatPreferencesKey("liquid_glass_tint_alpha")
-    val liquidGlassTintAlpha: Flow<Float> = dataStore.data.map { prefs ->
-        (prefs[LIQUID_GLASS_TINT_ALPHA] ?: com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.TINT_ALPHA)
-            .coerceIn(
-                com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.TINT_MIN,
-                com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.TINT_MAX,
-            )
-    }
+    val liquidGlassTintAlpha: Flow<Float> = dataStore.data.map { it.glassTintAlpha() }
     suspend fun setLiquidGlassTintAlpha(alpha: Float) { dataStore.edit { it[LIQUID_GLASS_TINT_ALPHA] = alpha } }
 
     private val LIQUID_GLASS_REFRACTION = floatPreferencesKey("liquid_glass_refraction")
-    val liquidGlassRefraction: Flow<Float> = dataStore.data.map { prefs ->
-        (prefs[LIQUID_GLASS_REFRACTION] ?: com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.REFRACTION_DP)
-            .coerceIn(
-                com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.REFRACTION_MIN_DP,
-                com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.REFRACTION_MAX_DP,
-            )
-    }
+    val liquidGlassRefraction: Flow<Float> = dataStore.data.map { it.glassRefractionDp() }
     suspend fun setLiquidGlassRefraction(refraction: Float) { dataStore.edit { it[LIQUID_GLASS_REFRACTION] = refraction } }
 
     private val LIQUID_GLASS_DISABLED_ICON_IDS = stringSetPreferencesKey("liquid_glass_disabled_icon_ids")

@@ -14,7 +14,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -28,10 +32,20 @@ import com.frerox.toolz.data.purgeshot.PurgeShotHandler
 import com.frerox.toolz.data.purgeshot.PurgeShotPreset
 import com.frerox.toolz.data.settings.PurgeShotThemeSnapshot
 import com.frerox.toolz.data.settings.SettingsRepository
+import com.frerox.toolz.data.skin.resolveSkinAccentArgb
 import com.frerox.toolz.ui.components.PurgeShotPopup
+import com.frerox.toolz.ui.liquidglass.LiquidGlassConfig
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.screens.purgeshot.PurgeShotViewModel
 import com.frerox.toolz.ui.theme.ToolzTheme
+import com.frerox.toolz.ui.theme.dynamicColorAvailable
+import com.frerox.toolz.ui.theme.effectiveDarkTheme
+import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.util.VibrationManager
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -145,17 +159,25 @@ class PurgeShotPopupActivity : ComponentActivity() {
             val themeSnapshot: PurgeShotThemeSnapshot? by settingsRepository.purgeShotThemeSnapshot
                 .collectAsStateWithLifecycle(initialValue = null)
             val snapshot = themeSnapshot ?: return@setContent
-            val isDark = when (snapshot.themeMode) {
-                "LIGHT" -> false
-                "DARK" -> true
-                else -> isSystemInDarkTheme()
-            }
+            val isDark = effectiveDarkTheme(snapshot.themeMode, isSystemInDarkTheme())
+            // Same accent resolution as MainActivity: explicit custom picks
+            // win per slot, the skin's icon preset fills missing slots when
+            // dynamic colour will not be applied. Without this the popup fell
+            // back to the static brand palette under icon-preset skins.
+            val (accentPrimary, accentSecondary) = resolveSkinAccentArgb(
+                dynamicAvailable = dynamicColorAvailable(snapshot.dynamicColor),
+                customPrimaryArgb = snapshot.customPrimary,
+                customSecondaryArgb = snapshot.customSecondary,
+                iconPresetId = snapshot.iconPresetId,
+                iconAdaptTheme = snapshot.iconAdaptTheme,
+                isDark = isDark,
+            )
 
             ToolzTheme(
                 darkTheme = isDark,
                 dynamicColor = snapshot.dynamicColor,
-                customPrimary = snapshot.customPrimary?.let { Color(it) },
-                customSecondary = snapshot.customSecondary?.let { Color(it) },
+                customPrimary = accentPrimary?.let { Color(it.toInt()) },
+                customSecondary = accentSecondary?.let { Color(it.toInt()) },
                 backgroundGradientEnabled = snapshot.backgroundGradientEnabled,
                 performanceMode = snapshot.performanceMode,
                 hapticEnabled = snapshot.hapticEnabled,
@@ -164,88 +186,118 @@ class PurgeShotPopupActivity : ComponentActivity() {
                 liquidGlassModeEnabled = snapshot.liquidGlassModeEnabled,
                 adaptiveTextFonts = snapshot.adaptiveTextFonts,
             ) {
-                val viewModel: PurgeShotViewModel = hiltViewModel()
-                val presets: List<PurgeShotPreset> by viewModel.activePresets.collectAsStateWithLifecycle(initialValue = PurgeShotPreset.defaults())
-                val autoDuration: Long by viewModel.autoDurationMs.collectAsStateWithLifecycle(initialValue = 15 * 60_000L)
-                val activeBatch: List<PopupCandidate> by PurgeShotHandler.activeBatchFlow.collectAsStateWithLifecycle()
-                val strictMode: Boolean by settingsRepository.purgeShotStrictMode
-                    .collectAsStateWithLifecycle(initialValue = true)
-
-                // Nothing to show yet (prompt queue still restoring, or the
-                // files were already resolved). Keep the window transparent
-                // instead of painting an empty/default popup.
-                if (activeBatch.isEmpty()) return@ToolzTheme
-
-                val uris: List<Uri> = activeBatch.map { it.uri }
-                val displayName: String = if (activeBatch.size > 1) {
-                    getString(R.string.st_PurgeShot_ScreenshotsCount, activeBatch.size)
-                } else {
-                    activeBatch.firstOrNull()?.displayName
-                        ?.takeIf { it.isNotBlank() }
-                        ?: getString(R.string.st_PurgeShot_Title)
-                }
-                val sizeLabel: String? = if (activeBatch.size <= 1) {
-                    activeBatch.firstOrNull()?.sizeLabel ?: intent.getStringExtra("sizeLabel")
-                } else null
-
-                PurgeShotPopup(
-                    screenshotUri = uris.firstOrNull(),
-                    displayName = displayName,
-                    presets = presets,
-                    autoDurationMillis = autoDuration,
-                    fileSizeLabel = sizeLabel,
-                    screenshotUris = uris,
-                    strictMode = strictMode,
-                    strictBlockPulse = strictBlockPulse.intValue,
-                    onSelectDuration = { preset ->
-                        decisionMade = true
-                        val items = currentItems(activeBatch)
-                        viewModel.enqueueMultiple(
-                            items.map { it.uri.toString() },
-                            items.map { it.displayName },
-                            items.map { it.filePath },
-                            preset.durationMillis,
-                            preset.label,
+                // Liquid-glass scene root, mirroring MainActivity: a recorded
+                // backdrop plus the user's glass slider values. Without a
+                // backdrop the expressive card sampled a synthetic canvas and
+                // the buttons rendered opaque, and forced light/dark skins
+                // could invert the card against its text. The backdrop layer
+                // is only painted when glass is on; with glass off the popup
+                // stays transparent over the screenshot app, as before.
+                val rootBackdrop = rememberLayerBackdrop()
+                CompositionLocalProvider(
+                    LocalLiquidGlassEnabled provides snapshot.liquidGlassModeEnabled,
+                    LocalLiquidGlassBackdrop provides (if (snapshot.liquidGlassModeEnabled) rootBackdrop else null),
+                    LocalLiquidGlassConfig provides LiquidGlassConfig(
+                        blurRadiusDp = snapshot.liquidGlassBlurRadiusDp,
+                        tintAlpha = snapshot.liquidGlassTintAlpha,
+                        refractionDp = snapshot.liquidGlassRefractionDp,
+                        performanceMode = snapshot.performanceMode,
+                    ),
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                    if (snapshot.liquidGlassModeEnabled) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .toolzBackground()
+                                .layerBackdrop(rootBackdrop)
                         )
-                        resolveAndFinish(items)
-                    },
-                    onDeleteNow = {
-                        decisionMade = true
-                        val items = currentItems(activeBatch)
-                        viewModel.deleteMultiple(
-                            items.map { it.uri.toString() },
-                            items.map { it.filePath },
-                        )
-                        resolveAndFinish(items)
-                    },
-                    onDismiss = {
-                        // Dismiss intentionally keeps the file. Remember the
-                        // decision so the same screenshot never prompts again.
-                        decisionMade = true
-                        resolveAndFinish(currentItems(activeBatch))
-                    },
-                    onKeepForever = {
-                        decisionMade = true
-                        resolveAndFinish(currentItems(activeBatch))
-                    },
-                    onOpenSettings = {
-                        decisionMade = true
-                        PurgeShotHandler.cancelStrictReshow()
-                        val items = currentItems(activeBatch)
-                        PurgeShotHandler.resolvePendingAsync(settingsRepository, items)
-                        PurgeShotHandler.clearActiveBatch()
-                        startActivity(
-                            Intent(this@PurgeShotPopupActivity, MainActivity::class.java).apply {
-                                putExtra(MainActivity.EXTRA_NAVIGATE_TO, com.frerox.toolz.ui.navigation.Screen.PurgeShot.route)
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    }
+                    val viewModel: PurgeShotViewModel = hiltViewModel()
+                    val presets: List<PurgeShotPreset> by viewModel.activePresets.collectAsStateWithLifecycle(initialValue = PurgeShotPreset.defaults())
+                    val autoDuration: Long by viewModel.autoDurationMs.collectAsStateWithLifecycle(initialValue = 15 * 60_000L)
+                    val activeBatch: List<PopupCandidate> by PurgeShotHandler.activeBatchFlow.collectAsStateWithLifecycle()
+                    val strictMode: Boolean by settingsRepository.purgeShotStrictMode
+                        .collectAsStateWithLifecycle(initialValue = true)
+
+                    // Nothing to show yet (prompt queue still restoring, or the
+                    // files were already resolved). Keep the window transparent
+                    // instead of painting an empty/default popup.
+                    if (activeBatch.isNotEmpty()) {
+
+                        val uris: List<Uri> = activeBatch.map { it.uri }
+                        val displayName: String = if (activeBatch.size > 1) {
+                            getString(R.string.st_PurgeShot_ScreenshotsCount, activeBatch.size)
+                        } else {
+                            activeBatch.firstOrNull()?.displayName
+                                ?.takeIf { it.isNotBlank() }
+                                ?: getString(R.string.st_PurgeShot_Title)
+                        }
+                        val sizeLabel: String? = if (activeBatch.size <= 1) {
+                            activeBatch.firstOrNull()?.sizeLabel ?: intent.getStringExtra("sizeLabel")
+                        } else null
+
+                        PurgeShotPopup(
+                            screenshotUri = uris.firstOrNull(),
+                            displayName = displayName,
+                            presets = presets,
+                            autoDurationMillis = autoDuration,
+                            fileSizeLabel = sizeLabel,
+                            screenshotUris = uris,
+                            strictMode = strictMode,
+                            strictBlockPulse = strictBlockPulse.intValue,
+                            onSelectDuration = { preset ->
+                                decisionMade = true
+                                val items = currentItems(activeBatch)
+                                viewModel.enqueueMultiple(
+                                    items.map { it.uri.toString() },
+                                    items.map { it.displayName },
+                                    items.map { it.filePath },
+                                    preset.durationMillis,
+                                    preset.label,
+                                )
+                                resolveAndFinish(items)
+                            },
+                            onDeleteNow = {
+                                decisionMade = true
+                                val items = currentItems(activeBatch)
+                                viewModel.deleteMultiple(
+                                    items.map { it.uri.toString() },
+                                    items.map { it.filePath },
+                                )
+                                resolveAndFinish(items)
+                            },
+                            onDismiss = {
+                                // Dismiss intentionally keeps the file. Remember the
+                                // decision so the same screenshot never prompts again.
+                                decisionMade = true
+                                resolveAndFinish(currentItems(activeBatch))
+                            },
+                            onKeepForever = {
+                                decisionMade = true
+                                resolveAndFinish(currentItems(activeBatch))
+                            },
+                            onOpenSettings = {
+                                decisionMade = true
+                                PurgeShotHandler.cancelStrictReshow()
+                                val items = currentItems(activeBatch)
+                                PurgeShotHandler.resolvePendingAsync(settingsRepository, items)
+                                PurgeShotHandler.clearActiveBatch()
+                                startActivity(
+                                    Intent(this@PurgeShotPopupActivity, MainActivity::class.java).apply {
+                                        putExtra(MainActivity.EXTRA_NAVIGATE_TO, com.frerox.toolz.ui.navigation.Screen.PurgeShot.route)
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                    }
+                                )
+                                finish()
                             }
                         )
-                        finish()
                     }
-                )
+                    }
+                    }
+                }
             }
         }
-    }
 
     /** Seeds the first candidate from the launch intent, if present. */
     private fun seedFromIntent(intent: Intent?) {
