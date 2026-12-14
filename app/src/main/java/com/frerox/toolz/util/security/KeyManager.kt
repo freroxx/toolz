@@ -27,6 +27,11 @@ import java.security.SecureRandom
 object KeyManager {
     private const val TAG = "KeyManager"
     private const val PREFS_NAME = "toolz_vault_prefs"
+    // Phase 1 of the security-crypto migration: v2 values live here as
+    // VaultKeyWrapper ciphertext. The legacy encrypted prefs above are read as
+    // a fallback and still dual-written, so a downgrade install keeps working.
+    // Phase 2 (a later release) stops legacy writes and drops the dependency.
+    private const val PREFS_NAME_V2 = "toolz_vault_prefs_v2"
     private const val KEY_PASSPHRASE = "vault_passphrase"
     private const val KEY_PASSPHRASE_PREV = "vault_passphrase_prev"
     private const val KEY_PASSPHRASE_PENDING = "vault_passphrase_pending"
@@ -46,8 +51,7 @@ object KeyManager {
      */
     @Synchronized
     fun getOrCreateMasterKeyString(context: Context): String {
-        val sharedPreferences = openPrefs(context)
-        val existing = sharedPreferences.getString(KEY_PASSPHRASE, null)
+        val existing = readSlot(context, KEY_PASSPHRASE)
         if (existing != null) {
             require(isValidPassphrase(existing)) { "Stored vault passphrase has invalid format" }
             return existing
@@ -63,72 +67,51 @@ object KeyManager {
             throw IllegalStateException("passphrase missing but database exists")
         }
         val passphrase = newRandomPassphrase()
-        val committed = sharedPreferences.edit().putString(KEY_PASSPHRASE, passphrase).commit()
-        if (!committed) {
-            Log.e(TAG, "Failed to persist vault passphrase")
-            throw IllegalStateException("Could not persist vault passphrase")
-        }
+        writeSlot(context, KEY_PASSPHRASE, passphrase)
         return passphrase
     }
 
     fun restoreMasterKey(context: Context, passphrase: String) {
         require(isValidPassphrase(passphrase.trim())) { "SQLCipher passphrase must be 64 hex chars" }
-        val committed = openPrefs(context).edit()
-            .putString(KEY_PASSPHRASE, passphrase.trim())
-            .commit()
-        if (!committed) throw IllegalStateException("Could not restore vault passphrase")
+        writeSlot(context, KEY_PASSPHRASE, passphrase.trim())
     }
 
     /** Writes [passphrase] as the current vault key (backup-restore commit step). */
     @Synchronized
     fun storePassphrase(context: Context, passphrase: String) {
         require(isValidPassphrase(passphrase.trim())) { "SQLCipher passphrase must be 64 hex chars" }
-        val committed = openPrefs(context).edit()
-            .putString(KEY_PASSPHRASE, passphrase.trim())
-            .commit()
-        if (!committed) throw IllegalStateException("Could not store vault passphrase")
+        writeSlot(context, KEY_PASSPHRASE, passphrase.trim())
     }
 
     /** Saves the pre-rekey key so a failed backup restore can roll back. */
     @Synchronized
     fun storePreviousPassphrase(context: Context, passphrase: String) {
         require(isValidPassphrase(passphrase.trim())) { "SQLCipher passphrase must be 64 hex chars" }
-        val committed = openPrefs(context).edit()
-            .putString(KEY_PASSPHRASE_PREV, passphrase.trim())
-            .commit()
-        if (!committed) throw IllegalStateException("Could not store previous vault passphrase")
+        writeSlot(context, KEY_PASSPHRASE_PREV, passphrase.trim())
     }
 
     /** The pre-rekey key saved by [storePreviousPassphrase], or null if none valid. */
     @Synchronized
     fun getPreviousPassphrase(context: Context): String? {
-        val previous = openPrefs(context).getString(KEY_PASSPHRASE_PREV, null)
-        if (previous == null) return null
-        if (!isValidPassphrase(previous)) {
-            Log.w(TAG, "Stored previous vault passphrase has invalid format; ignoring")
-            return null
-        }
-        return previous
+        return readSlot(context, KEY_PASSPHRASE_PREV)
     }
 
     @Synchronized
     fun clearPreviousPassphrase(context: Context) {
-        val committed = openPrefs(context).edit().remove(KEY_PASSPHRASE_PREV).commit()
-        if (!committed) throw IllegalStateException("Could not clear previous vault passphrase")
+        removeSlot(context, KEY_PASSPHRASE_PREV)
     }
 
     /** Copies the previous-slot key back to current. Returns false if none stored. */
     @Synchronized
     fun restoreCurrentFromPrevious(context: Context): Boolean {
         val previous = getPreviousPassphrase(context) ?: return false
-        val committed = openPrefs(context).edit()
-            .putString(KEY_PASSPHRASE, previous)
-            .commit()
-        if (!committed) {
-            Log.e(TAG, "Could not restore vault passphrase from previous slot")
-            return false
+        return try {
+            writeSlot(context, KEY_PASSPHRASE, previous)
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not restore vault passphrase from previous slot: ${e.message}")
+            false
         }
-        return true
     }
 
     /**
@@ -144,13 +127,7 @@ object KeyManager {
     @Synchronized
     fun forceMintPassphrase(context: Context): String {
         val passphrase = newRandomPassphrase()
-        val committed = openPrefs(context).edit()
-            .putString(KEY_PASSPHRASE, passphrase)
-            .commit()
-        if (!committed) {
-            Log.e(TAG, "Failed to persist force-minted vault passphrase")
-            throw IllegalStateException("Could not persist force-minted vault passphrase")
-        }
+        writeSlot(context, KEY_PASSPHRASE, passphrase)
         Log.e(TAG, "Force-minted a new vault passphrase (recovery path; prior databases were quarantined first)")
         return passphrase
     }
@@ -165,34 +142,93 @@ object KeyManager {
     @Synchronized
     fun storePendingPassphrase(context: Context, passphrase: String) {
         require(isValidPassphrase(passphrase.trim())) { "SQLCipher passphrase must be 64 hex chars" }
-        val committed = openPrefs(context).edit()
-            .putString(KEY_PASSPHRASE_PENDING, passphrase.trim())
-            .commit()
-        if (!committed) throw IllegalStateException("Could not store pending vault passphrase")
+        writeSlot(context, KEY_PASSPHRASE_PENDING, passphrase.trim())
     }
 
     /** The in-flight rekey target saved by [storePendingPassphrase], or null if none valid. */
     @Synchronized
     fun getPendingPassphrase(context: Context): String? {
-        val pending = openPrefs(context).getString(KEY_PASSPHRASE_PENDING, null)
-        if (pending == null) return null
-        if (!isValidPassphrase(pending)) {
-            Log.w(TAG, "Stored pending vault passphrase has invalid format; ignoring")
-            return null
-        }
-        return pending
+        return readSlot(context, KEY_PASSPHRASE_PENDING)
     }
 
     @Synchronized
     fun clearPendingPassphrase(context: Context) {
-        val committed = openPrefs(context).edit().remove(KEY_PASSPHRASE_PENDING).commit()
-        if (!committed) throw IllegalStateException("Could not clear pending vault passphrase")
+        removeSlot(context, KEY_PASSPHRASE_PENDING)
     }
 
     private fun isValidPassphrase(value: String): Boolean {
         if (value.length != HEX_LENGTH) return false
         return value.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
     }
+
+    /**
+     * Reads a slot: v2 ciphertext first, then the legacy encrypted prefs.
+     * A legacy hit is migrated into v2 opportunistically (best effort); the
+     * legacy value is deliberately retained during phase 1 so downgrade
+     * installs still find their key. Returns null only when no valid value
+     * exists in either store. All slots in this file hold passphrases, so
+     * format validation applies per source.
+     */
+    private fun readSlot(context: Context, key: String): String? {
+        val v2raw = openV2Prefs(context).getString(key, null)
+        if (v2raw != null) {
+            try {
+                val plain = VaultKeyWrapper.decrypt(v2raw)
+                if (isValidPassphrase(plain)) return plain
+                Log.w(TAG, "Stored v2 passphrase has invalid format; trying legacy")
+            } catch (e: Exception) {
+                Log.w(TAG, "v2 passphrase decrypt failed; trying legacy: ${e.message}")
+            }
+        }
+        val legacy = try {
+            openPrefs(context).getString(key, null)
+        } catch (e: Exception) {
+            Log.w(TAG, "Legacy prefs read failed: ${e.message}")
+            null
+        }
+        if (legacy != null && isValidPassphrase(legacy)) {
+            runCatching { writeV2(context, key, legacy) }
+                .onFailure { Log.w(TAG, "v2 migration write failed (legacy retained): ${it.message}") }
+            return legacy
+        }
+        if (legacy != null) Log.w(TAG, "Stored legacy passphrase has invalid format; ignoring")
+        return null
+    }
+
+    /**
+     * Writes the v2 slot (hard failure if it cannot persist — the vault key
+     * must survive), then dual-writes to legacy best-effort for downgrade
+     * safety during phase 1.
+     */
+    private fun writeSlot(context: Context, key: String, value: String) {
+        writeV2(context, key, value)
+        try {
+            val committed = openPrefs(context).edit().putString(key, value).commit()
+            if (!committed) Log.w(TAG, "Legacy dual-write did not commit for key $key")
+        } catch (e: Exception) {
+            Log.w(TAG, "Legacy dual-write failed for key $key: ${e.message}")
+        }
+    }
+
+    private fun writeV2(context: Context, key: String, value: String) {
+        val encoded = VaultKeyWrapper.encrypt(value)
+        val committed = openV2Prefs(context).edit().putString(key, encoded).commit()
+        if (!committed) throw IllegalStateException("Could not persist vault passphrase")
+    }
+
+    private fun removeSlot(context: Context, key: String) {
+        if (!openV2Prefs(context).edit().remove(key).commit()) {
+            throw IllegalStateException("Could not clear vault passphrase slot")
+        }
+        try {
+            openPrefs(context).edit().remove(key).commit()
+        } catch (e: Exception) {
+            Log.w(TAG, "Legacy slot remove failed: ${e.message}")
+        }
+    }
+
+    private fun openV2Prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS_NAME_V2, Context.MODE_PRIVATE)
 
     private fun openPrefs(context: Context) = EncryptedSharedPreferences.create(
         context,
