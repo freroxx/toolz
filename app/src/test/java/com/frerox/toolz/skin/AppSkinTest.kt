@@ -148,6 +148,64 @@ class AppSkinTest {
         assertEquals(listOf("c"), feed.removed)
     }
 
+    @Test fun skinAccentResolution() {
+        val lagoon = IconCatalog.find("lagoon")
+        fun resolve(
+            dynamicAvailable: Boolean = false,
+            customPrimary: Int? = null,
+            customSecondary: Int? = null,
+            iconPresetId: String? = "lagoon",
+            iconAdaptTheme: Boolean = true,
+            isDark: Boolean = false,
+        ) = resolveSkinAccentArgb(
+            dynamicAvailable = dynamicAvailable,
+            customPrimaryArgb = customPrimary,
+            customSecondaryArgb = customSecondary,
+            iconPresetId = iconPresetId,
+            iconAdaptTheme = iconAdaptTheme,
+            isDark = isDark,
+        )
+
+        // Dynamic colour applies: icon accents stay out of the way (null slots
+        // come from the dynamic scheme) but explicit picks pass through.
+        assertEquals(null to null, resolve(dynamicAvailable = true))
+        assertEquals(
+            0xFF112233L to 0xFF445566L,
+            resolve(dynamicAvailable = true, customPrimary = 0xFF112233.toInt(), customSecondary = 0xFF445566.toInt()),
+        )
+        // Dynamic off + adapt on: the preset's tuned accents fill missing slots.
+        assertEquals(
+            lagoon.themePrimaryLight to lagoon.themeSecondaryLight,
+            resolve(),
+        )
+        assertEquals(
+            lagoon.themePrimaryDark to lagoon.themeSecondaryDark,
+            resolve(isDark = true),
+        )
+        // Explicit picks win per slot; only the missing slot is filled.
+        assertEquals(
+            0xFF112233L to lagoon.themeSecondaryDark,
+            resolve(customPrimary = 0xFF112233.toInt(), isDark = true),
+        )
+        // Adapt off: no fill, missing slots stay null (brand palette).
+        assertEquals(null to null, resolve(iconAdaptTheme = false))
+        // Unknown preset ids fall back to the default preset, like find().
+        val fallback = IconCatalog.find(IconCatalog.DEFAULT_ID)
+        assertEquals(
+            fallback.themePrimaryLight to fallback.themeSecondaryLight,
+            resolve(iconPresetId = "no-such-icon"),
+        )
+        assertEquals(
+            fallback.themePrimaryLight to fallback.themeSecondaryLight,
+            resolve(iconPresetId = null),
+        )
+        // Unsigned masking: an opaque pick stored as a signed Int round-trips.
+        assertEquals(
+            0xFFB94E12L,
+            resolve(customPrimary = 0xFFB94E12.toInt()).first,
+        )
+    }
+
     @Test fun mySubmission_roundTrip() {
         val list = listOf(MySubmission(id = "x1", name = "Grape", ts = 123L))
         val raw = json.encodeToString(kotlinx.serialization.builtins.ListSerializer(MySubmission.serializer()), list)

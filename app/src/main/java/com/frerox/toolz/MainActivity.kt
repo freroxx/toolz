@@ -140,7 +140,10 @@ import com.frerox.toolz.util.NotificationHelper
 import com.frerox.toolz.ui.components.MarkdownContent
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzLoadingIndicator
+import com.frerox.toolz.data.skin.resolveSkinAccentArgb
 import com.frerox.toolz.ui.theme.ToolzTheme
+import com.frerox.toolz.ui.theme.dynamicColorAvailable
+import com.frerox.toolz.ui.theme.effectiveDarkTheme
 import com.frerox.toolz.ui.theme.effectiveFontScale
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -453,22 +456,21 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
                 shownCrash = stored
             }
 
-            val isDark = when (themeMode) {
-                "LIGHT" -> false
-                "DARK" -> true
-                else -> androidx.compose.foundation.isSystemInDarkTheme()
-            }
+            val isDark = effectiveDarkTheme(themeMode, androidx.compose.foundation.isSystemInDarkTheme())
 
-            // Icon-tuned accents: when Dynamic colors are off and Adapt to theme is on,
-            // the selected icon's polished light/dark theme fills in for any accent
-            // the user didn't pick explicitly. Explicit custom colors always win.
-            val iconSpec = com.frerox.toolz.data.skin.IconCatalog.find(iconPresetId)
-            val iconPrimary = if (!dynamicColor && iconAdaptTheme && customPrimary == null) {
-                Color(iconSpec.themePrimary(isDark).toInt())
-            } else null
-            val iconSecondary = if (!dynamicColor && iconAdaptTheme && customSecondary == null) {
-                Color(iconSpec.themeSecondary(isDark).toInt())
-            } else null
+            // Icon-tuned accents: when Dynamic colors will not be applied and
+            // Adapt to theme is on, the selected icon's polished light/dark
+            // theme fills in for any accent the user didn't pick explicitly.
+            // Explicit custom colors always win. Shared with the popup/config
+            // activities via resolveSkinAccentArgb so every scene matches.
+            val (accentPrimary, accentSecondary) = resolveSkinAccentArgb(
+                dynamicAvailable = dynamicColorAvailable(dynamicColor),
+                customPrimaryArgb = customPrimary,
+                customSecondaryArgb = customSecondary,
+                iconPresetId = iconPresetId,
+                iconAdaptTheme = iconAdaptTheme,
+                isDark = isDark,
+            )
 
             val offlineState by offlineManager.offlineState.collectAsState(initial = OfflineState.ONLINE)
 
@@ -551,8 +553,8 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
             ToolzTheme(
                 darkTheme = isDark,
                 dynamicColor = dynamicColor,
-                customPrimary = (customPrimary?.let { Color(it) } ?: iconPrimary),
-                customSecondary = (customSecondary?.let { Color(it) } ?: iconSecondary),
+                customPrimary = accentPrimary?.let { Color(it.toInt()) },
+                customSecondary = accentSecondary?.let { Color(it.toInt()) },
                 backgroundGradientEnabled = backgroundGradientEnabled,
                 performanceMode = performanceMode,
                 hapticEnabled = hapticEnabled,

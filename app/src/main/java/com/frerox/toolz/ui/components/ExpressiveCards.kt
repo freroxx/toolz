@@ -20,7 +20,6 @@ package com.frerox.toolz.ui.components
 import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -67,8 +66,10 @@ fun ExpressiveCard(
     val performanceMode = LocalPerformanceMode.current
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
-    val isDark = isSystemInDarkTheme()
-    val surfaceColor = if (isDark) Color(0xFF1C1B1F) else Color(0xFFFFFBFE)
+    // Fallback canvas must follow the *app* theme, not the system setting:
+    // a forced-light skin on a dark system (or vice versa) otherwise painted
+    // glass over the opposite surface and inverted card text against it.
+    val surfaceColor = MaterialTheme.colorScheme.surface
     // Compact tiles do not touch the backdrop at all, so they stay available in
     // performance mode where the full refraction path is disabled.
     val useCompactGlass = liquidGlassEnabled && compactGlass

@@ -86,7 +86,10 @@ import com.frerox.toolz.ui.navigation.Screen
 import com.frerox.toolz.ui.components.ExpressiveLoadingIndicator
 import com.frerox.toolz.ui.components.SquircleShape
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
+import com.frerox.toolz.data.skin.resolveSkinAccentArgb
 import com.frerox.toolz.ui.theme.ToolzTheme
+import com.frerox.toolz.ui.theme.dynamicColorAvailable
+import com.frerox.toolz.ui.theme.effectiveDarkTheme
 import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.util.VibrationManager
 import com.frerox.toolz.worker.LivingFramesRenderWorker
@@ -163,25 +166,22 @@ class LivingFramesConfigActivity : ComponentActivity() {
             val liquidGlassTintAlpha by settingsRepository.liquidGlassTintAlpha.collectAsState(initial = com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.TINT_ALPHA)
             val liquidGlassRefraction by settingsRepository.liquidGlassRefraction.collectAsState(initial = com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.REFRACTION_DP)
 
-            val isDark = when (themeMode) {
-                "LIGHT" -> false
-                "DARK" -> true
-                else -> isSystemInDarkTheme()
-            }
+            val isDark = effectiveDarkTheme(themeMode, isSystemInDarkTheme())
 
-            val iconSpec = com.frerox.toolz.data.skin.IconCatalog.find(iconPresetId)
-            val iconPrimary = if (!dynamicColor && iconAdaptTheme && customPrimary == null) {
-                Color(iconSpec.themePrimary(isDark).toInt())
-            } else null
-            val iconSecondary = if (!dynamicColor && iconAdaptTheme && customSecondary == null) {
-                Color(iconSpec.themeSecondary(isDark).toInt())
-            } else null
+            val (accentPrimary, accentSecondary) = resolveSkinAccentArgb(
+                dynamicAvailable = dynamicColorAvailable(dynamicColor),
+                customPrimaryArgb = customPrimary,
+                customSecondaryArgb = customSecondary,
+                iconPresetId = iconPresetId,
+                iconAdaptTheme = iconAdaptTheme,
+                isDark = isDark,
+            )
 
             ToolzTheme(
                 darkTheme = isDark,
                 dynamicColor = dynamicColor,
-                customPrimary = (customPrimary?.let { Color(it) } ?: iconPrimary),
-                customSecondary = (customSecondary?.let { Color(it) } ?: iconSecondary),
+                customPrimary = accentPrimary?.let { Color(it.toInt()) },
+                customSecondary = accentSecondary?.let { Color(it.toInt()) },
                 backgroundGradientEnabled = backgroundGradientEnabled,
                 performanceMode = performanceMode,
                 hapticEnabled = hapticEnabled,

@@ -301,6 +301,29 @@ internal const val ADAPTIVE_FONT_SCALE_MAX = 1.30f
 internal fun effectiveFontScale(enabled: Boolean, systemFontScale: Float): Float =
     if (enabled) systemFontScale.coerceIn(ADAPTIVE_FONT_SCALE_MIN, ADAPTIVE_FONT_SCALE_MAX) else 1f
 
+/**
+ * Whether dynamic (wallpaper) colour will actually be applied for a stored
+ * [dynamicColor] request: only on API 31+. Below that the request is a no-op
+ * and [ToolzTheme] falls back to custom/skin colours, so every scene that
+ * resolves accents (main, popup activities, config) must gate on this — not
+ * on the raw stored flag — or skins silently lose their accents pre-31.
+ */
+internal fun dynamicColorAvailable(dynamicColor: Boolean): Boolean =
+    dynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+
+/**
+ * Resolves a stored theme mode ("SYSTEM" | "LIGHT" | "DARK") to dark-or-not.
+ * Case/whitespace tolerant and fail-open to the system setting for any
+ * unknown, blank, or legacy stored value, so skins restored from older
+ * builds or the server feed cannot strand a scene in the wrong mode.
+ */
+internal fun effectiveDarkTheme(themeMode: String?, systemDark: Boolean): Boolean =
+    when (themeMode?.trim()?.uppercase()) {
+        "LIGHT" -> false
+        "DARK" -> true
+        else -> systemDark
+    }
+
 @Composable
 fun ToolzTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -319,8 +342,7 @@ fun ToolzTheme(
     // Dynamic color only exists on API 31+. Below that the request is a no-op,
     // so explicit custom colors must apply instead of being silently dropped
     // for the static brand palette.
-    val dynamicAvailable = dynamicColor &&
-        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    val dynamicAvailable = dynamicColorAvailable(dynamicColor)
     val colorScheme = when {
         (!dynamicAvailable) && (customPrimary != null || customSecondary != null) -> {
             val base = if (darkTheme) DarkColorScheme else LightColorScheme

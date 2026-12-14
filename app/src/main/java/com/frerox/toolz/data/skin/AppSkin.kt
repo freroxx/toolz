@@ -140,6 +140,34 @@ object IconCatalog {
     val tags = listOf("All", "Adaptive", "Vivid", "Dark", "Light", "Mono", "Legacy")
 }
 
+/**
+ * Effective accent colours (ARGB) for a scene: the main activity, the
+ * Living Frames config activity, and overlay popups (e.g. PurgeShot) must all
+ * resolve their theme accents through this one rule or they drift apart.
+ *
+ * Per slot, an explicit custom pick always wins. A missing slot falls back
+ * to the selected icon preset's tuned light/dark accents — but only when
+ * dynamic colour will not be applied ([dynamicAvailable] is false: the user
+ * turned it off, or the device is below API 31 where dynamic colour does not
+ * exist) and Adapt-to-theme is on. When dynamic colour applies, missing
+ * slots return null and the caller takes them from the dynamic scheme.
+ * Unknown/null preset ids resolve to the default preset, matching
+ * [IconCatalog.find].
+ */
+fun resolveSkinAccentArgb(
+    dynamicAvailable: Boolean,
+    customPrimaryArgb: Int?,
+    customSecondaryArgb: Int?,
+    iconPresetId: String?,
+    iconAdaptTheme: Boolean,
+    isDark: Boolean,
+): Pair<Long?, Long?> {
+    val spec = if (!dynamicAvailable && iconAdaptTheme) IconCatalog.find(iconPresetId) else null
+    val primary = customPrimaryArgb?.toLong()?.and(0xFFFFFFFFL) ?: spec?.themePrimary(isDark)
+    val secondary = customSecondaryArgb?.toLong()?.and(0xFFFFFFFFL) ?: spec?.themeSecondary(isDark)
+    return primary to secondary
+}
+
 // ---------------------------------------------------------------------------
 // Skins: theme + colors + icon bundled. Server-driven, community uploadable.
 // ---------------------------------------------------------------------------
