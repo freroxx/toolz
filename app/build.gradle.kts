@@ -153,6 +153,9 @@ android {
         checkReleaseBuilds = false
         abortOnError = false
         disable += "ExtraTranslation"
+        // Legacy debt is frozen in lint-baseline.xml (regenerate with
+        // :app:updateLintBaseline); CI fails only on issues beyond it.
+        baseline = file("lint-baseline.xml")
     }
 
     compileOptions {

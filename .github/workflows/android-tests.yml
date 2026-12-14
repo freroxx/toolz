@@ -17,5 +17,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon
+      - name: Lint (fail on issues beyond baseline)
+        run: |
+          ./gradlew :app:lintDebug --no-daemon
+          # abortOnError=false in the build keeps local/F-Droid builds green;
+          # this step is the gate: any Error/Warning not in lint-baseline.xml fails.
+          if grep -E "(Error|Warning):" app/build/reports/lint-results-debug.txt | grep -v "LintBaseline" | grep -q .; then
+            echo "New lint issues beyond baseline:"
+            grep -E "(Error|Warning):" app/build/reports/lint-results-debug.txt | grep -v "LintBaseline" | head -50
+            exit 1
+          fi
       - name: Assemble debug
         run: ./gradlew :app:assembleDebug --no-daemon
