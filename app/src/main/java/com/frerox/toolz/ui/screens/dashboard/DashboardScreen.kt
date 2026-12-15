@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -261,16 +262,35 @@ private fun RollingText(
 @Composable
 private fun MiniEqualizer(color: Color, modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "eq")
-    val a by t.animateFloat(0.3f, 1f, infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "eqA")
-    val b by t.animateFloat(0.4f, 1f, infiniteRepeatable(tween(560, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "eqB")
-    val c by t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(340, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "eqC")
+    val a = t.animateFloat(0.3f, 1f, infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "eqA")
+    val b = t.animateFloat(0.4f, 1f, infiniteRepeatable(tween(560, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "eqB")
+    val c = t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(340, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "eqC")
     Row(
-        modifier = modifier,
+        // The Row translation reproduces the old variable-height Row's
+        // centred bottom edge exactly (shift up by (18dp - tallest*18dp)/2),
+        // so bar positions are unchanged.
+        modifier = modifier.graphicsLayer {
+            val tallest = maxOf(a.value, b.value, c.value)
+            translationY = -(1f - tallest) * 9.dp.toPx()
+        },
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.Bottom
     ) {
+        // Fixed layout size with the bar height applied as a draw-phase scale
+        // (bottom-anchored, same endpoints as the old animated height): the
+        // infinite values are read inside graphicsLayer, so the equalizer no
+        // longer recomposes and relayouts every frame while music plays.
         listOf(a, b, c).forEach { h ->
-            Box(Modifier.size(width = 3.dp, height = 18.dp * h).clip(CircleShape).background(color))
+            Box(
+                Modifier
+                    .size(width = 3.dp, height = 18.dp)
+                    .graphicsLayer {
+                        scaleY = h.value
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    }
+                    .clip(CircleShape)
+                    .background(color)
+            )
         }
     }
 }
@@ -4449,19 +4469,26 @@ fun UniversalPill(
             // this page's composition (and its child animations) intact.
             key(page?.stableId() ?: "page$pi") {
                 CompositionLocalProvider(
-                    LocalPillPagerScrolling provides !pagerState.isScrollInProgress,
+                    LocalPillPagerScrolling provides pagerState.isScrollInProgress,
                 ) {
                     Box(
                         Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                val offset = ((pagerState.currentPage - pi) + pagerState.currentPageOffsetFraction)
-                                    .absoluteValue.coerceIn(0f, 1f)
+                                // Signed offset is continuous across the settle
+                                // boundary (currentPage increments exactly when
+                                // the fraction wraps to 0), so deriving the
+                                // outward drift from it removes the 24.dp snap
+                                // the old currentPage-sign flip caused on the
+                                // outgoing page. Same 12.dp drift, no pop.
+                                val signedOffset = (pagerState.currentPage - pi) +
+                                    pagerState.currentPageOffsetFraction
+                                val offset = signedOffset.absoluteValue.coerceIn(0f, 1f)
                                 alpha = 1f - offset * 0.7f
                                 val s = 1f - offset * 0.08f
                                 scaleX = s
                                 scaleY = s
-                                translationX = offset * 12.dp.toPx() * (if (pagerState.currentPage > pi) -1f else 1f)
+                                translationX = -signedOffset.coerceIn(-1f, 1f) * 12.dp.toPx()
                             }
                     ) {
                         page?.let { renderPage(it) }
@@ -4980,7 +5007,6 @@ fun MusicPillContent(state: MusicUiState, vm: MusicPlayerViewModel, onNavigate: 
             }
         }
     }
-    val rot = rotation.value
     val c = MaterialTheme.colorScheme
     val artShape = if (state.artShape == "CIRCLE") CircleShape else DashShape.Tile
     val title = state.currentTrack?.title ?: stringResource(R.string.st_Music_NotPlaying)
@@ -5001,7 +5027,10 @@ fun MusicPillContent(state: MusicUiState, vm: MusicPlayerViewModel, onNavigate: 
                         contentDescription = null,
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { rotationZ = rot }
+                            // Read the Animatable in the layer phase so the
+                            // 12s rotation loop invalidates only the layer,
+                            // never recomposes this content per frame.
+                            .graphicsLayer { rotationZ = rotation.value }
                             .clip(artShape),
                         contentScale = ContentScale.Crop,
                     )
@@ -5317,7 +5346,6 @@ fun RecorderPillContent(state: RecordingState, vm: VoiceRecorderViewModel, onNav
             blipAlpha.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
         }
     }
-    val bAlpha = blipAlpha.value
     PillRow(
         onClick = { onNavigate(Screen.VoiceRecorder.route) },
         leading = {
@@ -5327,7 +5355,9 @@ fun RecorderPillContent(state: RecordingState, vm: VoiceRecorderViewModel, onNav
             ) {
                 Box(
                     Modifier.size(14.dp)
-                        .graphicsLayer { alpha = bAlpha }
+                        // Layer-phase read: the blip loop must not recompose
+                        // the pill content every frame while recording.
+                        .graphicsLayer { alpha = blipAlpha.value }
                         .background(c.error, CircleShape)
                 )
             }
