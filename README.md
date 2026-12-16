@@ -45,7 +45,7 @@ Toolz combines timers, converters, a password vault, media tools, and sensor too
 
 ## 📦 Tool Catalog
 
-Toolz includes **52 tools**, grouped below into 9 sections. In the app, 51 of them are dashboard entries across 6 dashboard categories (see `DefaultToolCatalog.kt`, the single source of truth for the dashboard registry); the 52nd, the Network Power Suite, is an additional in-app network screen rather than a dashboard entry. The dashboard's Smart Search bar is a search feature, not a separate tool, so it is not counted twice:
+Toolz includes **50+ tools**, grouped below into 9 sections. In the app, 51 of them are dashboard entries across 6 dashboard categories (see `DefaultToolCatalog.kt`, the single source of truth for the dashboard registry); the 52nd, the Network Power Suite, is an additional in-app network screen rather than a dashboard entry. The dashboard's Smart Search bar is a search feature, not a separate tool, so it is not counted twice:
 
 <details>
 <summary><strong>⏱️ Time &amp; Productivity</strong> (8 tools)</summary>
