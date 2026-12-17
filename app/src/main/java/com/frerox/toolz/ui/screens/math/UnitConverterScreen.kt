@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -124,12 +125,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -144,6 +152,7 @@ import com.frerox.toolz.ui.components.StaggeredEntrance
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
+import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.delay
 
@@ -172,6 +181,7 @@ fun UnitConverterScreen(
     val haptics = rememberToolzHapticFeedback()
     val clipboard = LocalClipboardManager.current
     val isFavorite = viewModel.isCurrentFavorite()
+    val approxLabel = stringResource(R.string.st_UnitConverterScreen_7e8f)
 
     Scaffold(
         topBar = {
@@ -230,6 +240,7 @@ fun UnitConverterScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .fadingEdges(top = 24.dp, bottom = 24.dp)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -262,9 +273,10 @@ fun UnitConverterScreen(
                         },
                         onTogglePin = { unit -> viewModel.togglePinned(state.type, unit) },
                         onCopyResult = {
+                            val suffix = if (state.isApproximate) " (${approxLabel})" else ""
                             clipboard.setText(
                                 AnnotatedString(
-                                    "${state.inputValue} ${state.fromUnit} = ${state.outputValue} ${state.toUnit}"
+                                    "${state.inputValue} ${state.fromUnit} = ${state.outputValue} ${state.toUnit}$suffix"
                                 )
                             )
                             haptics.tick()
@@ -284,8 +296,8 @@ fun UnitConverterScreen(
                             viewModel.onToUnitChange(unit)
                         },
                         onCopy = { row ->
-                            row.value?.let { value ->
-                                clipboard.setText(AnnotatedString("${formatConversionValue(value)} ${row.name}"))
+                            row.valueText?.let { text ->
+                                clipboard.setText(AnnotatedString("$text ${row.name}"))
                                 haptics.tick()
                             }
                         }
@@ -318,9 +330,12 @@ fun UnitConverterScreen(
 private fun CategoryChipRow(selected: ConversionType, onSelect: (ConversionType) -> Unit) {
     val listState = rememberLazyListState()
     val types = ConversionType.entries
+    val reducedMotion = rememberReducedMotionEnabled()
     LaunchedEffect(selected) {
         val index = types.indexOf(selected)
-        if (index >= 0) listState.animateScrollToItem(index)
+        if (index >= 0) {
+            if (reducedMotion) listState.scrollToItem(index) else listState.animateScrollToItem(index)
+        }
     }
     LazyRow(
         state = listState,
@@ -341,16 +356,23 @@ private fun CategoryChip(type: ConversionType, isSelected: Boolean, onClick: () 
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "chipColor"
     )
+    var focused by remember { mutableStateOf(false) }
     ExpressiveCard(
         onClick = onClick,
-        modifier = Modifier.height(52.dp),
+        modifier = Modifier
+            .heightIn(min = 52.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .semantics { this.selected = isSelected },
         shape = RoundedCornerShape(18.dp),
         containerColor = containerColor,
         contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary
         else MaterialTheme.colorScheme.onSurfaceVariant,
-        border = if (isSelected) null
-        else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
-        compactGlass = true
+        border = when {
+            focused -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            isSelected -> null
+            else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+        },
+        compactGlass = !isSelected
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -362,7 +384,7 @@ private fun CategoryChip(type: ConversionType, isSelected: Boolean, onClick: () 
                 text = categoryName(type),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -393,13 +415,19 @@ private fun ConverterCard(
     val valueFocus = remember { FocusRequester() }
     var pickerSide by rememberSaveable { mutableStateOf<PickerSide?>(null) }
     var flipped by rememberSaveable { mutableStateOf(false) }
+    val reducedMotion = rememberReducedMotionEnabled()
     val swapRotation by animateFloatAsState(
-        targetValue = if (flipped) 180f else 0f,
+        targetValue = if (flipped && !reducedMotion) 180f else 0f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
         label = "swapRotation"
     )
 
-    LaunchedEffect(Unit) { valueFocus.requestFocus() }
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        val accessibility = context.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE)
+            as? android.view.accessibility.AccessibilityManager
+        if (accessibility?.isTouchExplorationEnabled != true) valueFocus.requestFocus()
+    }
 
     val fromDef = UnitCatalog.unit(state.type, state.fromUnit)
     val toDef = UnitCatalog.unit(state.type, state.toUnit)
@@ -416,20 +444,12 @@ private fun ConverterCard(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.st_UnitConverterScreen_2b8a),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.weight(1f))
-                UnitSelectorButton(
-                    name = state.fromUnit,
-                    symbol = fromDef?.symbol.orEmpty(),
-                    onClick = { pickerSide = PickerSide.FROM }
-                )
-            }
+            UnitSelectorButton(
+                sideLabel = stringResource(R.string.st_UnitConverter_FromUnit),
+                name = state.fromUnit,
+                symbol = fromDef?.symbol.orEmpty(),
+                onClick = { pickerSide = PickerSide.FROM }
+            )
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -464,11 +484,11 @@ private fun ConverterCard(
                             }
                         }
                     } else null,
-                    isError = state.hasInputError,
+                    isError = state.inputError,
                     supportingText = {
                         Text(
                             text = when {
-                                state.hasInputError -> stringResource(R.string.st_UnitConverter_InvalidValue)
+                                state.inputError -> stringResource(R.string.st_UnitConverter_InvalidValue)
                                 state.inputValue.isEmpty() -> stringResource(R.string.st_UnitConverter_EnterValueHint)
                                 else -> stringResource(R.string.st_UnitConverter_EditEitherSide)
                             }
@@ -478,7 +498,7 @@ private fun ConverterCard(
                     shape = RoundedCornerShape(20.dp),
                     textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = if (state.hasInputError) MaterialTheme.colorScheme.error
+                        focusedBorderColor = if (state.inputError) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.primary,
                         unfocusedBorderColor = Color.Transparent,
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -502,8 +522,9 @@ private fun ConverterCard(
                         flipped = !flipped
                         onSwap()
                     },
+                    modifier = Modifier.heightIn(min = 52.dp),
                     shape = RoundedCornerShape(18.dp),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
                 ) {
                     Icon(
                         Icons.Rounded.SwapVert,
@@ -521,27 +542,32 @@ private fun ConverterCard(
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.st_UnitConverterScreen_4d9c),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.weight(1f))
-                UnitSelectorButton(
-                    name = state.toUnit,
-                    symbol = toDef?.symbol.orEmpty(),
-                    onClick = { pickerSide = PickerSide.TO }
-                )
-            }
+            UnitSelectorButton(
+                sideLabel = stringResource(R.string.st_UnitConverter_ToUnit),
+                name = state.toUnit,
+                symbol = toDef?.symbol.orEmpty(),
+                onClick = { pickerSide = PickerSide.TO }
+            )
 
-            ResultField(state = state, onOutputChange = onOutputChange, onCopyResult = onCopyResult)
+            val supportLine = when {
+                state.fromUnit == state.toUnit -> stringResource(R.string.st_UnitConverter_SameUnit)
+                state.formulaHint.isNotBlank() -> state.formulaHint
+                state.type == ConversionType.FUEL_ECONOMY -> stringResource(R.string.st_UnitConverter_FuelHint)
+                state.type == ConversionType.TEMPERATURE -> stringResource(R.string.st_UnitConverter_ThroughCelsius)
+                else -> null
+            }
+            ResultField(
+                state = state,
+                supportLine = supportLine,
+                onOutputChange = onOutputChange,
+                onCopyResult = onCopyResult
+            )
         }
     }
 
     when (pickerSide) {
         PickerSide.FROM -> UnitPickerSheet(
+            side = PickerSide.FROM,
             type = state.type,
             selectedUnit = state.fromUnit,
             pinnedUnits = pinned,
@@ -554,6 +580,7 @@ private fun ConverterCard(
             onTogglePin = onTogglePin
         )
         PickerSide.TO -> UnitPickerSheet(
+            side = PickerSide.TO,
             type = state.type,
             selectedUnit = state.toUnit,
             pinnedUnits = pinned,
@@ -584,28 +611,30 @@ private fun StepButton(icon: ImageVector, contentDescription: String, onClick: (
 }
 
 @Composable
-private fun UnitSelectorButton(name: String, symbol: String, onClick: () -> Unit) {
+private fun UnitSelectorButton(sideLabel: String, name: String, symbol: String, onClick: () -> Unit) {
+    val label = if (symbol.isEmpty()) "$sideLabel: $name" else "$sideLabel: $name ($symbol)"
     Surface(
         onClick = onClick,
         modifier = Modifier
-            .widthIn(min = 132.dp, max = 210.dp)
-            .height(52.dp),
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .semantics(mergeDescendants = true) { contentDescription = label },
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = if (symbol.isEmpty()) name else "$name ($symbol)",
-                style = MaterialTheme.typography.labelLarge,
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier.weight(1f)
             )
             Icon(Icons.Rounded.ExpandMore, contentDescription = null, modifier = Modifier.size(19.dp))
         }
@@ -615,6 +644,7 @@ private fun UnitSelectorButton(name: String, symbol: String, onClick: () -> Unit
 @Composable
 private fun ResultField(
     state: UnitConverterState,
+    supportLine: String?,
     onOutputChange: (String) -> Unit,
     onCopyResult: () -> Unit
 ) {
@@ -648,27 +678,48 @@ private fun ResultField(
                 Crossfade(targetState = justCopied, label = "copyIcon") { copied ->
                     Icon(
                         imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                        contentDescription = stringResource(R.string.st_UnitConverterScreen_5d6e),
-                        modifier = Modifier.size(20.dp)
+                        contentDescription = stringResource(
+                            if (copied) R.string.st_UnitConverter_Copied
+                            else R.string.st_UnitConverterScreen_5d6e
+                        ),
+                        modifier = Modifier
+                            .size(20.dp)
+                            .then(
+                                if (copied) Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                                else Modifier
+                            )
                     )
                 }
             }
         },
-        supportingText = if (state.formulaHint.isNotBlank()) {
-            { Text(state.formulaHint) }
-        } else null,
+        isError = state.outputError,
+        supportingText = {
+            Column {
+                val line = when {
+                    state.outputError -> stringResource(R.string.st_UnitConverter_InvalidValue)
+                    state.hasUndefinedResult -> stringResource(R.string.st_UnitConverter_UndefinedHint)
+                    supportLine != null -> supportLine
+                    else -> null
+                }
+                if (line != null) Text(line)
+                if (state.isApproximate && !state.hasUndefinedResult) {
+                    Text(stringResource(R.string.st_UnitConverterScreen_7e8f))
+                }
+            }
+        },
         singleLine = true,
         shape = RoundedCornerShape(20.dp),
         textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            focusedBorderColor = if (state.outputError) MaterialTheme.colorScheme.error
+            else MaterialTheme.colorScheme.primary,
             unfocusedBorderColor = Color.Transparent,
             focusedContainerColor = MaterialTheme.colorScheme.primaryContainer,
             unfocusedContainerColor = MaterialTheme.colorScheme.primaryContainer,
             focusedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
             unfocusedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
             focusedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            unfocusedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+            unfocusedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
             focusedTrailingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
             unfocusedTrailingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
             disabledTrailingIconColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.4f)
@@ -683,6 +734,7 @@ private fun ResultField(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun UnitPickerSheet(
+    side: PickerSide,
     type: ConversionType,
     selectedUnit: String,
     pinnedUnits: Set<String>,
@@ -691,7 +743,7 @@ private fun UnitPickerSheet(
     onTogglePin: (String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable(side, type) { mutableStateOf("") }
     val all = UnitCatalog.units(type)
     val searching = query.isNotBlank()
     val results = if (searching) UnitCatalog.search(type, query) else all
@@ -707,13 +759,18 @@ private fun UnitPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    stringResource(R.string.st_UnitConverterScreen_e5f6),
+                    stringResource(
+                        if (side == PickerSide.FROM) R.string.st_UnitConverter_FromUnit
+                        else R.string.st_UnitConverter_ToUnit
+                    ),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -755,7 +812,7 @@ private fun UnitPickerSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 520.dp)
+                    .weight(1f, fill = false)
             ) {
                 if (pinnedDefs.isNotEmpty()) {
                     item(key = "pinned-header") {
@@ -828,7 +885,9 @@ private fun PickerUnitRow(
     )
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { this.selected = isSelected },
         shape = RoundedCornerShape(18.dp),
         color = containerColor,
         contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
@@ -843,13 +902,13 @@ private fun PickerUnitRow(
                     text = def.name,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = def.symbol,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
@@ -865,12 +924,13 @@ private fun PickerUnitRow(
                 Icon(
                     Icons.Rounded.PushPin,
                     contentDescription = stringResource(
-                        if (isPinned) R.string.st_UnitConverter_UnpinUnit
-                        else R.string.st_UnitConverter_PinUnit
+                        if (isPinned) R.string.st_UnitConverter_UnpinUnitFor
+                        else R.string.st_UnitConverter_PinUnitFor,
+                        def.name
                     ),
                     modifier = Modifier.size(19.dp),
                     tint = if (isPinned) MaterialTheme.colorScheme.tertiary
-                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                    else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -914,6 +974,7 @@ private fun AllUnitsSection(
                     AllUnitRow(
                         row = row,
                         isSelected = row.name == state.toUnit,
+                        showUndefined = state.hasValidValue,
                         onClick = { onSelect(row.name) },
                         onCopy = { onCopy(row) }
                     )
@@ -933,16 +994,26 @@ private fun AllUnitsSection(
 private fun AllUnitRow(
     row: ConvertedUnit,
     isSelected: Boolean,
+    showUndefined: Boolean,
     onClick: () -> Unit,
     onCopy: () -> Unit
 ) {
+    var copied by remember(row.name) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1600)
+            copied = false
+        }
+    }
     val containerColor by animateColorAsState(
         targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
         label = "allUnitRowColor"
     )
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { this.selected = isSelected },
         shape = RoundedCornerShape(20.dp),
         color = containerColor
     ) {
@@ -957,24 +1028,26 @@ private fun AllUnitRow(
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
                     else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = row.symbol,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
             }
             Text(
-                text = row.value?.let { formatConversionValue(it) } ?: "--",
+                text = row.valueText ?: if (showUndefined) {
+                    stringResource(R.string.st_UnitConverter_Undefined)
+                } else "--",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
                 else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (isSelected) {
@@ -986,11 +1059,26 @@ private fun AllUnitRow(
                     tint = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
-            IconButton(onClick = onCopy, enabled = row.value != null) {
+            IconButton(
+                onClick = {
+                    onCopy()
+                    copied = true
+                },
+                enabled = row.valueText != null
+            ) {
                 Icon(
-                    Icons.Rounded.ContentCopy,
-                    contentDescription = stringResource(R.string.st_UnitConverterScreen_5d6e),
-                    modifier = Modifier.size(18.dp),
+                    imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                    contentDescription = stringResource(
+                        if (copied) R.string.st_UnitConverter_Copied
+                        else R.string.st_UnitConverter_CopyResultFor,
+                        row.name
+                    ),
+                    modifier = Modifier
+                        .size(18.dp)
+                        .then(
+                            if (copied) Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                            else Modifier
+                        ),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -1025,6 +1113,7 @@ private fun ConversionShelf(
                 SegmentedButton(
                     selected = tab == ShelfTab.FAVORITES,
                     onClick = { tab = ShelfTab.FAVORITES },
+                    modifier = Modifier.heightIn(min = 48.dp),
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                     icon = {},
                     label = {
@@ -1040,6 +1129,7 @@ private fun ConversionShelf(
                 SegmentedButton(
                     selected = tab == ShelfTab.RECENT,
                     onClick = { tab = ShelfTab.RECENT },
+                    modifier = Modifier.heightIn(min = 48.dp),
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                     icon = {},
                     label = {
@@ -1055,13 +1145,18 @@ private fun ConversionShelf(
             }
             Spacer(Modifier.height(14.dp))
 
+            val reducedMotion = rememberReducedMotionEnabled()
             AnimatedContent(
                 targetState = tab,
                 transitionSpec = {
-                    (fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
-                        slideInHorizontally(spring(stiffness = Spring.StiffnessMedium)) { it / 6 }) togetherWith
-                        (fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
-                            slideOutHorizontally(spring(stiffness = Spring.StiffnessMedium)) { -it / 6 })
+                    if (reducedMotion) {
+                        fadeIn() togetherWith fadeOut()
+                    } else {
+                        (fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
+                            slideInHorizontally(spring(stiffness = Spring.StiffnessMedium)) { it / 6 }) togetherWith
+                            (fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+                                slideOutHorizontally(spring(stiffness = Spring.StiffnessMedium)) { -it / 6 })
+                    }
                 },
                 label = "shelfTab"
             ) { selectedTab ->
@@ -1097,17 +1192,29 @@ private fun ConversionShelf(
 
 @Composable
 private fun ShelfEntryCard(entry: ConversionHistoryEntry, isFavorite: Boolean, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     ExpressiveCard(
         onClick = onClick,
-        modifier = Modifier.widthIn(min = 132.dp),
+        modifier = Modifier
+            .widthIn(min = 132.dp)
+            .onFocusChanged { focused = it.isFocused },
         shape = RoundedCornerShape(18.dp),
         containerColor = if (isFavorite) MaterialTheme.colorScheme.tertiaryContainer
         else MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = if (isFavorite) MaterialTheme.colorScheme.onTertiaryContainer
         else MaterialTheme.colorScheme.onSurface,
+        border = if (focused) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         compactGlass = true
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(
+                text = categoryName(entry.type),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(4.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1118,8 +1225,7 @@ private fun ShelfEntryCard(entry: ConversionHistoryEntry, isFavorite: Boolean, o
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (isFavorite) {
                     Icon(
@@ -1137,6 +1243,15 @@ private fun ShelfEntryCard(entry: ConversionHistoryEntry, isFavorite: Boolean, o
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (entry.inputValue.isNotBlank() && entry.outputValue.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "${entry.inputValue} ${entry.fromUnit} = ${entry.outputValue} ${entry.toUnit}",
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }

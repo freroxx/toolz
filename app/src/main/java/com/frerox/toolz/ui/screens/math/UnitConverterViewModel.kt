@@ -25,18 +25,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 
-/** A single "from -> to" pair the user used or starred. */
+/** A single "from -> to" pair the user used or starred, with the values it was used with. */
 data class ConversionHistoryEntry(
     val type: ConversionType,
     val fromUnit: String,
-    val toUnit: String
+    val toUnit: String,
+    val inputValue: String = "",
+    val outputValue: String = ""
 )
 
-/** One row of the "every unit in this category" list. Null value means no valid input yet. */
+/** One row of the "every unit in this category" list. Null text means no displayable value. */
 data class ConvertedUnit(
     val name: String,
     val symbol: String,
-    val value: Double?
+    val valueText: String?
 )
 
 data class UnitConverterState(
@@ -50,7 +52,10 @@ data class UnitConverterState(
     val history: List<ConversionHistoryEntry> = emptyList(),
     val formulaHint: String = "",
     val isApproximate: Boolean = false,
-    val hasInputError: Boolean = false,
+    val inputError: Boolean = false,
+    val outputError: Boolean = false,
+    val hasValidValue: Boolean = false,
+    val hasUndefinedResult: Boolean = false,
     val allResults: List<ConvertedUnit> = emptyList(),
     val favorites: Map<ConversionType, List<ConversionHistoryEntry>> = emptyMap()
 )
@@ -64,13 +69,15 @@ class UnitConverterViewModel @Inject constructor() : ViewModel() {
     init {
         val def = UnitCatalog.category(ConversionType.LENGTH)
         _uiState.update {
-            it.copy(
-                availableUnits = def.units.map { unit -> unit.name },
-                fromUnit = def.defaultFrom,
-                toUnit = def.defaultTo
+            computeAfterEdit(
+                it.copy(
+                    availableUnits = def.units.map { unit -> unit.name },
+                    fromUnit = def.defaultFrom,
+                    toUnit = def.defaultTo
+                ),
+                fromInput = true
             )
         }
-        recompute(fromInput = true)
     }
 
     /** Unit names for [type]. Saved automation actions match against this list. */
@@ -79,48 +86,44 @@ class UnitConverterViewModel @Inject constructor() : ViewModel() {
 
     fun onTypeChange(type: ConversionType) {
         val def = UnitCatalog.category(type)
-        _uiState.update {
-            it.copy(
-                type = type,
-                availableUnits = orderedNames(type, it.pinnedUnits[type].orEmpty()),
-                fromUnit = def.defaultFrom,
-                toUnit = def.defaultTo,
-                isApproximate = def.approximate
+        _uiState.update { state ->
+            val computed = computeAfterEdit(
+                state.copy(
+                    type = type,
+                    availableUnits = orderedNames(type, state.pinnedUnits[type].orEmpty()),
+                    fromUnit = def.defaultFrom,
+                    toUnit = def.defaultTo,
+                    isApproximate = def.approximate
+                ),
+                fromInput = true
             )
+            withHistory(computed)
         }
-        recompute(fromInput = true)
-        recordHistory()
     }
 
     fun onInputValueChange(value: String) {
-        _uiState.update { it.copy(inputValue = sanitizeNumericInput(value)) }
-        recompute(fromInput = true)
+        _uiState.update { computeAfterEdit(it.copy(inputValue = sanitizeNumericInput(value)), fromInput = true) }
     }
 
     /** Editing the result field converts back, so both fields stay usable. */
     fun onOutputValueChange(value: String) {
-        _uiState.update { it.copy(outputValue = sanitizeNumericInput(value)) }
-        recompute(fromInput = false)
+        _uiState.update { computeAfterEdit(it.copy(outputValue = sanitizeNumericInput(value)), fromInput = false) }
     }
 
     fun onFromUnitChange(unit: String) {
         if (unit !in unitsFor(_uiState.value.type)) return
-        _uiState.update { it.copy(fromUnit = unit) }
-        recompute(fromInput = true)
-        recordHistory()
+        _uiState.update { withHistory(computeAfterEdit(it.copy(fromUnit = unit), fromInput = true)) }
     }
 
     fun onToUnitChange(unit: String) {
         if (unit !in unitsFor(_uiState.value.type)) return
-        _uiState.update { it.copy(toUnit = unit) }
-        recompute(fromInput = true)
-        recordHistory()
+        _uiState.update { withHistory(computeAfterEdit(it.copy(toUnit = unit), fromInput = true)) }
     }
 
     fun swapUnits() {
-        _uiState.update { it.copy(fromUnit = it.toUnit, toUnit = it.fromUnit) }
-        recompute(fromInput = true)
-        recordHistory()
+        _uiState.update { state ->
+            withHistory(computeAfterEdit(state.copy(fromUnit = state.toUnit, toUnit = state.fromUnit), fromInput = true))
+        }
     }
 
     /** Plus and minus buttons next to the value field. */
@@ -134,16 +137,13 @@ class UnitConverterViewModel @Inject constructor() : ViewModel() {
         _uiState.update { state ->
             val current = state.pinnedUnits[type].orEmpty()
             val updated = if (unit in current) current - unit else current + unit
-            state.copy(
-                pinnedUnits = state.pinnedUnits + (type to updated),
-                availableUnits = if (state.type == type) orderedNames(type, updated) else state.availableUnits
-            )
+            state.copy(pinnedUnits = state.pinnedUnits + (type to updated))
         }
     }
 
     fun toggleFavorite() {
         val s = _uiState.value
-        val entry = ConversionHistoryEntry(s.type, s.fromUnit, s.toUnit)
+        val entry = entryFrom(s)
         _uiState.update {
             val current = it.favorites[it.type].orEmpty()
             val exists = current.any { f -> f.fromUnit == entry.fromUnit && f.toUnit == entry.toUnit }
@@ -162,16 +162,20 @@ class UnitConverterViewModel @Inject constructor() : ViewModel() {
     }
 
     fun applyHistory(entry: ConversionHistoryEntry) {
-        _uiState.update {
-            it.copy(
-                type = entry.type,
-                availableUnits = orderedNames(entry.type, it.pinnedUnits[entry.type].orEmpty()),
-                fromUnit = entry.fromUnit,
-                toUnit = entry.toUnit,
-                isApproximate = UnitCatalog.category(entry.type).approximate
+        _uiState.update { state ->
+            val restoredInput = sanitizeNumericInput(entry.inputValue).ifBlank { state.inputValue }
+            computeAfterEdit(
+                state.copy(
+                    type = entry.type,
+                    availableUnits = orderedNames(entry.type, state.pinnedUnits[entry.type].orEmpty()),
+                    fromUnit = entry.fromUnit,
+                    toUnit = entry.toUnit,
+                    inputValue = restoredInput,
+                    isApproximate = UnitCatalog.category(entry.type).approximate
+                ),
+                fromInput = true
             )
         }
-        recompute(fromInput = true)
     }
 
     private fun orderedNames(type: ConversionType, pinned: Set<String>): List<String> {
@@ -180,66 +184,80 @@ class UnitConverterViewModel @Inject constructor() : ViewModel() {
         return base.sortedBy { if (it in pinned) 0 else 1 }
     }
 
-    private fun recordHistory() {
-        val s = _uiState.value
-        val entry = ConversionHistoryEntry(s.type, s.fromUnit, s.toUnit)
-        _uiState.update {
-            val withoutDupe = it.history.filterNot { h ->
-                h.type == entry.type && h.fromUnit == entry.fromUnit && h.toUnit == entry.toUnit
-            }
-            it.copy(history = (listOf(entry) + withoutDupe).take(8))
+    private fun entryFrom(s: UnitConverterState): ConversionHistoryEntry =
+        ConversionHistoryEntry(s.type, s.fromUnit, s.toUnit, s.inputValue, s.outputValue)
+
+    private fun withHistory(state: UnitConverterState): UnitConverterState {
+        val entry = entryFrom(state)
+        val withoutDupe = state.history.filterNot { h ->
+            h.type == entry.type && h.fromUnit == entry.fromUnit && h.toUnit == entry.toUnit
         }
+        return state.copy(history = (listOf(entry) + withoutDupe).take(8))
     }
 
     /**
-     * Recomputes the opposite field, the formula hint, and every row of the
-     * all-units list. [fromInput] says which field the user just edited, so
-     * the field under the cursor is never rewritten while typing.
+     * Pure recomputation after an edit. [fromInput] says which field the user
+     * just edited, so the field under the cursor is never rewritten while
+     * typing. Produces the opposite field text, per-field error flags, the
+     * undefined flag for non-finite results, and every all-units row.
      */
-    private fun recompute(fromInput: Boolean) {
-        val s = _uiState.value
-        val editedRaw = if (fromInput) s.inputValue else s.outputValue
+    private fun computeAfterEdit(state: UnitConverterState, fromInput: Boolean): UnitConverterState {
+        val editedRaw = if (fromInput) state.inputValue else state.outputValue
         val edited = editedRaw.toDoubleOrNull()
-        val hasError = editedRaw.isNotBlank() && edited == null
+        val parseFailed = editedRaw.isNotBlank() && edited == null
 
         val canonicalFromValue: Double? = if (fromInput) {
             edited
         } else {
-            edited?.let { UnitCatalog.convert(s.type, it, s.toUnit, s.fromUnit) }?.takeIf { it.isFinite() }
+            edited?.let { UnitCatalog.convert(state.type, it, state.toUnit, state.fromUnit) }?.takeIf { it.isFinite() }
         }
 
-        val rows = UnitCatalog.units(s.type).map { def ->
+        val mainTarget: Double? = edited?.let {
+            if (fromInput) UnitCatalog.convert(state.type, it, state.fromUnit, state.toUnit)
+            else UnitCatalog.convert(state.type, it, state.toUnit, state.fromUnit)
+        }
+        val undefined = edited != null && mainTarget != null && !mainTarget.isFinite()
+
+        val rows = UnitCatalog.units(state.type).map { def ->
             val converted = canonicalFromValue?.let {
-                UnitCatalog.convert(s.type, it, s.fromUnit, def.name)
+                UnitCatalog.convert(state.type, it, state.fromUnit, def.name)
             }?.takeIf { it.isFinite() }
-            ConvertedUnit(name = def.name, symbol = def.symbol, value = converted)
+            ConvertedUnit(
+                name = def.name,
+                symbol = def.symbol,
+                valueText = converted?.let { formatConversionValue(it) }
+            )
         }
 
         val outputText: String
         val inputText: String
         if (fromInput) {
-            inputText = s.inputValue
-            outputText = edited?.let {
-                UnitCatalog.convert(s.type, it, s.fromUnit, s.toUnit)
-            }?.let { formatConversionValue(it) } ?: ""
+            inputText = state.inputValue
+            outputText = mainTarget?.let { formatConversionValue(it) } ?: ""
         } else {
-            outputText = s.outputValue
+            outputText = state.outputValue
             inputText = canonicalFromValue?.let { formatConversionValue(it) } ?: ""
         }
 
-        _uiState.update {
-            it.copy(
-                inputValue = inputText,
-                outputValue = outputText,
-                hasInputError = hasError,
-                formulaHint = formulaHint(s.type, s.fromUnit, s.toUnit),
-                allResults = rows
-            )
-        }
+        return state.copy(
+            inputValue = inputText,
+            outputValue = outputText,
+            inputError = fromInput && parseFailed,
+            outputError = !fromInput && parseFailed,
+            hasValidValue = canonicalFromValue != null,
+            hasUndefinedResult = undefined,
+            formulaHint = formulaHint(state.type, state.fromUnit, state.toUnit),
+            allResults = rows
+        )
     }
 
+    /**
+     * Short math notation only. Prose explanations (same unit, fuel inversion,
+     * converted through Celsius) are resolved to string resources in the UI,
+     * because this layer has no locale.
+     */
     private fun formulaHint(type: ConversionType, from: String, to: String): String {
-        if (from == to) return "Same unit"
+        if (from == to) return ""
         val def = UnitCatalog.category(type)
         return when (def.kind) {
             ConversionKind.TEMPERATURE -> when {
@@ -253,9 +271,9 @@ class UnitConverterViewModel @Inject constructor() : ViewModel() {
                 from == "Rankine" && to == "Celsius" -> "(R - 491.67) x 5/9"
                 from == "Celsius" && to == "Reaumur" -> "C x 4/5"
                 from == "Reaumur" && to == "Celsius" -> "Re x 5/4"
-                else -> "Converted through Celsius"
+                else -> ""
             }
-            ConversionKind.FUEL_ECONOMY -> "Distance per fuel and fuel per distance invert each other"
+            ConversionKind.FUEL_ECONOMY -> ""
             ConversionKind.LINEAR -> {
                 val multiplier = UnitCatalog.multiplier(type, from, to) ?: return ""
                 "1 $from = ${formatConversionValue(multiplier)} $to"

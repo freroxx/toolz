@@ -96,6 +96,17 @@ class UnitConverterTest {
         assertEquals("", sanitizeNumericInput("abc"))
         assertEquals("12", sanitizeNumericInput("1-2"))
         assertEquals("-40", sanitizeNumericInput("-40"))
+        assertEquals("1.5", sanitizeNumericInput("1,5"))
+        assertEquals("1e3", sanitizeNumericInput("1e3"))
+        assertEquals("1e-07", sanitizeNumericInput("1e-07"))
+        assertEquals("1.234568e+17", sanitizeNumericInput("1.234568e+17"))
+        assertEquals("1e-07", sanitizeNumericInput(formatConversionValue(1e-7)))
+    }
+
+    @Test
+    fun cubicMillimeterIsNotMilliliter() {
+        assertEquals(1e-6, UnitCatalog.convert(ConversionType.VOLUME, 1.0, "Cubic Millimeter", "Liter"), 1e-12)
+        assertEquals(1000000.0, UnitCatalog.convert(ConversionType.VOLUME, 1.0, "Liter", "Cubic Millimeter"), 1e-6)
     }
 
     @Test
@@ -132,7 +143,7 @@ class UnitConverterTest {
         assertEquals(2.5, state.inputValue.toDoubleOrNull() ?: -1.0, 0.0)
         val parsed = state.outputValue.toDoubleOrNull()
         assertTrue("output must stay parseable: ${state.outputValue}", parsed != null && parsed.isFinite())
-        assertEquals(2.5 * 0.001609344, parsed ?: 0.0, 1e-6)
+        assertEquals(2.5 / 1609.344, parsed ?: 0.0, 1e-9)
     }
 
     @Test
@@ -141,7 +152,7 @@ class UnitConverterTest {
         val rows = vm.uiState.value.allResults
         assertEquals(UnitCatalog.units(ConversionType.LENGTH).size, rows.size)
         val km = rows.first { it.name == "Kilometer" }
-        assertEquals(0.001, km.value ?: -1.0, 1e-12)
+        assertEquals("0.001", km.valueText)
     }
 
     @Test
@@ -158,8 +169,29 @@ class UnitConverterTest {
     fun invalidInputIsFlaggedNotConverted() {
         val vm = UnitConverterViewModel()
         vm.onInputValueChange("-")
-        assertTrue(vm.uiState.value.hasInputError)
+        assertTrue(vm.uiState.value.inputError)
+        assertEquals(false, vm.uiState.value.outputError)
         assertEquals("", vm.uiState.value.outputValue)
-        assertTrue(vm.uiState.value.allResults.all { it.value == null })
+        assertTrue(vm.uiState.value.allResults.all { it.valueText == null })
+    }
+
+    @Test
+    fun invalidOutputInputIsFlaggedOnOutputField() {
+        val vm = UnitConverterViewModel()
+        vm.onOutputValueChange("-")
+        assertTrue(vm.uiState.value.outputError)
+        assertEquals(false, vm.uiState.value.inputError)
+    }
+
+    @Test
+    fun zeroFuelConsumptionIsUndefinedNotBlank() {
+        val vm = UnitConverterViewModel()
+        vm.onTypeChange(ConversionType.FUEL_ECONOMY)
+        vm.onInputValueChange("0")
+        val state = vm.uiState.value
+        assertTrue(state.hasUndefinedResult)
+        assertEquals("", state.outputValue)
+        assertEquals("0", state.allResults.first { it.name == "Kilometers/Liter" }.valueText)
+        assertEquals(null, state.allResults.first { it.name == "Liters/100km" }.valueText)
     }
 }

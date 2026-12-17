@@ -86,7 +86,7 @@ object UnitCatalog {
                 u("Fathom", "ftm", 1.8288),
                 u("Angstrom", "A", 1e-10, "angstrom"),
                 u("Point", "pt", 0.0003527777778),
-                u("Pica", "pc", 0.0042333333333),
+                u("Pica", "pica", 0.0042333333333),
                 u("Astronomical Unit", "au", 149597870700.0),
                 u("Light Year", "ly", 9460730472580800.0),
                 u("Parsec", "pc", 30856775814913673.0)
@@ -108,7 +108,7 @@ object UnitCatalog {
                 u("Long Ton", "lt", 1016.0469088, "imperial ton"),
                 u("Carat", "ct", 0.0002),
                 u("Grain", "gr", 0.00006479891),
-                u("Dram", "dr", 0.0017718451953125, "drachm"),
+                u("Dram", "dr", 0.0017718451953125, "avoirdupois dram"),
                 u("Pennyweight", "dwt", 0.00155517384),
                 u("Troy Ounce", "ozt", 0.0311034768),
                 u("Troy Pound", "lbt", 0.3732417216),
@@ -145,14 +145,14 @@ object UnitCatalog {
                 u("Are", "a", 100.0),
                 u("Rood", "ro", 1011.7141056),
                 u("Homestead", "hm", 647497.0272),
-                u("Township", "twp", 93312000.0, "survey township")
+                u("Township", "twp", 93239571.972096, "survey township")
             )
         ),
 
         CategoryDef(
             type = ConversionType.VOLUME, defaultFrom = "Liter", defaultTo = "Milliliter",
             units = listOf(
-                u("Cubic Millimeter", "mm3", 0.001, "cu mm"),
+                u("Cubic Millimeter", "mm3", 1e-6, "cu mm"),
                 u("Milliliter", "ml", 0.001, "millilitre", "cc"),
                 u("Cubic Centimeter", "cm3", 0.001, "cu cm"),
                 u("Centiliter", "cl", 0.01),
@@ -170,14 +170,14 @@ object UnitCatalog {
                 u("Fluid Ounce", "fl oz", 0.0295735295625, "us fluid ounce"),
                 u("Tablespoon", "tbsp", 0.0147867647825, "us tablespoon"),
                 u("Teaspoon", "tsp", 0.00492892159375, "us teaspoon"),
-                u("Metric Tablespoon", "tbsp", 0.015),
-                u("Metric Teaspoon", "tsp", 0.005),
-                u("Gill", "gi", 0.1420653125),
-                u("Barrel", "bbl", 158.987294928, "oil barrel"),
-                u("Imperial Gallon", "gal", 4.54609),
-                u("Imperial Quart", "qt", 1.1365225),
-                u("Imperial Pint", "pt", 0.56826125),
-                u("Imperial Fluid Ounce", "fl oz", 0.0284130625)
+                u("Metric Tablespoon", "tbsp (metric)", 0.015),
+                u("Metric Teaspoon", "tsp (metric)", 0.005),
+                u("Imperial Gill", "gi", 0.1420653125),
+                u("Petroleum Barrel", "bbl", 158.987294928, "oil barrel"),
+                u("Imperial Gallon", "gal (Imp)", 4.54609),
+                u("Imperial Quart", "qt (Imp)", 1.1365225),
+                u("Imperial Pint", "pt (Imp)", 0.56826125),
+                u("Imperial Fluid Ounce", "fl oz (Imp)", 0.0284130625)
             )
         ),
 
@@ -194,7 +194,7 @@ object UnitCatalog {
                 u("Foot/min", "ft/min", 0.00508),
                 u("Inch/sec", "in/s", 0.0254),
                 u("Knot", "kn", 0.5144444444, "nautical mile per hour"),
-                u("Mach", "Ma", 343.0, "mach number at sea level")
+                u("Mach", "Ma", 343.0, "speed of sound at 20 degrees sea level")
             )
         ),
 
@@ -224,12 +224,12 @@ object UnitCatalog {
                 u("Bit", "bit", 1.0),
                 u("Nibble", "nibble", 4.0),
                 u("Byte", "B", 8.0),
-                u("Kilobyte", "KB", 8192.0, "kibibyte"),
-                u("Megabyte", "MB", 8388608.0, "mebibyte"),
-                u("Gigabyte", "GB", 8589934592.0, "gibibyte"),
-                u("Terabyte", "TB", 8796093022208.0, "tebibyte"),
-                u("Petabyte", "PB", 9007199254740992.0, "pebibyte"),
-                u("Exabyte", "EB", 9223372036854775808.0, "exbibyte"),
+                u("Kilobyte", "KiB", 8192.0, "kibibyte", "1024 bytes"),
+                u("Megabyte", "MiB", 8388608.0, "mebibyte", "1024 based megabyte"),
+                u("Gigabyte", "GiB", 8589934592.0, "gibibyte", "1024 based gigabyte"),
+                u("Terabyte", "TiB", 8796093022208.0, "tebibyte", "1024 based terabyte"),
+                u("Petabyte", "PiB", 9007199254740992.0, "pebibyte", "1024 based petabyte"),
+                u("Exabyte", "EiB", 9223372036854775808.0, "exbibyte", "1024 based exabyte"),
                 u("Decimal Kilobyte", "kB", 8000.0, "1000 bytes"),
                 u("Decimal Megabyte", "MB", 8000000.0, "1000 based megabyte"),
                 u("Decimal Gigabyte", "GB", 8000000000.0, "1000 based gigabyte"),
@@ -350,7 +350,7 @@ object UnitCatalog {
                 u("Kilogram-force Meter", "kgf m", 9.80665),
                 u("Pound-force Inch", "lbf in", 0.112984829027616),
                 u("Pound-force Foot", "lbf ft", 1.3558179483314004),
-                u("Ounce-force Inch", "ozf in", 0.007061552064226)
+                u("Ounce-force Inch", "ozf in", 0.007061551814226)
             )
         ),
 
@@ -363,7 +363,7 @@ object UnitCatalog {
                 u("Kilogram/Liter", "kg/l", 1000.0),
                 u("Gram/Cubic Centimeter", "g/cm3", 1000.0),
                 u("Pound/Cubic Foot", "lb/ft3", 16.01846337),
-                u("Ounce/Cubic Inch", "oz/in3", 1730.0),
+                u("Ounce/Cubic Inch", "oz/in3", 1729.994044),
                 u("Pound/Cubic Inch", "lb/in3", 27679.9047),
                 u("Slug/Cubic Foot", "slug/ft3", 515.3788187),
                 u("Ton/Cubic Meter", "t/m3", 1000.0)
@@ -393,9 +393,9 @@ object UnitCatalog {
             kind = ConversionKind.FUEL_ECONOMY,
             units = listOf(
                 u("Miles/Gallon", "mpg (US)", 0.4251437074, "mpg"),
-                u("Miles/Gallon Imperial", "mpg (Imp)", 0.3540061095),
+                u("Miles/Gallon Imperial", "mpg (Imp)", 0.354006189934647),
                 u("Kilometers/Liter", "km/l", 1.0, "km per liter"),
-                u("Kilometers/Gallon", "km/gal", 1.609344 / 3.785411784),
+                u("Kilometers/Gallon (US)", "km/gal", 1.609344 / 3.785411784),
                 u("Liters/100km", "l/100km", 1.0, "liters per 100 kilometers"),
                 u("Liters/Kilometer", "l/km", 1.0, "liters per kilometer")
             )
@@ -429,7 +429,7 @@ object UnitCatalog {
         ),
 
         CategoryDef(
-            type = ConversionType.RESISTANCE, defaultFrom = "Ohm", defaultTo = "Kiloohm",
+            type = ConversionType.RESISTANCE, defaultFrom = "Ohm", defaultTo = "Kilohm",
             units = listOf(
                 u("Microohm", "uohm", 1e-6),
                 u("Milliohm", "mohm", 0.001),
@@ -582,18 +582,28 @@ internal fun formatConversionValue(value: Double): String {
     }
 }
 
-/** Keeps digits, one decimal point, and a leading minus sign. Everything else is dropped. */
+/**
+ * Keeps ASCII digits, one decimal separator (dot or comma), a leading minus
+ * sign, and one exponent part. Formatted output uses scientific notation for
+ * extreme magnitudes, so exponent text must survive a round trip here.
+ */
 internal fun sanitizeNumericInput(raw: String): String {
     val out = StringBuilder()
     var seenDot = false
+    var seenExponent = false
     for (ch in raw.trim()) {
         when {
-            ch.isDigit() -> out.append(ch)
-            ch == '.' && !seenDot -> {
-                out.append(ch)
+            ch in '0'..'9' -> out.append(ch)
+            (ch == '.' || ch == ',') && !seenDot && !seenExponent -> {
+                out.append('.')
                 seenDot = true
             }
-            ch == '-' && out.isEmpty() -> out.append(ch)
+            ch == '-' && (out.isEmpty() || out.last() == 'e') -> out.append(ch)
+            ch == '+' && out.lastOrNull() == 'e' -> out.append(ch)
+            (ch == 'e' || ch == 'E') && !seenExponent && out.any { it in '0'..'9' } -> {
+                out.append('e')
+                seenExponent = true
+            }
         }
         if (out.length >= 24) break
     }
