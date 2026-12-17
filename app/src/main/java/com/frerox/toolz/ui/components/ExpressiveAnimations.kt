@@ -64,16 +64,18 @@ fun StaggeredEntrance(
     content: @Composable () -> Unit,
 ) {
     val performanceMode = LocalPerformanceMode.current
+    val reducedMotion = com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled()
+    val noMotion = performanceMode || reducedMotion
     var entered by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(started) {
         if (!started) return@LaunchedEffect
-        if (delayMillis > 0) delay(delayMillis)
+        if (delayMillis > 0 && !noMotion) delay(delayMillis)
         entered = true
     }
     AnimatedVisibility(
-        visible = performanceMode || (entered && started),
-        enter = if (performanceMode) EnterTransition.None else enter,
-        exit = if (performanceMode) ExitTransition.None else exit,
+        visible = noMotion || (entered && started),
+        enter = if (noMotion) EnterTransition.None else enter,
+        exit = if (noMotion) ExitTransition.None else exit,
         modifier = modifier,
     ) {
         content()

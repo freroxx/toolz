@@ -2014,11 +2014,11 @@
     <string name="st_UnitConverterScreen_1a2b">뒤로</string>
     <string name="st_UnitConverterScreen_7c4d">전체보기로 전환</string>
     <string name="st_UnitConverterScreen_5f6e">빠른 보기로 전환</string>
-    <string name="st_UnitConverterScreen_2b8a">내 계정</string>
-    <string name="st_UnitConverterScreen_4d9c">으로</string>
+    <string name="st_UnitConverterScreen_2b8a">기준 단위</string>
+    <string name="st_UnitConverterScreen_4d9c">결과 단위</string>
     <string name="st_UnitConverterScreen_6a1b">스왑 단위</string>
-    <string name="st_UnitConverterScreen_1b2c">자주 묻는 질문</string>
-    <string name="st_UnitConverterScreen_3c4d">자주 묻는 질문</string>
+    <string name="st_UnitConverterScreen_1b2c">즐겨찾기에서 제거</string>
+    <string name="st_UnitConverterScreen_3c4d">즐겨찾기에 추가</string>
     <string name="st_UnitConverterScreen_5d6e">복사 결과</string>
     <string name="st_UnitConverterScreen_7e8f">오시는 길</string>
     <string name="st_UnitConverterScreen_9f0a">즐겨찾기</string>
