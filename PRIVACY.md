@@ -35,9 +35,9 @@ Processing in this section happens on this device. If a feature needs a network 
   (`ai_settings`; on devices where the encrypted-preferences stack is unavailable
   the app falls back to private plaintext storage `ai_settings_plain` and flags
   this in the UI). `allowBackup=false`. Note: an unprotected backup archive
-  is a plain zip, and when database items are included it contains readable
-  exports plus the plaintext SQLCipher passphrase
-  (`security/sqlcipher_passphrase.txt`) — treat that file as a secret (the
+  is a plain zip containing readable exports (the SQLCipher passphrase is
+  never exported; restore re-encrypts under the destination device's own
+  key) — treat that file as a secret (the
   app warns you before export). PIN/password protection wraps the whole
   archive; a 6-digit PIN is only 1,000,000 offline guesses, so use a real
   password for sensitive backups.

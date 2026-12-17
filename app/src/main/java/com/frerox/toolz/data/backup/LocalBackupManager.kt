@@ -23,7 +23,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import androidx.room.Room
 import com.frerox.toolz.BuildConfig
 import com.frerox.toolz.data.AppDatabase
 import com.frerox.toolz.data.webtoapp.WebAppProjectEntity
@@ -66,7 +65,6 @@ import com.frerox.toolz.data.search.SearchHistoryEntry
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.data.steps.StepEntry
 import com.frerox.toolz.data.todo.TaskEntry
-import com.frerox.toolz.util.security.KeyManager
 import com.frerox.toolz.util.secure.AppBinding
 import com.frerox.toolz.util.secure.SecureContainer
 import com.squareup.moshi.JsonAdapter
@@ -74,7 +72,6 @@ import com.frerox.toolz.R
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import dagger.hilt.android.qualifiers.ApplicationContext
-import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -108,8 +105,9 @@ class LocalBackupManager @Inject constructor(
     // Whisper history transfer: plaintext this device already opened, written
     // inside the password-protected container and re-sealed on restore.
     private val whisperHistoryArchive: com.frerox.toolz.data.whisper.WhisperHistoryArchive,
-    // Needed so a cross-device restore can rekey this database to the
-    // backup's passphrase instead of stranding it under the old key.
+    // Checkpointed before export so the whisper WAL never races a backup
+    // read; restore writes through the live databases under this device's
+    // own key (no rekey to any backup passphrase).
     private val whisperDatabase: com.frerox.toolz.data.whisper.WhisperDatabase,
 ) {
     private val manifestAdapter = moshi.adapter(ToolzBackupManifest::class.java)
@@ -167,27 +165,12 @@ class LocalBackupManager @Inject constructor(
         val entryHashes = linkedMapOf<String, String>()
 
         ZipOutputStream(FileOutputStream(tempZip)).use { zip ->
-            // Security: only bundle the SQLCipher passphrase when the backup
-            // actually contains database content. It is plaintext inside the
-            // zip, so including it unconditionally exfiltrates the vault key
-            // even for settings-only backups.
-            val needsPassphrase = items.any {
-                it == BackupItem.NOTES || it == BackupItem.TASKS || it == BackupItem.AI_HISTORY ||
-                    it == BackupItem.PASSWORDS || it == BackupItem.SEARCH_HISTORY ||
-                    it == BackupItem.NOTIFICATIONS || it == BackupItem.CALENDAR ||
-                    it == BackupItem.CLIPBOARD || it == BackupItem.STEPS ||
-                    it == BackupItem.MATH_HISTORY || it == BackupItem.PDF_METADATA ||
-                    it == BackupItem.CATALOG_DATA || it == BackupItem.DASHBOARD_CUSTOMIZATION ||
-                    it == BackupItem.MUSIC || it == BackupItem.OTHERS
-            }
-            if (needsPassphrase) {
-                addTextEntry(
-                    zip = zip,
-                    path = "security/sqlcipher_passphrase.txt",
-                    text = KeyManager.getOrCreateMasterKeyString(context),
-                    entryHashes = entryHashes
-                )
-            }
+            // The SQLCipher passphrase is never exported: the archive holds
+            // portable JSON/files, not database files, so restore re-encrypts
+            // everything under the destination device's own key (the same
+            // rule clipboard blobs and Whisper history already follow).
+            // Legacy archives carrying sqlcipher_passphrase.txt still
+            // restore: restore ignores that entry (see restoreFromZip).
 
             // 2. AI Settings
             if (items.contains(BackupItem.AI_KEYS)) {
@@ -333,7 +316,7 @@ class LocalBackupManager @Inject constructor(
                     if (protection is BackupProtection.Secret) {
                         add("This archive is protected with AES-256-GCM. The password is not recoverable by Toolz.")
                     } else {
-                        add("WARNING: this archive contains plaintext secrets (passwords + SQLCipher passphrase when database items are included). Store it securely.")
+                        add("WARNING: this archive contains plaintext secrets (passwords when database items are included). Store it securely.")
                     }
                     if (items.contains(BackupItem.WHISPER_HISTORY)) {
                         add("Whisper message history is included inside this archive and re-encrypted on restore.")
@@ -693,120 +676,18 @@ class LocalBackupManager @Inject constructor(
         var rescheduledTaskAlarms = 0
 
         ZipFile(stagingFile).use { zipFile ->
-            // Passphrase entry is optional now (settings-only backups skip it).
-            zipFile.getEntry("security/sqlcipher_passphrase.txt")?.let { entry ->
-                val passphrase = zipFile.getInputStream(entry).bufferedReader().use { it.readText() }.trim()
-                val current = KeyManager.getOrCreateMasterKeyString(context)
-                if (passphrase != current) {
-                    // Cross-device restore: the live databases are encrypted
-                    // under the current key. Rekey them to the backup's
-                    // passphrase BEFORE overwriting the stored key, or the
-                    // next launch would fail to open them and rebuild empty.
-                    // Validate the hex shape first: the literal is embedded in
-                    // a PRAGMA, so an unvalidated backup string must never
-                    // reach execSQL. Atomicity: the old key is parked in
-                    // the previous slot and the backup key in the pending
-                    // slot FIRST; on any failure below we rekey both
-                    // databases back to the old key, verify on fresh
-                    // connections, and only then restore current-from-
-                    // previous and clear both slots before rethrowing, so a
-                    // half-rekeyed restore cannot strand a database under a
-                    // key the next launch does not hold. Runs on
-                    // Dispatchers.IO (caller context).
-                    require(
-                        passphrase.length == 64 &&
-                            passphrase.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
-                    ) { "Backup SQLCipher passphrase must be 64 hex chars" }
-                    KeyManager.storePreviousPassphrase(context, current)
-                    // Pending slot BEFORE the first rekey: if the process
-                    // dies mid-rekey, the next launch probes the files with
-                    // this key and promotes it if they open (DatabaseModule),
-                    // instead of quarantining a half-rekeyed vault.
-                    KeyManager.storePendingPassphrase(context, passphrase)
-                    try {
-                        checkpointDatabase()
-                        database.openHelper.writableDatabase
-                            .execSQL("PRAGMA rekey = '$passphrase'")
-                        whisperDatabase.openHelper.writableDatabase
-                            .execSQL("PRAGMA rekey = '$passphrase'")
-                        // Verify on FRESH connections (throwaway Room
-                        // instances) that both databases open under the
-                        // backup key before committing it as current — the
-                        // live connections above trivially stay open after
-                        // their own rekey, so they prove nothing.
-                        verifyOpensWithPassphrase(AppDatabase::class.java, DATABASE_NAME, passphrase)
-                        verifyOpensWithPassphrase(WhisperDatabase::class.java, WhisperDatabase.DB_NAME, passphrase)
-                        KeyManager.storePassphrase(context, passphrase)
-                    } catch (e: Exception) {
-                        android.util.Log.e(
-                            "LocalBackupManager",
-                            "Backup rekey failed; attempting rollback to previous passphrase",
-                            e,
-                        )
-                        // Rollback = rekey both back to the old key AND
-                        // prove it on fresh connections. Both slots are
-                        // cleared only after that proof; if the rollback
-                        // itself fails they stay in place for manual
-                        // recovery (previous = old key, pending = backup
-                        // key) and the next launch's providers can probe
-                        // either key.
-                        val rollbackVerified = try {
-                            // Rekeying a database already on the old key
-                            // to that same key is a no-op, so attempt both.
-                            database.openHelper.writableDatabase
-                                .execSQL("PRAGMA rekey = '$current'")
-                            whisperDatabase.openHelper.writableDatabase
-                                .execSQL("PRAGMA rekey = '$current'")
-                            verifyOpensWithPassphrase(AppDatabase::class.java, DATABASE_NAME, current)
-                            verifyOpensWithPassphrase(WhisperDatabase::class.java, WhisperDatabase.DB_NAME, current)
-                            true
-                        } catch (rollbackError: Exception) {
-                            android.util.Log.e(
-                                "LocalBackupManager",
-                                "Rollback rekey/verify failed; keeping previous+pending passphrase slots for manual recovery",
-                                rollbackError,
-                            )
-                            false
-                        }
-                        if (rollbackVerified) {
-                            runCatching { KeyManager.restoreCurrentFromPrevious(context) }
-                                .onFailure {
-                                    android.util.Log.e("LocalBackupManager", "Rollback of stored passphrase failed", it)
-                                }
-                            runCatching { KeyManager.clearPreviousPassphrase(context) }
-                                .onFailure {
-                                    android.util.Log.w("LocalBackupManager", "Previous passphrase slot was not cleared after verified rollback", it)
-                                }
-                            runCatching { KeyManager.clearPendingPassphrase(context) }
-                                .onFailure {
-                                    android.util.Log.w("LocalBackupManager", "Pending passphrase slot was not cleared after verified rollback", it)
-                                }
-                        }
-                        throw e
-                    }
-                    // Committed (storePassphrase succeeded): clear both
-                    // slots. Guarded — a clear failure here is logged, not
-                    // fatal; a stale pending equal to current is inert.
-                    runCatching { KeyManager.clearPendingPassphrase(context) }
-                        .onFailure {
-                            android.util.Log.w(
-                                "LocalBackupManager",
-                                "Rekey committed but pending passphrase slot was not cleared",
-                                it,
-                            )
-                        }
-                    runCatching { KeyManager.clearPreviousPassphrase(context) }
-                        .onFailure {
-                            android.util.Log.w(
-                                "LocalBackupManager",
-                                "Rekey committed but previous passphrase slot was not cleared",
-                                it,
-                            )
-                        }
-                } else {
-                    KeyManager.storePassphrase(context, passphrase)
-                }
-            }
+            // Legacy archives carry security/sqlcipher_passphrase.txt. It is
+            // deliberately IGNORED (the entry loop below skips it): a backup
+            // holds portable JSON/files, never database files, so restored
+            // rows are written into the live databases under this device's
+            // own key. Adopting the backup key would require rekeying the
+            // live SQLCipher databases, and PRAGMA rekey on a pooled Room
+            // connection fails ("PRAGMA rekey can only be run on an existing
+            // encrypted database"), which broke every cross-device restore.
+            // The stored passphrase therefore stays untouched. Stale
+            // previous/pending slots from a failed legacy rekey attempt are
+            // also left alone: DatabaseModule's pending promotion is the
+            // heal path for a database a legacy attempt did half-rekey.
 
             // E2: music tracks restore FIRST (entry order is not guaranteed) so
             // playlists can remap backed-up URIs onto live rows. The loop's
@@ -857,8 +738,15 @@ class LocalBackupManager @Inject constructor(
                         restoredEntries++
                     }
                     entry.name.startsWith("shared_prefs/") && itemsToRestore.contains(BackupItem.SETTINGS) -> {
-                        restoreEntry(zipFile, entry.name, File(context.dataDir, "shared_prefs"), "shared_prefs")
-                        restoredEntries++
+                        // Never restore device-local encrypted prefs (above
+                        // all the vault-key stores): a foreign archive's
+                        // ciphertext cannot unwrap under this device's
+                        // Keystore and would strand the databases on next
+                        // launch. Old archives may carry them; skip.
+                        if (entry.name.substringAfterLast('/') !in ENCRYPTED_PREF_FILES) {
+                            restoreEntry(zipFile, entry.name, File(context.dataDir, "shared_prefs"), "shared_prefs")
+                            restoredEntries++
+                        }
                     }
                     entry.name.startsWith("whisper/access_files/") && itemsToRestore.contains(BackupItem.WHISPER_ACCESS) -> {
                         val toolzDownloads = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Toolz").apply { mkdirs() }
@@ -1500,27 +1388,6 @@ class LocalBackupManager @Inject constructor(
     }
 
     /**
-     * Fresh-connection proof that [dbName] opens under [passphrase]:
-     * builds a throwaway Room instance, forces it open, reads the version,
-     * closes it. Throws on failure. Used to verify rekeys (forward and
-     * rollback) before either key is committed to the current slot.
-     */
-    private fun <T : androidx.room.RoomDatabase> verifyOpensWithPassphrase(
-        klass: Class<T>,
-        dbName: String,
-        passphrase: String,
-    ) {
-        val probe = Room.databaseBuilder(context, klass, dbName)
-            .openHelperFactory(SupportOpenHelperFactory(passphrase.toByteArray(Charsets.UTF_8)))
-            .build()
-        try {
-            probe.openHelper.writableDatabase.version
-        } finally {
-            runCatching { probe.close() }
-        }
-    }
-
-    /**
      * WAL checkpoint with busy handling: `PRAGMA wal_checkpoint(FULL)`
      * returns one row `(busy, log, checkpointed)` — busy=1 means a reader
      * blocked the checkpoint, so retry once after 200ms and log the final
@@ -1543,8 +1410,8 @@ class LocalBackupManager @Inject constructor(
 
     private fun checkpointDatabase() {
         checkpointWithRetry("main", database.openHelper.writableDatabase)
-        // Whisper DB too (backup export reads its file; rekey must not race
-        // an uncheckpointed WAL): best-effort so a whisper hiccup never
+        // Whisper DB too (backup export reads its file; the checkpoint must
+        // not race an uncheckpointed WAL): best-effort so a whisper hiccup never
         // aborts an otherwise-valid main-database backup/restore.
         runCatching {
             checkpointWithRetry("whisper", whisperDatabase.openHelper.writableDatabase)
@@ -1718,6 +1585,7 @@ class LocalBackupManager @Inject constructor(
         // does not travel with the backup.
         private val ENCRYPTED_PREF_FILES = setOf(
             "toolz_vault_prefs.xml",
+            "toolz_vault_prefs_v2.xml",
             "ai_settings.xml",
             "whisper_deleted_msgs.xml",
             "whisper_key_trust_enc.xml",
