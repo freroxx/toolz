@@ -13,7 +13,6 @@ SUPABASE_ANON_KEY=your-anon-key
 # For open-source hygiene it is NOT hardcoded in the repo — set it here to enable InnerTube.
 # If blank/missing, the app gracefully falls back to NewPipeExtractor (search + stream resolve
 # still work, just a bit slower). Get the current key from a fresh YouTube Music web request
-# or reuse the well-known public key: AIzaSyAOghZGza2MQSZkY_zfZ370N-PUdXEo8AI
 INNER_TUBE_API_KEY=
 
 # --- Media Downloader (toolz-downloadz-api) ---
