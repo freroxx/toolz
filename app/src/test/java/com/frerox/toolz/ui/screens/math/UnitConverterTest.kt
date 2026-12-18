@@ -81,7 +81,15 @@ class UnitConverterTest {
     }
 
     @Test
+    fun formattingHidesFloatingPointNoise() {
+        assertEquals("1000000000", formatConversionValue(1.0 / 1e-9))
+        assertEquals("1000", formatConversionValue(UnitCatalog.convert(ConversionType.LENGTH, 1.0, "Meter", "Millimeter")))
+        assertEquals("0.001", formatConversionValue(UnitCatalog.convert(ConversionType.LENGTH, 1.0, "Meter", "Kilometer")))
+    }
+
+    @Test
     fun formattingKeepsSmallValuesReadable() {
+        assertEquals("0.001", formatConversionValue(0.001))
         assertEquals("2.5", formatConversionValue(2.5))
         assertEquals("1000", formatConversionValue(1000.0))
         assertEquals("0", formatConversionValue(0.0))
@@ -166,21 +174,69 @@ class UnitConverterTest {
     }
 
     @Test
-    fun invalidInputIsFlaggedNotConverted() {
+    fun incompleteNumberPrefixIsPendingNotError() {
         val vm = UnitConverterViewModel()
         vm.onInputValueChange("-")
-        assertTrue(vm.uiState.value.inputError)
+        assertEquals(false, vm.uiState.value.inputError)
         assertEquals(false, vm.uiState.value.outputError)
         assertEquals("", vm.uiState.value.outputValue)
         assertTrue(vm.uiState.value.allResults.all { it.valueText == null })
+
+        vm.onInputValueChange("-40")
+        assertEquals("-40", vm.uiState.value.inputValue)
+        assertEquals(false, vm.uiState.value.inputError)
     }
 
     @Test
-    fun invalidOutputInputIsFlaggedOnOutputField() {
+    fun incompleteOutputPrefixIsPendingNotError() {
         val vm = UnitConverterViewModel()
-        vm.onOutputValueChange("-")
-        assertTrue(vm.uiState.value.outputError)
+        vm.onOutputValueChange("1e-")
+        assertEquals(false, vm.uiState.value.outputError)
         assertEquals(false, vm.uiState.value.inputError)
+    }
+
+    @Test
+    fun swapAfterEditingOutputKeepsTypedValueWithItsUnit() {
+        val vm = UnitConverterViewModel()
+        vm.onOutputValueChange("2")
+        assertEquals("2000", vm.uiState.value.inputValue)
+        assertTrue(vm.uiState.value.editingOutput)
+        vm.swapUnits()
+        val state = vm.uiState.value
+        assertEquals("Kilometer", state.fromUnit)
+        assertEquals("Meter", state.toUnit)
+        assertEquals("2", state.inputValue)
+        assertEquals("2000", state.outputValue)
+    }
+
+    @Test
+    fun overflowIsUndefinedFromEitherField() {
+        val fromInput = UnitConverterViewModel()
+        fromInput.onInputValueChange("1e999")
+        assertTrue(fromInput.uiState.value.hasUndefinedResult)
+        assertEquals(false, fromInput.uiState.value.hasValidValue)
+
+        val fromOutput = UnitConverterViewModel()
+        fromOutput.onOutputValueChange("1e999")
+        assertTrue(fromOutput.uiState.value.hasUndefinedResult)
+        assertEquals(false, fromOutput.uiState.value.hasValidValue)
+    }
+
+    @Test
+    fun blankValuesAreNotRecordedInHistory() {
+        val vm = UnitConverterViewModel()
+        vm.onInputValueChange("")
+        vm.onToUnitChange("Mile")
+        assertTrue(vm.uiState.value.history.isEmpty())
+    }
+
+    @Test
+    fun categorySwitchCarriesOutputSideEdit() {
+        val vm = UnitConverterViewModel()
+        vm.onOutputValueChange("2")
+        vm.onTypeChange(ConversionType.WEIGHT)
+        assertEquals("2", vm.uiState.value.inputValue)
+        assertEquals("Kilogram", vm.uiState.value.fromUnit)
     }
 
     @Test
@@ -193,5 +249,29 @@ class UnitConverterTest {
         assertEquals("", state.outputValue)
         assertEquals("0", state.allResults.first { it.name == "Kilometers/Liter" }.valueText)
         assertEquals(null, state.allResults.first { it.name == "Liters/100km" }.valueText)
+    }
+
+    @Test
+    fun newCategoriesAndPrecisionWorkCorrectly() {
+        assertEquals(1e-6, UnitCatalog.convert(ConversionType.CAPACITANCE, 1.0, "Microfarad", "Farad"), 1e-12)
+        assertEquals(10000.0, UnitCatalog.convert(ConversionType.MAGNETIC_FIELD, 1.0, "Tesla", "Gauss"), 1e-6)
+        assertEquals(72.0, UnitCatalog.convert(ConversionType.TYPOGRAPHY, 96.0, "Pixel (96 DPI)", "Point (DTP)"), 1e-9)
+        assertEquals(1e6, UnitCatalog.convert(ConversionType.METRIC_PREFIX, 1.0, "Kilo", "Milli"), 1e-6)
+        assertEquals(100.0, UnitCatalog.convert(ConversionType.TEMPERATURE, 0.0, "Delisle", "Celsius"), 1e-9)
+
+        val vm = UnitConverterViewModel()
+        vm.onToUnitChange("Mile")
+        vm.onInputValueChange("1")
+        vm.onPrecisionChange(ConversionPrecision.DECIMALS_2)
+        assertEquals("0", vm.uiState.value.outputValue)
+        vm.onInputValueChange("5000")
+        assertEquals("3.11", vm.uiState.value.outputValue)
+
+        vm.togglePinned(ConversionType.LENGTH, "Mile")
+        assertEquals("Mile", vm.uiState.value.allResults.first().name)
+        assertTrue(vm.uiState.value.allResults.first().isPinned)
+
+        vm.onAllUnitsQueryChange("nautical")
+        assertEquals(listOf("Cable", "Nautical Mile"), vm.uiState.value.allResults.map { it.name })
     }
 }
