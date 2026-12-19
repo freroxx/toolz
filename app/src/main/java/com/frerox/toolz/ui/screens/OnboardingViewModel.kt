@@ -43,7 +43,8 @@ class OnboardingViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val aiSettingsManager: AiSettingsManager,
     private val updateManager: UpdateManager,
-    private val launcherIconManager: com.frerox.toolz.data.skin.LauncherIconManager
+    private val launcherIconManager: com.frerox.toolz.data.skin.LauncherIconManager,
+    private val fontRepository: com.frerox.toolz.data.skin.FontRepository,
 ) : ViewModel() {
 
     data class OnboardingState(
@@ -85,6 +86,7 @@ class OnboardingViewModel @Inject constructor(
         val iconAdaptTheme: Boolean = true,
         val iconFollowDynamic: Boolean = true,
         val activeSkinId: String? = null,
+        val appFontId: String = com.frerox.toolz.data.skin.FontCatalog.DEFAULT_ID,
     )
 
     private val _uiState = MutableStateFlow(OnboardingState())
@@ -143,7 +145,15 @@ class OnboardingViewModel @Inject constructor(
     fun updateIconShape(shape: String) = _uiState.update { it.copy(iconShape = shape) }
     fun updateIconAdaptTheme(enabled: Boolean) = _uiState.update { it.copy(iconAdaptTheme = enabled) }
     fun updateIconFollowDynamic(enabled: Boolean) = _uiState.update { it.copy(iconFollowDynamic = enabled) }
+    fun updateAppFont(fontId: String) {
+        val clean = com.frerox.toolz.data.skin.FontCatalog.normalizeForSkin(fontId)
+        _uiState.update { it.copy(appFontId = clean) }
+        viewModelScope.launch { settingsRepository.setAppFontId(clean) }
+    }
+    fun resolveFontFamily(fontId: String): androidx.compose.ui.text.font.FontFamily =
+        fontRepository.resolveFontFamily(fontId)
     fun applySkinPreset(skin: com.frerox.toolz.data.skin.SkinDto) = _uiState.update {
+        val skinFont = com.frerox.toolz.data.skin.FontCatalog.normalizeForSkin(skin.fontId)
         it.copy(
             themeMode = skin.themeMode,
             dynamicColor = skin.dynamicColor,
@@ -152,6 +162,7 @@ class OnboardingViewModel @Inject constructor(
             iconAdaptTheme = skin.iconAdaptTheme,
             iconFollowDynamic = skin.iconFollowDynamic,
             activeSkinId = skin.id,
+            appFontId = skinFont,
         )
     }
 
@@ -209,6 +220,7 @@ class OnboardingViewModel @Inject constructor(
                 settingsRepository.setAppIconAdaptTheme(s.iconAdaptTheme)
                 settingsRepository.setAppIconFollowDynamic(s.iconFollowDynamic)
                 settingsRepository.setActiveSkinId(s.activeSkinId)
+                settingsRepository.setAppFontId(s.appFontId)
                 // The launcher tile follows the picked icon — previously onboarding
                 // saved the preset but never switched the alias, so the icon "did nothing".
                 // Liquid Glass owns the launcher tile when it is enabled (same rule as

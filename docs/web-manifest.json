@@ -303,6 +303,78 @@
       "variable": false,
       "id": "ibm-plex-mono",
       "category": "Mono"
+    },
+    {
+      "license": "OFL-1.1",
+      "cssStack": "'Syne', system-ui, sans-serif",
+      "name": "Syne",
+      "variable": true,
+      "id": "syne",
+      "category": "Expressive"
+    },
+    {
+      "license": "OFL-1.1",
+      "cssStack": "'Instrument Serif', Georgia, serif",
+      "name": "Instrument Serif",
+      "variable": false,
+      "id": "instrument-serif",
+      "category": "Serif"
+    },
+    {
+      "license": "OFL-1.1",
+      "cssStack": "'Silkscreen', ui-monospace, monospace",
+      "name": "Silkscreen",
+      "variable": false,
+      "id": "silkscreen",
+      "category": "Mono"
+    },
+    {
+      "license": "OFL-1.1",
+      "cssStack": "'Unbounded', system-ui, sans-serif",
+      "name": "Unbounded",
+      "variable": true,
+      "id": "unbounded",
+      "category": "Expressive"
+    },
+    {
+      "license": "OFL-1.1",
+      "cssStack": "'Playfair Display', Georgia, serif",
+      "name": "Playfair Display",
+      "variable": true,
+      "id": "playfair-display",
+      "category": "Serif"
+    },
+    {
+      "license": "OFL-1.1",
+      "cssStack": "'Caveat', cursive, sans-serif",
+      "name": "Caveat",
+      "variable": true,
+      "id": "caveat",
+      "category": "Expressive"
+    },
+    {
+      "license": "OFL-1.1",
+      "cssStack": "'Chakra Petch', system-ui, sans-serif",
+      "name": "Chakra Petch",
+      "variable": false,
+      "id": "chakra-petch",
+      "category": "Modern"
+    },
+    {
+      "license": "OFL-1.1",
+      "cssStack": "'Albert Sans', system-ui, sans-serif",
+      "name": "Albert Sans",
+      "variable": true,
+      "id": "albert-sans",
+      "category": "Modern"
+    },
+    {
+      "license": "OFL-1.1",
+      "cssStack": "'Righteous', system-ui, sans-serif",
+      "name": "Righteous",
+      "variable": false,
+      "id": "righteous",
+      "category": "Rounded"
     }
   ],
   "iconPresets": [

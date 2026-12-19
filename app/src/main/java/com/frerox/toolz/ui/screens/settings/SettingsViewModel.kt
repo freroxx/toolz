@@ -543,9 +543,21 @@ class SettingsViewModel @Inject constructor(
 
     fun isFontAvailableOffline(fontId: String): Boolean = fontRepository.isAvailableOffline(fontId)
 
-    fun selectFont(fontId: String, onError: ((String) -> Unit)? = null) = viewModelScope.launch {
+    fun hasInternetForFonts(): Boolean = fontRepository.hasInternetConnection()
+
+    fun selectFont(
+        fontId: String,
+        onOffline: ((String) -> Unit)? = null,
+        onError: ((String) -> Unit)? = null,
+    ) = viewModelScope.launch {
         val res = fontRepository.selectFont(fontId)
-        res.onFailure { e -> onError?.invoke(e.message ?: "Could not load font.") }
+        res.onFailure { e ->
+            if (e is com.frerox.toolz.data.skin.NoInternetFontException) {
+                onOffline?.invoke(e.fontName)
+            } else {
+                onError?.invoke(e.message ?: "Could not load font.")
+            }
+        }
     }
 
     fun importCustomFont(

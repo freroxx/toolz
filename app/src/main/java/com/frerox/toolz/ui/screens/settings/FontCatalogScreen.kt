@@ -9,11 +9,16 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +49,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
@@ -135,6 +141,7 @@ fun FontCatalogScreen(
     var importing by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<CustomFontMeta?>(null) }
+    var offlineFontName by remember { mutableStateOf<String?>(null) }
 
     val activeFamily = remember(activeFontId, customFonts, downloadedIds) {
         viewModel.resolveFontFamily(activeFontId, customFonts)
@@ -169,6 +176,7 @@ fun FontCatalogScreen(
 
     val tagLabels = mapOf(
         "All" to stringResource(R.string.st_AppSkin_tag_all),
+        "Offline" to stringResource(R.string.st_Fonts_tag_offline),
         "Expressive" to stringResource(R.string.st_Fonts_tag_expressive),
         "Modern" to stringResource(R.string.st_Fonts_tag_modern),
         "Rounded" to stringResource(R.string.st_Fonts_tag_rounded),
@@ -178,9 +186,14 @@ fun FontCatalogScreen(
     )
 
     val trimmedQuery = query.trim()
-    val filteredBuiltIns = remember(trimmedQuery, selectedTag) {
+    val filteredBuiltIns = remember(trimmedQuery, selectedTag, downloadedIds) {
         FontCatalog.BUILT_IN.filter { spec ->
-            val tagMatch = selectedTag == "All" || spec.category.wire == selectedTag
+            val isOfflineReady = spec.bundled || spec.id == FontCatalog.DEFAULT_ID || downloadedIds.contains(spec.id)
+            val tagMatch = when (selectedTag) {
+                "All" -> true
+                "Offline" -> isOfflineReady
+                else -> spec.category.wire == selectedTag
+            }
             val queryMatch = trimmedQuery.isBlank() ||
                 spec.name.contains(trimmedQuery, ignoreCase = true) ||
                 spec.description.contains(trimmedQuery, ignoreCase = true) ||
@@ -189,7 +202,7 @@ fun FontCatalogScreen(
         }
     }
     val filteredCustom = remember(customFonts, trimmedQuery, selectedTag) {
-        if (selectedTag != "All") emptyList()
+        if (selectedTag != "All" && selectedTag != "Offline") emptyList()
         else customFonts.filter { meta ->
             trimmedQuery.isBlank() || meta.displayName.contains(trimmedQuery, ignoreCase = true)
         }
@@ -268,11 +281,13 @@ fun FontCatalogScreen(
             item(key = "specimen") {
                 StaggeredEntrance(index = 0) {
                     ActiveFontSpecimenCard(
+                        fontKey = activeFontId,
                         name = activeName,
                         fontFamily = activeFamily,
                         isCustom = FontCatalog.isCustomId(activeFontId),
                         isDefault = isDefaultActive,
                         specimenMode = specimenMode,
+                        performanceMode = performanceMode,
                         onSpecimenModeChange = { specimenMode = it },
                         onReset = {
                             vibrationManager?.vibrateClick()
@@ -480,7 +495,14 @@ fun FontCatalogScreen(
                             if (isDownloading) return@FontCatalogCard
                             vibrationManager?.vibrateClick()
                             viewModel.clearFontDownloadError()
-                            viewModel.selectFont(spec.id)
+                            if (!isCached && !viewModel.hasInternetForFonts()) {
+                                offlineFontName = spec.name
+                                return@FontCatalogCard
+                            }
+                            viewModel.selectFont(
+                                fontId = spec.id,
+                                onOffline = { name -> offlineFontName = name },
+                            )
                         },
                     )
                 }
@@ -545,6 +567,17 @@ fun FontCatalogScreen(
             onDismiss = { pendingDelete = null },
         )
     }
+
+    offlineFontName?.let { name ->
+        NoInternetFontDialog(
+            fontName = name,
+            onViewOffline = {
+                offlineFontName = null
+                selectedTag = "Offline"
+            },
+            onDismiss = { offlineFontName = null },
+        )
+    }
 }
 
 @Composable
@@ -560,11 +593,13 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun ActiveFontSpecimenCard(
+    fontKey: String,
     name: String,
     fontFamily: FontFamily,
     isCustom: Boolean,
     isDefault: Boolean,
     specimenMode: Int,
+    performanceMode: Boolean,
     onSpecimenModeChange: (Int) -> Unit,
     onReset: () -> Unit,
 ) {
@@ -597,18 +632,28 @@ private fun ActiveFontSpecimenCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                     )
-                    Text(
-                        text = name,
-                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = fontFamily),
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    AnimatedContent(
+                        targetState = Triple(fontKey, name, fontFamily),
+                        transitionSpec = {
+                            if (performanceMode) fadeIn(tween(0)).togetherWith(fadeOut(tween(0)))
+                            else (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 4 })
+                                .togetherWith(fadeOut(tween(130)) + slideOutVertically(tween(130)) { -it / 5 })
+                        },
+                        label = "activeFontName",
+                    ) { (_, displayName, fam) ->
+                        Text(
+                            text = displayName,
+                            style = MaterialTheme.typography.headlineSmall.copy(fontFamily = fam),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 AnimatedVisibility(
                     visible = !isDefault,
-                    enter = fadeIn(tween(150)),
-                    exit = fadeOut(tween(150)),
+                    enter = fadeIn(tween(if (performanceMode) 0 else 160)),
+                    exit = fadeOut(tween(if (performanceMode) 0 else 120)),
                 ) {
                     ToolzExpressiveTextButton(onClick = onReset) {
                         Icon(
@@ -627,35 +672,45 @@ private fun ActiveFontSpecimenCard(
                 }
             }
 
-            // Specimen body text adapts to selected preview tab
-            when (specimenMode) {
-                0 -> Text(
-                    text = "Aa Bb Cc",
-                    style = MaterialTheme.typography.displayMedium.copy(
-                        fontFamily = fontFamily,
-                        lineHeight = 52.sp,
-                    ),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                1 -> Text(
-                    text = stringResource(R.string.st_Fonts_specimen_pangram),
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontFamily = fontFamily,
-                        lineHeight = 24.sp,
-                    ),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.92f),
-                )
-                else -> Text(
-                    text = "0123456789  12:45  98%",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontFamily = fontFamily,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    maxLines = 2,
-                )
+            // Specimen body text crossfades smoothly on font or preview mode switch
+            AnimatedContent(
+                targetState = Triple(fontKey, specimenMode, fontFamily),
+                transitionSpec = {
+                    if (performanceMode) fadeIn(tween(0)).togetherWith(fadeOut(tween(0)))
+                    else (fadeIn(tween(240)) + scaleIn(initialScale = 0.96f, animationSpec = tween(240)))
+                        .togetherWith(fadeOut(tween(140)))
+                },
+                label = "activeFontSpecimen",
+            ) { (_, mode, fam) ->
+                when (mode) {
+                    0 -> Text(
+                        text = "Aa Bb Cc",
+                        style = MaterialTheme.typography.displayMedium.copy(
+                            fontFamily = fam,
+                            lineHeight = 52.sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    1 -> Text(
+                        text = stringResource(R.string.st_Fonts_specimen_pangram),
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontFamily = fam,
+                            lineHeight = 24.sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.92f),
+                    )
+                    else -> Text(
+                        text = "0123456789  12:45  98%",
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontFamily = fam,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 2,
+                    )
+                }
             }
 
             if (isCustom) {
@@ -700,11 +755,16 @@ private fun FontCatalogCard(
     } else {
         MaterialTheme.colorScheme.onSurface
     }
-    val border = if (selected) {
-        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-    }
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+        },
+        animationSpec = tween(if (performanceMode) 0 else 200),
+        label = "fontCardBorder",
+    )
+    val border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor)
 
     ExpressiveCard(
         onClick = onClick,
@@ -778,29 +838,46 @@ private fun FontCatalogCard(
                 )
             }
 
-            // Right state indicator (check when active, spinner when downloading, cloud when remote)
-            when {
-                isDownloading -> ToolzWavyCircularProgressIndicator(modifier = Modifier.size(22.dp))
-                selected -> Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(28.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(16.dp),
-                        )
+            // Right state indicator with smooth transition between check, spinner, and download
+            val badgeState = when {
+                isDownloading -> 1
+                selected -> 2
+                !isCached -> 3
+                else -> 0
+            }
+            AnimatedContent(
+                targetState = badgeState,
+                transitionSpec = {
+                    if (performanceMode) fadeIn(tween(0)).togetherWith(fadeOut(tween(0)))
+                    else (fadeIn(tween(180)) + scaleIn(initialScale = 0.7f, animationSpec = tween(180)))
+                        .togetherWith(fadeOut(tween(110)))
+                },
+                label = "fontBadgeState",
+            ) { state ->
+                when (state) {
+                    1 -> ToolzWavyCircularProgressIndicator(modifier = Modifier.size(22.dp))
+                    2 -> Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
+                    3 -> Icon(
+                        Icons.Rounded.CloudDownload,
+                        contentDescription = stringResource(R.string.st_Fonts_download_cd),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(22.dp),
+                    )
+                    else -> Spacer(Modifier.size(28.dp))
                 }
-                !isCached -> Icon(
-                    Icons.Rounded.CloudDownload,
-                    contentDescription = stringResource(R.string.st_Fonts_download_cd),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.size(22.dp),
-                )
             }
         }
     }
@@ -1120,6 +1197,86 @@ private fun DeleteCustomFontDialog(
                 Spacer(Modifier.width(8.dp))
                 ToolzExpressiveButton(onClick = onConfirm) {
                     Text(stringResource(R.string.st_Fonts_delete_confirm), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+
+    BasicAlertDialog(onDismissRequest = onDismiss) {
+        if (liquidGlass) {
+            LiquidGlassDialogContainer(
+                backdrop = backdrop,
+                shape = SettingsShape.Section,
+                content = body,
+            )
+        } else {
+            Surface(
+                shape = SettingsShape.Section,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                content = { Column(content = body) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NoInternetFontDialog(
+    fontName: String,
+    onViewOffline: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val liquidGlass = LocalLiquidGlassEnabled.current
+    val backdrop = LocalLiquidGlassBackdrop.current
+
+    val body: @Composable ColumnScope.() -> Unit = {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.CloudOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.st_Fonts_offline_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Text(
+                text = stringResource(R.string.st_Fonts_offline_body, fontName),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ToolzExpressiveTextButton(onClick = onViewOffline) {
+                    Text(
+                        stringResource(R.string.st_Fonts_offline_filter),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                ToolzExpressiveButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.st_Fonts_info_got_it), fontWeight = FontWeight.Bold)
                 }
             }
         }

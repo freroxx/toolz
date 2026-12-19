@@ -5,8 +5,11 @@
 
 package com.frerox.toolz.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,8 +17,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -26,20 +31,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.R
+import com.frerox.toolz.data.skin.FontCatalog
 import com.frerox.toolz.data.skin.IconCatalog
 import com.frerox.toolz.data.skin.LegacySkins
 import com.frerox.toolz.ui.components.ExpressiveCard
-import com.frerox.toolz.ui.components.ExtraLargeExpressiveShape
 import com.frerox.toolz.ui.components.MediumExpressiveShape
 import com.frerox.toolz.ui.components.SmallExpressiveShape
-import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzMarkThemed
 import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.horizontalFadingEdges
@@ -54,11 +61,13 @@ fun StyleStep(
     onIconPresetChange: (String) -> Unit,
     onIconShapeChange: (String) -> Unit,
     onIconAdaptChange: (Boolean) -> Unit,
-    onIconFollowChange: (Boolean) -> Unit,
+    onFontChange: (String) -> Unit,
+    resolveFontFamily: (String) -> FontFamily,
     onSkinApply: (com.frerox.toolz.data.skin.SkinDto) -> Unit,
     onNext: () -> Unit,
     started: Boolean = true,
 ) {
+    val offlineFonts = remember { FontCatalog.BUILT_IN.filter { it.bundled } }
     val scroll = rememberScrollState()
     val scheme = MaterialTheme.colorScheme
     val isDark = when (state.themeMode) {
@@ -147,18 +156,74 @@ fun StyleStep(
                         checked = state.iconAdaptTheme,
                         onCheckedChange = onIconAdaptChange,
                     )
-                    OnboardingToggleExpressive(
-                        title = stringResource(R.string.st_AppSkin_follow),
-                        desc = stringResource(R.string.st_AppSkin_ob_follow_desc),
-                        icon = Icons.Rounded.Palette,
-                        checked = state.iconFollowDynamic,
-                        onCheckedChange = onIconFollowChange,
-                    )
                 }
             }
         }
         Spacer(Modifier.height(16.dp))
         OnboardingEntrance(started = started, index = 3) {
+            ExpressiveCard(shape = MediumExpressiveShape, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CardEyebrow(stringResource(R.string.st_Fonts_ob_header))
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        modifier = Modifier.fillMaxWidth().horizontalFadingEdges(left = 10.dp, right = 10.dp),
+                    ) {
+                        items(offlineFonts, key = { it.id }) { spec ->
+                            val sel = spec.id == state.appFontId
+                            val fam = remember(spec.id) { resolveFontFamily(spec.id) }
+                            val bg by animateColorAsState(
+                                targetValue = if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                animationSpec = tween(180),
+                                label = "obFontBg",
+                            )
+                            val borderColor by animateColorAsState(
+                                targetValue = if (sel) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                                animationSpec = tween(180),
+                                label = "obFontBorder",
+                            )
+                            Surface(
+                                onClick = { onFontChange(spec.id) },
+                                shape = SmallExpressiveShape,
+                                color = bg,
+                                border = BorderStroke(if (sel) 2.dp else 1.dp, borderColor),
+                                modifier = Modifier.width(120.dp).heightIn(min = 84.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(
+                                        text = "Aa",
+                                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = fam),
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = spec.name,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = fam),
+                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.st_Fonts_ob_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        OnboardingEntrance(started = started, index = 4) {
             ExpressiveCard(shape = MediumExpressiveShape, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CardEyebrow(stringResource(R.string.st_AppSkin_ob_skins_count, LegacySkins.ALL.take(4).size))

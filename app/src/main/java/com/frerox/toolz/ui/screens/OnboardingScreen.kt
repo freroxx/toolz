@@ -299,6 +299,10 @@ fun OnboardingScreen(
         done.toFloat() / total
     }
 
+    val onboardingFontFamily = remember(uiState.appFontId) {
+        viewModel.resolveFontFamily(uiState.appFontId)
+    }
+
     ToolzTheme(
         darkTheme = isDark,
         dynamicColor = uiState.dynamicColor,
@@ -308,7 +312,7 @@ fun OnboardingScreen(
         vibrationManager = outerHaptics,
         liquidGlassModeEnabled = uiState.liquidGlassEnabled,
         adaptiveTextFonts = uiState.adaptiveTextFonts,
-        appFontFamily = com.frerox.toolz.ui.theme.LocalAppFontFamily.current,
+        appFontFamily = onboardingFontFamily,
     ) {
         val onboardingBackdrop = rememberLayerBackdrop()
 
@@ -469,7 +473,8 @@ fun OnboardingScreen(
                                 onIconPresetChange = viewModel::updateIconPreset,
                                 onIconShapeChange = viewModel::updateIconShape,
                                 onIconAdaptChange = viewModel::updateIconAdaptTheme,
-                                onIconFollowChange = viewModel::updateIconFollowDynamic,
+                                onFontChange = viewModel::updateAppFont,
+                                resolveFontFamily = viewModel::resolveFontFamily,
                                 onSkinApply = viewModel::applySkinPreset,
                                 onNext = goNext,
                                 started = isActivePage

@@ -18,8 +18,8 @@ class FontCatalogTest {
     fun catalogHasUniqueIdsAndOpenLicenses() {
         val ids = FontCatalog.BUILT_IN.map { it.id }
         assertEquals(ids.size, ids.distinct().size)
-        assertTrue(FontCatalog.BUILT_IN.size >= 20)
-        assertTrue(FontCatalog.BUILT_IN.count { it.bundled && it.id != FontCatalog.DEFAULT_ID } >= 6)
+        assertTrue(FontCatalog.BUILT_IN.size >= 30)
+        assertEquals(6, FontCatalog.BUILT_IN.count { it.bundled && it.id != FontCatalog.DEFAULT_ID })
         FontCatalog.BUILT_IN.forEach { spec ->
             assertTrue("bad license for ${spec.id}", spec.license in setOf("System", "OFL-1.1", "Apache-2.0"))
             if (!spec.bundled) {

@@ -562,9 +562,9 @@ fun SettingsScreen(
                                         viewModel.resolveFontFamily(activeFontId, customFonts)
                                     }
                                     val peekFonts = remember(activeFontId) {
-                                        listOf("bricolage-grotesque", "plus-jakarta-sans", "fraunces", "outfit")
+                                        listOf("bricolage-grotesque", "plus-jakarta-sans", "fraunces", "dm-sans", "outfit")
                                             .filter { it != activeFontId }
-                                            .take(3)
+                                            .take(4)
                                     }
                                     Row(
                                         modifier = Modifier
@@ -581,12 +581,21 @@ fun SettingsScreen(
                                             modifier = Modifier.size(width = 64.dp, height = 48.dp),
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    text = "Aa",
-                                                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = activeFamily),
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                )
+                                                AnimatedContent(
+                                                    targetState = activeFontId to activeFamily,
+                                                    transitionSpec = {
+                                                        (fadeIn(tween(180)) + scaleIn(initialScale = 0.9f, animationSpec = tween(180)))
+                                                            .togetherWith(fadeOut(tween(120)))
+                                                    },
+                                                    label = "settingsFontGlyph",
+                                                ) { (_, fam) ->
+                                                    Text(
+                                                        text = "Aa",
+                                                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = fam),
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                }
                                             }
                                         }
                                         peekFonts.forEach { fid ->
@@ -607,12 +616,6 @@ fun SettingsScreen(
                                                 }
                                             }
                                         }
-                                        Spacer(Modifier.weight(1f))
-                                        Icon(
-                                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                        )
                                     }
                                 }
                             }

@@ -6,6 +6,8 @@
 package com.frerox.toolz.data.skin
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -33,10 +35,18 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Thrown when the user attempts to download a font without an active internet connection. */
+class NoInternetFontException(val fontName: String) :
+    IllegalStateException("No internet connection to download $fontName.")
 
 /**
  * Manages built-in bundled fonts, on-demand downloaded catalog fonts
@@ -102,6 +112,18 @@ class FontRepository @Inject constructor(
         val spec = FontCatalog.find(id)
         if (spec.id == FontCatalog.DEFAULT_ID || spec.bundled) return true
         return _downloadedIds.value.contains(spec.id) || cachedFileFor(spec.id).let { it.exists() && it.length() > 0L }
+    }
+
+    /** Returns true when the device reports a connected network capable of reaching the internet. */
+    fun hasInternetConnection(): Boolean = try {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return false
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    } catch (_: Exception) {
+        false
     }
 
     fun clearDownloadError() {
@@ -208,6 +230,9 @@ class FontRepository @Inject constructor(
 
     suspend fun downloadFont(spec: FontSpec): Result<Unit> = withContext(Dispatchers.IO) {
         val url = spec.downloadUrl ?: return@withContext Result.success(Unit)
+        if (!hasInternetConnection()) {
+            return@withContext Result.failure(NoInternetFontException(spec.name))
+        }
         val expectedHash = spec.sha256?.lowercase()
         _downloadingId.value = spec.id
         _downloadError.value = null
@@ -261,6 +286,11 @@ class FontRepository @Inject constructor(
             Result.success(Unit)
         } catch (e: Exception) {
             runCatching { tmp.delete() }
+            if (e is UnknownHostException || e is ConnectException ||
+                e is NoRouteToHostException || e is SocketTimeoutException
+            ) {
+                return@withContext Result.failure(NoInternetFontException(spec.name))
+            }
             val msg = "Could not download ${spec.name}. Check your connection and retry."
             _downloadError.value = spec.id to msg
             Result.failure(IllegalStateException(msg, e))

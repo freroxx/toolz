@@ -194,8 +194,23 @@ Processing in this section happens on this device. If a feature needs a network 
   `GET https://toolz-app.vercel.app/api/skins` with `appVersion` and
   `platform=android` params (stale-gated 6 h, `SkinApi`/`SkinRepository`).
   Submitting a skin you created POSTs its name, author string, and skin
-  definition to the same backend; status checks send your submission IDs.
-  Nothing is sent until you open those screens or submit.
+  definition (including its built-in `fontId`) to the same backend; status checks
+  send your submission IDs. Nothing is sent until you open those screens or
+  submit.
+
+### Fonts (on-demand downloads and local imports)
+- Six expressive/popular open-source fonts (`Bricolage Grotesque`, `Plus Jakarta
+  Sans`, `DM Sans`, `Outfit`, `Atkinson Hyperlegible`, and `Fraunces`) plus
+  System Default are bundled in the app and work fully offline.
+- Tapping any other font in **Settings → App Skin → Fonts** downloads its `.ttf`
+  file once over HTTPS from a commit-pinned `google/fonts` URL
+  (`https://raw.githubusercontent.com/google/fonts/<commit>/...`), verifies its
+  SHA-256 checksum, and caches it locally in app-private storage (`filesDir/fonts/`).
+  No personal data, analytics, or font usage history is sent; no background fetch
+  ever happens.
+- Importing a custom `.ttf` or `.otf` font copies it solely into app-private
+  storage (`filesDir/custom_fonts/`). Custom fonts are never uploaded; when you
+  use **Share my look**, a custom font is replaced with `system`.
 
 ### Whisper messaging (only if you sign in)
 - Backend: your Supabase project (`SUPABASE_URL`, `SUPABASE_ANON_KEY` from

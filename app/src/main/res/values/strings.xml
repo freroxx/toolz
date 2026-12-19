@@ -5361,6 +5361,7 @@
     <string name="st_Fonts_search_hint">Search fonts…</string>
     <string name="st_Fonts_clear_search_cd">Clear search</string>
     <string name="st_Fonts_tag_expressive">Expressive</string>
+    <string name="st_Fonts_tag_offline">Offline</string>
     <string name="st_Fonts_tag_modern">Modern</string>
     <string name="st_Fonts_tag_rounded">Rounded</string>
     <string name="st_Fonts_tag_readable">Readable</string>
@@ -5394,6 +5395,11 @@
     <string name="st_Fonts_info_where_title">Where to find fonts</string>
     <string name="st_Fonts_info_where_body">Look for open-source .ttf or .otf releases from Google Fonts, Font Squirrel, or independent foundries.</string>
     <string name="st_Fonts_info_got_it">Got it</string>
+    <string name="st_Fonts_offline_title">No internet connection</string>
+    <string name="st_Fonts_offline_body">%1$s needs to be downloaded once before use. Connect to the internet, or pick one of the offline fonts available right away.</string>
+    <string name="st_Fonts_offline_filter">Offline fonts</string>
+    <string name="st_Fonts_ob_header">Fonts</string>
+    <string name="st_Fonts_ob_desc">Applies immediately across Toolz. More fonts and custom .ttf/.otf files live in Settings.</string>
     <string name="st_AppSkin_share_custom_font_note">Custom font stays on your device. Shared look uses System Default.</string>
     <string name="st_AppSkin_status_rejected">Not approved</string>
     <string name="st_AppSkin_ob_eyebrow">Style</string>
