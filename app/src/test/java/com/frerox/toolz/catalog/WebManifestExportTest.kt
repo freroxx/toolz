@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.toArgb
 import com.frerox.toolz.BuildConfig
 import com.frerox.toolz.R
 import com.frerox.toolz.data.catalog.DefaultToolCatalog
+import com.frerox.toolz.data.skin.FontCatalog
 import com.frerox.toolz.data.skin.IconCatalog
 import com.frerox.toolz.data.skin.LegacySkins
 import org.json.JSONArray
@@ -101,6 +102,7 @@ class WebManifestExportTest {
                     put("secondary", skin.secondary?.let { argbLongToHex(it) } ?: JSONObject.NULL)
                     put("gradient", skin.gradient)
                     put("iconPresetId", skin.iconPresetId)
+                    put("fontId", FontCatalog.normalizeForSkin(skin.fontId))
                     put("featured", skin.featured)
                 },
             )
@@ -152,6 +154,20 @@ class WebManifestExportTest {
             )
         }
 
+        val fontsJson = JSONArray()
+        for (font in FontCatalog.BUILT_IN) {
+            fontsJson.put(
+                JSONObject().apply {
+                    put("id", font.id)
+                    put("name", font.name)
+                    put("category", font.category.wire)
+                    put("cssStack", font.cssStack)
+                    put("variable", font.variable)
+                    put("license", font.license)
+                },
+            )
+        }
+
         val screenshotsJson = loadScreenshotsManifest(rootDir)
 
         val manifest = JSONObject().apply {
@@ -168,6 +184,7 @@ class WebManifestExportTest {
             put("categories", categoriesJson)
             put("skins", skinsJson)
             put("iconPresets", iconPresetsJson)
+            put("fonts", fontsJson)
             put("integrations", integrationsJson)
             put("screenshots", screenshotsJson)
             put("assets", JSONObject().apply {

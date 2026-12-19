@@ -17,7 +17,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
@@ -69,6 +71,7 @@ class PurgeShotPopupActivity : ComponentActivity() {
     }
 
     @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var fontRepository: com.frerox.toolz.data.skin.FontRepository
     @Inject lateinit var vibrationManager: VibrationManager
 
     /** Mirrors the DataStore setting so back-press handling can read it synchronously. */
@@ -159,6 +162,11 @@ class PurgeShotPopupActivity : ComponentActivity() {
             val themeSnapshot: PurgeShotThemeSnapshot? by settingsRepository.purgeShotThemeSnapshot
                 .collectAsStateWithLifecycle(initialValue = null)
             val snapshot = themeSnapshot ?: return@setContent
+            val customFonts by fontRepository.customFonts.collectAsState(initial = emptyList())
+            val downloadedFontIds by fontRepository.downloadedIds.collectAsState()
+            val appFontFamily = remember(snapshot.fontId, customFonts, downloadedFontIds) {
+                fontRepository.resolveFontFamily(snapshot.fontId, customFonts)
+            }
             val isDark = effectiveDarkTheme(snapshot.themeMode, isSystemInDarkTheme())
             // Same accent resolution as MainActivity: explicit custom picks
             // win per slot, the skin's icon preset fills missing slots when
@@ -185,6 +193,7 @@ class PurgeShotPopupActivity : ComponentActivity() {
                 showTopAppBarDescriptions = snapshot.showTopAppBarDescriptions,
                 liquidGlassModeEnabled = snapshot.liquidGlassModeEnabled,
                 adaptiveTextFonts = snapshot.adaptiveTextFonts,
+                appFontFamily = appFontFamily,
             ) {
                 // Liquid-glass scene root, mirroring MainActivity: a recorded
                 // backdrop plus the user's glass slider values. Without a

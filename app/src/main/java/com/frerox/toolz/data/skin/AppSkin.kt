@@ -192,6 +192,7 @@ data class SkinDto(
     @SerialName("iconBg") val iconBg: Long? = null,       // ARGB Long overrides, null = preset
     @SerialName("iconFg") val iconFg: Long? = null,
     @SerialName("iconStroke") val iconStroke: Long? = null,
+    @SerialName("fontId") val fontId: String? = null,
     @SerialName("featured") val featured: Boolean = false,
     @SerialName("status") val status: String = "published",
     @SerialName("createdAt") val createdAt: String = "",
@@ -211,6 +212,10 @@ data class SkinDto(
         if (IconCatalog.BUILT_IN.none { it.id == iconPresetId }) return "Unknown icon"
         for (argb in listOfNotNull(primary, secondary, iconBg, iconFg, iconStroke)) {
             if (argb < 0L || argb > 0xFFFFFFFFL) return "Bad color"
+        }
+        val cleanFont = fontId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        if (cleanFont != null && FontCatalog.BUILT_IN.none { it.id == cleanFont }) {
+            return "Unknown font"
         }
         return null
     }
@@ -234,6 +239,7 @@ data class SkinDto(
         argbPart(iconBg),
         argbPart(iconFg),
         argbPart(iconStroke),
+        FontCatalog.normalizeForSkin(fontId),
     ).joinToString("|")
 
     // "null" must not collide with a real ARGB value (-1L == opaque white as

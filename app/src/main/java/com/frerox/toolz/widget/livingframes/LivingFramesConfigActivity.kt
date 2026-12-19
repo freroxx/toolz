@@ -110,6 +110,7 @@ import javax.inject.Inject
 class LivingFramesConfigActivity : ComponentActivity() {
 
     @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var fontRepository: com.frerox.toolz.data.skin.FontRepository
     @Inject lateinit var vibrationManager: VibrationManager
     @Inject lateinit var livingFramesRepository: LivingFramesRepository
 
@@ -160,6 +161,7 @@ class LivingFramesConfigActivity : ComponentActivity() {
             val performanceMode by settingsRepository.performanceMode.collectAsState(initial = false)
             val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
             val adaptiveTextFonts by settingsRepository.adaptiveTextFonts.collectAsState(initial = true)
+            val appFontFamily = com.frerox.toolz.data.skin.rememberAppFontFamily(fontRepository)
             val showTopAppBarDescriptions by settingsRepository.showTopAppBarDescriptions.collectAsState(initial = false)
             val liquidGlassModeEnabled by settingsRepository.liquidGlassModeEnabled.collectAsState(initial = false)
             val liquidGlassBlurRadius by settingsRepository.liquidGlassBlurRadius.collectAsState(initial = com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.BLUR_DP)
@@ -186,6 +188,7 @@ class LivingFramesConfigActivity : ComponentActivity() {
                 performanceMode = performanceMode,
                 hapticEnabled = hapticEnabled,
                 adaptiveTextFonts = adaptiveTextFonts,
+                appFontFamily = appFontFamily,
                 vibrationManager = vibrationManager,
                 showTopAppBarDescriptions = showTopAppBarDescriptions,
                 liquidGlassModeEnabled = liquidGlassModeEnabled

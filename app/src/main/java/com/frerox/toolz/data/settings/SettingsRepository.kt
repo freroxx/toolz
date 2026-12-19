@@ -22,6 +22,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import com.frerox.toolz.data.dashboard.DashboardDensity
 import com.frerox.toolz.data.developer.DevToolId
+import com.frerox.toolz.data.skin.FontCatalog
 import com.frerox.toolz.data.skin.IconCatalog
 import com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults
 import com.frerox.toolz.util.haptics.HapticMapping
@@ -62,6 +63,7 @@ data class PurgeShotThemeSnapshot(
     val liquidGlassBlurRadiusDp: Float = LiquidGlassDefaults.BLUR_DP,
     val liquidGlassTintAlpha: Float = LiquidGlassDefaults.TINT_ALPHA,
     val liquidGlassRefractionDp: Float = LiquidGlassDefaults.REFRACTION_DP,
+    val fontId: String = FontCatalog.DEFAULT_ID,
 )
 
 @Singleton
@@ -93,6 +95,8 @@ class SettingsRepository @Inject constructor(
     private val SKINS_LAST_SYNC = longPreferencesKey("skins_last_sync")
     private val SKINS_FEED_VERSION = intPreferencesKey("skins_feed_version")
     private val MY_SKIN_SUBMISSIONS = stringPreferencesKey("my_skin_submissions")
+    private val APP_FONT_ID = stringPreferencesKey("app_font_id")
+    private val CUSTOM_FONTS_JSON = stringPreferencesKey("custom_fonts_json")
     private val SHUTTER_SOUND_ENABLED = booleanPreferencesKey("shutter_sound_enabled")
     private val SHUTTER_SOUND_URI = stringPreferencesKey("shutter_sound_uri")
     private val WORLD_CLOCK_ZONES = stringSetPreferencesKey("world_clock_zones")
@@ -949,6 +953,7 @@ class SettingsRepository @Inject constructor(
             liquidGlassBlurRadiusDp = prefs.glassBlurRadiusDp(),
             liquidGlassTintAlpha = prefs.glassTintAlpha(),
             liquidGlassRefractionDp = prefs.glassRefractionDp(),
+            fontId = prefs[APP_FONT_ID] ?: FontCatalog.DEFAULT_ID,
         )
     }
     // App Skin flows
@@ -966,6 +971,8 @@ class SettingsRepository @Inject constructor(
     val skinsLastSync: Flow<Long> = dataStore.data.map { it[SKINS_LAST_SYNC] ?: 0L }
     val skinsFeedVersion: Flow<Int> = dataStore.data.map { it[SKINS_FEED_VERSION] ?: -1 }
     val mySkinSubmissionsJson: Flow<String?> = dataStore.data.map { it[MY_SKIN_SUBMISSIONS] }
+    val appFontId: Flow<String> = dataStore.data.map { it[APP_FONT_ID] ?: FontCatalog.DEFAULT_ID }
+    val customFontsJson: Flow<String?> = dataStore.data.map { it[CUSTOM_FONTS_JSON] }
     val shutterSoundEnabled: Flow<Boolean> = dataStore.data.map { it[SHUTTER_SOUND_ENABLED] ?: true }
     val shutterSoundUri: Flow<String?> = dataStore.data.map { it[SHUTTER_SOUND_URI] ?: defaultShutterUri }
     val worldClockZones: Flow<Set<String>> = dataStore.data.map { it[WORLD_CLOCK_ZONES] ?: setOf("UTC", "America/New_York", "Europe/London", "Asia/Tokyo") }
@@ -1537,7 +1544,9 @@ class SettingsRepository @Inject constructor(
     suspend fun setSkinsLastSync(ts: Long) { dataStore.edit { it[SKINS_LAST_SYNC] = ts } }
     suspend fun setSkinsFeedVersion(v: Int) { dataStore.edit { it[SKINS_FEED_VERSION] = v } }
     suspend fun setMySkinSubmissionsJson(json: String) { dataStore.edit { it[MY_SKIN_SUBMISSIONS] = json.take(20_000) } }
-    /** Atomic skin apply: theme + colors + icon in one edit. */
+    suspend fun setAppFontId(id: String) { dataStore.edit { it[APP_FONT_ID] = id.trim().take(64).ifEmpty { FontCatalog.DEFAULT_ID } } }
+    suspend fun setCustomFontsJson(json: String) { dataStore.edit { it[CUSTOM_FONTS_JSON] = json.take(20_000) } }
+    /** Atomic skin apply: theme + colors + icon + font in one edit. */
     suspend fun applySkin(
         themeMode: String,
         dynamicColor: Boolean,
@@ -1553,6 +1562,7 @@ class SettingsRepository @Inject constructor(
         iconBg: Int? = null,
         iconFg: Int? = null,
         iconStroke: Int? = null,
+        fontId: String? = null,
     ) {
         dataStore.edit { p ->
             p[THEME_MODE] = themeMode.take(16)
@@ -1570,6 +1580,7 @@ class SettingsRepository @Inject constructor(
             if (iconFg == null) p.remove(APP_ICON_FG_OVERRIDE) else p[APP_ICON_FG_OVERRIDE] = iconFg
             if (iconStroke == null) p.remove(APP_ICON_STROKE_OVERRIDE) else p[APP_ICON_STROKE_OVERRIDE] = iconStroke
             if (activeSkinId == null) p.remove(ACTIVE_SKIN_ID) else p[ACTIVE_SKIN_ID] = activeSkinId.take(64)
+            p[APP_FONT_ID] = FontCatalog.normalizeForSkin(fontId)
         }
     }
     suspend fun setShutterSoundEnabled(enabled: Boolean) { dataStore.edit { it[SHUTTER_SOUND_ENABLED] = enabled } }

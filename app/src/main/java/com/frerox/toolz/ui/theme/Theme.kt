@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -50,6 +51,7 @@ val LocalBackgroundGradientEnabled = staticCompositionLocalOf { true }
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
 val LocalVibrationManager = staticCompositionLocalOf<VibrationManager?> { null }
 val LocalShowTopAppBarDescriptions = staticCompositionLocalOf { false }
+val LocalAppFontFamily = staticCompositionLocalOf<FontFamily> { FontFamily.Default }
 
 private val ToolzExpressiveShapes = Shapes(
     extraSmall = RoundedCornerShape(14.dp),
@@ -337,6 +339,7 @@ fun ToolzTheme(
     vibrationManager: VibrationManager? = null,
     liquidGlassModeEnabled: Boolean = false,
     adaptiveTextFonts: Boolean = true,
+    appFontFamily: FontFamily = FontFamily.Default,
     content: @Composable () -> Unit
 ) {
     // Dynamic color only exists on API 31+. Below that the request is a no-op,
@@ -411,6 +414,7 @@ fun ToolzTheme(
     }
 
     val systemDensity = LocalDensity.current
+    val resolvedTypography = remember(appFontFamily) { toolzTypography(appFontFamily) }
     CompositionLocalProvider(
         LocalDensity provides Density(
             density = systemDensity.density,
@@ -422,12 +426,13 @@ fun ToolzTheme(
         LocalIsDarkTheme provides darkTheme,
         LocalVibrationManager provides vibrationManager,
         LocalShowTopAppBarDescriptions provides showTopAppBarDescriptions,
+        LocalAppFontFamily provides appFontFamily,
         com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled provides liquidGlassModeEnabled
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
             shapes = ToolzExpressiveShapes,
-            typography = Typography,
+            typography = resolvedTypography,
             content = content,
         )
     }

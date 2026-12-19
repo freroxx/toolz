@@ -25,6 +25,7 @@ sealed class Screen(val route: String) {
     object AppSkin : Screen("app_skin")
     object IconCatalog : Screen("icon_catalog")
     object SkinsCatalog : Screen("skins_catalog")
+    object FontCatalog : Screen("font_catalog")
     object Update : Screen("update")
     object ToolzNews : Screen("toolz_news")
     object BackupRestore : Screen("backup_restore?initialUri={initialUri}") {

@@ -308,6 +308,7 @@ fun OnboardingScreen(
         vibrationManager = outerHaptics,
         liquidGlassModeEnabled = uiState.liquidGlassEnabled,
         adaptiveTextFonts = uiState.adaptiveTextFonts,
+        appFontFamily = com.frerox.toolz.ui.theme.LocalAppFontFamily.current,
     ) {
         val onboardingBackdrop = rememberLayerBackdrop()
 

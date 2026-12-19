@@ -61,6 +61,7 @@ import kotlin.math.roundToLong
 class FlashlightQuickControlActivity : ComponentActivity() {
 
     @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var fontRepository: com.frerox.toolz.data.skin.FontRepository
     @Inject lateinit var vibrationManager: VibrationManager
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -68,8 +69,10 @@ class FlashlightQuickControlActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
+            val appFontFamily = com.frerox.toolz.data.skin.rememberAppFontFamily(fontRepository)
             ToolzTheme(
                 hapticEnabled = hapticEnabled,
+                appFontFamily = appFontFamily,
                 vibrationManager = vibrationManager
             ) {
                 val vm: FlashlightViewModel = viewModel()

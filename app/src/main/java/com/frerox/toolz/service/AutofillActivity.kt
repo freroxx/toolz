@@ -74,6 +74,9 @@ class AutofillActivity : AppCompatActivity() {
     lateinit var settingsRepository: SettingsRepository
 
     @Inject
+    lateinit var fontRepository: com.frerox.toolz.data.skin.FontRepository
+
+    @Inject
     lateinit var vibrationManager: VibrationManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -94,9 +97,11 @@ class AutofillActivity : AppCompatActivity() {
                 setContent {
                     val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
                     val adaptiveTextFonts by settingsRepository.adaptiveTextFonts.collectAsState(initial = true)
+                    val appFontFamily = com.frerox.toolz.data.skin.rememberAppFontFamily(fontRepository)
                     ToolzTheme(
                         hapticEnabled = hapticEnabled,
                         adaptiveTextFonts = adaptiveTextFonts,
+                        appFontFamily = appFontFamily,
                         vibrationManager = vibrationManager
                     ) {
                         AutofillSelectionScreen(

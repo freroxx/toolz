@@ -116,6 +116,7 @@ fun SettingsScreen(
     onNavigateToBackupRestore: () -> Unit,
     onNavigateToToolShortcuts: () -> Unit = {},
     onNavigateToAppSkin: () -> Unit = {},
+    onNavigateToFonts: () -> Unit = {},
     onNavigateToDeveloperMode: () -> Unit = {},
     onNavigateToPrivilegedAccess: () -> Unit = {},
     onResetOnboarding: () -> Unit,
@@ -135,6 +136,8 @@ fun SettingsScreen(
 
     val stepGoal by viewModel.stepGoal.collectAsState(initial = 10000)
     val skinPresetId by viewModel.appIconPresetId.collectAsState(initial = "grape-haze")
+    val activeFontId by viewModel.appFontId.collectAsState(initial = com.frerox.toolz.data.skin.FontCatalog.DEFAULT_ID)
+    val customFonts by viewModel.customFonts.collectAsState(initial = emptyList())
     val pdfAiToolsEnabled by viewModel.pdfAiToolsEnabled.collectAsState(initial = true)
     val notepadAiToolsEnabled by viewModel.notepadAiToolsEnabled.collectAsState(initial = true)
 
@@ -477,6 +480,7 @@ fun SettingsScreen(
                             "color", "material", "wallpaper", "palette", "accent", "gradient", "background",
                             "performance", "animations", "blur", "top bar", "description",
                             "liquid", "glass", "liquid glass", "dark mode", "light mode", "performance mode",
+                            "font", "fonts", "typeface", "typography", "ttf", "otf", "text style",
                         )
                     ) StaggeredEntrance(index = 1) {
                         SettingsExpandableSection(
@@ -529,6 +533,77 @@ fun SettingsScreen(
                                                             modifier = Modifier.fillMaxSize(),
                                                         )
                                                     }
+                                                }
+                                            }
+                                        }
+                                        Spacer(Modifier.weight(1f))
+                                        Icon(
+                                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            }
+                            if (matches(searchQuery, "font", "fonts", "typeface", "typography", "ttf", "otf", "text style", "skin", "app skin", "appearance", "visual", "visuals", "look")) {
+                                val activeFontName = remember(activeFontId, customFonts) {
+                                    viewModel.fontDisplayName(activeFontId, customFonts)
+                                }
+                                SettingsItem(
+                                    title = stringResource(R.string.st_Fonts_open_title),
+                                    subtitle = stringResource(R.string.st_Fonts_open_subtitle, activeFontName),
+                                    icon = Icons.Rounded.TextFields,
+                                    onClick = {
+                                        vibrationManager?.vibrateClick()
+                                        onNavigateToFonts()
+                                    }
+                                ) {
+                                    val activeFamily = remember(activeFontId, customFonts) {
+                                        viewModel.resolveFontFamily(activeFontId, customFonts)
+                                    }
+                                    val peekFonts = remember(activeFontId) {
+                                        listOf("bricolage-grotesque", "plus-jakarta-sans", "fraunces", "outfit")
+                                            .filter { it != activeFontId }
+                                            .take(3)
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 12.dp)
+                                            .horizontalFadingEdges(left = 8.dp, right = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Surface(
+                                            shape = SettingsShape.Item,
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                            border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                                            modifier = Modifier.size(width = 64.dp, height = 48.dp),
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = "Aa",
+                                                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = activeFamily),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        }
+                                        peekFonts.forEach { fid ->
+                                            val fam = remember(fid) { viewModel.resolveFontFamily(fid) }
+                                            Surface(
+                                                shape = SettingsShape.Inner,
+                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+                                                modifier = Modifier.size(width = 50.dp, height = 40.dp),
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        text = "Aa",
+                                                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = fam),
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
                                                 }
                                             }
                                         }
@@ -661,7 +736,7 @@ fun SettingsScreen(
                             "focus", "fill", "hud", "tools", "rows", "interaction", "stats", "battery",
                             "storage", "info", "vibration", "haptic", "intensity", "feedback", "tuner",
                             "offline", "online", "popup", "transition", "banner",
-                            "font", "text", "adaptive", "size", "scale",
+                            "font", "fonts", "typeface", "typography", "ttf", "otf", "text style", "text", "adaptive", "size", "scale",
                         )
                     ) StaggeredEntrance(index = 3) {
                         SettingsExpandableSection(
@@ -1916,7 +1991,7 @@ private fun parseHexSafe(hex: String, fallback: Color): Color {
     }
 }
 
-private val SETTINGS_ALL_KEYWORDS = arrayOf("profile", "name", "explorer", "identity", "skin", "app skin", "icon", "icons", "catalog", "appearance", "theme pack", "preset", "look", "visual", "visuals", "theme", "dark", "light", "mode", "dynamic", "color", "material", "wallpaper", "palette", "accent", "gradient", "background", "performance", "animations", "blur", "top bar", "description", "liquid", "glass", "liquid glass", "dark mode", "light mode", "performance mode", "offline", "local", "internet", "network", "privacy", "auto", "automatic", "connection", "ai", "search", "conversational", "smart", "chat", "clipboard", "monitoring", "summarize", "pdf", "tools", "extract", "notepad", "notes", "style", "now playing", "lyrics", "meaning", "web", "live", "sources", "home", "layout", "view", "dashboard", "grid", "list", "recent", "quick notes", "sections", "visibility", "pill", "overlay", "todo", "focus", "fill", "hud", "rows", "interaction", "stats", "battery", "storage", "info", "vibration", "haptic", "intensity", "feedback", "tuner", "online", "popup", "transition", "banner", "font", "text", "adaptive", "size", "scale", "density", "names", "labels", "featured", "for you", "recommendations", "homes", "status", "greeting", "hero", "control", "bar", "shake", "skip", "audio", "sensitivity", "gesture", "screen", "sleep", "awake", "pause", "ducking", "allow", "duck", "volume", "lower", "karaoke", "mic", "sing", "ringtone", "sound", "custom", "timer", "pomodoro", "step", "goal", "health", "tracker", "walking", "widget", "home screen", "music", "enable", "disable", "app widgets", "screen time", "toolbar", "transparency", "art", "cover", "album", "queue", "up next", "touch", "shortcut", "slot", "quick action", "search bar", "notification", "master", "switch", "alerts", "all", "ongoing", "persistent", "running", "purgeshot active", "caffeinate active", "toolz is running", "whisper", "message", "friend", "push", "vault", "history", "save", "retention", "days", "keep", "cleanup", "alert", "counter", "activity", "task", "countdown", "alarm", "session", "break", "voice", "recorder", "recording", "playback", "media", "player", "conversion", "file", "progress", "converter", "reminder", "deadline", "event", "calendar", "update", "app", "version", "upgrade", "backup", "restore", "export", "flashlight", "torch", "caffeinate", "coffee", "purgeshot", "screenshot", "delete", "scheduled", "data", "import", "pin", "tool shortcut", "launcher", "output", "path", "folder", "device", "cache", "reset", "specs", "market", "language", "idioma", "langue", "lingua", "언어", "English", "en", "Português (Brasil)", "pt-BR", "Español", "es", "Français", "fr", "Italiano", "it", "한국어", "ko", "patch", "check", "new", "news", "announcement", "changelog", "critical", "sync", "refresh", "developer", "dev", "debug", "fixture", "test", "sandbox", "console", "logcat", "shizuku", "sui", "root", "su", "privileged", "adb", "appops", "cleaner", "notifications")
+private val SETTINGS_ALL_KEYWORDS = arrayOf("profile", "name", "explorer", "identity", "skin", "app skin", "icon", "icons", "catalog", "appearance", "theme pack", "preset", "look", "visual", "visuals", "theme", "dark", "light", "mode", "dynamic", "color", "material", "wallpaper", "palette", "accent", "gradient", "background", "performance", "animations", "blur", "top bar", "description", "liquid", "glass", "liquid glass", "dark mode", "light mode", "performance mode", "offline", "local", "internet", "network", "privacy", "auto", "automatic", "connection", "ai", "search", "conversational", "smart", "chat", "clipboard", "monitoring", "summarize", "pdf", "tools", "extract", "notepad", "notes", "style", "now playing", "lyrics", "meaning", "web", "live", "sources", "home", "layout", "view", "dashboard", "grid", "list", "recent", "quick notes", "sections", "visibility", "pill", "overlay", "todo", "focus", "fill", "hud", "rows", "interaction", "stats", "battery", "storage", "info", "vibration", "haptic", "intensity", "feedback", "tuner", "online", "popup", "transition", "banner", "font", "fonts", "typeface", "typography", "ttf", "otf", "text style", "text", "adaptive", "size", "scale", "density", "names", "labels", "featured", "for you", "recommendations", "homes", "status", "greeting", "hero", "control", "bar", "shake", "skip", "audio", "sensitivity", "gesture", "screen", "sleep", "awake", "pause", "ducking", "allow", "duck", "volume", "lower", "karaoke", "mic", "sing", "ringtone", "sound", "custom", "timer", "pomodoro", "step", "goal", "health", "tracker", "walking", "widget", "home screen", "music", "enable", "disable", "app widgets", "screen time", "toolbar", "transparency", "art", "cover", "album", "queue", "up next", "touch", "shortcut", "slot", "quick action", "search bar", "notification", "master", "switch", "alerts", "all", "ongoing", "persistent", "running", "purgeshot active", "caffeinate active", "toolz is running", "whisper", "message", "friend", "push", "vault", "history", "save", "retention", "days", "keep", "cleanup", "alert", "counter", "activity", "task", "countdown", "alarm", "session", "break", "voice", "recorder", "recording", "playback", "media", "player", "conversion", "file", "progress", "converter", "reminder", "deadline", "event", "calendar", "update", "app", "version", "upgrade", "backup", "restore", "export", "flashlight", "torch", "caffeinate", "coffee", "purgeshot", "screenshot", "delete", "scheduled", "data", "import", "pin", "tool shortcut", "launcher", "output", "path", "folder", "device", "cache", "reset", "specs", "market", "language", "idioma", "langue", "lingua", "언어", "English", "en", "Português (Brasil)", "pt-BR", "Español", "es", "Français", "fr", "Italiano", "it", "한국어", "ko", "patch", "check", "new", "news", "announcement", "changelog", "critical", "sync", "refresh", "developer", "dev", "debug", "fixture", "test", "sandbox", "console", "logcat", "shizuku", "sui", "root", "su", "privileged", "adb", "appops", "cleaner", "notifications")
 
 internal fun matches(query: String, vararg keywords: String): Boolean {
     val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }

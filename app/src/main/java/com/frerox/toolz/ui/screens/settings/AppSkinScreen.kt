@@ -128,6 +128,8 @@ fun AppSkinScreen(
     val customPrimaryInt by viewModel.customPrimaryColor.collectAsState(initial = null)
     val customSecondaryInt by viewModel.customSecondaryColor.collectAsState(initial = null)
     val activeSkinId by viewModel.activeSkinId.collectAsState(initial = null)
+    val appFontId by viewModel.appFontId.collectAsState(initial = com.frerox.toolz.data.skin.FontCatalog.DEFAULT_ID)
+    val customFonts by viewModel.customFonts.collectAsState(initial = emptyList())
     val recentIds by viewModel.recentSkinIds.collectAsState(initial = emptyList())
     val skins by viewModel.skins.collectAsState(initial = emptyList())
     val syncing by viewModel.skinsSyncing.collectAsState(initial = false)
@@ -975,7 +977,20 @@ fun AppSkinScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            val activeFontName = viewModel.fontDisplayName(appFontId, customFonts)
+                            Text(
+                                activeFontName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
+                    }
+                    if (com.frerox.toolz.data.skin.FontCatalog.isCustomId(appFontId)) {
+                        Text(
+                            stringResource(R.string.st_AppSkin_share_custom_font_note),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
                     Text(
                         stringResource(R.string.st_AppSkin_share_desc),

@@ -49,6 +49,7 @@ class SettingsViewModel @Inject constructor(
     private val launcherIconManager: com.frerox.toolz.data.skin.LauncherIconManager,
     private val customIconManager: com.frerox.toolz.data.skin.CustomIconManager,
     private val homeShortcutPinner: com.frerox.toolz.data.skin.HomeShortcutPinner,
+    private val fontRepository: com.frerox.toolz.data.skin.FontRepository,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -513,7 +514,54 @@ class SettingsViewModel @Inject constructor(
         try {
             skinRepository.apply(skin)
             launcherIconManager.apply(skin.iconPresetId, skin.iconShape)
+            val normalizedFont = com.frerox.toolz.data.skin.FontCatalog.normalizeForSkin(skin.fontId)
+            if (normalizedFont != com.frerox.toolz.data.skin.FontCatalog.DEFAULT_ID &&
+                !fontRepository.isAvailableOffline(normalizedFont)
+            ) {
+                fontRepository.downloadFont(com.frerox.toolz.data.skin.FontCatalog.find(normalizedFont))
+            }
         } catch (_: Exception) { }
+    }
+
+    // ---- Fonts ----
+    val appFontId = fontRepository.activeFontId
+    val customFonts = fontRepository.customFonts
+    val downloadedFontIds = fontRepository.downloadedIds
+    val downloadingFontId = fontRepository.downloadingId
+    val fontDownloadError = fontRepository.downloadError
+
+    fun resolveFontFamily(
+        fontId: String,
+        customList: List<com.frerox.toolz.data.skin.CustomFontMeta> = emptyList(),
+    ): androidx.compose.ui.text.font.FontFamily =
+        fontRepository.resolveFontFamily(fontId, customList)
+
+    fun fontDisplayName(
+        fontId: String?,
+        customList: List<com.frerox.toolz.data.skin.CustomFontMeta> = emptyList(),
+    ): String = fontRepository.displayNameFor(fontId, customList)
+
+    fun isFontAvailableOffline(fontId: String): Boolean = fontRepository.isAvailableOffline(fontId)
+
+    fun selectFont(fontId: String, onError: ((String) -> Unit)? = null) = viewModelScope.launch {
+        val res = fontRepository.selectFont(fontId)
+        res.onFailure { e -> onError?.invoke(e.message ?: "Could not load font.") }
+    }
+
+    fun importCustomFont(
+        uri: Uri,
+        fallbackName: String? = null,
+        onResult: (Result<com.frerox.toolz.data.skin.CustomFontMeta>) -> Unit,
+    ) = viewModelScope.launch {
+        onResult(fontRepository.importCustomFont(uri, fallbackName))
+    }
+
+    fun deleteCustomFont(id: String) = viewModelScope.launch {
+        fontRepository.deleteCustomFont(id)
+    }
+
+    fun clearFontDownloadError() {
+        fontRepository.clearDownloadError()
     }
     fun submitCurrentAsSkin(name: String, author: String, onResult: (Result<String>) -> Unit) = viewModelScope.launch {
         try {

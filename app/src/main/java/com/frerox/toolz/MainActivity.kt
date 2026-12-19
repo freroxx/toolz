@@ -202,6 +202,9 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
     lateinit var settingsRepository: SettingsRepository
 
     @Inject
+    lateinit var fontRepository: com.frerox.toolz.data.skin.FontRepository
+
+    @Inject
     lateinit var whisperPushTargetStore: com.frerox.toolz.push.WhisperPushTargetStore
 
     @Inject
@@ -429,6 +432,7 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
             val liquidGlassTintAlpha by settingsRepository.liquidGlassTintAlpha.collectAsState(initial = com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.TINT_ALPHA)
             val liquidGlassRefraction by settingsRepository.liquidGlassRefraction.collectAsState(initial = com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.REFRACTION_DP)
             val adaptiveTextFonts by settingsRepository.adaptiveTextFonts.collectAsState(initial = true)
+            val appFontFamily = com.frerox.toolz.data.skin.rememberAppFontFamily(fontRepository)
 
             // Post-crash recovery: FastReportStore writes a snapshot from the
             // uncaught handler; on the next launch we offer to turn it into a
@@ -561,7 +565,8 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
                 showTopAppBarDescriptions = showTopAppBarDescriptions,
                 vibrationManager = vibrationManager,
                 liquidGlassModeEnabled = liquidGlassModeEnabled,
-                adaptiveTextFonts = adaptiveTextFonts
+                adaptiveTextFonts = adaptiveTextFonts,
+                appFontFamily = appFontFamily
             ) {
                 val rootBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
 
@@ -1723,6 +1728,7 @@ fun ToolzNavHost(
                 onNavigateToBackupRestore = { navController.navigate(Screen.BackupRestore.route) },
                 onNavigateToToolShortcuts = { navController.navigate(Screen.ToolShortcuts.route) },
                 onNavigateToAppSkin = { navController.navigate(Screen.AppSkin.route) },
+                onNavigateToFonts = { navController.navigate(Screen.FontCatalog.route) },
                 onNavigateToDeveloperMode = { navController.navigate(Screen.DeveloperMode.route) },
                 onNavigateToPrivilegedAccess = { navController.navigate(Screen.PrivilegedAccess.route) },
                 onResetOnboarding = {
@@ -1769,6 +1775,13 @@ fun ToolzNavHost(
 
         composable(Screen.IconCatalog.route) {
             com.frerox.toolz.ui.screens.settings.IconCatalogScreen(
+                viewModel = hiltViewModel(),
+                onBack = { toolOnBack() },
+            )
+        }
+
+        composable(Screen.FontCatalog.route) {
+            com.frerox.toolz.ui.screens.settings.FontCatalogScreen(
                 viewModel = hiltViewModel(),
                 onBack = { toolOnBack() },
             )

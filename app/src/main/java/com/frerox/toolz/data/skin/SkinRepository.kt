@@ -225,6 +225,9 @@ class SkinRepository @Inject constructor(
         val bgOv = try { settingsRepository.appIconBgOverride.first()?.toLong()?.and(0xFFFFFFFFL) } catch (_: Exception) { null }
         val fgOv = try { settingsRepository.appIconFgOverride.first()?.toLong()?.and(0xFFFFFFFFL) } catch (_: Exception) { null }
         val strokeOv = try { settingsRepository.appIconStrokeOverride.first()?.toLong()?.and(0xFFFFFFFFL) } catch (_: Exception) { null }
+        val rawFont = try { settingsRepository.appFontId.first() } catch (_: Exception) { FontCatalog.DEFAULT_ID }
+        // Device-local custom fonts cannot travel in shared skins; normalize to "system".
+        val fontId = FontCatalog.normalizeForSkin(rawFont)
         return SkinDto(
             id = "",
             name = name.trim().take(32),
@@ -242,6 +245,7 @@ class SkinRepository @Inject constructor(
             iconBg = bgOv,
             iconFg = fgOv,
             iconStroke = strokeOv,
+            fontId = fontId,
         )
     }
 
@@ -266,6 +270,7 @@ class SkinRepository @Inject constructor(
             iconBg = skin.iconBg?.toInt(),
             iconFg = skin.iconFg?.toInt(),
             iconStroke = skin.iconStroke?.toInt(),
+            fontId = FontCatalog.normalizeForSkin(skin.fontId),
         )
         try { settingsRepository.pushRecentSkinId(skin.id) } catch (_: Exception) { }
     }

@@ -78,6 +78,7 @@ private val SNOOZE_OPTIONS = listOf(5, 10, 15, 30)
 class EventAlarmActivity : ComponentActivity() {
 
     @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var fontRepository: com.frerox.toolz.data.skin.FontRepository
     @Inject lateinit var vibrationManager: VibrationManager
 
     private var wakeLock: PowerManager.WakeLock? = null
@@ -148,9 +149,11 @@ class EventAlarmActivity : ComponentActivity() {
         setContent {
             val hapticEnabled by settingsRepository.hapticFeedback.collectAsState(initial = true)
             val adaptiveTextFonts by settingsRepository.adaptiveTextFonts.collectAsState(initial = true)
+            val appFontFamily = com.frerox.toolz.data.skin.rememberAppFontFamily(fontRepository)
             ToolzTheme(
                 hapticEnabled = hapticEnabled,
                 adaptiveTextFonts = adaptiveTextFonts,
+                appFontFamily = appFontFamily,
                 vibrationManager = vibrationManager
             ) {
                 AlarmScreen(

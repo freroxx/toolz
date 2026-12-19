@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.animateColorAsState
+import com.frerox.toolz.ui.theme.LocalAppFontFamily
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import java.util.Locale
 
@@ -131,13 +132,13 @@ fun PrecisionTimerText(
     val wholeColor by animateColorAsState(wholeTarget, tween(300), label = "preciseWholeColor")
     val fractionColor by animateColorAsState(fractionTarget, tween(300), label = "preciseFracColor")
 
-    // Theme display type is Default family; enforce it + tabular figures so this
-    // never drifts into the mono-clock look and digits never change width.
-    val wholeStyle = remember(style) {
-        style.copy(fontFamily = FontFamily.Default, fontFeatureSettings = "tnum")
+    val appFontFamily = LocalAppFontFamily.current
+    // Inherit the active app font + enforce tabular figures so digits never jump width.
+    val wholeStyle = remember(style, appFontFamily) {
+        style.copy(fontFamily = appFontFamily, fontFeatureSettings = "tnum")
     }
-    val fracStyle = remember(fractionStyle) {
-        fractionStyle.copy(fontFamily = FontFamily.Default, fontFeatureSettings = "tnum")
+    val fracStyle = remember(fractionStyle, appFontFamily) {
+        fractionStyle.copy(fontFamily = appFontFamily, fontFeatureSettings = "tnum")
     }
     val readoutDesc = remember(parts.whole, parts.fraction) {
         "Timer ${parts.whole}${parts.fraction ?: ""}"

@@ -159,8 +159,12 @@ fun SkinRowCard(
                         Text(skin.name, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleSmall)
                         if (selected) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                     }
+                    val skinFontId = com.frerox.toolz.data.skin.FontCatalog.normalizeForSkin(skin.fontId)
+                    val fontSuffix = if (skinFontId != com.frerox.toolz.data.skin.FontCatalog.DEFAULT_ID) {
+                        " · ${com.frerox.toolz.data.skin.FontCatalog.find(skinFontId).name}"
+                    } else ""
                     Text(
-                        "${themeModeLabel(skin.themeMode)} · ${dynamicWord(skin.dynamicColor)}",
+                        "${themeModeLabel(skin.themeMode)} · ${dynamicWord(skin.dynamicColor)}$fontSuffix",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     )
