@@ -32,6 +32,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -56,6 +57,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -143,6 +145,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -169,6 +172,7 @@ import com.frerox.toolz.ui.components.ExpressiveSearchField
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
 import com.frerox.toolz.ui.components.StaggeredEntrance
 import com.frerox.toolz.ui.components.ToolzConnectedButtonGroup
+import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzExpressiveIconButton
 import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
 import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
@@ -182,7 +186,6 @@ import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.delay
 
 private enum class PickerSide { FROM, TO }
-private enum class LowerTab { ALL_UNITS, FAVORITES, RECENT }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -198,24 +201,20 @@ fun UnitConverterScreen(
     val approxLabel = stringResource(R.string.st_UnitConverterScreen_7e8f)
 
     var showCategoryBrowser by rememberSaveable { mutableStateOf(false) }
-    var showPrecisionSheet by rememberSaveable { mutableStateOf(false) }
-    var activeTab by rememberSaveable { mutableStateOf(LowerTab.ALL_UNITS) }
 
     val scrollState = rememberScrollState()
     val density = LocalDensity.current
     var valueFocused by remember { mutableStateOf(false) }
     var resultBottomPx by remember { mutableStateOf(0) }
     var viewportTopPx by remember { mutableStateOf(0) }
-    var viewportHeightPx by remember { mutableStateOf(0) }
-    var imeBottomPx by remember { mutableStateOf(0) }
-    val imeBottomNow = WindowInsets.ime.getBottom(density)
-    LaunchedEffect(imeBottomNow) { imeBottomPx = imeBottomNow }
-
     val scrollResultIntoView: suspend () -> Unit = {
-        val viewportBottom = viewportTopPx + viewportHeightPx - imeBottomPx
+        // ScrollState.viewportSize is the actual visible scroll height
+        // (already excludes IME padding and window resize), unlike the
+        // Column node height which spans the full window.
+        val viewport = scrollState.viewportSize
         val marginPx = with(density) { 16.dp.toPx() }
-        val delta = resultBottomPx - viewportBottom + marginPx.toInt()
-        if (delta > 0 && viewportHeightPx > 0) {
+        val delta = (resultBottomPx - viewportTopPx) - viewport + marginPx.toInt()
+        if (delta > 0 && viewport > 0) {
             scrollState.animateScrollTo(scrollState.value + delta)
         }
     }
@@ -224,6 +223,12 @@ fun UnitConverterScreen(
             delay(400)
             scrollResultIntoView()
         }
+    }
+    // Re-run when the IME inset settles: the focus-gain computation can fire
+    // mid-animation while the viewport still spans the full window.
+    val imeBottomNow = WindowInsets.ime.getBottom(density)
+    LaunchedEffect(imeBottomNow, valueFocused) {
+        if (valueFocused && imeBottomNow > 0) scrollResultIntoView()
     }
     LaunchedEffect(state.outputValue, state.hasUndefinedResult) {
         if (valueFocused) scrollResultIntoView()
@@ -268,21 +273,6 @@ fun UnitConverterScreen(
                         }
                     },
                     actions = {
-                        ToolzTonalExpressiveIconButton(
-                            onClick = { showPrecisionSheet = true },
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Tune,
-                                contentDescription = stringResource(R.string.st_UnitConverter_Precision),
-                                tint = if (state.precision != ConversionPrecision.AUTO) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                        }
-                        Spacer(Modifier.width(6.dp))
                         ToolzTonalExpressiveIconToggleButton(
                             checked = isFavorite,
                             onCheckedChange = { viewModel.toggleFavorite() },
@@ -323,26 +313,18 @@ fun UnitConverterScreen(
                     .imePadding()
                     .onGloballyPositioned {
                         viewportTopPx = it.positionInWindow().y.toInt()
-                        viewportHeightPx = it.size.height
                     }
                     .then(if (performanceMode) Modifier else Modifier.fadingEdges(top = 20.dp, bottom = 20.dp))
                     .verticalScroll(scrollState)
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                StaggeredEntrance(index = 0) {
-                    CategoryStrip(
-                        selected = state.type,
-                        onSelect = { type ->
-                            haptics.tick()
-                            viewModel.onTypeChange(type)
-                        },
-                        onBrowseAll = { showCategoryBrowser = true }
-                    )
-                }
+                CategoryButton(
+                    selected = state.type,
+                    onClick = { showCategoryBrowser = true }
+                )
 
-                StaggeredEntrance(index = 1) {
-                    HeroConverterCard(
+                HeroConverterCard(
                         state = state,
                         onValueFocusChanged = { valueFocused = it },
                         onResultBottomPositioned = { bottom -> resultBottomPx = bottom },
@@ -354,18 +336,6 @@ fun UnitConverterScreen(
                             haptics.longClick()
                             viewModel.swapUnits()
                         },
-                        onNudge = { direction ->
-                            haptics.tick()
-                            viewModel.nudgeInput(direction)
-                        },
-                        onToggleSign = {
-                            haptics.tick()
-                            viewModel.toggleSign()
-                        },
-                        onApplyPreset = { preset ->
-                            haptics.tick()
-                            viewModel.applyQuickPreset(preset)
-                        },
                         onTogglePin = { unit -> viewModel.togglePinned(state.type, unit) },
                         onCopyResult = {
                             val suffix = if (state.isApproximate) " ($approxLabel)" else ""
@@ -376,42 +346,25 @@ fun UnitConverterScreen(
                             )
                             haptics.tick()
                         }
-                    )
-                }
+                )
 
                 AnimatedVisibility(visible = state.type == ConversionType.CURRENCY) {
                     NoticeBanner(text = stringResource(R.string.st_UnitConverterScreen_c3d4))
                 }
 
-                StaggeredEntrance(index = 2) {
-                    LowerWorkspaceSection(
-                        state = state,
-                        activeTab = activeTab,
-                        onTabChange = { activeTab = it },
-                        onSelectUnit = { unit ->
-                            haptics.tick()
-                            viewModel.onToUnitChange(unit)
-                        },
-                        onTogglePin = { unit ->
-                            haptics.tick()
-                            viewModel.togglePinned(state.type, unit)
-                        },
-                        onCopyRow = { row ->
-                            row.valueText?.let { text ->
-                                val suffix = if (state.isApproximate) " ($approxLabel)" else ""
-                                clipboard.setText(AnnotatedString("$text ${row.name}$suffix"))
-                                haptics.tick()
-                            }
-                        },
-                        onAllUnitsQueryChange = viewModel::onAllUnitsQueryChange,
-                        onSelectEntry = { entry ->
-                            haptics.tick()
-                            viewModel.applyHistory(entry)
-                        },
-                        onRemoveFavorite = viewModel::removeFavorite,
-                        onClearHistory = viewModel::clearHistory
-                    )
-                }
+                LowerWorkspaceSection(
+                    state = state,
+                    onSelectUnit = { unit ->
+                        haptics.tick()
+                        viewModel.onToUnitChange(unit)
+                    },
+                    onSelectEntry = { entry ->
+                        haptics.tick()
+                        viewModel.applyHistory(entry)
+                    },
+                    onRemoveFavorite = viewModel::removeFavorite,
+                    onClearHistory = viewModel::clearHistory
+                )
 
                 Spacer(Modifier.height(20.dp))
                 Spacer(Modifier.navigationBarsPadding())
@@ -431,124 +384,59 @@ fun UnitConverterScreen(
         )
     }
 
-    if (showPrecisionSheet) {
-        PrecisionOptionsSheet(
-            current = state.precision,
-            onSelect = { precision ->
-                haptics.tick()
-                viewModel.onPrecisionChange(precision)
-                showPrecisionSheet = false
-            },
-            onDismiss = { showPrecisionSheet = false }
-        )
-    }
 }
 
 // ---------------------------------------------------------------------------------------
-// Category strip + Browse all button
+// Category button: one calm entry point into the grouped category browser.
+// No horizontal chip strip with dozens of categories.
 // ---------------------------------------------------------------------------------------
 
 @Composable
-private fun CategoryStrip(
-    selected: ConversionType,
-    onSelect: (ConversionType) -> Unit,
-    onBrowseAll: () -> Unit
-) {
-    val listState = rememberLazyListState()
-    val types = ConversionType.entries
-    val reducedMotion = rememberReducedMotionEnabled()
-
-    LaunchedEffect(selected) {
-        val index = types.indexOf(selected)
-        if (index >= 0) {
-            if (reducedMotion) listState.scrollToItem(index) else listState.animateScrollToItem(index)
-        }
-    }
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        ToolzTonalExpressiveIconButton(
-            onClick = onBrowseAll,
-            modifier = Modifier.size(48.dp),
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.GridView,
-                contentDescription = stringResource(R.string.st_UnitConverter_BrowseCategories),
-                modifier = Modifier.size(20.dp)
-            )
-        }
-
-        LazyRow(
-            state = listState,
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(end = 4.dp)
-        ) {
-            items(types, key = { it.name }) { type ->
-                CategoryChip(
-                    type = type,
-                    isSelected = type == selected,
-                    onClick = { onSelect(type) }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CategoryChip(type: ConversionType, isSelected: Boolean, onClick: () -> Unit) {
-    val liquidGlass = LocalLiquidGlassEnabled.current && !LocalPerformanceMode.current
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            isSelected && liquidGlass -> MaterialTheme.colorScheme.primaryContainer
-            isSelected -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "chipColor"
-    )
-    var focused by remember { mutableStateOf(false) }
-
-    ExpressiveCard(
+private fun CategoryButton(selected: ConversionType, onClick: () -> Unit) {
+    Surface(
         onClick = onClick,
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .semantics { this.selected = isSelected },
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        containerColor = containerColor,
-        contentColor = when {
-            isSelected && liquidGlass -> MaterialTheme.colorScheme.onPrimaryContainer
-            isSelected -> MaterialTheme.colorScheme.onPrimary
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        border = when {
-            focused -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-            isSelected -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-            else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
-        },
-        compactGlass = !isSelected
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(getIconForType(type), contentDescription = null, modifier = Modifier.size(18.dp))
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    getIconForType(selected),
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
             Text(
-                text = categoryName(type),
-                style = MaterialTheme.typography.labelLarge,
+                text = categoryName(selected),
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                Icons.Rounded.ExpandMore,
+                contentDescription = stringResource(R.string.st_UnitConverter_BrowseCategories),
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 }
+
 
 // ---------------------------------------------------------------------------------------
 // Hero converter card: compact unit selector pills, tabular figures, inline swap + formula.
@@ -565,9 +453,6 @@ private fun HeroConverterCard(
     onFromUnitChange: (String) -> Unit,
     onToUnitChange: (String) -> Unit,
     onSwap: () -> Unit,
-    onNudge: (Int) -> Unit,
-    onToggleSign: () -> Unit,
-    onApplyPreset: (String) -> Unit,
     onTogglePin: (String) -> Unit,
     onCopyResult: () -> Unit
 ) {
@@ -598,71 +483,19 @@ private fun HeroConverterCard(
         fontFeatureSettings = "tnum"
     )
 
-    ExpressiveCard(
+    // No surrounding card: the two fields and two pills are the only
+    // containers on this screen, so nothing competes with the number.
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-        elevation = 0.dp
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // FROM header row: Unit selector pill + compact steppers/sign toggle
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val showSteppers = maxWidth >= 280.dp
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    UnitPillSelector(
-                        sideLabel = stringResource(R.string.st_UnitConverterScreen_2b8a),
-                        name = state.fromUnit,
-                        symbol = fromDef?.symbol.orEmpty(),
-                        onClick = { pickerSide = PickerSide.FROM },
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (showSteppers) {
-                        if (state.type == ConversionType.TEMPERATURE) {
-                            ToolzTonalExpressiveIconButton(
-                                onClick = onToggleSign,
-                                modifier = Modifier.size(44.dp),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Exposure,
-                                    contentDescription = stringResource(R.string.st_UnitConverter_ToggleSign),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                        ToolzTonalExpressiveIconButton(
-                            onClick = { onNudge(-1) },
-                            modifier = Modifier.size(44.dp),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Remove,
-                                contentDescription = stringResource(R.string.st_UnitConverter_DecreaseValue),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        ToolzTonalExpressiveIconButton(
-                            onClick = { onNudge(1) },
-                            modifier = Modifier.size(44.dp),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Add,
-                                contentDescription = stringResource(R.string.st_UnitConverter_IncreaseValue),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
+            UnitPillSelector(
+                sideLabel = stringResource(R.string.st_UnitConverterScreen_2b8a),
+                name = state.fromUnit,
+                symbol = fromDef?.symbol.orEmpty(),
+                onClick = { pickerSide = PickerSide.FROM },
+                modifier = Modifier.fillMaxWidth()
+            )
 
             // FROM numeric input
             OutlinedTextField(
@@ -672,6 +505,7 @@ private fun HeroConverterCard(
                     .fillMaxWidth()
                     .focusRequester(valueFocus)
                     .onFocusChanged { onValueFocusChanged(it.isFocused) },
+                label = { Text(stringResource(R.string.st_UnitConverter_Value)) },
                 placeholder = {
                     Text(
                         "0",
@@ -737,12 +571,35 @@ private fun HeroConverterCard(
                 )
             )
 
-            // Middle divider: formula / ratio pill + expressive Swap button
-            Row(
+            // Swap: one labeled button, centered. Formula is a plain caption
+            // under it, not another tinted pill competing for attention.
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                ToolzExpressiveButton(
+                    onClick = {
+                        flipped = !flipped
+                        onSwap()
+                    },
+                    shape = RoundedCornerShape(18.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.SwapVert,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .graphicsLayer { rotationZ = swapRotation }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(R.string.st_UnitConverterScreen_6a1b),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 val badgeText = when {
                     state.fromUnit == state.toUnit -> stringResource(R.string.st_UnitConverter_SameUnit)
                     state.formulaHint.isNotBlank() -> state.formulaHint
@@ -751,46 +608,14 @@ private fun HeroConverterCard(
                     else -> null
                 }
                 if (badgeText != null) {
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (liquidGlass) {
-                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.35f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        }
-                    ) {
-                        Text(
-                            text = badgeText,
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
-                } else {
-                    HorizontalDivider(
-                        modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                    )
-                }
-
-                ToolzExpressiveIconButton(
-                    onClick = {
-                        flipped = !flipped
-                        onSwap()
-                    },
-                    modifier = Modifier.size(48.dp),
-                    shape = RoundedCornerShape(18.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.SwapVert,
-                        contentDescription = stringResource(R.string.st_UnitConverterScreen_6a1b),
-                        modifier = Modifier
-                            .size(22.dp)
-                            .graphicsLayer { rotationZ = swapRotation }
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
@@ -814,45 +639,6 @@ private fun HeroConverterCard(
                 onOutputChange = onOutputChange,
                 onCopyResult = onCopyResult
             )
-
-            // Quick value presets
-            val presets = remember(state.type) {
-                if (state.type == ConversionType.TEMPERATURE) {
-                    listOf("-40", "0", "20", "37", "100", "273.15")
-                } else {
-                    listOf("1", "5", "10", "50", "100", "1000")
-                }
-            }
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(presets, key = { it }) { preset ->
-                    val active = state.inputValue == preset
-                    ExpressiveCard(
-                        onClick = { onApplyPreset(preset) },
-                        shape = RoundedCornerShape(14.dp),
-                        containerColor = if (active) MaterialTheme.colorScheme.secondaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = if (active) MaterialTheme.colorScheme.onSecondaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        border = BorderStroke(
-                            1.dp,
-                            if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
-                        ),
-                        compactGlass = true
-                    ) {
-                        Text(
-                            text = preset,
-                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                        )
-                    }
-                }
-            }
-        }
     }
 
     when (pickerSide) {
@@ -906,41 +692,31 @@ private fun UnitPillSelector(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)),
         compactGlass = true
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = sideLabel,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f)
-            )
-            Text(
-                text = name,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (symbol.isNotBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f)
-                ) {
-                    Text(
-                        text = symbol,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            // One line, no separate symbol badge: at narrow widths the badge
+            // squeezed the unit name into truncation ("From: Met..."). Under
+            // 220dp the parenthetical symbol drops too; the value and result
+            // fields already show the symbol as a suffix next to the number.
+            val displayLabel = if (maxWidth < 220.dp && symbol.isNotBlank()) {
+                "$sideLabel: $name"
+            } else {
+                label
             }
-            Spacer(Modifier.weight(1f))
-            Icon(Icons.Rounded.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = displayLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(Icons.Rounded.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
         }
     }
 }
@@ -977,6 +753,7 @@ private fun ResultField(
                 val top = coords.positionInWindow().y.toInt()
                 onResultBottomPositioned(top + coords.size.height)
             },
+        label = { Text(stringResource(R.string.st_UnitConverter_Result)) },
         placeholder = {
             Text(
                 "--",
@@ -1059,176 +836,72 @@ private fun ResultField(
 }
 
 // ---------------------------------------------------------------------------------------
-// Lower workspace: All Units | Favorites | Recent via ToolzConnectedButtonGroup
+// Lower sections: every unit first, then favorites and recent only when they
+// have content. No tab bar, no search field (the picker already searches).
 // ---------------------------------------------------------------------------------------
 
 @Composable
 private fun LowerWorkspaceSection(
     state: UnitConverterState,
-    activeTab: LowerTab,
-    onTabChange: (LowerTab) -> Unit,
     onSelectUnit: (String) -> Unit,
-    onTogglePin: (String) -> Unit,
-    onCopyRow: (ConvertedUnit) -> Unit,
-    onAllUnitsQueryChange: (String) -> Unit,
     onSelectEntry: (ConversionHistoryEntry) -> Unit,
     onRemoveFavorite: (ConversionHistoryEntry) -> Unit,
     onClearHistory: () -> Unit
 ) {
-    val tabLabels = listOf(
-        stringResource(R.string.st_UnitConverter_Tab_AllUnits),
-        stringResource(R.string.st_UnitConverter_Tab_Favorites),
-        stringResource(R.string.st_UnitConverter_Tab_Recent)
-    )
-    val reducedMotion = rememberReducedMotionEnabled()
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ToolzConnectedButtonGroup(
-            selectedIndex = activeTab.ordinal,
-            options = tabLabels,
-            onOptionSelected = { index -> onTabChange(LowerTab.entries[index]) },
-            modifier = Modifier.fillMaxWidth()
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        AllUnitsSection(
+            state = state,
+            onSelect = onSelectUnit
         )
-
-        AnimatedContent(
-            targetState = activeTab,
-            transitionSpec = {
-                if (reducedMotion) {
-                    fadeIn() togetherWith fadeOut()
-                } else {
-                    (fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
-                        slideInHorizontally(spring(stiffness = Spring.StiffnessMedium)) { it / 8 }) togetherWith
-                        (fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
-                            slideOutHorizontally(spring(stiffness = Spring.StiffnessMedium)) { -it / 8 })
-                }
-            },
-            label = "lowerWorkspaceTab"
-        ) { tab ->
-            when (tab) {
-                LowerTab.ALL_UNITS -> AllUnitsCard(
-                    state = state,
-                    onSelect = onSelectUnit,
-                    onTogglePin = onTogglePin,
-                    onCopy = onCopyRow,
-                    onQueryChange = onAllUnitsQueryChange
-                )
-                LowerTab.FAVORITES -> FavoritesCard(
-                    favorites = state.favorites[state.type].orEmpty(),
-                    onSelect = onSelectEntry,
-                    onRemove = onRemoveFavorite
-                )
-                LowerTab.RECENT -> RecentCard(
-                    history = state.history,
-                    onSelect = onSelectEntry,
-                    onClear = onClearHistory
-                )
-            }
+        val favorites = state.favorites[state.type].orEmpty()
+        if (favorites.isNotEmpty()) {
+            FavoritesSection(
+                favorites = favorites,
+                onSelect = onSelectEntry,
+                onRemove = onRemoveFavorite
+            )
+        }
+        if (state.history.isNotEmpty()) {
+            RecentSection(
+                history = state.history,
+                onSelect = onSelectEntry,
+                onClear = onClearHistory
+            )
         }
     }
 }
 
 @Composable
-private fun AllUnitsCard(
+private fun AllUnitsSection(
     state: UnitConverterState,
-    onSelect: (String) -> Unit,
-    onTogglePin: (String) -> Unit,
-    onCopy: (ConvertedUnit) -> Unit,
-    onQueryChange: (String) -> Unit
+    onSelect: (String) -> Unit
 ) {
-    ExpressiveCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-        elevation = 0.dp
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.st_UnitConverter_AllUnits, categoryName(state.type)),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = stringResource(R.string.st_UnitConverter_AllUnits, categoryName(state.type)),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+        if (state.allResults.isEmpty()) {
+            Text(
+                text = stringResource(R.string.st_UnitConverter_NoUnitsMatch),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Column {
+                state.allResults.forEachIndexed { index, row ->
+                    AllUnitRow(
+                        row = row,
+                        isSelected = row.name == state.toUnit,
+                        showUndefined = state.hasValidValue || state.hasUndefinedResult,
+                        onClick = { onSelect(row.name) }
                     )
-                    Text(
-                        text = stringResource(R.string.st_UnitConverter_AllUnitsSubtitle),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh
-                ) {
-                    Text(
-                        text = stringResource(R.string.st_UnitConverter_UnitCount, state.allResults.size),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
-            }
-
-            if (UnitCatalog.units(state.type).size > 8) {
-                ExpressiveSearchField(
-                    query = state.allUnitsQuery,
-                    onQueryChange = onQueryChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.st_UnitConverter_SearchUnits)) },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Rounded.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    if (index < state.allResults.lastIndex) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                            modifier = Modifier.padding(horizontal = 12.dp)
                         )
-                    },
-                    trailingIcon = if (state.allUnitsQuery.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { onQueryChange("") }) {
-                                Icon(
-                                    Icons.Rounded.Close,
-                                    contentDescription = stringResource(R.string.st_UnitConverter_ClearSearch),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    } else null
-                )
-            }
-
-            if (state.allResults.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.st_UnitConverter_NoUnitsMatch),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp)
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    state.allResults.forEachIndexed { index, row ->
-                        AllUnitRow(
-                            row = row,
-                            isSelected = row.name == state.toUnit,
-                            showUndefined = state.hasValidValue || state.hasUndefinedResult,
-                            onClick = { onSelect(row.name) },
-                            onTogglePin = { onTogglePin(row.name) },
-                            onCopy = { onCopy(row) }
-                        )
-                        if (index < state.allResults.lastIndex) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                                modifier = Modifier.padding(horizontal = 12.dp)
-                            )
-                        }
                     }
                 }
             }
@@ -1241,17 +914,8 @@ private fun AllUnitRow(
     row: ConvertedUnit,
     isSelected: Boolean,
     showUndefined: Boolean,
-    onClick: () -> Unit,
-    onTogglePin: () -> Unit,
-    onCopy: () -> Unit
+    onClick: () -> Unit
 ) {
-    var copied by remember(row.name) { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(1600)
-            copied = false
-        }
-    }
     val containerColor by animateColorAsState(
         targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
         label = "allUnitRowColor"
@@ -1265,7 +929,7 @@ private fun AllUnitRow(
         color = containerColor
     ) {
         Row(
-            modifier = Modifier.padding(start = 12.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -1294,12 +958,20 @@ private fun AllUnitRow(
                 Text(
                     text = row.symbol,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
             }
-
+            if (isSelected) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Spacer(Modifier.width(8.dp))
+            }
             Text(
                 text = row.valueText ?: if (showUndefined) {
                     stringResource(R.string.st_UnitConverter_Undefined)
@@ -1310,142 +982,73 @@ private fun AllUnitRow(
                 else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.End,
-                modifier = Modifier.padding(horizontal = 6.dp)
+                textAlign = TextAlign.End
             )
-
-            IconButton(
-                onClick = onTogglePin,
-                modifier = Modifier.size(40.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PushPin,
-                    contentDescription = stringResource(
-                        if (row.isPinned) R.string.st_UnitConverter_UnpinUnitFor
-                        else R.string.st_UnitConverter_PinUnitFor,
-                        row.name
-                    ),
-                    modifier = Modifier.size(17.dp),
-                    tint = if (row.isPinned) MaterialTheme.colorScheme.tertiary
-                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                )
-            }
-
-            IconButton(
-                onClick = {
-                    onCopy()
-                    copied = true
-                },
-                enabled = row.valueText != null,
-                modifier = Modifier.size(40.dp)
-            ) {
-                Icon(
-                    imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                    contentDescription = stringResource(
-                        if (copied) R.string.st_UnitConverter_Copied
-                        else R.string.st_UnitConverter_CopyResultFor,
-                        row.name
-                    ),
-                    modifier = Modifier
-                        .size(17.dp)
-                        .then(
-                            if (copied) Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                            else Modifier
-                        ),
-                    tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         }
     }
 }
 
+
 @Composable
-private fun FavoritesCard(
+private fun FavoritesSection(
     favorites: List<ConversionHistoryEntry>,
     onSelect: (ConversionHistoryEntry) -> Unit,
     onRemove: (ConversionHistoryEntry) -> Unit
 ) {
-    ExpressiveCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-        elevation = 0.dp
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (favorites.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.st_UnitConverter_NoFavoritesYet),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                favorites.forEach { entry ->
-                    ShelfEntryRow(
-                        entry = entry,
-                        isFavorite = true,
-                        onClick = { onSelect(entry) },
-                        onRemove = { onRemove(entry) }
-                    )
-                }
-            }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = stringResource(R.string.st_UnitConverterScreen_9f0a),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+        favorites.forEach { entry ->
+            ShelfEntryRow(
+                entry = entry,
+                isFavorite = true,
+                onClick = { onSelect(entry) },
+                onRemove = { onRemove(entry) }
+            )
         }
     }
 }
 
 @Composable
-private fun RecentCard(
+private fun RecentSection(
     history: List<ConversionHistoryEntry>,
     onSelect: (ConversionHistoryEntry) -> Unit,
     onClear: () -> Unit
 ) {
-    ExpressiveCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-        elevation = 0.dp
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            if (history.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.st_UnitConverter_NoRecentYet),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    ToolzOutlinedExpressiveButton(
-                        onClick = onClear,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.st_UnitConverter_ClearHistory))
-                    }
-                }
-                history.forEach { entry ->
-                    ShelfEntryRow(
-                        entry = entry,
-                        isFavorite = false,
-                        onClick = { onSelect(entry) },
-                        onRemove = null
-                    )
-                }
+            Text(
+                text = stringResource(R.string.st_UnitConverterScreen_a1b2),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            ToolzOutlinedExpressiveButton(
+                onClick = onClear,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.st_UnitConverter_ClearHistory))
             }
+        }
+        history.forEach { entry ->
+            ShelfEntryRow(
+                entry = entry,
+                isFavorite = false,
+                onClick = { onSelect(entry) },
+                onRemove = null
+            )
         }
     }
 }
+
 
 @Composable
 private fun ShelfEntryRow(
@@ -1899,55 +1502,6 @@ private fun CategoryBrowserTile(
                     else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------------------
-// Precision Options Sheet
-// ---------------------------------------------------------------------------------------
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PrecisionOptionsSheet(
-    current: ConversionPrecision,
-    onSelect: (ConversionPrecision) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val options = listOf(
-        ConversionPrecision.AUTO to stringResource(R.string.st_UnitConverter_Precision_Auto),
-        ConversionPrecision.DECIMALS_2 to stringResource(R.string.st_UnitConverter_Precision_2),
-        ConversionPrecision.DECIMALS_4 to stringResource(R.string.st_UnitConverter_Precision_4),
-        ConversionPrecision.DECIMALS_6 to stringResource(R.string.st_UnitConverter_Precision_6),
-        ConversionPrecision.SCIENTIFIC to stringResource(R.string.st_UnitConverter_Precision_Sci)
-    )
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.st_UnitConverter_Precision),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            ToolzConnectedButtonGroup(
-                selectedIndex = options.indexOfFirst { it.first == current }.coerceAtLeast(0),
-                options = options.map { it.second },
-                onOptionSelected = { index -> onSelect(options[index].first) },
-                modifier = Modifier.fillMaxWidth()
-            )
         }
     }
 }

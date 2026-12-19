@@ -73,7 +73,7 @@ fun StaggeredEntrance(
         entered = true
     }
     AnimatedVisibility(
-        visible = noMotion || (entered && started),
+        visible = started && (noMotion || entered),
         enter = if (noMotion) EnterTransition.None else enter,
         exit = if (noMotion) ExitTransition.None else exit,
         modifier = modifier,
