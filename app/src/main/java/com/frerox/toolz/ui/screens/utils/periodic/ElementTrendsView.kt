@@ -1,0 +1,508 @@
+/*
+ * Copyright (C) 2026 Toolz Contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.frerox.toolz.ui.screens.utils.periodic
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.frerox.toolz.data.periodic.ChemicalElement
+import com.frerox.toolz.data.periodic.PeriodicElementPalette
+import com.frerox.toolz.data.periodic.PeriodicTableRepository
+import com.frerox.toolz.data.periodic.TrendProperty
+import com.frerox.toolz.ui.components.ExpressiveCard
+import com.frerox.toolz.ui.components.ExpressiveFilterChip
+import com.frerox.toolz.ui.components.fadingEdges
+import com.frerox.toolz.ui.components.horizontalFadingEdges
+import com.frerox.toolz.ui.theme.LocalIsDarkTheme
+import com.frerox.toolz.ui.theme.LocalPerformanceMode
+import java.util.Locale
+import kotlin.math.hypot
+import kotlin.math.log10
+
+/**
+ * Interactive periodic trends chart answering a specific chemistry question per
+ * selected property, filterable by Period or Group with tap-to-inspect points.
+ */
+@Composable
+fun ElementTrendsView(
+    allElements: List<ChemicalElement>,
+    property: TrendProperty,
+    periodFilter: Int?,
+    groupFilter: Int?,
+    logScale: Boolean,
+    selectedZ: Int?,
+    onSelectProperty: (TrendProperty) -> Unit,
+    onSelectPeriod: (Int?) -> Unit,
+    onSelectGroup: (Int?) -> Unit,
+    onToggleLogScale: () -> Unit,
+    onSelectElementPoint: (Int?) -> Unit,
+    onOpenElementDetail: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = LocalIsDarkTheme.current
+    val performanceMode = LocalPerformanceMode.current
+    val scroll = rememberScrollState()
+    val propertyRowState = rememberLazyListState()
+    val scopeRowState = rememberLazyListState()
+
+    val plotted = remember(allElements, property, periodFilter, groupFilter, logScale) {
+        allElements
+            .filter { el ->
+                when {
+                    periodFilter != null -> el.period == periodFilter
+                    groupFilter != null -> el.group == groupFilter
+                    else -> true
+                }
+            }
+            .mapNotNull { el ->
+                val raw = PeriodicTableRepository.trendValue(el, property) ?: return@mapNotNull null
+                if (logScale && raw <= 0.0) return@mapNotNull null
+                Triple(el, raw, if (logScale) log10(raw) else raw)
+            }
+            // The line path assumes atomic-number order regardless of caller order.
+            .sortedBy { it.first.atomicNumber }
+    }
+
+    val yMin = remember(plotted) { plotted.minOfOrNull { it.third } ?: 0.0 }
+    val yMax = remember(plotted) { plotted.maxOfOrNull { it.third } ?: 1.0 }
+    val xMin = remember(plotted) { plotted.minOfOrNull { it.first.atomicNumber.toDouble() } ?: 1.0 }
+    val xMax = remember(plotted) { plotted.maxOfOrNull { it.first.atomicNumber.toDouble() } ?: 118.0 }
+
+    val selectedPoint = remember(plotted, selectedZ) {
+        plotted.firstOrNull { it.first.atomicNumber == selectedZ }
+    }
+
+    val peakPoint = remember(plotted) { plotted.maxByOrNull { it.second } }
+    val lowPoint = remember(plotted) { plotted.minByOrNull { it.second } }
+
+    val lineColor = MaterialTheme.colorScheme.primary
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLow
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(scroll)
+            .then(
+                if (performanceMode) Modifier
+                else Modifier.fadingEdges(scroll, top = 12.dp, bottom = 48.dp),
+            )
+            .padding(bottom = 148.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        LazyRow(
+            state = propertyRowState,
+            modifier = Modifier.then(
+                if (performanceMode) Modifier
+                else Modifier.horizontalFadingEdges(propertyRowState, left = 20.dp, right = 20.dp),
+            ),
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(TrendProperty.entries) { prop ->
+                ExpressiveFilterChip(
+                    selected = property == prop,
+                    onClick = { onSelectProperty(prop) },
+                    label = { Text(prop.label) },
+                )
+            }
+        }
+
+        // Question header
+        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+            Text(
+                text = property.question,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = property.explanation,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        // Scope filter chips: All, Periods 1..7, main groups. Re-tapping the
+        // active chip clears it back to All.
+        LazyRow(
+            state = scopeRowState,
+            modifier = Modifier.then(
+                if (performanceMode) Modifier
+                else Modifier.horizontalFadingEdges(scopeRowState, left = 20.dp, right = 20.dp),
+            ),
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item {
+                ExpressiveFilterChip(
+                    selected = periodFilter == null && groupFilter == null,
+                    onClick = { onSelectPeriod(null) },
+                    label = { Text("All (1 to 118)") },
+                )
+            }
+            items((1..7).toList()) { period ->
+                ExpressiveFilterChip(
+                    selected = periodFilter == period,
+                    onClick = { onSelectPeriod(if (periodFilter == period) null else period) },
+                    label = { Text("Period $period") },
+                )
+            }
+            items(listOf(1, 2, 13, 14, 15, 16, 17, 18)) { group ->
+                ExpressiveFilterChip(
+                    selected = groupFilter == group,
+                    onClick = { onSelectGroup(if (groupFilter == group) null else group) },
+                    label = { Text("Group $group") },
+                )
+            }
+        }
+
+        // Main interactive chart card
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = surfaceColor,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${property.label} (${property.unit}${if (logScale) ", log10" else ""})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (property.supportsLog) {
+                        ExpressiveFilterChip(
+                            selected = logScale,
+                            onClick = onToggleLogScale,
+                            label = { Text("Log scale") },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+
+                if (plotted.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "No measured ${property.label.lowercase()} values in this slice.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    fun formatY(v: Double): String {
+                        val real = if (logScale) Math.pow(10.0, v) else v
+                        return String.format(Locale.US, "%.3g", real)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .width(52.dp)
+                                .height(240.dp)
+                                .padding(end = 6.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                            horizontalAlignment = Alignment.End,
+                        ) {
+                            listOf(yMax, (yMin + yMax) / 2.0, yMin).forEach { v ->
+                                Text(
+                                    text = formatY(v),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    Canvas(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(240.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .pointerInput(plotted, yMin, yMax, xMin, xMax) {
+                                detectTapGestures { tap ->
+                                    val pad = 16.dp.toPx()
+                                    val plotW = size.width - pad * 2
+                                    val plotH = size.height - pad * 2
+                                    val xSpan = (xMax - xMin).coerceAtLeast(1.0)
+                                    val ySpan = (yMax - yMin).coerceAtLeast(1e-6)
+                                    var bestZ: Int? = null
+                                    var bestDist = Float.MAX_VALUE
+                                    plotted.forEach { (el, _, yv) ->
+                                        val px = pad + ((el.atomicNumber - xMin) / xSpan).toFloat() * plotW
+                                        val py = pad + (1f - ((yv - yMin) / ySpan).toFloat()) * plotH
+                                        val dist = hypot(tap.x - px, tap.y - py)
+                                        if (dist < bestDist) {
+                                            bestDist = dist
+                                            bestZ = el.atomicNumber
+                                        }
+                                    }
+                                    // Only a tap near a point selects it; a tap in
+                                    // empty space clears the selection instead of
+                                    // snapping to a far-away element.
+                                    val threshold = 30.dp.toPx()
+                                    onSelectElementPoint(if (bestDist <= threshold) bestZ else null)
+                                }
+                            }
+                            .semantics {
+                                contentDescription = buildString {
+                                    append("Trend chart for ${property.label}, ${plotted.size} points")
+                                    peakPoint?.let { append(", highest ${it.first.name} at ${formatY(it.third)} ${property.unit}") }
+                                    lowPoint?.let { append(", lowest ${it.first.name} at ${formatY(it.third)} ${property.unit}") }
+                                    append(". Tap a point to inspect it.")
+                                }
+                            },
+                    ) {
+                        val pad = 16.dp.toPx()
+                        val plotW = size.width - pad * 2
+                        val plotH = size.height - pad * 2
+                        val xSpan = (xMax - xMin).coerceAtLeast(1.0)
+                        val ySpan = (yMax - yMin).coerceAtLeast(1e-6)
+
+                        // Horizontal guide lines
+                        for (i in 0..3) {
+                            val gy = pad + plotH * (i / 3f)
+                            drawLine(gridColor, Offset(pad, gy), Offset(size.width - pad, gy), strokeWidth = 1.dp.toPx())
+                        }
+
+                        val path = Path()
+                        plotted.forEachIndexed { idx, (el, _, yv) ->
+                            val px = pad + ((el.atomicNumber - xMin) / xSpan).toFloat() * plotW
+                            val py = pad + (1f - ((yv - yMin) / ySpan).toFloat()) * plotH
+                            // Break the line where data is missing instead of
+                            // drawing a segment across the gap.
+                            val gapBefore = idx > 0 && el.atomicNumber - plotted[idx - 1].first.atomicNumber > 1
+                            if (idx == 0 || gapBefore) path.moveTo(px, py) else path.lineTo(px, py)
+                        }
+                        drawPath(
+                            path = path,
+                            color = lineColor.copy(alpha = 0.72f),
+                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        )
+
+                        plotted.forEach { (el, _, yv) ->
+                            val px = pad + ((el.atomicNumber - xMin) / xSpan).toFloat() * plotW
+                            val py = pad + (1f - ((yv - yMin) / ySpan).toFloat()) * plotH
+                            val isSelected = el.atomicNumber == selectedZ
+                            val dotColor = PeriodicElementPalette.categoryAccent(el.category, isDark)
+                            drawCircle(
+                                color = if (isSelected) lineColor else dotColor,
+                                radius = if (isSelected) 7.dp.toPx() else 3.6.dp.toPx(),
+                                center = Offset(px, py),
+                            )
+                            if (isSelected) {
+                                drawCircle(
+                                    color = Color.White,
+                                    radius = 3.dp.toPx(),
+                                    center = Offset(px, py),
+                                )
+                            }
+                        }
+                    }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 52.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Z = ${xMin.toInt()}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "Tap any point to inspect",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "Z = ${xMax.toInt()}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Selected point inspector
+        AnimatedVisibility(
+            visible = selectedPoint != null,
+            enter = fadeIn() + slideInVertically { it / 3 },
+            exit = fadeOut() + slideOutVertically { it / 3 },
+        ) {
+            val (el, raw, _) = selectedPoint!!
+            val colors = PeriodicElementPalette.categoryTileColors(el.category, isDark)
+            ExpressiveCard(
+                onClick = { onOpenElementDetail(el.atomicNumber) },
+                compactGlass = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                shape = RoundedCornerShape(22.dp),
+                containerColor = colors.container,
+                border = BorderStroke(1.dp, colors.border),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${el.name} (${el.symbol}), Z = ${el.atomicNumber}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.content,
+                        )
+                        Text(
+                            text = "${String.format(Locale.US, "%.3g", raw)} ${property.unit} (${el.category})",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            color = colors.content.copy(alpha = 0.88f),
+                        )
+                    }
+                    Text(
+                        text = "Open detail",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.content,
+                    )
+                }
+            }
+        }
+
+        // Real min / max summary from plotted slice
+        if (peakPoint != null && lowPoint != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SummaryStatCard(
+                    label = "Lowest in view",
+                    value = "${lowPoint.first.symbol} (${String.format(Locale.US, "%.3g", lowPoint.second)} ${property.unit})",
+                    sublabel = lowPoint.first.name,
+                    onClick = { onSelectElementPoint(lowPoint.first.atomicNumber) },
+                    modifier = Modifier.weight(1f),
+                )
+                SummaryStatCard(
+                    label = "Highest in view",
+                    value = "${peakPoint.first.symbol} (${String.format(Locale.US, "%.3g", peakPoint.second)} ${property.unit})",
+                    sublabel = peakPoint.first.name,
+                    onClick = { onSelectElementPoint(peakPoint.first.atomicNumber) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryStatCard(
+    label: String,
+    value: String,
+    sublabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ExpressiveCard(
+        onClick = onClick,
+        compactGlass = true,
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            Text(
+                text = sublabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}

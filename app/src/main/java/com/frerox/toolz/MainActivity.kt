@@ -2261,7 +2261,10 @@ fun ToolzNavHost(
             }
         }
         composable(Screen.PeriodicTable.route) {
-            PeriodicTableScreen(onBack = { toolOnBack() })
+            PeriodicTableScreen(
+                onBack = { toolOnBack() },
+                viewModel = hiltViewModel(),
+            )
         }
         composable(Screen.PdfReader.route) {
             ToolzPdfScreen(
