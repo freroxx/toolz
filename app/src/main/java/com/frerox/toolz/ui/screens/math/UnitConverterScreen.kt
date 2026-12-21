@@ -118,6 +118,9 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -136,6 +139,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -158,6 +162,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -184,6 +189,7 @@ import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class PickerSide { FROM, TO }
 
@@ -199,11 +205,19 @@ fun UnitConverterScreen(
     val performanceMode = LocalPerformanceMode.current
     val isFavorite = viewModel.isCurrentFavorite()
     val approxLabel = stringResource(R.string.st_UnitConverterScreen_7e8f)
+    val addedFavoriteLabel = stringResource(R.string.st_UnitConverter_AddedFavorite)
+    val removedFavoriteLabel = stringResource(R.string.st_UnitConverter_RemovedFavorite)
+    val undoLabel = stringResource(R.string.st_UnitConverter_Undo)
+    val copiedLabel = stringResource(R.string.st_UnitConverter_Copied)
+    val historyClearedLabel = stringResource(R.string.st_UnitConverter_HistoryCleared)
 
     var showCategoryBrowser by rememberSaveable { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val valueFocusRequester = remember { FocusRequester() }
     var valueFocused by remember { mutableStateOf(false) }
     var resultBottomPx by remember { mutableStateOf(0) }
     var viewportTopPx by remember { mutableStateOf(0) }
@@ -235,6 +249,7 @@ fun UnitConverterScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             BoxWithConstraints {
                 val narrow = maxWidth < 340.dp
@@ -264,7 +279,7 @@ fun UnitConverterScreen(
                         ToolzTonalExpressiveIconButton(
                             onClick = onBack,
                             modifier = Modifier.padding(start = 8.dp),
-                            shape = RoundedCornerShape(16.dp)
+                            shape = MaterialTheme.shapes.extraSmall
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Rounded.ArrowBack,
@@ -275,8 +290,25 @@ fun UnitConverterScreen(
                     actions = {
                         ToolzTonalExpressiveIconToggleButton(
                             checked = isFavorite,
-                            onCheckedChange = { viewModel.toggleFavorite() },
+                            enabled = state.hasValidValue,
+                            onCheckedChange = {
+                                val wasFavorite = isFavorite
+                                viewModel.toggleFavorite()
+                                scope.launch {
+                                    val result = snackbarHostState.showSnackbar(
+                                        message = if (wasFavorite) removedFavoriteLabel else addedFavoriteLabel,
+                                        actionLabel = undoLabel
+                                    )
+                                    if (result == SnackbarResult.ActionPerformed) {
+                                        viewModel.toggleFavorite()
+                                    }
+                                }
+                            },
                             modifier = Modifier.padding(end = 8.dp),
+                            shapes = IconButtonDefaults.toggleableShapes(
+                                shape = MaterialTheme.shapes.extraSmall,
+                                pressedShape = MaterialTheme.shapes.extraSmall
+                            ),
                             colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
                                 checkedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                                 checkedContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -326,6 +358,7 @@ fun UnitConverterScreen(
 
                 HeroConverterCard(
                         state = state,
+                        valueFocusRequester = valueFocusRequester,
                         onValueFocusChanged = { valueFocused = it },
                         onResultBottomPositioned = { bottom -> resultBottomPx = bottom },
                         onInputChange = viewModel::onInputValueChange,
@@ -345,6 +378,7 @@ fun UnitConverterScreen(
                                 )
                             )
                             haptics.tick()
+                            scope.launch { snackbarHostState.showSnackbar(copiedLabel) }
                         }
                 )
 
@@ -361,12 +395,41 @@ fun UnitConverterScreen(
                     onSelectEntry = { entry ->
                         haptics.tick()
                         viewModel.applyHistory(entry)
+                        scope.launch {
+                            scrollState.animateScrollTo(0)
+                            valueFocusRequester.requestFocus()
+                        }
                     },
-                    onRemoveFavorite = viewModel::removeFavorite,
-                    onClearHistory = viewModel::clearHistory
+                    onRemoveFavorite = { entry ->
+                        haptics.tick()
+                        viewModel.removeFavorite(entry)
+                        scope.launch {
+                            val result = snackbarHostState.showSnackbar(
+                                message = removedFavoriteLabel,
+                                actionLabel = undoLabel
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                viewModel.addFavoriteEntry(entry)
+                            }
+                        }
+                    },
+                    onClearHistory = {
+                        val previousHistory = state.history
+                        haptics.tick()
+                        viewModel.clearHistory()
+                        scope.launch {
+                            val result = snackbarHostState.showSnackbar(
+                                message = historyClearedLabel,
+                                actionLabel = undoLabel
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                viewModel.restoreHistory(previousHistory)
+                            }
+                        }
+                    }
                 )
 
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(8.dp))
                 Spacer(Modifier.navigationBarsPadding())
             }
         }
@@ -375,11 +438,15 @@ fun UnitConverterScreen(
     if (showCategoryBrowser) {
         CategoryBrowserSheet(
             selected = state.type,
-            onDismiss = { showCategoryBrowser = false },
+            onDismiss = {
+                showCategoryBrowser = false
+                valueFocusRequester.requestFocus()
+            },
             onSelect = { type ->
                 haptics.tick()
                 viewModel.onTypeChange(type)
                 showCategoryBrowser = false
+                valueFocusRequester.requestFocus()
             }
         )
     }
@@ -396,12 +463,12 @@ private fun CategoryButton(selected: ConversionType, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.small,
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+            modifier = Modifier.padding(start = 0.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -446,6 +513,7 @@ private fun CategoryButton(selected: ConversionType, onClick: () -> Unit) {
 @Composable
 private fun HeroConverterCard(
     state: UnitConverterState,
+    valueFocusRequester: FocusRequester,
     onValueFocusChanged: (Boolean) -> Unit,
     onResultBottomPositioned: (Int) -> Unit,
     onInputChange: (String) -> Unit,
@@ -458,7 +526,7 @@ private fun HeroConverterCard(
 ) {
     val haptics = rememberToolzHapticFeedback()
     val focusManager = LocalFocusManager.current
-    val valueFocus = remember { FocusRequester() }
+    val resultFocusRequester = remember { FocusRequester() }
     var pickerSide by rememberSaveable { mutableStateOf<PickerSide?>(null) }
     var flipped by rememberSaveable { mutableStateOf(false) }
     val reducedMotion = rememberReducedMotionEnabled()
@@ -472,7 +540,7 @@ private fun HeroConverterCard(
     val context = LocalContext.current
     LaunchedEffect(Unit) {
         val accessibility = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
-        if (accessibility?.isTouchExplorationEnabled != true) valueFocus.requestFocus()
+        if (accessibility?.isTouchExplorationEnabled != true) valueFocusRequester.requestFocus()
     }
 
     val fromDef = UnitCatalog.unit(state.type, state.fromUnit)
@@ -503,14 +571,14 @@ private fun HeroConverterCard(
                 onValueChange = onInputChange,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .focusRequester(valueFocus)
+                    .focusRequester(valueFocusRequester)
                     .onFocusChanged { onValueFocusChanged(it.isFocused) },
                 label = { Text(stringResource(R.string.st_UnitConverter_Value)) },
                 placeholder = {
                     Text(
                         "0",
                         style = tabularStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                     )
                 },
                 suffix = fromDef?.symbol?.takeIf { it.isNotBlank() }?.let { sym ->
@@ -525,11 +593,13 @@ private fun HeroConverterCard(
                 },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Decimal,
-                    imeAction = ImeAction.Done
+                    imeAction = ImeAction.Next
                 ),
-                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                trailingIcon = if (state.inputValue.isNotEmpty()) {
-                    {
+                keyboardActions = KeyboardActions(onNext = { resultFocusRequester.requestFocus() }),
+                // Always reserve the trailing slot so the unit suffix does
+                // not jump left when the clear button appears.
+                trailingIcon = {
+                    if (state.inputValue.isNotEmpty()) {
                         IconButton(onClick = { onInputChange("") }) {
                             Icon(
                                 Icons.Rounded.Close,
@@ -537,27 +607,29 @@ private fun HeroConverterCard(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
+                    } else {
+                        Box(Modifier.size(48.dp))
                     }
-                } else null,
+                },
                 isError = state.inputError,
-                supportingText = if (state.inputError || state.inputValue.isEmpty()) {
-                    {
-                        Text(
-                            text = if (state.inputError) {
-                                stringResource(R.string.st_UnitConverter_InvalidValue)
-                            } else {
-                                stringResource(R.string.st_UnitConverter_EnterValueHint)
-                            }
-                        )
-                    }
-                } else null,
+                // Always present (valid state shows the either-field hint) so
+                // the field height never collapses while typing.
+                supportingText = {
+                    Text(
+                        text = when {
+                            state.inputError -> stringResource(R.string.st_UnitConverter_InvalidValue)
+                            state.inputValue.isEmpty() -> stringResource(R.string.st_UnitConverter_EnterValueHint)
+                            else -> stringResource(R.string.st_UnitConverter_EditEitherSide)
+                        }
+                    )
+                },
                 singleLine = true,
-                shape = RoundedCornerShape(22.dp),
+                shape = MaterialTheme.shapes.small,
                 textStyle = tabularStyle,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = if (state.inputError) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
                     focusedContainerColor = if (liquidGlass) {
                         MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
                     } else {
@@ -583,8 +655,9 @@ private fun HeroConverterCard(
                         flipped = !flipped
                         onSwap()
                     },
-                    shape = RoundedCornerShape(18.dp),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
                 ) {
                     Icon(
                         Icons.Rounded.SwapVert,
@@ -635,6 +708,7 @@ private fun HeroConverterCard(
                 toSymbol = toDef?.symbol.orEmpty(),
                 tabularStyle = tabularStyle,
                 liquidGlass = liquidGlass,
+                resultFocusRequester = resultFocusRequester,
                 onResultBottomPositioned = onResultBottomPositioned,
                 onOutputChange = onOutputChange,
                 onCopyResult = onCopyResult
@@ -647,11 +721,15 @@ private fun HeroConverterCard(
             type = state.type,
             selectedUnit = state.fromUnit,
             pinnedUnits = pinned,
-            onDismiss = { pickerSide = null },
+            onDismiss = {
+                pickerSide = null
+                valueFocusRequester.requestFocus()
+            },
             onUnitChange = { unit ->
                 haptics.tick()
                 onFromUnitChange(unit)
                 pickerSide = null
+                valueFocusRequester.requestFocus()
             },
             onTogglePin = onTogglePin
         )
@@ -660,11 +738,15 @@ private fun HeroConverterCard(
             type = state.type,
             selectedUnit = state.toUnit,
             pinnedUnits = pinned,
-            onDismiss = { pickerSide = null },
+            onDismiss = {
+                pickerSide = null
+                valueFocusRequester.requestFocus()
+            },
             onUnitChange = { unit ->
                 haptics.tick()
                 onToUnitChange(unit)
                 pickerSide = null
+                valueFocusRequester.requestFocus()
             },
             onTogglePin = onTogglePin
         )
@@ -686,10 +768,9 @@ private fun UnitPillSelector(
         modifier = modifier
             .heightIn(min = 48.dp)
             .semantics(mergeDescendants = true) { contentDescription = label },
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.small,
         containerColor = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)),
         compactGlass = true
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -715,7 +796,7 @@ private fun UnitPillSelector(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Icon(Icons.Rounded.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.ExpandMore, contentDescription = null, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -727,6 +808,7 @@ private fun ResultField(
     toSymbol: String,
     tabularStyle: androidx.compose.ui.text.TextStyle,
     liquidGlass: Boolean,
+    resultFocusRequester: FocusRequester,
     onResultBottomPositioned: (Int) -> Unit,
     onOutputChange: (String) -> Unit,
     onCopyResult: () -> Unit
@@ -749,6 +831,7 @@ private fun ResultField(
         onValueChange = onOutputChange,
         modifier = Modifier
             .fillMaxWidth()
+            .focusRequester(resultFocusRequester)
             .onGloballyPositioned { coords ->
                 val top = coords.positionInWindow().y.toInt()
                 onResultBottomPositioned(top + coords.size.height)
@@ -758,7 +841,7 @@ private fun ResultField(
             Text(
                 "--",
                 style = tabularStyle,
-                color = contentColor.copy(alpha = 0.45f)
+                color = contentColor.copy(alpha = 0.7f)
             )
         },
         suffix = toSymbol.takeIf { it.isNotBlank() }?.let { sym ->
@@ -802,32 +885,36 @@ private fun ResultField(
             }
         },
         isError = state.outputError,
-        supportingText = if (state.outputError || state.hasUndefinedResult || state.isApproximate) {
-            {
-                Column {
-                    val line = when {
-                        state.outputError -> stringResource(R.string.st_UnitConverter_InvalidValue)
-                        state.hasUndefinedResult -> stringResource(R.string.st_UnitConverter_UndefinedHint)
-                        else -> null
-                    }
-                    if (line != null) Text(line)
-                    if (state.isApproximate && !state.hasUndefinedResult) {
-                        Text(stringResource(R.string.st_UnitConverterScreen_7e8f))
-                    }
+        supportingText = {
+            Column {
+                val line = when {
+                    state.outputError -> stringResource(R.string.st_UnitConverter_InvalidValue)
+                    state.hasUndefinedResult -> stringResource(R.string.st_UnitConverter_UndefinedHint)
+                    else -> null
+                }
+                if (line != null) {
+                    Text(line)
+                } else {
+                    Text("", modifier = Modifier.heightIn(min = 20.dp))
+                }
+                if (state.isApproximate && !state.hasUndefinedResult) {
+                    Text(stringResource(R.string.st_UnitConverterScreen_7e8f))
                 }
             }
-        } else null,
+        },
         singleLine = true,
-        shape = RoundedCornerShape(22.dp),
+        shape = MaterialTheme.shapes.small,
         textStyle = tabularStyle,
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = if (state.outputError) MaterialTheme.colorScheme.error
             else MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = Color.Transparent,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
             focusedContainerColor = containerColor,
             unfocusedContainerColor = containerColor,
             focusedTextColor = contentColor,
             unfocusedTextColor = contentColor,
+            focusedLabelColor = contentColor,
+            unfocusedLabelColor = contentColor,
             focusedTrailingIconColor = contentColor,
             unfocusedTrailingIconColor = contentColor,
             disabledTrailingIconColor = contentColor.copy(alpha = 0.4f)
@@ -849,10 +936,6 @@ private fun LowerWorkspaceSection(
     onClearHistory: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        AllUnitsSection(
-            state = state,
-            onSelect = onSelectUnit
-        )
         val favorites = state.favorites[state.type].orEmpty()
         if (favorites.isNotEmpty()) {
             FavoritesSection(
@@ -868,6 +951,10 @@ private fun LowerWorkspaceSection(
                 onClear = onClearHistory
             )
         }
+        AllUnitsSection(
+            state = state,
+            onSelect = onSelectUnit
+        )
     }
 }
 
@@ -876,12 +963,19 @@ private fun AllUnitsSection(
     state: UnitConverterState,
     onSelect: (String) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = stringResource(R.string.st_UnitConverter_AllUnits, categoryName(state.type)),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = stringResource(R.string.st_UnitConverter_AllUnits, categoryName(state.type)),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = stringResource(R.string.st_UnitConverter_AllUnitsSubtitle),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         if (state.allResults.isEmpty()) {
             Text(
                 text = stringResource(R.string.st_UnitConverter_NoUnitsMatch),
@@ -889,20 +983,14 @@ private fun AllUnitsSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
-            Column {
-                state.allResults.forEachIndexed { index, row ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                state.allResults.forEach { row ->
                     AllUnitRow(
                         row = row,
                         isSelected = row.name == state.toUnit,
                         showUndefined = state.hasValidValue || state.hasUndefinedResult,
                         onClick = { onSelect(row.name) }
                     )
-                    if (index < state.allResults.lastIndex) {
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                            modifier = Modifier.padding(horizontal = 12.dp)
-                        )
-                    }
                 }
             }
         }
@@ -920,12 +1008,16 @@ private fun AllUnitRow(
         targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
         label = "allUnitRowColor"
     )
+    val pinnedLabel = stringResource(R.string.st_UnitConverterScreen_i9j0)
     Surface(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .semantics { this.selected = isSelected },
-        shape = RoundedCornerShape(18.dp),
+            .semantics {
+                this.selected = isSelected
+                if (row.isPinned) stateDescription = pinnedLabel
+            },
+        shape = MaterialTheme.shapes.small,
         color = containerColor
     ) {
         Row(
@@ -941,7 +1033,7 @@ private fun AllUnitRow(
                         Icon(
                             Icons.Rounded.PushPin,
                             contentDescription = null,
-                            modifier = Modifier.size(13.dp),
+                            modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.tertiary
                         )
                     }
@@ -963,14 +1055,16 @@ private fun AllUnitRow(
                     maxLines = 1
                 )
             }
-            if (isSelected) {
-                Icon(
-                    Icons.Rounded.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                Spacer(Modifier.width(8.dp))
+            // Fixed slot so the value column never shifts with selection.
+            Box(modifier = Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+                if (isSelected) {
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
             }
             Text(
                 text = row.valueText ?: if (showUndefined) {
@@ -995,7 +1089,7 @@ private fun FavoritesSection(
     onSelect: (ConversionHistoryEntry) -> Unit,
     onRemove: (ConversionHistoryEntry) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(R.string.st_UnitConverterScreen_9f0a),
             style = MaterialTheme.typography.titleMedium,
@@ -1018,7 +1112,7 @@ private fun RecentSection(
     onSelect: (ConversionHistoryEntry) -> Unit,
     onClear: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1031,7 +1125,8 @@ private fun RecentSection(
             )
             ToolzOutlinedExpressiveButton(
                 onClick = onClear,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
@@ -1059,7 +1154,7 @@ private fun ShelfEntryRow(
 ) {
     ExpressiveCard(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.small,
         containerColor = if (isFavorite) MaterialTheme.colorScheme.tertiaryContainer
         else MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = if (isFavorite) MaterialTheme.colorScheme.onTertiaryContainer
@@ -1094,11 +1189,11 @@ private fun ShelfEntryRow(
                 }
             }
             if (onRemove != null) {
-                IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onRemove) {
                     Icon(
                         Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.st_UnitConverter_RemoveFavorite),
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -1122,6 +1217,8 @@ private fun UnitPickerSheet(
     onTogglePin: (String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val searchFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { searchFocus.requestFocus() }
     var query by rememberSaveable(side, type) { mutableStateOf("") }
     val all = UnitCatalog.units(type)
     val searching = query.isNotBlank()
@@ -1181,7 +1278,7 @@ private fun UnitPickerSheet(
             ExpressiveSearchField(
                 query = query,
                 onQueryChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
                 placeholder = { Text(stringResource(R.string.st_UnitConverter_SearchUnits)) },
                 leadingIcon = {
                     Icon(
@@ -1197,7 +1294,7 @@ private fun UnitPickerSheet(
                             Icon(
                                 Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.st_UnitConverter_ClearSearch),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -1284,7 +1381,7 @@ private fun PickerUnitRow(
         modifier = Modifier
             .fillMaxWidth()
             .semantics { this.selected = isSelected },
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.small,
         color = containerColor,
         contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
         else MaterialTheme.colorScheme.onSurface
@@ -1316,7 +1413,11 @@ private fun PickerUnitRow(
                     modifier = Modifier.size(20.dp)
                 )
             }
-            IconButton(onClick = onTogglePin) {
+            val pinHaptics = rememberToolzHapticFeedback()
+            IconButton(onClick = {
+                pinHaptics.tick()
+                onTogglePin()
+            }) {
                 Icon(
                     Icons.Rounded.PushPin,
                     contentDescription = stringResource(
@@ -1324,7 +1425,7 @@ private fun PickerUnitRow(
                         else R.string.st_UnitConverter_PinUnitFor,
                         def.name
                     ),
-                    modifier = Modifier.size(19.dp),
+                    modifier = Modifier.size(20.dp),
                     tint = if (isPinned) MaterialTheme.colorScheme.tertiary
                     else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1345,8 +1446,11 @@ private fun CategoryBrowserSheet(
     onSelect: (ConversionType) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val searchFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { searchFocus.requestFocus() }
     var query by rememberSaveable { mutableStateOf("") }
     val normalizedQuery = remember(query) { UnitCatalog.normalize(query).trim() }
+    val listState = rememberLazyListState()
 
     val resolvedNames = ConversionType.entries.associateWith { categoryName(it) }
     val filteredTypes = remember(normalizedQuery, resolvedNames) {
@@ -1359,6 +1463,27 @@ private fun CategoryBrowserSheet(
                 catMatch || unitMatch
             }
         }
+    }
+
+    // Land on the currently selected category instead of always opening at
+    // the top of a 44-category list.
+    LaunchedEffect(filteredTypes, selected) {
+        if (normalizedQuery.isNotEmpty()) return@LaunchedEffect
+        var counter = 0
+        var targetIndex = -1
+        for (group in CategoryGroup.entries) {
+            val groupItems = filteredTypes.filter { UnitCatalog.category(it).group == group }
+            if (groupItems.isEmpty()) continue
+            counter++
+            val chunked = groupItems.chunked(2)
+            val found = chunked.indexOfFirst { selected in it }
+            if (found >= 0) {
+                targetIndex = counter + found
+                break
+            }
+            counter += chunked.size
+        }
+        if (targetIndex >= 0) listState.scrollToItem(targetIndex)
     }
 
     ModalBottomSheet(
@@ -1385,7 +1510,7 @@ private fun CategoryBrowserSheet(
             ExpressiveSearchField(
                 query = query,
                 onQueryChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
                 placeholder = { Text(stringResource(R.string.st_UnitConverter_SearchCategories)) },
                 leadingIcon = {
                     Icon(
@@ -1401,7 +1526,7 @@ private fun CategoryBrowserSheet(
                             Icon(
                                 Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.st_UnitConverter_ClearSearch),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -1409,6 +1534,7 @@ private fun CategoryBrowserSheet(
             )
 
             LazyColumn(
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1473,13 +1599,14 @@ private fun CategoryBrowserTile(
     Surface(
         onClick = onClick,
         modifier = modifier
-            .heightIn(min = 64.dp)
+            .heightIn(min = 72.dp)
             .semantics { this.selected = isSelected },
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.small,
         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
-        else MaterialTheme.colorScheme.onSurface
+        else MaterialTheme.colorScheme.onSurface,
+        border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -1492,13 +1619,13 @@ private fun CategoryBrowserTile(
                     text = categoryName(type),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = stringResource(R.string.st_UnitConverter_UnitCount, UnitCatalog.units(type).size),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
                     else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -1510,7 +1637,7 @@ private fun CategoryBrowserTile(
 private fun NoticeBanner(text: String) {
     ExpressiveCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = MaterialTheme.shapes.small,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         compactGlass = true
     ) {

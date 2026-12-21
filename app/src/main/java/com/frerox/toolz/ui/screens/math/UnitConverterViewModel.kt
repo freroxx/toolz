@@ -17,12 +17,15 @@
 
 package com.frerox.toolz.ui.screens.math
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** A single "from -> to" pair the user used or starred, with the values it was used with. */
@@ -62,27 +65,157 @@ data class UnitConverterState(
     val favorites: Map<ConversionType, List<ConversionHistoryEntry>> = emptyMap(),
     val precision: ConversionPrecision = ConversionPrecision.AUTO,
     val allUnitsQuery: String = "",
-    val recentCategories: List<ConversionType> = listOf(ConversionType.LENGTH)
+    val recentCategories: List<ConversionType> = listOf(ConversionType.LENGTH),
+    val lastPairByType: Map<ConversionType, Pair<String, String>> = emptyMap()
 )
 
 @HiltViewModel
-class UnitConverterViewModel @Inject constructor() : ViewModel() {
+class UnitConverterViewModel @Inject constructor(
+    private val savedStateHandle: SavedStateHandle
+) : ViewModel() {
+
+    constructor() : this(SavedStateHandle())
 
     private val _uiState = MutableStateFlow(UnitConverterState())
     val uiState: StateFlow<UnitConverterState> = _uiState.asStateFlow()
 
     init {
-        val def = UnitCatalog.category(ConversionType.LENGTH)
+        val restored = restoreFromSavedState()
+        val def = UnitCatalog.category(restored.type)
         _uiState.update {
             computeAfterEdit(
-                it.copy(
-                    availableUnits = def.units.map { unit -> unit.name },
-                    fromUnit = def.defaultFrom,
-                    toUnit = def.defaultTo
+                restored.copy(
+                    availableUnits = orderedNames(restored.type, restored.pinnedUnits[restored.type].orEmpty())
+                        .ifEmpty { def.units.map { unit -> unit.name } }
                 ),
                 fromInput = true
             )
         }
+        // IO dispatcher: state saving has no UI work, and plain JVM tests
+        // constructing this viewmodel have no Main dispatcher installed.
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            _uiState.collect { state -> saveToState(state) }
+        }
+    }
+
+    private fun restoreFromSavedState(): UnitConverterState {
+        fun string(key: String): String? = savedStateHandle[key]
+        val type = string(KEY_TYPE)?.let { runCatching { ConversionType.valueOf(it) }.getOrNull() }
+            ?: ConversionType.LENGTH
+        val def = UnitCatalog.category(type)
+        val names = UnitCatalog.units(type).map { it.name }
+        val from = string(KEY_FROM)?.takeIf { it in names } ?: def.defaultFrom
+        val to = string(KEY_TO)?.takeIf { it in names } ?: def.defaultTo
+        val input = string(KEY_INPUT)?.takeIf { it.isNotBlank() } ?: "1"
+        val precision = string(KEY_PRECISION)
+            ?.let { runCatching { ConversionPrecision.valueOf(it) }.getOrNull() }
+            ?: ConversionPrecision.AUTO
+        return UnitConverterState(
+            type = type,
+            inputValue = input,
+            fromUnit = from,
+            toUnit = to,
+            pinnedUnits = decodePinned(string(KEY_PINNED)),
+            history = decodeEntries(string(KEY_HISTORY)),
+            favorites = decodeFavorites(string(KEY_FAVORITES)),
+            isApproximate = def.approximate,
+            precision = precision,
+            recentCategories = decodeRecent(string(KEY_RECENT)) ?: listOf(type),
+            lastPairByType = decodePairs(string(KEY_LAST_PAIRS))
+        )
+    }
+
+    private fun saveToState(state: UnitConverterState) {
+        savedStateHandle[KEY_TYPE] = state.type.name
+        savedStateHandle[KEY_INPUT] = state.inputValue
+        savedStateHandle[KEY_FROM] = state.fromUnit
+        savedStateHandle[KEY_TO] = state.toUnit
+        savedStateHandle[KEY_PINNED] = encodePinned(state.pinnedUnits)
+        savedStateHandle[KEY_HISTORY] = encodeEntries(state.history)
+        savedStateHandle[KEY_FAVORITES] = encodeFavorites(state.favorites)
+        savedStateHandle[KEY_PRECISION] = state.precision.name
+        savedStateHandle[KEY_RECENT] = state.recentCategories.joinToString(",") { it.name }
+        savedStateHandle[KEY_LAST_PAIRS] = encodePairs(state.lastPairByType)
+    }
+
+    private fun encodeEntry(entry: ConversionHistoryEntry): String =
+        listOf(entry.type.name, entry.fromUnit, entry.toUnit, entry.inputValue, entry.outputValue)
+            .joinToString("|")
+
+    private fun decodeEntry(raw: String): ConversionHistoryEntry? {
+        val parts = raw.split("|")
+        if (parts.size < 3) return null
+        val type = runCatching { ConversionType.valueOf(parts[0]) }.getOrNull() ?: return null
+        return ConversionHistoryEntry(
+            type = type,
+            fromUnit = parts[1],
+            toUnit = parts[2],
+            inputValue = parts.getOrElse(3) { "" },
+            outputValue = parts.getOrElse(4) { "" }
+        )
+    }
+
+    private fun encodeEntries(entries: List<ConversionHistoryEntry>): String =
+        entries.joinToString(";") { encodeEntry(it) }
+
+    private fun decodeEntries(raw: String?): List<ConversionHistoryEntry> =
+        raw?.split(";")?.mapNotNull { decodeEntry(it) } ?: emptyList()
+
+    private fun encodeFavorites(favorites: Map<ConversionType, List<ConversionHistoryEntry>>): String =
+        favorites.entries.joinToString(";") { (type, entries) ->
+            type.name + "=" + entries.joinToString(",") { encodeEntry(it) }
+        }
+
+    private fun decodeFavorites(raw: String?): Map<ConversionType, List<ConversionHistoryEntry>> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return raw.split(";").mapNotNull { chunk ->
+            val sep = chunk.indexOf('=')
+            if (sep < 0) return@mapNotNull null
+            val type = runCatching { ConversionType.valueOf(chunk.substring(0, sep)) }.getOrNull()
+                ?: return@mapNotNull null
+            val entries = chunk.substring(sep + 1).split(",").mapNotNull { decodeEntry(it) }
+            type to entries
+        }.toMap()
+    }
+
+    private fun encodePinned(pinned: Map<ConversionType, Set<String>>): String =
+        pinned.entries.joinToString(";") { (type, units) -> type.name + "=" + units.joinToString(",") }
+
+    private fun decodePinned(raw: String?): Map<ConversionType, Set<String>> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return raw.split(";").mapNotNull { chunk ->
+            val sep = chunk.indexOf('=')
+            if (sep < 0) return@mapNotNull null
+            val type = runCatching { ConversionType.valueOf(chunk.substring(0, sep)) }.getOrNull()
+                ?: return@mapNotNull null
+            type to chunk.substring(sep + 1).split(",").filter { it.isNotBlank() }.toSet()
+        }.toMap()
+    }
+
+    private fun encodePairs(pairs: Map<ConversionType, Pair<String, String>>): String =
+        pairs.entries.joinToString(";") { (type, pair) -> "${type.name}=${pair.first}|${pair.second}" }
+
+    private fun decodePairs(raw: String?): Map<ConversionType, Pair<String, String>> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return raw.split(";").mapNotNull { chunk ->
+            val sep = chunk.indexOf('=')
+            if (sep < 0) return@mapNotNull null
+            val type = runCatching { ConversionType.valueOf(chunk.substring(0, sep)) }.getOrNull()
+                ?: return@mapNotNull null
+            val parts = chunk.substring(sep + 1).split("|")
+            if (parts.size < 2) return@mapNotNull null
+            val valid = UnitCatalog.units(type).map { it.name }
+            if (parts[0] !in valid || parts[1] !in valid) return@mapNotNull null
+            type to (parts[0] to parts[1])
+        }.toMap()
+    }
+
+    private fun decodeRecent(raw: String?): List<ConversionType>? {
+        if (raw.isNullOrBlank()) return null
+        val parsed = raw.split(",").mapNotNull {
+            runCatching { ConversionType.valueOf(it) }.getOrNull()
+        }
+        return parsed.ifEmpty { null }
     }
 
     /** Unit names for [type]. Saved automation actions match against this list. */
@@ -94,12 +227,13 @@ class UnitConverterViewModel @Inject constructor() : ViewModel() {
         _uiState.update { state ->
             val anchor = if (state.editingOutput) state.outputValue else state.inputValue
             val recent = (listOf(type) + state.recentCategories.filterNot { it == type }).take(8)
+            val remembered = state.lastPairByType[type]
             val computed = computeAfterEdit(
                 state.copy(
                     type = type,
                     availableUnits = orderedNames(type, state.pinnedUnits[type].orEmpty()),
-                    fromUnit = def.defaultFrom,
-                    toUnit = def.defaultTo,
+                    fromUnit = remembered?.first ?: def.defaultFrom,
+                    toUnit = remembered?.second ?: def.defaultTo,
                     inputValue = anchor,
                     isApproximate = def.approximate,
                     allUnitsQuery = "",
@@ -112,12 +246,38 @@ class UnitConverterViewModel @Inject constructor() : ViewModel() {
     }
 
     fun onInputValueChange(value: String) {
-        _uiState.update { computeAfterEdit(it.copy(inputValue = sanitizeNumericInput(value)), fromInput = true) }
+        _uiState.update {
+            refreshSnapshots(computeAfterEdit(it.copy(inputValue = sanitizeNumericInput(value)), fromInput = true))
+        }
     }
 
     /** Editing the result field converts back, so both fields stay usable. */
     fun onOutputValueChange(value: String) {
-        _uiState.update { computeAfterEdit(it.copy(outputValue = sanitizeNumericInput(value)), fromInput = false) }
+        _uiState.update {
+            refreshSnapshots(computeAfterEdit(it.copy(outputValue = sanitizeNumericInput(value)), fromInput = false))
+        }
+    }
+
+    /** Keeps stored favorite/history snapshots showing the values last used for their pair. */
+    private fun refreshSnapshots(state: UnitConverterState): UnitConverterState {
+        val refreshedHistory = state.history.map { entry ->
+            if (entry.type == state.type && entry.fromUnit == state.fromUnit && entry.toUnit == state.toUnit) {
+                entry.copy(inputValue = state.inputValue, outputValue = state.outputValue)
+            } else {
+                entry
+            }
+        }
+        val refreshedFavorites = state.favorites.mapValues { (type, entries) ->
+            if (type != state.type) return@mapValues entries
+            entries.map { entry ->
+                if (entry.fromUnit == state.fromUnit && entry.toUnit == state.toUnit) {
+                    entry.copy(inputValue = state.inputValue, outputValue = state.outputValue)
+                } else {
+                    entry
+                }
+            }
+        }
+        return state.copy(history = refreshedHistory, favorites = refreshedFavorites)
     }
 
     fun onFromUnitChange(unit: String) {
@@ -221,6 +381,21 @@ class UnitConverterViewModel @Inject constructor() : ViewModel() {
         _uiState.update { it.copy(history = emptyList()) }
     }
 
+    fun restoreHistory(entries: List<ConversionHistoryEntry>) {
+        _uiState.update { it.copy(history = entries) }
+    }
+
+    fun addFavoriteEntry(entry: ConversionHistoryEntry) {
+        _uiState.update { state ->
+            val current = state.favorites[entry.type].orEmpty()
+            if (current.any { it.fromUnit == entry.fromUnit && it.toUnit == entry.toUnit }) {
+                state
+            } else {
+                state.copy(favorites = state.favorites + (entry.type to (listOf(entry) + current).take(12)))
+            }
+        }
+    }
+
     fun isCurrentFavorite(): Boolean {
         val s = _uiState.value
         return s.favorites[s.type].orEmpty().any { it.fromUnit == s.fromUnit && it.toUnit == s.toUnit }
@@ -256,14 +431,17 @@ class UnitConverterViewModel @Inject constructor() : ViewModel() {
         ConversionHistoryEntry(s.type, s.fromUnit, s.toUnit, s.inputValue, s.outputValue)
 
     private fun withHistory(state: UnitConverterState): UnitConverterState {
+        val paired = state.copy(
+            lastPairByType = state.lastPairByType + (state.type to (state.fromUnit to state.toUnit))
+        )
         val input = state.inputValue.toDoubleOrNull()
         val output = state.outputValue.toDoubleOrNull()
-        if (input == null || output == null || !input.isFinite() || !output.isFinite()) return state
+        if (input == null || output == null || !input.isFinite() || !output.isFinite()) return paired
         val entry = entryFrom(state)
-        val withoutDupe = state.history.filterNot { h ->
+        val withoutDupe = paired.history.filterNot { h ->
             h.type == entry.type && h.fromUnit == entry.fromUnit && h.toUnit == entry.toUnit
         }
-        return state.copy(history = (listOf(entry) + withoutDupe).take(12))
+        return paired.copy(history = (listOf(entry) + withoutDupe).take(12))
     }
 
     /**
@@ -275,9 +453,24 @@ class UnitConverterViewModel @Inject constructor() : ViewModel() {
     private fun computeAfterEdit(state: UnitConverterState, fromInput: Boolean): UnitConverterState {
         val editedRaw = if (fromInput) state.inputValue else state.outputValue
         val edited = editedRaw.toDoubleOrNull()
-        val parseFailed = editedRaw.isNotBlank() && edited == null && !isIncompleteNumberPrefix(editedRaw)
+        val incomplete = edited == null && editedRaw.isNotBlank() && isIncompleteNumberPrefix(editedRaw)
+        val parseFailed = editedRaw.isNotBlank() && edited == null && !incomplete
 
-        val canonicalFromValue: Double? = if (fromInput) {
+        // While typing an incomplete prefix ("-", "1e"), keep showing the last
+        // valid opposite value instead of blanking it.
+        val staleCanonical: Double? = if (incomplete) {
+            val oppositeRaw = if (fromInput) state.outputValue else state.inputValue
+            val opposite = oppositeRaw.toDoubleOrNull()?.takeIf { it.isFinite() }
+            opposite?.let {
+                if (fromInput) UnitCatalog.convert(state.type, it, state.toUnit, state.fromUnit) else it
+            }?.takeIf { it.isFinite() }
+        } else {
+            null
+        }
+
+        val canonicalFromValue: Double? = if (incomplete) {
+            staleCanonical
+        } else if (fromInput) {
             edited?.takeIf { it.isFinite() }
         } else {
             edited?.let { UnitCatalog.convert(state.type, it, state.toUnit, state.fromUnit) }?.takeIf { it.isFinite() }
@@ -311,7 +504,10 @@ class UnitConverterViewModel @Inject constructor() : ViewModel() {
 
         val outputText: String
         val inputText: String
-        if (fromInput) {
+        if (incomplete) {
+            inputText = state.inputValue
+            outputText = state.outputValue
+        } else if (fromInput) {
             inputText = state.inputValue
             outputText = mainTarget?.let { formatConversionValue(it, state.precision) } ?: ""
         } else {
@@ -370,5 +566,18 @@ class UnitConverterViewModel @Inject constructor() : ViewModel() {
                 "1 $fromSym = ${formatConversionValue(multiplier, precision)} $toSym"
             }
         }
+    }
+
+    companion object {
+        const val KEY_TYPE = "uc_type"
+        const val KEY_INPUT = "uc_input"
+        const val KEY_FROM = "uc_from"
+        const val KEY_TO = "uc_to"
+        const val KEY_PINNED = "uc_pinned"
+        const val KEY_HISTORY = "uc_history"
+        const val KEY_FAVORITES = "uc_favorites"
+        const val KEY_PRECISION = "uc_precision"
+        const val KEY_RECENT = "uc_recent_categories"
+        const val KEY_LAST_PAIRS = "uc_last_pairs"
     }
 }

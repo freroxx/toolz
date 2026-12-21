@@ -2197,6 +2197,10 @@
     <string name="st_UnitConverter_NoFavoritesYet">No favorites yet. Tap the star to keep this conversion here.</string>
     <string name="st_UnitConverter_NoRecentYet">No recent conversions yet. Conversions you make will show up here.</string>
     <string name="st_UnitConverter_InvalidValue">Enter a valid number</string>
+    <string name="st_UnitConverter_AddedFavorite">Added to favorites</string>
+    <string name="st_UnitConverter_RemovedFavorite">Removed from favorites</string>
+    <string name="st_UnitConverter_Undo">Undo</string>
+    <string name="st_UnitConverter_HistoryCleared">Recent conversions cleared</string>
     <string name="st_UnitConverter_FromUnit">From unit</string>
     <string name="st_UnitConverter_ToUnit">To unit</string>
     <string name="st_UnitConverter_Undefined">Undefined</string>

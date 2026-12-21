@@ -179,8 +179,9 @@ class UnitConverterTest {
         vm.onInputValueChange("-")
         assertEquals(false, vm.uiState.value.inputError)
         assertEquals(false, vm.uiState.value.outputError)
-        assertEquals("", vm.uiState.value.outputValue)
-        assertTrue(vm.uiState.value.allResults.all { it.valueText == null })
+        // Last valid result stays visible while the prefix is completed.
+        assertEquals("0.001", vm.uiState.value.outputValue)
+        assertTrue(vm.uiState.value.allResults.any { it.valueText != null })
 
         vm.onInputValueChange("-40")
         assertEquals("-40", vm.uiState.value.inputValue)
@@ -273,5 +274,62 @@ class UnitConverterTest {
 
         vm.onAllUnitsQueryChange("nautical")
         assertEquals(listOf("Cable", "Nautical Mile"), vm.uiState.value.allResults.map { it.name })
+    }
+
+    @Test
+    fun savedStateRestoresTypeUnitsInputAndFavorites() {
+        val handle = androidx.lifecycle.SavedStateHandle(
+            mapOf(
+                "uc_type" to "WEIGHT",
+                "uc_input" to "2.5",
+                "uc_from" to "Kilogram",
+                "uc_to" to "Mile",
+                "uc_favorites" to "LENGTH=LENGTH|Meter|Mile|1|0.000621371192"
+            )
+        )
+        // Mile is not a weight unit, so the invalid restored target falls back.
+        val vm = UnitConverterViewModel(handle)
+        val state = vm.uiState.value
+        assertEquals(ConversionType.WEIGHT, state.type)
+        assertEquals("2.5", state.inputValue)
+        assertEquals("Kilogram", state.fromUnit)
+        assertEquals("Pound", state.toUnit)
+        assertEquals("Meter", state.favorites[ConversionType.LENGTH]?.firstOrNull()?.fromUnit)
+    }
+
+    @Test
+    fun categorySwitchRemembersLastPairPerType() {
+        val vm = UnitConverterViewModel()
+        vm.onFromUnitChange("Kilometer")
+        vm.onToUnitChange("Mile")
+        vm.onTypeChange(ConversionType.WEIGHT)
+        vm.onTypeChange(ConversionType.LENGTH)
+        assertEquals("Kilometer", vm.uiState.value.fromUnit)
+        assertEquals("Mile", vm.uiState.value.toUnit)
+    }
+
+    @Test
+    fun incompleteInputPreservesLastValidResult() {
+        val vm = UnitConverterViewModel()
+        vm.onInputValueChange("2")
+        assertEquals("0.002", vm.uiState.value.outputValue)
+        vm.onInputValueChange("-")
+        assertEquals("0.002", vm.uiState.value.outputValue)
+        assertEquals(false, vm.uiState.value.inputError)
+    }
+
+    @Test
+    fun editingRefreshesHistoryAndFavoriteSnapshots() {
+        val vm = UnitConverterViewModel()
+        vm.onToUnitChange("Mile")
+        vm.onInputValueChange("1")
+        vm.toggleFavorite()
+        vm.onInputValueChange("3")
+        val favorite = vm.uiState.value.favorites[ConversionType.LENGTH]?.firstOrNull()
+        assertEquals("3", favorite?.inputValue)
+        val recent = vm.uiState.value.history.firstOrNull {
+            it.fromUnit == "Meter" && it.toUnit == "Mile"
+        }
+        assertEquals("3", recent?.inputValue)
     }
 }
