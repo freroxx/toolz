@@ -638,7 +638,7 @@ private fun PeriodicGridCell(
                             Text(
                                 text = "rad",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp, lineHeight = 9.sp),
-                                color = colors.content.copy(alpha = 0.72f),
+                                color = colors.content.copy(alpha = 0.92f),
                                 maxLines = 1,
                             )
                         }

@@ -326,7 +326,7 @@ fun ElementIndexView(
                                 label = "listCardBg",
                             )
                             val ink = if (useTintedSurface && !selected) colors.content else MaterialTheme.colorScheme.onSurface
-                            val subInk = if (useTintedSurface && !selected) colors.content.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
+                            val subInk = if (useTintedSurface && !selected) colors.content.copy(alpha = 0.88f) else MaterialTheme.colorScheme.onSurfaceVariant
 
                             StaggeredEntrance(
                                 index = index.coerceAtMost(14),
@@ -459,7 +459,7 @@ fun ElementIndexView(
                             )
                             val symbolColor = if (useTintedSurface && !selected) colors.content else accent
                             val nameColor = if (useTintedSurface && !selected) colors.content.copy(alpha = 0.88f) else MaterialTheme.colorScheme.onSurface
-                            val subColor = if (useTintedSurface && !selected) colors.content.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
+                            val subColor = if (useTintedSurface && !selected) colors.content.copy(alpha = 0.88f) else MaterialTheme.colorScheme.onSurfaceVariant
 
                             StaggeredEntrance(
                                 index = index.coerceAtMost(18),

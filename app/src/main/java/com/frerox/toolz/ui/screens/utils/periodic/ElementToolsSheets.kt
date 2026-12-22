@@ -694,7 +694,7 @@ fun QuizAndFlashcardsSheet(
                                 Text("Z = ${el.atomicNumber}", style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = colors.content.copy(alpha = 0.8f))
                                 Text(el.symbol, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Black, color = colors.content)
                                 Spacer(Modifier.height(6.dp))
-                                Text("Tap card to reveal", style = MaterialTheme.typography.labelSmall, color = colors.content.copy(alpha = 0.72f))
+                                Text("Tap card to reveal", style = MaterialTheme.typography.labelSmall, color = colors.content.copy(alpha = 0.88f))
                             } else {
                                 Text(el.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, color = colors.content)
                                 Text(el.category, style = MaterialTheme.typography.labelMedium, color = colors.content.copy(alpha = 0.85f))
@@ -764,7 +764,18 @@ fun QuizAndFlashcardsSheet(
                     Text("Score: ${quizState.score} | Streak: ${quizState.streak}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
                 }
                 Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                    Text(q.prompt, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(18.dp))
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                            Text(
+                                text = q.badgeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                        Text(q.prompt, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
                 }
                 q.options.forEachIndexed { idx, opt ->
                     val isSelected = quizState.selectedOptionIndex == idx
