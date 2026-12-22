@@ -72,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
@@ -327,6 +328,7 @@ fun ElementIndexView(
                             )
                             val ink = if (useTintedSurface && !selected) colors.content else MaterialTheme.colorScheme.onSurface
                             val subInk = if (useTintedSurface && !selected) colors.content.copy(alpha = 0.88f) else MaterialTheme.colorScheme.onSurfaceVariant
+                            var focused by remember { mutableStateOf(false) }
 
                             StaggeredEntrance(
                                 index = index.coerceAtMost(14),
@@ -338,12 +340,13 @@ fun ElementIndexView(
                                 ExpressiveCard(
                                     onClick = { onElementTap(el.atomicNumber) },
                                     compactGlass = true,
+                                    modifier = Modifier.onFocusChanged { focused = it.isFocused },
                                     shape = RoundedCornerShape(24.dp),
                                     containerColor = containerBg,
                                     contentColor = if (useTintedSurface && !selected) colors.content else MaterialTheme.colorScheme.onSurface,
                                     border = BorderStroke(
-                                        width = if (selected) 2.dp else 1.dp,
-                                        color = if (selected) accent else accent.copy(alpha = if (useTintedSurface) 0.28f else 0.18f),
+                                        width = if (selected || focused) 2.dp else 1.dp,
+                                        color = if (selected || focused) accent else accent.copy(alpha = if (useTintedSurface) 0.28f else 0.18f),
                                     ),
                                 ) {
                                     Row(
@@ -457,6 +460,7 @@ fun ElementIndexView(
                                 animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                                 label = "gridCardBg",
                             )
+                            var focused by remember { mutableStateOf(false) }
                             val symbolColor = if (useTintedSurface && !selected) colors.content else accent
                             val nameColor = if (useTintedSurface && !selected) colors.content.copy(alpha = 0.88f) else MaterialTheme.colorScheme.onSurface
                             val subColor = if (useTintedSurface && !selected) colors.content.copy(alpha = 0.88f) else MaterialTheme.colorScheme.onSurfaceVariant
@@ -471,13 +475,15 @@ fun ElementIndexView(
                                 ExpressiveCard(
                                     onClick = { onElementTap(el.atomicNumber) },
                                     compactGlass = true,
-                                    modifier = Modifier.aspectRatio(0.94f),
+                                    modifier = Modifier
+                                        .aspectRatio(0.94f)
+                                        .onFocusChanged { focused = it.isFocused },
                                     shape = RoundedCornerShape(28.dp),
                                     containerColor = containerBg,
                                     contentColor = if (useTintedSurface && !selected) colors.content else MaterialTheme.colorScheme.onSurface,
                                     border = BorderStroke(
-                                        width = if (selected) 2.2.dp else 1.dp,
-                                        color = if (selected) accent else accent.copy(alpha = if (useTintedSurface) 0.30f else 0.22f),
+                                        width = if (selected || focused) 2.2.dp else 1.dp,
+                                        color = if (selected || focused) accent else accent.copy(alpha = if (useTintedSurface) 0.30f else 0.22f),
                                     ),
                                 ) {
                                     Column(

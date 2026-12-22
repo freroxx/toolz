@@ -63,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -546,11 +547,18 @@ private fun PeriodicGridCell(
     // Plain alpha, not a per-tile spring: 118 simultaneous springs made
     // filtering and zooming feel unstable. Dimming is a state, not motion.
     val cellAlpha = if (dimmed) 0.22f else 1f
-    val borderColor = if (compareSelected) MaterialTheme.colorScheme.primary else colors.border
-    val borderWidth = if (compareSelected) 2.2.dp else 1.dp
+    // Visible keyboard focus: bouncyClick has no indication, so the border
+    // itself carries focus (shape change, not color alone).
+    var isFocused by remember { mutableStateOf(false) }
+    val borderColor = when {
+        compareSelected || isFocused -> MaterialTheme.colorScheme.primary
+        else -> colors.border
+    }
+    val borderWidth = if (compareSelected || isFocused) 2.2.dp else 1.dp
 
     val tileModifier = modifier
         .size(width = width, height = height)
+        .onFocusChanged { isFocused = it.isFocused }
         .alpha(cellAlpha)
         .clip(shape)
         .then(
