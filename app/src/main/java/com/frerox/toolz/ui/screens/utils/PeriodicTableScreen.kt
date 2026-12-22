@@ -174,6 +174,10 @@ fun PeriodicTableScreen(
 
     Scaffold(
         containerColor = Color.Transparent,
+        // Zero insets, like the other Toolz screens: the top bar column pads
+        // for the status bar itself. With the default system-bar insets the
+        // Scaffold consumes them first and the title lands under the clock.
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         topBar = {
             Column(
                 modifier = Modifier
