@@ -6612,4 +6612,12 @@ La plupart des optimisations nécessitent Shizuku pour un accès shell privilég
     </plurals>
     <string name="st_Unit_Km">km</string>
     <string name="st_Unit_Mi">mi</string>
+    <string name="periodic_molar_calc">Calculateur de masse molaire</string>
+    <string name="periodic_filters">Filtres</string>
+    <string name="periodic_quiz">Quiz</string>
+    <string name="periodic_legend">Légende</string>
+    <string name="periodic_settings">Affichage</string>
+    <string name="periodic_saved">Enregistrés</string>
+    <string name="periodic_retry">Réessayer</string>
+    <string name="periodic_clear_search">Effacer la recherche</string>
 </resources>

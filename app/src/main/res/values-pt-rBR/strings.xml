@@ -6605,4 +6605,12 @@
     </plurals>
     <string name="st_Unit_Km">km</string>
     <string name="st_Unit_Mi">mi</string>
+    <string name="periodic_molar_calc">Calculadora de massa molar</string>
+    <string name="periodic_filters">Filtros</string>
+    <string name="periodic_quiz">Quiz</string>
+    <string name="periodic_legend">Legenda</string>
+    <string name="periodic_settings">Exibição</string>
+    <string name="periodic_saved">Salvos</string>
+    <string name="periodic_retry">Tentar novamente</string>
+    <string name="periodic_clear_search">Limpar pesquisa</string>
 </resources>

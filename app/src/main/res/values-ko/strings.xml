@@ -6656,4 +6656,12 @@
     </plurals>
     <string name="st_Unit_Km">km</string>
     <string name="st_Unit_Mi">mi</string>
+    <string name="periodic_molar_calc">몰 질량 계산기</string>
+    <string name="periodic_filters">필터</string>
+    <string name="periodic_quiz">퀴즈</string>
+    <string name="periodic_legend">범례</string>
+    <string name="periodic_settings">디스플레이</string>
+    <string name="periodic_saved">저장됨</string>
+    <string name="periodic_retry">다시 시도</string>
+    <string name="periodic_clear_search">검색 지우기</string>
 </resources>
