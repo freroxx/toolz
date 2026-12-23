@@ -1438,17 +1438,31 @@ private fun SegmentToggle(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
 @Composable
- fun MusicSettingsSheet(
+fun MusicSettingsSheet(
     state: MusicUiState,
     equalizerPresets: List<String>,
+    musicViewModel: MusicPlayerViewModel? = null,
     onSetPlaybackSpeed: (Float) -> Unit,
     onSetEqualizerPreset: (String) -> Unit,
     onSetCustomEqualizerGain: (Int, Float) -> Unit,
+    onResetCustomEqualizer: () -> Unit = {},
     onSetVisualizerSensitivity: (Float) -> Unit,
     onSetVisualizerAutoSensitivity: (Boolean) -> Unit,
+    onSetVisualizerStyle: (String) -> Unit = {},
+    onSetVisualizerSmoothing: (String) -> Unit = {},
     onToggleVisualizer: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val haptics = rememberToolzHapticFeedback()
+    val visStyleScroll = rememberLazyListState()
+    val visSmoothScroll = rememberLazyListState()
+    val eqPresetScroll = rememberLazyListState()
+    val currentStyle = remember(state.visualizerStyle) { VisualizerStyle.fromWire(state.visualizerStyle) }
+    val currentSmoothing = remember(state.visualizerSmoothing) { VisualizerSmoothing.fromWire(state.visualizerSmoothing) }
+    val activeCurve = remember(state.equalizerPreset, state.customEqualizerGains) {
+        EqualizerController.curveForPreset(state.equalizerPreset, state.customEqualizerGains)
+    }
+    var lastSpeedStep by remember { mutableIntStateOf(((state.playbackSpeed - 0.5f) / 0.1f).toInt().coerceIn(0, 15)) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
