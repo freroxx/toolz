@@ -188,6 +188,8 @@ class CatalogViewModel @Inject constructor(
     private var storefrontJob: Job? = null
     private var lastSandboxParamsKey: List<Any?>? = null
     private val networkSemaphore = kotlinx.coroutines.sync.Semaphore(8)
+    private val seenDiscoveryUrls = ArrayDeque<String>()
+    private val maxSeenDiscoveryUrls = 180
 
     init {
         // DEV-SPOOF: refresh fixture rows when the sandbox toggles or params edit.
@@ -699,10 +701,27 @@ class CatalogViewModel @Inject constructor(
     private suspend fun fetchQuickPicks(currentTrack: MusicTrack?): List<CatalogTrack> {
         val allTracks = runCatching { musicRepository.allTracks.first() }.getOrDefault(emptyList())
         val topArtists = CatalogRecommendationEngine.extractTopArtists(allTracks, currentTrack, limit = 4)
+        val preferredArtists = topArtists.mapTo(HashSet()) { CatalogRecommendationEngine.normalizeArtist(it) }
+        val ownedKeys = allTracks.mapTo(HashSet()) {
+            CatalogRecommendationEngine.canonicalKey(it.title, it.artist.orEmpty())
+        }
+
+        val radioTracks = seedVideoIds(currentTrack, allTracks, limit = 1).flatMap { vid ->
+            runCatching { repository.innerTubeClient.getWatchPlaylist(vid, limit = 12) }.getOrDefault(emptyList())
+        }
         val queries = CatalogRecommendationEngine.buildQuickPickQueries(currentTrack, topArtists)
-        val candidates = collectDistinctTracks(queries, limit = 30)
+        val searchCandidates = collectDistinctTracks(queries, limit = 24)
+
+        val combined = CatalogRecommendationEngine.interleaveChannels(
+            listOf(
+                CatalogRecommendationEngine.sanitizeDiscoveryTracks(radioTracks),
+                CatalogRecommendationEngine.sanitizeDiscoveryTracks(searchCandidates)
+            )
+        ).sortedByDescending {
+            CatalogRecommendationEngine.scoreCandidate(it, preferredArtists, ownedKeys)
+        }
         return CatalogRecommendationEngine.diversify(
-            tracks = CatalogRecommendationEngine.sanitizeDiscoveryTracks(candidates),
+            tracks = combined,
             maxPerArtist = 2,
             limit = 6
         )
@@ -711,8 +730,10 @@ class CatalogViewModel @Inject constructor(
     private suspend fun fetchTrendingTracks(): List<CatalogTrack> {
         val queries = CatalogRecommendationEngine.buildTrendingQueries()
         val candidates = collectDistinctTracks(queries, limit = 36)
+        val scored = CatalogRecommendationEngine.sanitizeDiscoveryTracks(candidates)
+            .sortedByDescending { CatalogRecommendationEngine.scoreCandidate(it) }
         return CatalogRecommendationEngine.diversify(
-            tracks = CatalogRecommendationEngine.sanitizeDiscoveryTracks(candidates),
+            tracks = scored,
             maxPerArtist = 2,
             limit = 9
         )
@@ -720,6 +741,13 @@ class CatalogViewModel @Inject constructor(
 
     private suspend fun loadJustForYou(reset: Boolean, currentTrack: MusicTrack?) {
         if (musicSandboxed) return
+        val allTracks = runCatching { musicRepository.allTracks.first() }.getOrDefault(emptyList())
+        val topArtists = CatalogRecommendationEngine.extractTopArtists(allTracks, currentTrack, limit = 6)
+        val preferredArtists = topArtists.mapTo(HashSet()) { CatalogRecommendationEngine.normalizeArtist(it) }
+        val ownedKeys = allTracks.mapTo(HashSet()) {
+            CatalogRecommendationEngine.canonicalKey(it.title, it.artist.orEmpty())
+        }
+
         if (reset) {
             recommendationCycle++
             recommendationPage = null
@@ -739,39 +767,82 @@ class CatalogViewModel @Inject constructor(
         }
 
         val existingUrls = _uiState.value.justForYou.mapTo(mutableSetOf()) { it.sourceUrl }
-        var attempts = 0
-        var appended = emptyList<CatalogTrack>()
-        val maxAttempts = 3 // Don't loop forever if YouTube is blocking us
+        val seenSet = if (reset) seenDiscoveryUrls.toSet() else emptySet()
 
-        while (attempts < recommendationQueries.size.coerceAtMost(maxAttempts) && appended.isEmpty()) {
-            if (recommendationQueries.isEmpty()) {
-                recommendationQueries = buildRecommendationQueries(currentTrack, recommendationCycle)
+        val appended: List<CatalogTrack> = if (reset) {
+            // Pull multiple distinct channels in parallel so page 1 is genuinely diverse & accurate.
+            coroutineScope {
+                val radioIds = seedVideoIds(currentTrack, allTracks, limit = 2)
+                val radioDeferred = radioIds.map { vid ->
+                    async {
+                        networkSemaphore.withPermit {
+                            runCatching { repository.innerTubeClient.getWatchPlaylist(vid, limit = 15) }
+                                .getOrDefault(emptyList())
+                        }
+                    }
+                }
+                val querySlice = recommendationQueries.take(3)
+                val queryDeferred = querySlice.map { q ->
+                    async {
+                        networkSemaphore.withPermit {
+                            runCatching { repository.search(q).first }.getOrDefault(emptyList())
+                        }
+                    }
+                }
+                val radioChannels = radioDeferred.awaitAll().map {
+                    CatalogRecommendationEngine.sanitizeDiscoveryTracks(it)
+                        .sortedByDescending { t -> CatalogRecommendationEngine.scoreCandidate(t, preferredArtists, ownedKeys) }
+                }
+                val queryChannels = queryDeferred.awaitAll().map {
+                    CatalogRecommendationEngine.sanitizeDiscoveryTracks(it)
+                        .sortedByDescending { t -> CatalogRecommendationEngine.scoreCandidate(t, preferredArtists, ownedKeys) }
+                }
+                recommendationQueryIndex = querySlice.size.coerceAtMost(recommendationQueries.size)
+                val interleaved = CatalogRecommendationEngine.interleaveChannels(radioChannels + queryChannels)
+                val fresh = interleaved.filterNot { it.sourceUrl in existingUrls || it.sourceUrl in seenSet }
+                    .ifEmpty { interleaved.filterNot { it.sourceUrl in existingUrls } }
+                CatalogRecommendationEngine.diversify(fresh, maxPerArtist = 2, limit = 20)
             }
-
-            val query = recommendationQueries.getOrElse(recommendationQueryIndex) { "discover new music official audio" }
-            try {
-                val (tracks, page) = repository.search(query, recommendationPage)
-                val fresh = sanitizeTracks(tracks).filterNot { existingUrls.contains(it.sourceUrl) }
-
-                if (fresh.isNotEmpty()) {
-                    appended = fresh
-                    recommendationPage = page
-                } else if (page != null) {
-                    recommendationPage = page
-                    // Increment attempts if we got no fresh tracks to eventually break the loop
-                    attempts++
-                } else {
+        } else {
+            var attempts = 0
+            var result = emptyList<CatalogTrack>()
+            val maxAttempts = 3
+            while (attempts < recommendationQueries.size.coerceAtMost(maxAttempts) && result.isEmpty()) {
+                if (recommendationQueries.isEmpty()) {
+                    recommendationQueries = buildRecommendationQueries(currentTrack, recommendationCycle)
+                }
+                val query = recommendationQueries.getOrElse(recommendationQueryIndex) { "discover new music official audio" }
+                try {
+                    val (tracks, page) = repository.search(query, recommendationPage)
+                    val fresh = sanitizeTracks(tracks)
+                        .filterNot { existingUrls.contains(it.sourceUrl) }
+                        .sortedByDescending { CatalogRecommendationEngine.scoreCandidate(it, preferredArtists, ownedKeys) }
+                    if (fresh.isNotEmpty()) {
+                        result = CatalogRecommendationEngine.diversify(fresh, maxPerArtist = 2, limit = 16)
+                        recommendationPage = page
+                    } else if (page != null) {
+                        recommendationPage = page
+                        attempts++
+                    } else {
+                        recommendationPage = null
+                        recommendationQueryIndex = (recommendationQueryIndex + 1) % recommendationQueries.size.coerceAtLeast(1)
+                        attempts++
+                    }
+                } catch (t: Throwable) {
+                    android.util.Log.e("CatalogVM", "Recommendation query failed: $query - ${t.message}")
                     recommendationPage = null
                     recommendationQueryIndex = (recommendationQueryIndex + 1) % recommendationQueries.size.coerceAtLeast(1)
                     attempts++
+                    delay(400)
                 }
-            } catch (t: Throwable) {
-                android.util.Log.e("CatalogVM", "Recommendation query failed: $query - ${t.message}")
-                recommendationPage = null
-                recommendationQueryIndex = (recommendationQueryIndex + 1) % recommendationQueries.size.coerceAtLeast(1)
-                attempts++
-                delay(500)
             }
+            result
+        }
+
+        // Remember shown URLs across refreshes so pull-to-refresh yields fresh tracks.
+        appended.forEach { t ->
+            seenDiscoveryUrls.addLast(t.sourceUrl)
+            while (seenDiscoveryUrls.size > maxSeenDiscoveryUrls) seenDiscoveryUrls.removeFirst()
         }
 
         if (appended.isEmpty() && !reset) {
@@ -786,9 +857,22 @@ class CatalogViewModel @Inject constructor(
                 justForYou = (state.justForYou + appended).distinctBy { it.sourceUrl },
                 isLoadingRecommendations = false,
                 isLoadingMoreRecommendations = false,
-                canLoadMore = appended.isNotEmpty() || (recommendationPage != null && attempts < maxAttempts)
+                canLoadMore = appended.isNotEmpty() || recommendationQueryIndex < recommendationQueries.size
             )
         }
+    }
+
+    private fun seedVideoIds(currentTrack: MusicTrack?, allTracks: List<MusicTrack>, limit: Int): List<String> {
+        val candidates = buildList {
+            currentTrack?.sourceUrl?.let { add(it) }
+            allTracks
+                .filter { it.deletedAtMs == 0L && !it.sourceUrl.isNullOrBlank() }
+                .sortedByDescending { it.totalListenMs + (if (it.isFavorite) 600_000L else 0L) + it.lastPlayed / 1_000_000L }
+                .forEach { it.sourceUrl?.let(::add) }
+        }
+        return candidates.mapNotNull { OfflineCatalogMatcher.extractYoutubeVideoId(it) }
+            .distinct()
+            .take(limit)
     }
 
     private suspend fun collectDistinctTracks(queries: List<String>, limit: Int): List<CatalogTrack> = coroutineScope {

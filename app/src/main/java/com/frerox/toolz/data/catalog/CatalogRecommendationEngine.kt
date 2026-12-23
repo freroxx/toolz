@@ -231,11 +231,68 @@ object CatalogRecommendationEngine {
         .replace(Regex("\\s+"), " ")
         .trim()
 
-    private fun canonicalKey(title: String, artist: String): String {
+    /** Scores a discovery candidate so official studio songs outrank noisy/live/cover uploads. */
+    fun scoreCandidate(
+        track: CatalogTrack,
+        preferredArtists: Set<String> = emptySet(),
+        ownedCanonicalKeys: Set<String> = emptySet()
+    ): Double {
+        var score = 100.0
+        val lowTitle = track.title.lowercase(Locale.ROOT)
+        val lowArtist = normalizeArtist(track.artist)
+
+        if (track.duration in 90_000L..480_000L) score += 20.0
+        else if (track.duration > 600_000L) score -= 25.0
+
+        if (lowTitle.contains("official audio")) score += 16.0
+        if (track.artist.contains("topic", ignoreCase = true)) score += 12.0
+        if (lowArtist.isNotEmpty() && lowArtist in preferredArtists) score += 18.0
+
+        if (lowTitle.contains("live")) score -= 22.0
+        if (lowTitle.contains("cover")) score -= 24.0
+        if (lowTitle.contains("slowed") || lowTitle.contains("reverb") || lowTitle.contains("nightcore")) score -= 20.0
+        if (lowTitle.contains("sped up")) score -= 18.0
+        if (lowTitle.contains("instrumental")) score -= 25.0
+        if (lowTitle.contains("remix")) score -= 8.0
+
+        if (ownedCanonicalKeys.isNotEmpty() && canonicalKey(track.title, track.artist) in ownedCanonicalKeys) {
+            score -= 35.0
+        }
+        return score
+    }
+
+    /** Interleaves multiple recommendation channels round-robin so one query never dominates page 1. */
+    fun interleaveChannels(channels: List<List<CatalogTrack>>): List<CatalogTrack> {
+        val active = channels.filter { it.isNotEmpty() }
+        if (active.isEmpty()) return emptyList()
+        val maxLen = active.maxOf { it.size }
+        val result = ArrayList<CatalogTrack>()
+        val seen = HashSet<String>()
+        for (i in 0 until maxLen) {
+            for (ch in active) {
+                if (i < ch.size) {
+                    val t = ch[i]
+                    val key = canonicalKey(t.title, t.artist)
+                    if (seen.add(key)) result.add(t)
+                }
+            }
+        }
+        return result
+    }
+
+    fun canonicalKey(title: String, artist: String): String {
         val t = cleanSeedTitle(title).lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim()
-        val a = artist.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim().split(' ').firstOrNull().orEmpty()
+        val a = normalizeArtist(artist)
         return "$t|$a"
     }
+
+    fun normalizeArtist(artist: String): String = artist
+        .lowercase(Locale.ROOT)
+        .replace(Regex("\\s*-\\s*topic$"), "")
+        .replace(Regex("\\bvevo\\b"), "")
+        .replace(Regex("^the\\s+"), "")
+        .replace(Regex("[^a-z0-9]+"), " ")
+        .trim()
 
     private fun isNoiseTitle(title: String): Boolean {
         val low = title.lowercase(Locale.ROOT)

@@ -125,8 +125,32 @@ class InnerTubeClient @Inject constructor(
 
     suspend fun resolveStream(videoId: String): String? = withContext(Dispatchers.IO) {
         if (!isConfigured()) return@withContext null
-        val endpoint = "$musicBaseUrl/player?key=$apiKey"
-        
+
+        // Rotate modern clients first so cipher-only responses from legacy ANDROID_MUSIC don't fail silently.
+        val attempts = listOf(
+            Triple("ANDROID", androidClientVersion, true),
+            Triple("IOS", iosClientVersion, true),
+            Triple("ANDROID_MUSIC", "7.19.52", false)
+        )
+        for ((clientName, clientVersion, useWebBase) in attempts) {
+            val playerResponse = fetchPlayer(videoId, clientName, clientVersion, useWebBase) ?: continue
+            if (playerResponse.playabilityStatus?.status != "OK") continue
+            val audioStreams = playerResponse.streamingData?.adaptiveFormats?.filter {
+                it.mimeType?.contains("audio/") == true && !it.url.isNullOrBlank()
+            } ?: emptyList()
+            val best = audioStreams.maxByOrNull { it.bitrate ?: 0L }?.url
+            if (!best.isNullOrBlank()) return@withContext best
+        }
+        null
+    }
+
+    /**
+     * Fetches YouTube Music's real Up-Next / Radio queue (`RDAMVM<videoId>`) via `/next`
+     * instead of relying on brittle text searches or channel regexes.
+     */
+    suspend fun getWatchPlaylist(videoId: String, limit: Int = 20): List<CatalogTrack> = withContext(Dispatchers.IO) {
+        if (!isConfigured() || videoId.isBlank()) return@withContext emptyList()
+        val endpoint = "$musicBaseUrl/next?key=$apiKey"
         val requestBody = buildJsonObject {
             putJsonObject("context") {
                 putJsonObject("client") {
@@ -138,11 +162,8 @@ class InnerTubeClient @Inject constructor(
                 }
             }
             put("videoId", videoId)
-            put("playbackContext", buildJsonObject {
-                putJsonObject("contentPlaybackContext") {
-                    put("signatureTimestamp", 20000) // Generic timestamp
-                }
-            })
+            put("playlistId", "RDAMVM$videoId")
+            put("isAudioOnly", true)
         }.toString().toRequestBody("application/json".toMediaType())
 
         val request = Request.Builder()
@@ -154,28 +175,74 @@ class InnerTubeClient @Inject constructor(
 
         try {
             val response = okHttpClient.newCall(request).execute()
-            val body = response.body?.string() ?: return@withContext null
-            val playerResponse = json.decodeFromString<InnerTubePlayerResponse>(body)
+            val body = response.body?.string() ?: return@withContext emptyList()
+            val root = org.json.JSONObject(body)
+            val panelContents = root
+                .optJSONObject("contents")
+                ?.optJSONObject("singleColumnMusicWatchNextResultsRenderer")
+                ?.optJSONObject("tabbedRenderer")
+                ?.optJSONObject("watchNextTabbedResultsRenderer")
+                ?.optJSONArray("tabs")
+                ?.optJSONObject(0)
+                ?.optJSONObject("tabRenderer")
+                ?.optJSONObject("content")
+                ?.optJSONObject("musicQueueRenderer")
+                ?.optJSONObject("content")
+                ?.optJSONObject("playlistPanelRenderer")
+                ?.optJSONArray("contents")
+                ?: return@withContext emptyList()
 
-            if (playerResponse.playabilityStatus?.status != "OK") {
-                android.util.Log.w("InnerTubeClient", "Stream not playable: ${playerResponse.playabilityStatus?.reason}")
-                return@withContext null
+            val out = ArrayList<CatalogTrack>(minOf(limit, panelContents.length()))
+            for (i in 0 until panelContents.length()) {
+                if (out.size >= limit) break
+                val item = panelContents.optJSONObject(i)
+                    ?.optJSONObject("playlistPanelVideoRenderer") ?: continue
+                val vid = item.optString("videoId").takeIf { it.isNotBlank() } ?: continue
+                if (vid == videoId) continue
+
+                val titleRuns = item.optJSONObject("title")?.optJSONArray("runs")
+                val title = titleRuns?.optJSONObject(0)?.optString("text").orEmpty().trim()
+                if (title.isBlank()) continue
+
+                val bylineRuns = item.optJSONObject("longBylineText")?.optJSONArray("runs")
+                    ?: item.optJSONObject("shortBylineText")?.optJSONArray("runs")
+                val artist = bylineRuns?.optJSONObject(0)?.optString("text").orEmpty().trim()
+                    .ifBlank { "Unknown Artist" }
+
+                val lengthText = item.optJSONObject("lengthText")?.optJSONArray("runs")
+                    ?.optJSONObject(0)?.optString("text").orEmpty()
+                val durationMs = parseDurationMs(lengthText)
+
+                val thumbs = item.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+                val thumbUrl = if (thumbs != null && thumbs.length() > 0) {
+                    thumbs.optJSONObject(thumbs.length() - 1)?.optString("url").orEmpty()
+                } else ""
+
+                out.add(
+                    CatalogTrack(
+                        id = vid,
+                        title = title,
+                        artist = artist,
+                        duration = durationMs,
+                        thumbnailUrl = thumbUrl,
+                        sourceUrl = "https://www.youtube.com/watch?v=$vid"
+                    )
+                )
             }
-
-            // Find best audio stream (M4A or Opus)
-            val audioStreams = playerResponse.streamingData?.adaptiveFormats?.filter { 
-                it.mimeType?.contains("audio/") == true
-            } ?: emptyList()
-
-            // Sort by bitrate descending
-            val bestStream = audioStreams
-                .filter { it.url != null } // We only handle direct URLs here
-                .maxByOrNull { it.bitrate ?: 0L }
-
-            bestStream?.url
+            out
         } catch (e: Exception) {
-            android.util.Log.e("InnerTubeClient", "Stream resolution failed: ${e.message}")
-            null
+            android.util.Log.w("InnerTubeClient", "getWatchPlaylist failed for $videoId: ${e.message}")
+            emptyList()
+        }
+    }
+
+    private fun parseDurationMs(text: String): Long {
+        if (text.isBlank()) return 0L
+        val parts = text.split(':').mapNotNull { it.trim().toLongOrNull() }
+        return when (parts.size) {
+            2 -> (parts[0] * 60 + parts[1]) * 1000L
+            3 -> (parts[0] * 3600 + parts[1] * 60 + parts[2]) * 1000L
+            else -> 0L
         }
     }
 

@@ -282,10 +282,10 @@ fun CatalogContent(
     fun resetFocus() {
         if (focusedTrack == null || isReturning.value) return
         val elapsed = System.currentTimeMillis() - focusStartMs
-        val minHoldMs = if (performanceMode) 0L else (540L - elapsed).coerceAtLeast(0L)
-        isReturning.value = true
+        val minHoldMs = if (performanceMode) 0L else (720L - elapsed).coerceAtLeast(0L)
         scope.launch {
             if (minHoldMs > 0L) delay(minHoldMs)
+            isReturning.value = true
             delay(320)
             focusedTrack = null
             isReturning.value = false
@@ -815,34 +815,30 @@ private fun FocusedTrackOverlay(
     isReturning: Boolean,
     onDismiss: () -> Unit,
 ) {
-    val overlayScaleTarget = if (layoutMode == LayoutMode.LIST) 1.045f else 1.075f
+    val overlayScaleTarget = if (layoutMode == LayoutMode.LIST) 1.06f else 1.09f
 
-    // Entry starts a touch smaller and a little transparent so the card visibly
-    // settles into focus instead of popping on at its final size.
-    val scale = remember { Animatable(0.972f) }
+    // Entry starts slightly recessed and resolves cleanly into sharp focus.
+    val scale = remember { Animatable(0.95f) }
     val alpha = remember { Animatable(0f) }
     val settle = remember { Animatable(0f) }
 
     LaunchedEffect(isReturning) {
         if (isReturning) {
-            alpha.animateTo(0f, tween(280, easing = FastOutSlowInEasing))
-            scale.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
+            alpha.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
+            scale.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
         } else {
-            // All three settle together: the card fades and scales in while the
-            // last of the motion smear resolves. Running them sequentially made
-            // the card invisible for the length of the scale spring.
             settle.snapTo(1f)
             launch {
                 scale.animateTo(
                     targetValue = overlayScaleTarget,
                     animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        dampingRatio = Spring.DampingRatioLowBouncy,
                         stiffness = Spring.StiffnessMediumLow,
                     ),
                 )
             }
-            launch { alpha.animateTo(1f, tween(240, easing = FastOutSlowInEasing)) }
-            launch { settle.animateTo(0f, tween(300, easing = FastOutSlowInEasing)) }
+            launch { alpha.animateTo(1f, tween(200, easing = FastOutSlowInEasing)) }
+            launch { settle.animateTo(0f, tween(260, easing = FastOutSlowInEasing)) }
         }
     }
 
@@ -852,7 +848,7 @@ private fun FocusedTrackOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.24f))
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.38f))
             .graphicsLayer { this.alpha = alpha.value }
             .clickable(
                 interactionSource = interaction,
@@ -867,13 +863,18 @@ private fun FocusedTrackOverlay(
                 .graphicsLayer {
                     scaleX = scale.value
                     scaleY = scale.value
-                    shadowElevation = if (isReturning) 0f else 24.dp.toPx()
-                    spotShadowColor = color.copy(alpha = 0.6f)
-                    ambientShadowColor = color.copy(alpha = 0.6f)
+                    shadowElevation = if (isReturning) 0f else 28.dp.toPx()
+                    spotShadowColor = color.copy(alpha = 0.72f)
+                    ambientShadowColor = color.copy(alpha = 0.55f)
                     clip = true
                     shape = RoundedCornerShape(radius)
                 }
                 .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(radius))
+                .border(
+                    width = if (isReturning) 0.dp else 1.5.dp,
+                    color = color.copy(alpha = if (isReturning) 0f else 0.55f),
+                    shape = RoundedCornerShape(radius)
+                )
         ) {
             Box(
                 modifier = Modifier
@@ -954,8 +955,8 @@ private fun FocusShockwave(
         progress.animateTo(
             targetValue = 1f,
             animationSpec = tween(
-                durationMillis = 680,
-                easing = CubicBezierEasing(0.16f, 0.72f, 0.22f, 1f),
+                durationMillis = 760,
+                easing = CubicBezierEasing(0.12f, 0.82f, 0.20f, 1f),
             ),
         )
         onFinished()
@@ -966,17 +967,16 @@ private fun FocusShockwave(
         if (p >= 1f) return@Canvas
 
         val radiusPx = radius.toPx()
-        // Fast at the start, long settle at the end.
         val spread = 1f - (1f - p) * (1f - p) * (1f - p)
         val fade = (1f - p) * (1f - p)
 
-        // 1. Soft body glow: gives the ring depth without a hard edge.
-        val glowGrow = 3.dp.toPx() + 34.dp.toPx() * spread
+        // 1. Soft optical body glow expanding from tapped card center.
+        val glowGrow = 4.dp.toPx() + 48.dp.toPx() * spread
         drawRoundRect(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    color.copy(alpha = 0.20f * fade),
-                    color.copy(alpha = 0.06f * fade),
+                    color.copy(alpha = 0.28f * fade),
+                    color.copy(alpha = 0.10f * fade),
                     Color.Transparent,
                 ),
                 center = Offset(
@@ -990,15 +990,15 @@ private fun FocusShockwave(
             cornerRadius = CornerRadius(radiusPx + glowGrow),
         )
 
-        // 2. Leading ring: the crisp edge the eye follows.
-        val grow = 2.dp.toPx() + 46.dp.toPx() * spread
+        // 2. Bright leading ring.
+        val grow = 2.dp.toPx() + 62.dp.toPx() * spread
         drawRoundRect(
             brush = Brush.linearGradient(
                 colors = listOf(
-                    color.copy(alpha = 0.12f * fade),
-                    color.copy(alpha = 0.62f * fade),
-                    color.copy(alpha = 0.24f * fade),
-                    color.copy(alpha = 0.5f * fade),
+                    color.copy(alpha = 0.25f * fade),
+                    color.copy(alpha = 0.85f * fade),
+                    color.copy(alpha = 0.40f * fade),
+                    color.copy(alpha = 0.72f * fade),
                 ),
                 start = Offset(offset.x, offset.y),
                 end = Offset(offset.x + size.width, offset.y + size.height),
@@ -1006,33 +1006,32 @@ private fun FocusShockwave(
             topLeft = Offset(offset.x - grow, offset.y - grow),
             size = Size(size.width + grow * 2, size.height + grow * 2),
             cornerRadius = CornerRadius(radiusPx + grow),
-            style = Stroke(width = (2.6f - 1.4f * p).dp.toPx()),
+            style = Stroke(width = (3.4f - 1.8f * p).dp.toPx()),
         )
 
-        // 3. Echo: starts late, travels further, stays quiet.
-        val p2 = ((p - 0.18f) / 0.82f).coerceIn(0f, 1f)
+        // 3. Delayed secondary echo ring.
+        val p2 = ((p - 0.16f) / 0.84f).coerceIn(0f, 1f)
         if (p2 > 0f) {
-            val grow2 = 2.dp.toPx() + 68.dp.toPx() * (1f - (1f - p2) * (1f - p2))
+            val grow2 = 4.dp.toPx() + 88.dp.toPx() * (1f - (1f - p2) * (1f - p2))
             val fade2 = (1f - p2) * (1f - p2)
             drawRoundRect(
-                color = color.copy(alpha = 0.26f * fade2),
+                color = color.copy(alpha = 0.46f * fade2),
                 topLeft = Offset(offset.x - grow2, offset.y - grow2),
                 size = Size(size.width + grow2 * 2, size.height + grow2 * 2),
                 cornerRadius = CornerRadius(radiusPx + grow2),
-                style = Stroke(width = 1.dp.toPx()),
+                style = Stroke(width = (1.8f - 0.8f * p2).dp.toPx()),
             )
         }
 
-        // 4. Inner edge pulse: the card's own border flashes once, which ties
-        // the wave to the exact bounds that were touched.
-        if (p < 0.32f) {
-            val q = p / 0.32f
+        // 4. Crisp inner card edge flash anchoring the wave to the tapped item.
+        if (p < 0.36f) {
+            val q = p / 0.36f
             drawRoundRect(
-                color = color.copy(alpha = 0.42f * (1f - q)),
+                color = color.copy(alpha = 0.65f * (1f - q)),
                 topLeft = offset,
                 size = size,
                 cornerRadius = CornerRadius(radiusPx),
-                style = Stroke(width = 1.4.dp.toPx()),
+                style = Stroke(width = 2.dp.toPx()),
             )
         }
     }
