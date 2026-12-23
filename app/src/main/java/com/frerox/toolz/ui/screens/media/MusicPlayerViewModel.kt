@@ -37,8 +37,11 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.frerox.toolz.data.catalog.CatalogRepository
 import com.frerox.toolz.data.catalog.CatalogTrack
+import com.frerox.toolz.data.music.AutomaticTrackSorter
 import com.frerox.toolz.data.music.MusicRepository
 import com.frerox.toolz.data.music.MusicTrack
+import com.frerox.toolz.data.music.MusicTrackClassifier
+import com.frerox.toolz.data.music.PlaybackConstants
 import com.frerox.toolz.data.music.Playlist
 import com.frerox.toolz.data.music.toMediaItem
 import com.frerox.toolz.data.settings.SettingsRepository
@@ -113,6 +116,12 @@ class MusicPlayerViewModel @Inject constructor(
     private val _fallbackEqualizer = MutableStateFlow<List<String>>(emptyList())
     private val _fallbackQueue = MutableStateFlow<List<QueueEntry>>(emptyList())
     private val _fallbackQueueIndex = MutableStateFlow(0)
+    // Frozen session order for SortOrder.AUTOMATIC so play counts / cooldown changes
+    // never jump the visible list underneath the user until refresh or new session.
+    private var frozenAutoOrderUris: List<String> = emptyList()
+    private var frozenAutoSessionSeed: Long = System.currentTimeMillis() / (3L * 3_600_000L)
+    private var frozenAutoTrackCount: Int = -1
+    private val _automaticSeedFlow = MutableStateFlow(frozenAutoSessionSeed)
 
     // DEV-SPOOF streams: the fake library/queue fed while the music sandbox is on.
     private val _sandboxPosition = MutableStateFlow(0L)
@@ -168,6 +177,18 @@ class MusicPlayerViewModel @Inject constructor(
         } else {
             _fallbackVisualizer
         }
+    val visualizerFrameVersion: StateFlow<Int>
+        get() = if (::visualizerDelegate.isInitialized) visualizerDelegate.frameVersion else _fallbackQueueIndex
+    fun getVisualizerBandsBuffer(): FloatArray =
+        if (::visualizerDelegate.isInitialized) visualizerDelegate.bandsBuffer else FloatArray(0)
+    fun getVisualizerBassEnergy(): Float =
+        if (::visualizerDelegate.isInitialized) visualizerDelegate.bassEnergy else 0f
+    fun acquireVisualizer() {
+        if (!musicSandboxed && ::visualizerDelegate.isInitialized) visualizerDelegate.acquire()
+    }
+    fun releaseVisualizer() {
+        if (::visualizerDelegate.isInitialized) visualizerDelegate.release()
+    }
     val equalizerPresets: StateFlow<List<String>>
         get() = if (gate.sandboxed(com.frerox.toolz.data.developer.DevToolId.MUSIC)) {
             _sandboxEqualizerPresets
@@ -779,6 +800,10 @@ class MusicPlayerViewModel @Inject constructor(
     /** DEV-SPOOF: same comparators as observeLibrary, applied to RAM fixtures. */
     private fun sortSandboxTracks(tracks: List<MusicTrack>, order: SortOrder): List<MusicTrack> =
         when (order) {
+            SortOrder.AUTOMATIC -> AutomaticTrackSorter.sort(
+                tracks = tracks,
+                sessionSeed = frozenAutoSessionSeed
+            )
             SortOrder.TITLE -> tracks.sortedWith(
                 compareBy<MusicTrack> { it.title.lowercase(Locale.ROOT) }
                     .thenBy { it.artist.orEmpty().lowercase(Locale.ROOT) }
@@ -826,7 +851,7 @@ class MusicPlayerViewModel @Inject constructor(
         const val SANDBOX_START_POSITION_MS = 12_000L
 
         /** DEV-SPOOF: threshold for restart-on-previous behaviour. */
-        const val SMALL_PREVIOUS_SEEK_MS = 5_000L
+        const val SMALL_PREVIOUS_SEEK_MS = PlaybackConstants.PREVIOUS_RESTART_THRESHOLD_MS
     }
 
     private fun observeSettings() {
@@ -895,6 +920,21 @@ class MusicPlayerViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            settingsRepository.musicVisualizerStyle.collect { style ->
+                _uiState.update { it.copy(visualizerStyle = style) }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.musicVisualizerSmoothing.collect { smoothing ->
+                _uiState.update { it.copy(visualizerSmoothing = smoothing) }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.musicHideNonMusicAudio.collect { hide ->
+                _uiState.update { it.copy(hideNonMusicAudio = hide) }
+            }
+        }
+        viewModelScope.launch {
             settingsRepository.catalogStreamQuality.collect { quality ->
                 _uiState.update { it.copy(catalogStreamQuality = quality) }
             }
@@ -947,22 +987,60 @@ class MusicPlayerViewModel @Inject constructor(
                 combine(
                     _uiState.map { it.sortOrder }.distinctUntilChanged(),
                     _uiState.map { it.isOnline }.distinctUntilChanged(),
-                    _uiState.map { it.downloadedOnlyFilter }.distinctUntilChanged()
-                ) { sort, online, downloadedOnly -> Triple(sort, online, downloadedOnly) }
-            ) { data, (sortOrder, isOnline, downloadedOnly) ->
+                    _uiState.map { it.downloadedOnlyFilter }.distinctUntilChanged(),
+                    _uiState.map { it.hideNonMusicAudio }.distinctUntilChanged(),
+                    _automaticSeedFlow
+                ) { sort, online, downloadedOnly, hideNonMusic, autoSeed ->
+                    listOf(sort, online, downloadedOnly, hideNonMusic, autoSeed)
+                }
+            ) { data, params ->
+                val sortOrder = params[0] as SortOrder
+                val isOnline = params[1] as Boolean
+                val downloadedOnly = params[2] as Boolean
+                val hideNonMusic = params[3] as Boolean
+                val autoSeed = params[4] as Long
 
                 val deduped = data.tracks
                     .groupBy { "${it.title}|${it.artist}" }
                     .map { (_, group) -> group.find { it.path != null } ?: group.first() }
 
+                val playlistTrackUris = data.playlists
+                    .filterNot { it.isSystemPlaylist }
+                    .flatMapTo(mutableSetOf()) { it.trackUris }
+
+                val classifications = deduped.associate { track ->
+                    track.uri to MusicTrackClassifier.classify(track, inUserPlaylist = track.uri in playlistTrackUris)
+                }
+
                 var visible = if (!isOnline) deduped.filter { it.path != null } else deduped
                 if (downloadedOnly) visible = visible.filter { it.path != null || it.album == "Toolz Downloads" }
 
-                // Keep each sort literal. A former presentation-oriented second
-                // sort (artwork/artist availability) silently overrode the
-                // user's chosen order, making "recent" and "artist" feel
-                // unreliable in real libraries.
+                val nonMusicCount = visible.count { classifications[it.uri]?.isRealSong == false }
+                if (hideNonMusic) {
+                    visible = visible.filter { classifications[it.uri]?.isRealSong != false }
+                }
+
                 val sorted = when (sortOrder) {
+                    SortOrder.AUTOMATIC -> {
+                        val needsRecompute = autoSeed != frozenAutoSessionSeed ||
+                            frozenAutoOrderUris.isEmpty() ||
+                            frozenAutoTrackCount != visible.size
+                        if (needsRecompute) {
+                            frozenAutoSessionSeed = autoSeed
+                            val ranked = AutomaticTrackSorter.sort(
+                                tracks = visible,
+                                playlistTrackUris = playlistTrackUris,
+                                classifications = classifications,
+                                sessionSeed = autoSeed
+                            )
+                            frozenAutoOrderUris = ranked.map { it.uri }
+                            frozenAutoTrackCount = visible.size
+                            ranked
+                        } else {
+                            val rankMap = frozenAutoOrderUris.withIndex().associate { it.value to it.index }
+                            visible.sortedBy { rankMap[it.uri] ?: Int.MAX_VALUE }
+                        }
+                    }
                     SortOrder.TITLE -> visible.sortedWith(
                         compareBy<MusicTrack> { it.title.lowercase(Locale.ROOT) }
                             .thenBy { it.artist.orEmpty().lowercase(Locale.ROOT) }
@@ -1043,7 +1121,9 @@ class MusicPlayerViewModel @Inject constructor(
                             isShuffleOn = player.shuffleModeEnabled,
                             repeatMode = player.repeatMode,
                             duration = player.duration.coerceAtLeast(0L),
-                            hasKnownLibrary = state.hasKnownLibrary || data.tracks.isNotEmpty()
+                            hasKnownLibrary = state.hasKnownLibrary || data.tracks.isNotEmpty(),
+                            hiddenOtherAudioCount = nonMusicCount,
+                            automaticSessionSeed = autoSeed
                         )
                     }
                     playbackTransport.updateDuration(player.duration.coerceAtLeast(0L))
@@ -1345,6 +1425,42 @@ class MusicPlayerViewModel @Inject constructor(
             return
         }
         visualizerDelegate.setVisualizerAutoSensitivity(enabled)
+    }
+
+    fun setVisualizerStyle(style: String) {
+        _uiState.update { it.copy(visualizerStyle = style) }
+        viewModelScope.launch { settingsRepository.setMusicVisualizerStyle(style) }
+    }
+
+    fun setVisualizerSmoothing(smoothing: String) {
+        _uiState.update { it.copy(visualizerSmoothing = smoothing) }
+        viewModelScope.launch { settingsRepository.setMusicVisualizerSmoothing(smoothing) }
+    }
+
+    fun toggleHideNonMusicAudio() {
+        val next = !_uiState.value.hideNonMusicAudio
+        _uiState.update { it.copy(hideNonMusicAudio = next) }
+        frozenAutoTrackCount = -1 // trigger clean recompute once for the new filter
+        viewModelScope.launch { settingsRepository.setMusicHideNonMusicAudio(next) }
+        hapticClick()
+    }
+
+    fun reshuffleAutomaticOrder() {
+        frozenAutoTrackCount = -1
+        _automaticSeedFlow.value = System.currentTimeMillis()
+        hapticClick()
+    }
+
+    fun shuffleRemainingQueue() {
+        if (musicSandboxed) return
+        queueManager.shuffleRemaining()
+    }
+
+    fun resetCustomEqualizer() {
+        val flat = List(5) { 0f }
+        _uiState.update { it.copy(customEqualizerGains = flat) }
+        if (!musicSandboxed) equalizerController.resetCustomToFlat()
+        hapticClick()
     }
 
     fun setCustomEqualizerGain(band: Int, gain: Float) {
@@ -1802,15 +1918,14 @@ class MusicPlayerViewModel @Inject constructor(
 
     fun skipPrevious() {
         if (musicSandboxed) {
-            // Same UX as a real player: a few seconds in restarts the track,
-            // further in jumps to the previous item; at the head it stays
-            // (no wrap to the tail).
             when {
                 _sandboxPosition.value > SMALL_PREVIOUS_SEEK_MS -> {
                     _sandboxPosition.value = 0L
                     _uiState.update { it.copy(playbackPosition = 0L) }
                 }
                 _sandboxQueueIndex.value > 0 -> jumpSandboxToIndex(_sandboxQueueIndex.value - 1)
+                _uiState.value.repeatMode == Player.REPEAT_MODE_ALL && _sandboxQueue.value.size > 1 ->
+                    jumpSandboxToIndex(_sandboxQueue.value.lastIndex)
                 else -> {
                     _sandboxPosition.value = 0L
                     _uiState.update { it.copy(playbackPosition = 0L) }
