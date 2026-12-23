@@ -1408,6 +1408,10 @@ fun PlaylistPickerDialog(
 @Composable
 fun LyricCustomizationSheet(
     state: AiLyricsState,
+    offlineFonts: List<Pair<String, String>> = emptyList(),
+    resolveFontFamily: (String) -> androidx.compose.ui.text.font.FontFamily = { androidx.compose.ui.text.font.FontFamily.Default },
+    onSetFontId: (String) -> Unit = {},
+    onOpenFonts: () -> Unit = {},
     onDismiss: () -> Unit,
     onResetDefaults: () -> Unit,
     onToggleSeek: () -> Unit,
@@ -1416,6 +1420,14 @@ fun LyricCustomizationSheet(
     onSetLayout: (LyricsLayout) -> Unit,
     onSetFont: (LyricsFont) -> Unit
 ) {
+    val activePreviewFont = remember(state.lyricsFontId) { resolveFontFamily(state.lyricsFontId) }
+    val previewAlign = when (state.layout) {
+        LyricsLayout.LEFT -> TextAlign.Start
+        LyricsLayout.CENTER -> TextAlign.Center
+        LyricsLayout.RIGHT -> TextAlign.End
+    }
+    val fontsScrollState = rememberLazyListState()
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1427,152 +1439,122 @@ fun LyricCustomizationSheet(
                     .padding(top = 12.dp, bottom = 8.dp)
                     .size(36.dp, 4.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
             )
         }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 48.dp)
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 36.dp)
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.padding(vertical = 8.dp).fillMaxWidth()
+                modifier = Modifier.padding(top = 4.dp).fillMaxWidth()
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Rounded.Settings,
-                                null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                    Text("Lyrics style", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleLarge)
-                }
-
+                Text(
+                    "Lyrics style",
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.headlineSmall
+                )
                 TextButton(
                     onClick = onResetDefaults,
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Reset", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Reset", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 }
             }
 
-            // Options Group
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Seek toggle
-                Surface(
-                    onClick = onToggleSeek,
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            // Live interactive preview using the active Toolz font and alignment.
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Fast Seeking", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
-                            Text("Long press lyrics to jump in song", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        ExpressiveSwitch(
-                            checked = state.isSeekEnabled,
-                            onCheckedChange = { onToggleSeek() }
-                        )
-                    }
-                }
-
-                // Always Sync toggle
-                Surface(
-                    onClick = onToggleAlwaysSync,
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Always Sync", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
-                            Text("Prioritize synced lyrics over plain text", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        ExpressiveSwitch(
-                            checked = state.alwaysSync,
-                            onCheckedChange = { onToggleAlwaysSync() }
-                        )
-                    }
-                }
-
-                // Synced Words toggle
-                Surface(
-                    onClick = onToggleWordSync,
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Synced Words", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
-                            Text("Highlights lyrics word by word", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        ExpressiveSwitch(
-                            checked = state.isWordSyncEnabled,
-                            onCheckedChange = { onToggleWordSync() }
-                        )
-                    }
+                    Text(
+                        text = "Every note stays in time",
+                        fontFamily = activePreviewFont,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = previewAlign,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = "When the lyrics match the beat",
+                        fontFamily = activePreviewFont,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        textAlign = previewAlign,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 
-            // Alignment
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Alignment", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+            // Grouped tonal toggles (M3 Expressive segmented container shapes).
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                LyricToggleRow(
+                    title = "Fast seeking",
+                    subtitle = "Tap or hold a lyric line to jump",
+                    checked = state.isSeekEnabled,
+                    onToggle = onToggleSeek,
+                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+                )
+                LyricToggleRow(
+                    title = "Always sync",
+                    subtitle = "Prefer timed lyrics over plain text",
+                    checked = state.alwaysSync,
+                    onToggle = onToggleAlwaysSync,
+                    shape = RoundedCornerShape(6.dp)
+                )
+                LyricToggleRow(
+                    title = "Word-by-word highlight",
+                    subtitle = "Highlight active words as they play",
+                    checked = state.isWordSyncEnabled,
+                    onToggle = onToggleWordSync,
+                    shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
+                )
+            }
+
+            // Alignment selector
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Alignment",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     LyricsLayout.entries.forEach { layout ->
                         val selected = state.layout == layout
-                        val icon = when(layout) {
+                        val icon = when (layout) {
                             LyricsLayout.LEFT -> Icons.AutoMirrored.Rounded.Notes
                             LyricsLayout.CENTER -> Icons.Rounded.FormatAlignCenter
                             LyricsLayout.RIGHT -> Icons.AutoMirrored.Rounded.FormatAlignRight
                         }
-
                         Surface(
                             onClick = { onSetLayout(layout) },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            shape = RoundedCornerShape(if (selected) 20.dp else 14.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f).height(48.dp)
                         ) {
                             Row(
@@ -1580,47 +1562,83 @@ fun LyricCustomizationSheet(
                                 horizontalArrangement = Arrangement.Center,
                                 modifier = Modifier.padding(horizontal = 4.dp)
                             ) {
-                                Icon(icon, null, modifier = Modifier.size(20.dp))
+                                Icon(icon, null, modifier = Modifier.size(19.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(layout.name.lowercase().replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                Text(
+                                    layout.name.lowercase().replaceFirstChar { it.uppercase() },
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // Font
+            // Offline Toolz Fonts picker + button to open Toolz Fonts screen
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Typography", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "Downloaded fonts",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(
+                        onClick = {
+                            onDismiss()
+                            onOpenFonts()
+                        },
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Get more fonts", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    }
                 }
 
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                LazyRow(
+                    state = fontsScrollState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalFadingEdges(fontsScrollState, left = 16.dp, right = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp)
                 ) {
-                    LyricsFont.entries.forEach { font ->
-                        val selected = state.fontFamily == font
-                        val fontFamily = font.toFontFamily()
-
+                    items(offlineFonts, key = { it.first }) { (fontId, fontName) ->
+                        val selected = state.lyricsFontId == fontId
+                        val family = remember(fontId) { resolveFontFamily(fontId) }
                         Surface(
-                            onClick = { onSetFont(font) },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.height(48.dp)
+                            onClick = { onSetFontId(fontId) },
+                            shape = RoundedCornerShape(if (selected) 20.dp else 16.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.heightIn(min = 64.dp).widthIn(min = 96.dp)
                         ) {
-                            Box(modifier = Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
                                 Text(
-                                    font.label,
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontFamily = fontFamily
+                                    text = "Aa",
+                                    fontFamily = family,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = fontName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
