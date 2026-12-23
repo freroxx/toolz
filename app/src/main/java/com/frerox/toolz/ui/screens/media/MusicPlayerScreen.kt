@@ -189,10 +189,16 @@ fun MusicPlayerScreen(
     catalogViewModel: CatalogViewModel = hiltViewModel(),
     initialTab: Int = 0,
     initialUri: String? = null,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenFonts: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val aiState by aiViewModel.uiState.collectAsState()
+    val customFonts by aiViewModel.customFonts.collectAsState()
+    val downloadedFonts by aiViewModel.downloadedFontIds.collectAsState()
+    val resolvedLyricsFontFamily = remember(aiState.lyricsState.lyricsFontId, customFonts, downloadedFonts) {
+        aiViewModel.resolveLyricsFontFamily(aiState.lyricsState.lyricsFontId, customFonts)
+    }
     val catalogState by catalogViewModel.uiState.collectAsState()
     val duration by viewModel.duration.collectAsState()
     val sliderPos by viewModel.sliderPosition.collectAsState()
