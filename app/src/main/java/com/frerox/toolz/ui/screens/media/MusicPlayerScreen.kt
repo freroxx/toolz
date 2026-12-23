@@ -209,21 +209,38 @@ fun MusicPlayerScreen(
         }
     }
 
-    // Download Popup (Moved from CatalogScreen for persistence)
-    if (catalogState.showDownloadPopup && catalogState.activeDownload != null) {
-        val progress = catalogState.downloadingTracks[catalogState.activeDownload!!.id] ?: 0f
-        SpinningDownloadPopup(
-            track = catalogState.activeDownload!!,
-            progress = progress,
-            onCancel = { catalogViewModel.cancelDownload(catalogState.activeDownload!!.id) },
-            onHide = { catalogViewModel.hideDownloadPopup() }
+    val downloadTasks by catalogViewModel.downloadTasks.collectAsState()
+    val downloadCount by catalogViewModel.activeDownloadCount.collectAsState()
+    val avgDownloadProgress by catalogViewModel.aggregateDownloadProgress.collectAsState()
+
+    if (catalogState.showDownloadsSheet) {
+        DownloadsManagerSheet(
+            tasks = downloadTasks,
+            onCancel = { catalogViewModel.cancelDownload(it) },
+            onCancelAll = { catalogViewModel.cancelAllDownloads() },
+            onRetry = { catalogViewModel.retryDownload(it) },
+            onClearFinished = { catalogViewModel.clearFinishedDownloads() },
+            onPlayCompleted = { task ->
+                val uri = task.outputUri ?: return@DownloadsManagerSheet
+                viewModel.playUri(
+                    uri = android.net.Uri.parse(uri),
+                    title = task.track.title,
+                    artist = task.track.artist,
+                    thumbUrl = task.track.thumbnailUrl,
+                    sourceUrl = task.track.sourceUrl
+                )
+                catalogViewModel.hideDownloadsSheet()
+            },
+            onDismiss = { catalogViewModel.hideDownloadsSheet() }
         )
     }
 
-    val downloadCount = catalogState.downloadingTracks.size
-    val avgDownloadProgress = if (downloadCount > 0) {
-        catalogState.downloadingTracks.values.average().toFloat()
-    } else 0f
+    if (catalogState.showDownloadLimitDialog) {
+        DownloadLimitDialog(
+            onOpenDownloads = { catalogViewModel.showDownloadsSheet() },
+            onDismiss = { catalogViewModel.dismissDownloadLimitDialog() }
+        )
+    }
 
     var showPlaylistDialog by remember { mutableStateOf(false) }
     var showFullPlayer by remember { mutableStateOf(false) }
@@ -397,6 +414,7 @@ fun MusicPlayerScreen(
                     } else viewModel.scanMusic()
                 },
                 onSort = { viewModel.setSortOrder(it) },
+                onToggleHideNonMusic = { viewModel.toggleHideNonMusicAudio() },
                 onClearSelection = { viewModel.clearSelection() },
                 onMultiAddPlaylist = { showMultiSelectPlaylistPicker = true },
                 onResetCatalogOnboarding = { catalogViewModel.resetOnboarding() },
@@ -428,10 +446,11 @@ fun MusicPlayerScreen(
                 onNext = { viewModel.skipNext() },
                 onPrevious = { viewModel.skipPrevious() },
                 onOpenFullPlayer = { showFullPlayer = true },
-                onLongClickMiniPlayer = { catalogViewModel.showDownloadPopup() },
+                onLongClickMiniPlayer = { catalogViewModel.showDownloadsSheet() },
                 onExpand = { aiViewModel.toggleExpandedPill() },
                 isOnline = state.isOnline,
-                isResolving = state.isResolvingCatalog || aiState.isResolvingInstrumental
+                isResolving = state.isResolvingCatalog || aiState.isResolvingInstrumental,
+                lyricsFontFamily = resolvedLyricsFontFamily
             )
         },
         containerColor = Color.Transparent
@@ -517,7 +536,6 @@ fun MusicPlayerScreen(
                                 gridState = catalogGridState,
                                 onPlayTrack = { uri, title, artist, thumbUrl, sourceUrl ->
                                     viewModel.playUri(uri, title, artist, thumbUrl, sourceUrl)
-                                    showFullPlayer = true
                                 },
                                 onPlayInKaraoke = { uri, title, artist, thumbUrl, sourceUrl ->
                                     viewModel.playUri(uri, title, artist, thumbUrl, sourceUrl)
@@ -663,15 +681,20 @@ fun MusicPlayerScreen(
                 onSetCustomEqualizerGain = { index: Int, gain: Float -> viewModel.setCustomEqualizerGain(index, gain) },
                 onSetVisualizerSensitivity = { sensitivity: Float -> viewModel.setVisualizerSensitivity(sensitivity) },
                 onSetVisualizerAutoSensitivity = { enabled: Boolean -> viewModel.setVisualizerAutoSensitivity(enabled) },
+                onSetVisualizerStyle = { style: String -> viewModel.setVisualizerStyle(style) },
+                onSetVisualizerSmoothing = { smoothing: String -> viewModel.setVisualizerSmoothing(smoothing) },
+                onResetCustomEqualizer = { viewModel.resetCustomEqualizer() },
                 onMoveQueueItem = { from, to -> viewModel.moveQueueItem(from, to) },
                 onRemoveQueueItem = { index -> viewModel.removeQueueItem(index) },
                 onClearQueue = { viewModel.clearQueue() },
+                onShuffleRemainingQueue = { viewModel.shuffleRemainingQueue() },
                 onToggleVisualizer = { viewModel.toggleShowVisualizer() },
                 onToggleKaraoke = { viewModel.toggleKaraokeMode() },
                 onNextSongConfirmed = { viewModel.skipNext() },
                 onIncrementKaraokeSingCount = { viewModel.incrementKaraokeSingCount(it) },
                 onSetVolume = { viewModel.setVolume(it) },
                 onSetMutedByAi = { viewModel.setMutedByAi(it) },
+                onOpenFonts = onOpenFonts,
                 equalizerPresets = state.equalizerPresets
             )
         }
