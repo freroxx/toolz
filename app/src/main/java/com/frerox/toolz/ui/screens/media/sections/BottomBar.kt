@@ -41,8 +41,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -51,6 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,9 +102,11 @@ fun ScreenBottomBar(
     onLongClickMiniPlayer: () -> Unit,
     onExpand: () -> Unit,
     isOnline: Boolean,
-    isResolving: Boolean = false
+    isResolving: Boolean = false,
+    lyricsFontFamily: FontFamily? = null
 ) {
-    val playbackPosition by playbackPositionFlow.collectAsStateWithLifecycle()
+    // Do NOT collect playbackPositionFlow here — only MiniPlayer needs it, so
+    // PillTabRow never recomposes at 60Hz during synced lyrics playback.
 
     // NOTE: no animateContentSize here on purpose. The outer Column holds both
     // the MiniPlayer (which grows when expanded to show lyrics) and the PillTabRow
@@ -147,7 +152,8 @@ fun ScreenBottomBar(
                 artShape = state.artShape,
                 downloadCount = downloadCount,
                 avgDownloadProgress = avgDownloadProgress,
-                isResolving = isResolving
+                isResolving = isResolving,
+                lyricsFontFamily = lyricsFontFamily
             )
         }
 
@@ -291,7 +297,8 @@ fun MiniPlayer(
     artShape: String = "SQUARE",
     downloadCount: Int = 0,
     avgDownloadProgress: Float = 0f,
-    isResolving: Boolean = false
+    isResolving: Boolean = false,
+    lyricsFontFamily: FontFamily? = null
 ) {
     val progress by progressFlow.collectAsStateWithLifecycle()
     val performanceMode = LocalPerformanceMode.current
@@ -306,6 +313,7 @@ fun MiniPlayer(
     val enjoyMusicText = stringResource(R.string.st_MusicPlayerScreen_etm87)
 
     var offsetX by remember { mutableFloatStateOf(0f) }
+    var skipDirection by remember { mutableIntStateOf(1) }
     // A track switch can arrive while a swipe is settling. Never let that
     // transient offset carry into the newly selected song.
     LaunchedEffect(track.uri) { offsetX = 0f }
@@ -339,19 +347,19 @@ fun MiniPlayer(
         label = "miniCorner"
     )
 
-    // Art rotation (only when expanded + playing)
-    val infiniteTransition = rememberInfiniteTransition(label = "miniArt")
-    // Only keep an infinite animation alive while its value is visible. This
-    // mini player is persistent, so continuously rotating a paused/hidden
-    // thumbnail was needless composition work and cost battery.
-    val artRotation by if (rotationEnabled && isPlaying && !performanceMode) {
-        infiniteTransition.animateFloat(
-            0f, 360f,
-            infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Restart),
-            label = "artRot"
-        )
-    } else {
-        remember { mutableFloatStateOf(0f) }
+    // Persistent art rotation — pauses in place and resumes seamlessly from the same angle.
+    val artRotationAnim = remember { Animatable(0f) }
+    val shouldSpinArt = rotationEnabled && isPlaying && !performanceMode
+    LaunchedEffect(shouldSpinArt) {
+        if (!shouldSpinArt) return@LaunchedEffect
+        while (true) {
+            val start = artRotationAnim.value % 360f
+            if (start != artRotationAnim.value) artRotationAnim.snapTo(start)
+            val remaining = 360f - start
+            val durationMs = (14_000f * (remaining / 360f)).toInt().coerceAtLeast(1)
+            artRotationAnim.animateTo(start + remaining, tween(durationMs, easing = LinearEasing))
+            artRotationAnim.snapTo(0f)
+        }
     }
 
     // ── Crash-safe lyric resolution ───────────────────────────────────────────
@@ -379,9 +387,9 @@ fun MiniPlayer(
         label = "miniElev"
     )
 
-    // Font mapping for lyrics
-    val fontFamily = remember(lyricsState?.fontFamily) {
-        lyricsState?.fontFamily?.toFontFamily() ?: androidx.compose.ui.text.font.FontFamily.SansSerif
+    // Font mapping for lyrics (Toolz Fonts resolved upstream, graceful fallback)
+    val fontFamily = remember(lyricsFontFamily, lyricsState?.fontFamily) {
+        lyricsFontFamily ?: lyricsState?.fontFamily?.toFontFamily() ?: FontFamily.SansSerif
     }
 
     // NOTE: this outer wrapper used to be a Surface(color = Color.Transparent).
@@ -419,8 +427,13 @@ fun MiniPlayer(
             .pointerInput(track.uri) {
                 detectHorizontalDragGestures(
                     onDragEnd = {
-                        if (offsetX > 150) onPrevious()
-                        else if (offsetX < -150) onNext()
+                        if (offsetX > 150) {
+                            skipDirection = -1
+                            onPrevious()
+                        } else if (offsetX < -150) {
+                            skipDirection = 1
+                            onNext()
+                        }
                         offsetX = 0f
                     },
                     onDragCancel = { offsetX = 0f },
@@ -488,19 +501,26 @@ fun MiniPlayer(
                         onLongClick = onLongClick
                     )
             ) {
-                // ── Background progress wash — clipped to parent ───────────
+                // Zero-relayout background progress wash drawn directly in the draw phase.
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .fillMaxWidth(animatedProgress)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    dynamicColors.primary.copy(alpha = if (isExpanded) 0.12f else 0.15f),
-                                    dynamicColors.primary.copy(alpha = 0.02f)
+                        .drawBehind {
+                            val w = size.width * animatedProgress.coerceIn(0f, 1f)
+                            if (w > 0f) {
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(
+                                            dynamicColors.primary.copy(alpha = if (isExpanded) 0.12f else 0.16f),
+                                            dynamicColors.primary.copy(alpha = 0.02f)
+                                        ),
+                                        startX = 0f,
+                                        endX = w
+                                    ),
+                                    size = Size(w, size.height)
                                 )
-                            )
-                        )
+                            }
+                        }
                 )
 
                 Column {
@@ -561,7 +581,7 @@ fun MiniPlayer(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    rotationZ = if (rotationEnabled && isPlaying && !performanceMode) artRotation else 0f
+                                    rotationZ = if (rotationEnabled && !performanceMode) artRotationAnim.value else 0f
                                 }
                         ) {
                             AnimatedContent(
@@ -570,15 +590,20 @@ fun MiniPlayer(
                                     if (performanceMode) {
                                         EnterTransition.None togetherWith ExitTransition.None
                                     } else {
-                                        fadeIn(tween(400)) + scaleIn(initialScale = 0.85f) togetherWith
-                                                fadeOut(tween(400)) + scaleOut(targetScale = 0.85f)
+                                        val dir = skipDirection
+                                        (fadeIn(tween(280, easing = FastOutSlowInEasing)) +
+                                            slideInHorizontally(spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)) { (it / 3) * dir } +
+                                            scaleIn(initialScale = 0.88f, animationSpec = spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow))) togetherWith
+                                            (fadeOut(tween(180)) +
+                                                slideOutHorizontally(tween(180)) { -(it / 4) * dir } +
+                                                scaleOut(targetScale = 0.88f, animationSpec = tween(180)))
                                     }
                                 },
                                 label = "artTransition"
                             ) { pair ->
                                 AlbumArtImage(
                                     url = pair.second,
-                                    seed = track.uri,
+                                    seed = pair.first,
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop,
                                     iconSize = 24.dp
@@ -614,12 +639,21 @@ fun MiniPlayer(
                                     trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                                     strokeCap = StrokeCap.Round
                                 )
-                                Icon(
-                                    imageVector = Icons.Rounded.CloudDownload,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
+                                if (downloadCount > 1) {
+                                    Text(
+                                        text = "$downloadCount",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CloudDownload,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
                     }
@@ -633,34 +667,35 @@ fun MiniPlayer(
                             .padding(end = 8.dp)
                     ) {
                         AnimatedContent(
-                            // Key on semantic display identity (uri + title + artist), NOT the
-                            // whole MusicTrack instance: the 45s library auto-refresh re-emits
-                            // fresh MusicTrack objects with identical fields, which used to
-                            // replay this swap animation every refresh. Identical content must
-                            // not animate — only a real track change does.
-                            targetState = "${track.uri}|${track.title}|${track.artist}",
+                            targetState = Triple(
+                                track.uri,
+                                track.title,
+                                track.artist?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Unknown artist"
+                            ),
                             transitionSpec = {
                                 if (performanceMode) {
                                     EnterTransition.None togetherWith ExitTransition.None
                                 } else {
-                                    (slideInVertically(animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)) { it / 3 } + fadeIn(tween(400))) togetherWith
-                                            (slideOutVertically(animationSpec = spring(stiffness = Spring.StiffnessMedium)) { -it / 3 } + fadeOut(tween(300)))
+                                    val dir = skipDirection
+                                    (slideInHorizontally(spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)) { (it / 4) * dir } +
+                                        fadeIn(tween(260, easing = FastOutSlowInEasing))) togetherWith
+                                        (slideOutHorizontally(tween(170)) { -(it / 5) * dir } +
+                                            fadeOut(tween(150)))
                                 }.using(SizeTransform(clip = false))
                             },
                             label = "trackInfoTransition"
-                        ) { _ ->
+                        ) { (_, displayTitle, displayArtist) ->
                             Column {
                                 Text(
-                                    text = track.title,
+                                    text = displayTitle,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                val artistText = track.artist?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Unknown artist"
                                 Text(
-                                    text = artistText,
+                                    text = displayArtist,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
