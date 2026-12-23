@@ -4460,10 +4460,10 @@
     <string name="st_LyricsArchitectureSheet_ldc_badge">OFFLINE</string>
     <string name="st_LyricsArchitectureSheet_ldc_summary">Saved lyrics from your local database.</string>
     <string name="st_LyricsArchitectureSheet_ldc_details">Checks Room database for previously cached synchronized (.lrc) or plain lyrics.</string>
-    <string name="st_LyricsArchitectureSheet_eam_title">Embedded Tags</string>
+    <string name="st_LyricsArchitectureSheet_eam_title">Embedded Metadata</string>
     <string name="st_LyricsArchitectureSheet_eam_badge">LOCAL</string>
-    <string name="st_LyricsArchitectureSheet_eam_summary">Tags embedded inside audio files.</string>
-    <string name="st_LyricsArchitectureSheet_eam_details">Extracts ID3 USLT/SYLT tags and MP4 metadata directly from media container headers.</string>
+    <string name="st_LyricsArchitectureSheet_eam_summary">Lyrics stored inside audio file tags.</string>
+    <string name="st_LyricsArchitectureSheet_eam_details">Reads Android MediaMetadataRetriever.METADATA_KEY_LYRICS (API 31+) directly from local media files.</string>
     <string name="st_LyricsArchitectureSheet_sss_title">Sidecar Files</string>
     <string name="st_LyricsArchitectureSheet_sss_badge">LOCAL</string>
     <string name="st_LyricsArchitectureSheet_sss_summary">Companion files in the track folder.</string>
@@ -4471,7 +4471,7 @@
     <string name="st_LyricsArchitectureSheet_lse_title">LRCLIB Synced API</string>
     <string name="st_LyricsArchitectureSheet_lse_badge">ONLINE</string>
     <string name="st_LyricsArchitectureSheet_lse_summary">Open synchronized lyrics service.</string>
-    <string name="st_LyricsArchitectureSheet_lse_details">Queries LRCLIB with duration matching, artist/title search, and query fallback stages.</string>
+    <string name="st_LyricsArchitectureSheet_lse_details">Queries LRCLIB with normalized artist/title and duration matching, scoring candidates so wrong-artist synced tracks never beat an accurate match.</string>
     <string name="st_LyricsArchitectureSheet_cce_title">Stream Captions</string>
     <string name="st_LyricsArchitectureSheet_cce_badge">ONLINE</string>
     <string name="st_LyricsArchitectureSheet_cce_summary">Timed captions from online streams.</string>
@@ -4486,7 +4486,7 @@
     <string name="st_LyricsArchitectureSheet_all_count">All (%d)</string>
     <string name="st_LyricsArchitectureSheet_local_count">Local (%d)</string>
     <string name="st_LyricsArchitectureSheet_online_count">Online (%d)</string>
-    <string name="st_LyricsArchitectureSheet_got_it">GOT IT</string>
+    <string name="st_LyricsArchitectureSheet_got_it">Got it</string>
 
     <!-- Compass Directions -->
     <string name="st_CompassScreen_dir_north">North</string>

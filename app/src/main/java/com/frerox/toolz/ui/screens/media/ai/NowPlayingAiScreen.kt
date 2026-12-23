@@ -284,7 +284,7 @@ fun AiHeader(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Rounded.AutoAwesome,
+                            Icons.Rounded.GraphicEq,
                             null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(20.dp)
@@ -294,7 +294,7 @@ fun AiHeader(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        "Now playing AI",
+                        "Music Overview",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -334,17 +334,6 @@ fun AiHeader(
                         contentDescription = "Lyrics information",
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                if (uiState.isAiEnabled && (uiState.lyricsState.syncedLyrics.isNotEmpty() || uiState.instrumentalMatch != null)) {
-                    KaraokeMicIcon(
-                        isActive = uiState.isSingConfidentlyActive || uiState.isKaraokeRecording,
-                        onClick = onToggleKaraoke,
-                        size = 36.dp,
-                        iconSize = 18.dp,
-                        isLoading = uiState.isResolvingInstrumental || uiState.isReconnecting,
-                        micRms = uiState.micRms
                     )
                 }
 

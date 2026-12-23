@@ -458,7 +458,7 @@ class NowPlayingAiViewModel @Inject constructor(
                 lyricsState  = it.lyricsState.copy(
                     lyrics        = track.aiLyrics ?: "",
                     syncedLyrics  = parseLrc(track.aiLyrics ?: ""),
-                    isSynced      = track.aiLyrics?.contains("[0") == true
+                    isSynced      = LyricsEngine.isSyncedLrc(track.aiLyrics)
                 ),
                 moreInfoState = AiMoreInfoState(
                     artistVitals = track.aiArtistVitals ?: "",
@@ -631,7 +631,7 @@ class NowPlayingAiViewModel @Inject constructor(
     private fun loadDataForTab(tab: AiTab, forceRefresh: Boolean) {
         when (tab) {
             is AiTab.Lyrics    ->
-                if (forceRefresh || _uiState.value.lyricsState.lyrics.isEmpty()) fetchLyrics()
+                if (forceRefresh || _uiState.value.lyricsState.lyrics.isEmpty()) fetchLyrics(bypassDbCache = forceRefresh)
             is AiTab.MoreInfo  ->
                 if (forceRefresh || _uiState.value.moreInfoState.artistVitals.isEmpty()) fetchAiMoreInfo()
             is AiTab.MusicTaste ->
@@ -645,7 +645,7 @@ class NowPlayingAiViewModel @Inject constructor(
     // Lyrics fetch
     // ─────────────────────────────────────────────────────────────────────────
 
-    private fun fetchLyrics() {
+    private fun fetchLyrics(bypassDbCache: Boolean = false) {
         if (musicSandboxed) {
             Log.w(TAG, "fetchLyrics suppressed — music sandbox")
             return
@@ -669,61 +669,38 @@ class NowPlayingAiViewModel @Inject constructor(
                 var lyricsContent: String? = null
                 var isSynced              = false
 
-                // 1. Check cached database lyrics first
-                if (!track?.aiLyrics.isNullOrBlank()) {
+                // 1. Check cached database lyrics first (skipped on explicit manual refresh).
+                if (!bypassDbCache && !track?.aiLyrics.isNullOrBlank()) {
                     lyricsContent = track?.aiLyrics
-                    isSynced = lyricsContent?.contains("[0") == true || lyricsContent?.contains("[1") == true
+                    isSynced = LyricsEngine.isSyncedLrc(lyricsContent)
                     Log.d(TAG, "Loaded cached lyrics from DB for: ${song.title}")
                 }
 
-                // 2. Check embedded audio metadata lyrics
+                // 2. Check embedded audio metadata lyrics (API 31+ METADATA_KEY_LYRICS).
                 if (lyricsContent == null) {
                     val embedded = LyricsExtractor.extractEmbeddedLyrics(context, uri, track?.path)
-                    if (embedded != null) {
+                    if (!embedded.isNullOrBlank()) {
                         lyricsContent = embedded
-                        isSynced = embedded.contains("[0") || embedded.contains("[1")
+                        isSynced = LyricsEngine.isSyncedLrc(embedded)
                         Log.d(TAG, "Extracted embedded metadata lyrics for: ${song.title}")
                     }
                 }
 
-                // 3. Check local sidecar files (.lrc, .txt)
+                // 3. Check local sidecar files (.lrc, .txt, .srt, .vtt).
                 if (lyricsContent == null && track?.path != null) {
                     val sidecar = LyricsExtractor.findLocalSidecarLyrics(track.path)
                     if (sidecar != null) {
                         lyricsContent = sidecar.first
-                        isSynced = sidecar.second
+                        isSynced = sidecar.second || LyricsEngine.isSyncedLrc(sidecar.first)
                         Log.d(TAG, "Loaded local sidecar lyrics for: ${song.title}")
                     }
                 }
 
-                // 4. Online fetching with LRCLIB multi-stage fallback strategy
+                // 4. Online fetching with LRCLIB multi-stage confidence-scored matching.
                 if (!offline && lyricsContent == null) {
-                    var effectiveArtist = artist.takeUnless { it.equals("Unknown Artist", true) || it.equals("Unknown", true) } ?: ""
-                    var cleanTitle = song.title
-                        .replace(Regex("(?i)\\.(mp3|m4a|flac|wav|aac|ogg|opus|wma)$"), "")
-                        .replace(Regex("^\\d{1,3}[\\s._-]+"), "")
-                        .replace('_', ' ')
-                        .trim()
-
-                    if (effectiveArtist.isBlank()) {
-                        val dashRegex = Regex("\\s+[-–—]\\s+")
-                        if (cleanTitle.contains(dashRegex)) {
-                            val parts = cleanTitle.split(dashRegex, 2)
-                            if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-                                effectiveArtist = parts[0].trim()
-                                cleanTitle = parts[1].trim()
-                            }
-                        }
-                    }
-
-                    cleanTitle = cleanTitle
-                        .replace(Regex("(?i)\\([^)]*\\)"), "")
-                        .replace(Regex("(?i)\\[[^\\]]*\\]"), "")
-                        .replace(Regex("(?i)-?\\s*(Official|Lyric|Lyrics|Music|Audio|HD|4K|Video)\\s*(Video)?.*"), "")
-                        .replace(Regex("(?i)(feat|ft|featuring)\\..*"), "")
-                        .replace(Regex("(?i)remastered.*"), "")
-                        .replace(Regex("(?i)single.*"), "")
-                        .trim()
+                    val normalized = LyricsEngine.normalizeQuery(song.title, artist)
+                    val cleanTitle = normalized.title
+                    val effectiveArtist = normalized.artist
 
                     runCatching {
                         val exactJob = async {
@@ -777,51 +754,72 @@ class NowPlayingAiViewModel @Inject constructor(
                             }.getOrNull() ?: emptyList()
                         }
 
-                        val exactResp = exactJob.await()
-                        val relaxedResp = relaxedJob.await()
-                        val searchResps = searchJob.await()
-                        val queryResps = queryJob.await()
-                        val titleOnlyResps = titleOnlyJob.await()
+                        val candidates = listOfNotNull(exactJob.await(), relaxedJob.await()) +
+                            searchJob.await() + queryJob.await() + titleOnlyJob.await()
 
-                        val candidates = listOfNotNull(exactResp, relaxedResp) + searchResps + queryResps + titleOnlyResps
-                        val syncedMatch = candidates.firstOrNull { !it.syncedLyrics.isNullOrBlank() }
-                        val plainMatch = candidates.firstOrNull { !it.plainLyrics.isNullOrBlank() }
+                        val best = candidates
+                            .map { cand ->
+                                val score = LyricsEngine.scoreCandidate(
+                                    candidateTitle = cand.trackName,
+                                    candidateArtist = cand.artistName,
+                                    candidateDurationSec = cand.duration,
+                                    hasSynced = !cand.syncedLyrics.isNullOrBlank(),
+                                    hasPlain = !cand.plainLyrics.isNullOrBlank(),
+                                    targetTitle = cleanTitle,
+                                    targetArtist = effectiveArtist,
+                                    targetDurationMs = song.durationInMillis
+                                )
+                                cand to score
+                            }
+                            .filter { (_, score) -> score >= 25.0 }
+                            .maxByOrNull { (_, score) -> score }
+                            ?.first
 
-                        if (syncedMatch != null) {
-                            lyricsContent = syncedMatch.syncedLyrics
-                            isSynced = true
-                        } else if (plainMatch != null) {
-                            lyricsContent = plainMatch.plainLyrics
-                            isSynced = false
+                        if (best != null) {
+                            if (!best.syncedLyrics.isNullOrBlank()) {
+                                lyricsContent = best.syncedLyrics
+                                isSynced = true
+                            } else if (!best.plainLyrics.isNullOrBlank()) {
+                                lyricsContent = best.plainLyrics
+                                isSynced = false
+                            }
                         }
                     }
 
-                    // 5. Catalog captions fallback for online streaming tracks
+                    // 5. Catalog captions fallback for online streaming tracks.
                     if (lyricsContent == null && sourceUrl != null) {
                         runCatching {
-                            lyricsContent = catalogRepository.fetchCaptions(sourceUrl)
-                            isSynced = lyricsContent?.contains("[0") == true || lyricsContent?.contains("[1") == true
+                            val caps = catalogRepository.fetchCaptions(sourceUrl)
+                            if (!caps.isNullOrBlank()) {
+                                lyricsContent = caps
+                                isSynced = LyricsEngine.isSyncedLrc(caps)
+                            }
                         }
                     }
 
-                    // 6. Secondary public lyrics API fallback (Lyrist / lyrics.ovh)
+                    // 6. Secondary public lyrics API fallback (Lyrist / lyrics.ovh).
                     if (lyricsContent == null && cleanTitle.isNotBlank()) {
                         runCatching {
                             val queryStr = if (effectiveArtist.isNotBlank()) "$cleanTitle $effectiveArtist" else cleanTitle
                             val encodedQuery = java.net.URLEncoder.encode(queryStr, "UTF-8")
                             val lyristUrl = "https://lyrist.vericatch.com/api/$encodedQuery"
-                            val conn = java.net.URL(lyristUrl).openConnection() as java.net.HttpURLConnection
-                            conn.connectTimeout = 4000
-                            conn.readTimeout = 4000
-                            if (conn.responseCode == 200) {
-                                val jsonStr = conn.inputStream.bufferedReader().readText()
-                                val json = org.json.JSONObject(jsonStr)
-                                val lyrics = json.optString("lyrics")
-                                if (lyrics.isNotBlank() && lyrics != "null") {
-                                    lyricsContent = lyrics.trim()
-                                    isSynced = lyricsContent?.contains("[0") == true || lyricsContent?.contains("[1") == true
-                                    Log.d(TAG, "Fetched secondary fallback lyrics from Lyrist for $cleanTitle")
+                            val conn = (java.net.URL(lyristUrl).openConnection() as java.net.HttpURLConnection).apply {
+                                connectTimeout = 5000
+                                readTimeout = 5000
+                                setRequestProperty("User-Agent", "Toolz/1.0 (Android)")
+                            }
+                            try {
+                                if (conn.responseCode == 200) {
+                                    val jsonStr = conn.inputStream.bufferedReader().use { it.readText() }
+                                    val lyrics = org.json.JSONObject(jsonStr).optString("lyrics")
+                                    if (lyrics.isNotBlank() && lyrics != "null") {
+                                        lyricsContent = lyrics.trim()
+                                        isSynced = LyricsEngine.isSyncedLrc(lyricsContent)
+                                        Log.d(TAG, "Fetched secondary fallback lyrics from Lyrist for $cleanTitle")
+                                    }
                                 }
+                            } finally {
+                                conn.disconnect()
                             }
                         }
                     }
@@ -831,17 +829,23 @@ class NowPlayingAiViewModel @Inject constructor(
                             val encodedArtist = java.net.URLEncoder.encode(effectiveArtist, "UTF-8")
                             val encodedTitle  = java.net.URLEncoder.encode(cleanTitle, "UTF-8")
                             val ovhUrl = "https://api.lyrics.ovh/v1/$encodedArtist/$encodedTitle"
-                            val conn = java.net.URL(ovhUrl).openConnection() as java.net.HttpURLConnection
-                            conn.connectTimeout = 4000
-                            conn.readTimeout = 4000
-                            if (conn.responseCode == 200) {
-                                val jsonStr = conn.inputStream.bufferedReader().readText()
-                                val rawLyrics = org.json.JSONObject(jsonStr).optString("lyrics")
-                                if (rawLyrics.isNotBlank() && rawLyrics != "null") {
-                                    lyricsContent = rawLyrics.trim()
-                                    isSynced = false
-                                    Log.d(TAG, "Fetched secondary fallback lyrics from lyrics.ovh for $cleanTitle")
+                            val conn = (java.net.URL(ovhUrl).openConnection() as java.net.HttpURLConnection).apply {
+                                connectTimeout = 5000
+                                readTimeout = 5000
+                                setRequestProperty("User-Agent", "Toolz/1.0 (Android)")
+                            }
+                            try {
+                                if (conn.responseCode == 200) {
+                                    val jsonStr = conn.inputStream.bufferedReader().use { it.readText() }
+                                    val rawLyrics = org.json.JSONObject(jsonStr).optString("lyrics")
+                                    if (rawLyrics.isNotBlank() && rawLyrics != "null") {
+                                        lyricsContent = rawLyrics.trim()
+                                        isSynced = false
+                                        Log.d(TAG, "Fetched secondary fallback lyrics from lyrics.ovh for $cleanTitle")
+                                    }
                                 }
+                            } finally {
+                                conn.disconnect()
                             }
                         }
                     }
@@ -858,7 +862,7 @@ class NowPlayingAiViewModel @Inject constructor(
                             lyrics       = lyricsContent,
                             isLoading    = false,
                             syncedLyrics = synced,
-                            isSynced     = isSynced
+                            isSynced     = isSynced || synced.isNotEmpty()
                         ))
                     }
                     rebuildPhoneticCache(synced)
@@ -925,63 +929,7 @@ class NowPlayingAiViewModel @Inject constructor(
     // LRC parser
     // ─────────────────────────────────────────────────────────────────────────
 
-    private fun parseLrc(lrc: String): List<LyricsLine> {
-        val lines     = mutableListOf<LyricsLine>()
-        val lineRegex = Regex("\\[(\\d{2}):(\\d{2})[.:|](\\d{2,3})\\](.*)")
-        val wordRegex = Regex("<(\\d{2}):(\\d{2})[.:|](\\d{2,3})>([^<]*)")
-
-        val rawLines = lrc.lines()
-        rawLines.forEachIndexed { lineIdx, raw ->
-            val match = lineRegex.find(raw) ?: return@forEachIndexed
-
-            fun parseMsGroup(min: String, sec: String, ms: String): Long {
-                val msVal = ms.toLong().let {
-                    when (ms.length) { 2 -> it * 10L; 1 -> it * 100L; else -> it }
-                }
-                return min.toLong() * 60_000L + sec.toLong() * 1_000L + msVal
-            }
-
-            val startTime = parseMsGroup(
-                match.groupValues[1], match.groupValues[2], match.groupValues[3]
-            )
-            val remainder = match.groupValues[4]
-            val words     = mutableListOf<LyricsWord>()
-            val wordMs    = wordRegex.findAll(remainder).toList()
-
-            if (wordMs.isNotEmpty()) {
-                wordMs.forEachIndexed { wIdx, wm ->
-                    val wStart = parseMsGroup(wm.groupValues[1], wm.groupValues[2], wm.groupValues[3])
-                    val text   = wm.groupValues[4].trim()
-                    val dur    = if (wIdx < wordMs.size - 1) {
-                        val nm = wordMs[wIdx + 1]
-                        parseMsGroup(nm.groupValues[1], nm.groupValues[2], nm.groupValues[3]) - wStart
-                    } else 800L
-                    words.add(LyricsWord(text, wStart, dur))
-                }
-                lines.add(LyricsLine(startTime, remainder.replace(wordRegex, "$4").trim(), words))
-            } else {
-                val content  = remainder.trim()
-                val wordList = content.split(Regex("\\s+")).filter { it.isNotBlank() }
-                if (wordList.isNotEmpty()) {
-                    var nextLineStart: Long? = null
-                    for (i in lineIdx + 1 until rawLines.size) {
-                        val nm = lineRegex.find(rawLines[i]) ?: continue
-                        nextLineStart = parseMsGroup(nm.groupValues[1], nm.groupValues[2], nm.groupValues[3])
-                        break
-                    }
-                    val lineDur  = if (nextLineStart != null)
-                        (nextLineStart - startTime).coerceIn(1_000L, 8_000L)
-                    else 5_000L
-                    val wordDur  = lineDur / wordList.size
-                    wordList.forEachIndexed { i, w ->
-                        words.add(LyricsWord(w, startTime + i * wordDur, wordDur, KaraokeWordStatus.PENDING))
-                    }
-                }
-                lines.add(LyricsLine(startTime, content, words))
-            }
-        }
-        return lines.sortedBy { it.timeMs }
-    }
+    private fun parseLrc(lrc: String): List<LyricsLine> = LyricsEngine.parseLrc(lrc)
 
     // ─────────────────────────────────────────────────────────────────────────
     // AI – More Info & Recommendations
