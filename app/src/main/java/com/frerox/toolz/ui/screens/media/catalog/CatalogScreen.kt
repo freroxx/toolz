@@ -179,6 +179,8 @@ import androidx.compose.ui.unit.round
 import androidx.compose.ui.res.stringResource
 import com.frerox.toolz.R
 import com.frerox.toolz.data.catalog.CatalogTrack
+import com.frerox.toolz.data.catalog.DownloadQualitySpec
+import com.frerox.toolz.data.catalog.OfflineCatalogMatcher
 import com.frerox.toolz.data.catalog.normalizeYoutubeUrl
 import com.frerox.toolz.data.music.MusicRepository
 import com.frerox.toolz.data.music.MusicTrack
@@ -224,6 +226,7 @@ fun CatalogContent(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     val playlists by musicRepository.allPlaylists.collectAsState(initial = emptyList())
+    val offlineMatcher = remember(localTracks) { OfflineCatalogMatcher(localTracks) }
     val downloadedSourceUrls = remember(localTracks) {
         localTracks
             .filter { it.sourceUrl != null && (it.path != null || it.album == "Toolz Downloads") }
@@ -259,6 +262,7 @@ fun CatalogContent(
     var shockwaveOffset by remember { mutableStateOf(Offset.Zero) }
     var shockwaveKey by remember { mutableStateOf(0) }
     var showShockwave by remember { mutableStateOf(false) }
+    var focusStartMs by remember { mutableStateOf(0L) }
     val isReturning = remember { mutableStateOf(false) }
     var rootCoordinates by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
 
@@ -277,11 +281,12 @@ fun CatalogContent(
 
     fun resetFocus() {
         if (focusedTrack == null || isReturning.value) return
+        val elapsed = System.currentTimeMillis() - focusStartMs
+        val minHoldMs = if (performanceMode) 0L else (540L - elapsed).coerceAtLeast(0L)
         isReturning.value = true
         scope.launch {
-            // Matches the longer of the exit fade/scale runs, then clears the
-            // overlay so it stops intercepting taps behind it.
-            delay(360)
+            if (minHoldMs > 0L) delay(minHoldMs)
+            delay(320)
             focusedTrack = null
             isReturning.value = false
         }
@@ -308,6 +313,7 @@ fun CatalogContent(
             focusedTrackRadius = radius
             shockwaveOffset = positionInRoot
             shockwaveKey++
+            focusStartMs = System.currentTimeMillis()
             showShockwave = !performanceMode
             isReturning.value = false
             vibrationManager?.vibrateClick()
@@ -342,7 +348,7 @@ fun CatalogContent(
     trackForAction?.let { track ->
         CatalogTrackActionsSheet(
             track = track,
-            isDownloaded = downloadedSourceUrls.contains(track.sourceUrl.normalizeYoutubeUrl()),
+            isDownloaded = offlineMatcher.isDownloadedExact(track),
             onDismiss = { trackForAction = null },
             onPlayNow = {
                 catalogViewModel.resolveAndPlay(track) { uri, title, artist, thumbUrl, sourceUrl ->
@@ -465,7 +471,7 @@ fun CatalogContent(
                         // transparent the way DECAL did, which looked like a
                         // vignette leak on bright artwork.
                         if (progress > 0.001f) {
-                            val radiusPx = progress * 15.dp.toPx()
+                            val radiusPx = progress * 22.dp.toPx()
                             renderEffect = android.graphics.RenderEffect
                                 .createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
                                 .asComposeRenderEffect()
@@ -809,7 +815,7 @@ private fun FocusedTrackOverlay(
     isReturning: Boolean,
     onDismiss: () -> Unit,
 ) {
-    val overlayScaleTarget = if (layoutMode == LayoutMode.LIST) 1.018f else 1.03f
+    val overlayScaleTarget = if (layoutMode == LayoutMode.LIST) 1.045f else 1.075f
 
     // Entry starts a touch smaller and a little transparent so the card visibly
     // settles into focus instead of popping on at its final size.
@@ -878,7 +884,7 @@ private fun FocusedTrackOverlay(
                         val smear = settle.value
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             if (smear > 0.02f) {
-                                val radiusPx = smear * 7.dp.toPx()
+                                val radiusPx = smear * 10.dp.toPx()
                                 renderEffect = android.graphics.RenderEffect
                                     .createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
                                     .asComposeRenderEffect()
@@ -1983,12 +1989,14 @@ fun DownloadOptionsBottomSheet(
 
             Text(stringResource(R.string.st_CatalogScreen_q23), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(12.dp))
+            val qualitySpecs = DownloadQualitySpec.forFormat(currentFormat)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("HIGH", "MEDIUM", "LOW").forEach { quality ->
+                qualitySpecs.forEach { spec ->
+                    val selected = currentQuality == spec.key
                     Surface(
-                        onClick = { onQualitySelected(quality) },
+                        onClick = { onQualitySelected(spec.key) },
                         shape = RoundedCornerShape(18.dp),
-                        color = if (currentQuality == quality) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f)
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                     ) {
                         Row(
                             modifier = Modifier
@@ -1996,16 +2004,23 @@ fun DownloadOptionsBottomSheet(
                                 .padding(horizontal = 14.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(selected = currentQuality == quality, onClick = null)
+                            RadioButton(selected = selected, onClick = null)
                             Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(quality, fontWeight = FontWeight.Bold)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("${spec.label} · ${spec.bitrateLabel}", fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        spec.approxMbPerMin,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                                 Text(
-                                    when (quality) {
-                                        "HIGH" -> stringResource(R.string.st_CatalogScreen_lfbd24)
-                                        "MEDIUM" -> stringResource(R.string.st_CatalogScreen_bqas25)
-                                        else -> stringResource(R.string.st_CatalogScreen_sfld26)
-                                    },
+                                    spec.description,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -2013,6 +2028,14 @@ fun DownloadOptionsBottomSheet(
                         }
                     }
                 }
+            }
+            if (currentFormat.equals("OPUS", ignoreCase = true)) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Note: Cover art embeds most reliably in M4A and MP3.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             Spacer(Modifier.height(28.dp))

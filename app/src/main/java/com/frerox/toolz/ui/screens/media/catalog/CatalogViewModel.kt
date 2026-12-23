@@ -27,9 +27,14 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.frerox.toolz.data.catalog.CatalogRecommendationEngine
 import com.frerox.toolz.data.catalog.CatalogRepository
 import com.frerox.toolz.data.catalog.CatalogSearchEntry
 import com.frerox.toolz.data.catalog.CatalogTrack
+import com.frerox.toolz.data.catalog.EnqueueDownloadResult
+import com.frerox.toolz.data.catalog.MusicDownloadManager
+import com.frerox.toolz.data.catalog.MusicDownloadTask
+import com.frerox.toolz.data.catalog.OfflineCatalogMatcher
 import com.frerox.toolz.data.catalog.normalizeYoutubeUrl
 import com.frerox.toolz.data.developer.DevToolId
 import com.frerox.toolz.data.developer.FakeMusicSandbox
@@ -92,6 +97,8 @@ data class CatalogUiState(
     val downloadingTracks: Map<String, Float> = emptyMap(),
     val activeDownload: CatalogTrack? = null,
     val showDownloadPopup: Boolean = false,
+    val showDownloadsSheet: Boolean = false,
+    val showDownloadLimitDialog: Boolean = false,
     val downloadError: String? = null,
     val selectedGenre: String? = null,
     val recommendationTitle: String = "Just for you",
@@ -106,9 +113,14 @@ class CatalogViewModel @Inject constructor(
     private val appDatabase: com.frerox.toolz.data.AppDatabase,
     val musicRepository: MusicRepository,
     private val settingsRepository: SettingsRepository,
+    val downloadManager: MusicDownloadManager,
     private val gate: SpoofGate,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
+
+    val downloadTasks: StateFlow<List<MusicDownloadTask>> = downloadManager.tasks
+    val activeDownloadCount: StateFlow<Int> = downloadManager.activeCount
+    val aggregateDownloadProgress: StateFlow<Float> = downloadManager.aggregateProgress
 
     // DEV-SPOOF: while MUSIC is sandboxed the catalog serves RAM fixtures only —
     // no NewPipe network, no search-history Room writes, no downloads.
@@ -218,81 +230,18 @@ class CatalogViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = false, error = "Extraction engine encountered an error. Please restart the tab.") }
         }
 
-        WorkManager.getInstance(context).getWorkInfosByTagFlow(MusicDownloadWorker.TAG_MUSIC_DOWNLOAD)
-            .onEach { workInfos ->
-                if (musicSandboxed) return@onEach
-                val taggedInfos = workInfos.mapNotNull { info ->
-                    val trackId = info.tags
-                        .firstOrNull { it.startsWith(MusicDownloadWorker.TAG_DOWNLOAD_PREFIX) }
-                        ?.removePrefix(MusicDownloadWorker.TAG_DOWNLOAD_PREFIX)
-                        ?.takeIf { it.isNotBlank() }
-                    trackId?.let { it to info }
-                }
-
-                val effectiveInfos = taggedInfos
-                    .groupBy(keySelector = { it.first }, valueTransform = { it.second })
-                    .map { (trackId, infos) ->
-                        val info = infos.firstOrNull { !it.state.isFinished }
-                            ?: infos.firstOrNull { it.state == WorkInfo.State.FAILED }
-                            ?: infos.firstOrNull { it.state == WorkInfo.State.SUCCEEDED }
-                            ?: infos.first()
-                        trackId to info
-                    }
-
+        // Mirror MusicDownloadManager's task map into downloadingTracks for Catalog card badges.
+        viewModelScope.launch {
+            downloadManager.tasks.collect { tasks ->
+                if (musicSandboxed) return@collect
+                val activeMap = tasks
+                    .filter { it.stage.isActive }
+                    .associate { it.track.id to it.progress.coerceIn(0.02f, 0.99f) }
                 _uiState.update { current ->
-                    var downloads = current.downloadingTracks
-                    var activeDownload = current.activeDownload
-                    var showDownloadPopup = current.showDownloadPopup
-                    var downloadError: String? = null
-
-                    effectiveInfos.forEach { (trackId, info) ->
-                        when (info.state) {
-                            WorkInfo.State.ENQUEUED,
-                            WorkInfo.State.RUNNING,
-                            WorkInfo.State.BLOCKED -> {
-                                val previous = downloads[trackId] ?: 0.02f
-                                val next = info.progress
-                                    .getFloat(MusicDownloadWorker.KEY_PROGRESS, previous)
-                                    .coerceIn(0.02f, 0.99f)
-                                downloads = downloads + (trackId to maxOf(previous, next))
-                            }
-                            WorkInfo.State.SUCCEEDED -> {
-                                downloads = (downloads + (trackId to 1f))
-                                if (activeDownload?.id == trackId) {
-                                    activeDownload = null
-                                    showDownloadPopup = false
-                                    viewModelScope.launch { settingsRepository.setActiveDownloadJson(null) }
-                                }
-                            }
-                            WorkInfo.State.FAILED -> {
-                                downloads = downloads - trackId
-                                if (activeDownload?.id == trackId) {
-                                    activeDownload = null
-                                    showDownloadPopup = false
-                                    downloadError = "Download failed. Check the format, storage access, or connection."
-                                    viewModelScope.launch { settingsRepository.setActiveDownloadJson(null) }
-                                }
-                            }
-                            WorkInfo.State.CANCELLED -> {
-                                downloads = downloads - trackId
-                                if (activeDownload?.id == trackId) {
-                                    activeDownload = null
-                                    showDownloadPopup = false
-                                    viewModelScope.launch { settingsRepository.setActiveDownloadJson(null) }
-                                }
-                            }
-                        }
-                    }
-
-                    current.copy(
-                        downloadingTracks = downloads.filterValues { it < 1f },
-                        activeDownload = activeDownload,
-                        showDownloadPopup = showDownloadPopup && activeDownload != null,
-                        downloadError = downloadError
-                    )
+                    current.copy(downloadingTracks = activeMap)
                 }
             }
-            .launchIn(viewModelScope + handler)
+        }
 
         viewModelScope.launch(handler) {
             searchQueryFlow
@@ -463,48 +412,36 @@ class CatalogViewModel @Inject constructor(
     }
 
     fun downloadTrack(track: CatalogTrack) {
-        // DEV-SPOOF: never enqueue the real download worker (network + file writes).
         if (musicSandboxed) {
             android.util.Log.w("DevSpoof", "Catalog download suppressed — music sandbox: ${track.title}")
             _uiState.update { it.copy(downloadError = "Downloads are disabled while the music sandbox is on", showDownloadPopup = false) }
             return
         }
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    activeDownload = track,
-                    showDownloadPopup = true,
-                    downloadingTracks = it.downloadingTracks + (track.id to 0.02f),
-                    downloadError = null
-                )
+        val result = downloadManager.enqueue(track, downloadFormat.value, downloadQuality.value)
+        when (result) {
+            EnqueueDownloadResult.Enqueued -> {
+                _uiState.update { it.copy(downloadError = null, showDownloadsSheet = true) }
             }
-            settingsRepository.setActiveDownloadJson(Json.encodeToString(track))
-
-            val workRequest = OneTimeWorkRequestBuilder<MusicDownloadWorker>()
-                .setInputData(
-                    workDataOf(
-                        MusicDownloadWorker.KEY_TRACK_ID to track.id,
-                        MusicDownloadWorker.KEY_TRACK_TITLE to track.title,
-                        MusicDownloadWorker.KEY_TRACK_ARTIST to track.artist,
-                        MusicDownloadWorker.KEY_SOURCE_URL to track.sourceUrl,
-                        MusicDownloadWorker.KEY_THUMBNAIL_URL to track.thumbnailUrl,
-                        MusicDownloadWorker.KEY_DURATION to track.duration,
-                        MusicDownloadWorker.KEY_FORMAT to downloadFormat.value,
-                        MusicDownloadWorker.KEY_QUALITY to downloadQuality.value
-                    )
-                )
-                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                .addTag("${MusicDownloadWorker.TAG_DOWNLOAD_PREFIX}${track.id}")
-                .addTag(MusicDownloadWorker.TAG_MUSIC_DOWNLOAD)
-                .build()
-
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                "music_download_${track.id}",
-                ExistingWorkPolicy.REPLACE,
-                workRequest
-            )
+            EnqueueDownloadResult.AlreadyActive -> {
+                _uiState.update { it.copy(showDownloadsSheet = true) }
+            }
+            is EnqueueDownloadResult.LimitReached -> {
+                _uiState.update { it.copy(showDownloadLimitDialog = true) }
+            }
         }
     }
+
+    fun showDownloadsSheet() { _uiState.update { it.copy(showDownloadsSheet = true) } }
+    fun hideDownloadsSheet() { _uiState.update { it.copy(showDownloadsSheet = false) } }
+    fun dismissDownloadLimitDialog() { _uiState.update { it.copy(showDownloadLimitDialog = false) } }
+    fun retryDownload(trackId: String) {
+        val res = downloadManager.retry(trackId)
+        if (res is EnqueueDownloadResult.LimitReached) {
+            _uiState.update { it.copy(showDownloadLimitDialog = true) }
+        }
+    }
+    fun cancelAllDownloads() { downloadManager.cancelAll() }
+    fun clearFinishedDownloads() { downloadManager.clearFinished() }
 
     fun setLayoutMode(mode: LayoutMode) {
         _uiState.update { it.copy(layoutMode = mode) }
@@ -547,17 +484,7 @@ class CatalogViewModel @Inject constructor(
     }
 
     fun cancelDownload(trackId: String) {
-        WorkManager.getInstance(context).cancelAllWorkByTag("download_$trackId")
-        _uiState.update {
-            it.copy(
-                activeDownload = if (it.activeDownload?.id == trackId) null else it.activeDownload,
-                showDownloadPopup = if (it.activeDownload?.id == trackId) false else it.showDownloadPopup,
-                downloadingTracks = it.downloadingTracks - trackId
-            )
-        }
-        if (trackId == _uiState.value.activeDownload?.id) {
-            viewModelScope.launch { settingsRepository.setActiveDownloadJson(null) }
-        }
+        downloadManager.cancel(trackId)
     }
 
     fun resolveAndPlay(
@@ -577,27 +504,19 @@ class CatalogViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            // 1. Check if the song has already been downloaded (offline playback)
-            val normalizedUrl = track.sourceUrl.normalizeYoutubeUrl()
-            val localTrack = withContext(Dispatchers.IO) {
-                musicRepository.getTrackBySourceUrl(normalizedUrl)?.takeIf { it.deletedAtMs == 0L }
-                    ?: musicRepository.getTrackBySourceUrl(track.sourceUrl)?.takeIf { it.deletedAtMs == 0L }
-            }
-            
+            // 1. Check strict exact offline match (canonical video ID or exact normalized URL only).
+            // Never silently auto-play fuzzy matches (could be a live version or remix).
+            val allLocal = withContext(Dispatchers.IO) { musicRepository.allTracks.first() }
+            val matcher = OfflineCatalogMatcher(allLocal)
+            val localTrack = matcher.findExactOfflineMatch(track)
+
             if (localTrack != null && localTrack.uri.isNotBlank() && !forceOnline) {
-                // If user didn't explicitly ask for online, and it's their first time clicking this track today,
-                // show the smart notice popup.
-                if (_uiState.value.offlineSongToPlay == null) {
-                    _uiState.update { it.copy(offlineSongToPlay = track) }
-                    return@launch
-                }
-                
                 val localUri = Uri.parse(localTrack.uri)
                 onStreamResolved(
                     localUri,
                     localTrack.title,
                     localTrack.artist ?: "Unknown Artist",
-                    localTrack.thumbnailUri ?: track.thumbnailUrl ?: "",
+                    localTrack.thumbnailUri ?: track.thumbnailUrl,
                     track.sourceUrl
                 )
                 _uiState.update { it.copy(offlineSongToPlay = null) }
@@ -778,48 +697,24 @@ class CatalogViewModel @Inject constructor(
     }
 
     private suspend fun fetchQuickPicks(currentTrack: MusicTrack?): List<CatalogTrack> {
-        val calendar = Calendar.getInstance()
-        val year = calendar.get(Calendar.YEAR)
-        val hour = calendar.get(Calendar.HOUR_OF_DAY)
-        
-        val timeEnergy = when {
-            hour in 5..10 -> "acoustic morning chill"
-            hour in 11..14 -> "upbeat workday focus"
-            hour in 15..18 -> "high energy hits"
-            hour in 19..22 -> "evening lounge vibes"
-            else -> "midnight deep focus lo-fi"
-        }
-
-        val queries = buildList {
-            currentTrack?.artist?.takeIf { it.isNotBlank() }?.let { add("$it essentials official audio") }
-            currentTrack?.let { add("${cleanSeedTitle(it.title)} ${it.artist.orEmpty()} official audio") }
-            add("fresh $timeEnergy $year")
-            add("best songs $year official audio")
-            add("trending $timeEnergy")
-        }
-
-        return rotateTracks(
-            candidates = collectDistinctTracks(queries, limit = 32),
-            desired = 6,
-            seedOffset = storefrontRefreshCount * 3
+        val allTracks = runCatching { musicRepository.allTracks.first() }.getOrDefault(emptyList())
+        val topArtists = CatalogRecommendationEngine.extractTopArtists(allTracks, currentTrack, limit = 4)
+        val queries = CatalogRecommendationEngine.buildQuickPickQueries(currentTrack, topArtists)
+        val candidates = collectDistinctTracks(queries, limit = 30)
+        return CatalogRecommendationEngine.diversify(
+            tracks = CatalogRecommendationEngine.sanitizeDiscoveryTracks(candidates),
+            maxPerArtist = 2,
+            limit = 6
         )
     }
 
     private suspend fun fetchTrendingTracks(): List<CatalogTrack> {
-        val calendar = Calendar.getInstance()
-        val year = calendar.get(Calendar.YEAR)
-        val month = calendar.getDisplayName(Calendar.MONTH, Calendar.LONG, java.util.Locale.US).orEmpty()
-        val queries = listOf(
-            "top songs $year official audio",
-            "viral songs $month $year official audio",
-            "trending music $year official audio",
-            "global hits $year official audio"
-        )
-
-        return rotateTracks(
-            candidates = collectDistinctTracks(queries, limit = 40),
-            desired = 9,
-            seedOffset = storefrontRefreshCount * 5
+        val queries = CatalogRecommendationEngine.buildTrendingQueries()
+        val candidates = collectDistinctTracks(queries, limit = 36)
+        return CatalogRecommendationEngine.diversify(
+            tracks = CatalogRecommendationEngine.sanitizeDiscoveryTracks(candidates),
+            maxPerArtist = 2,
+            limit = 9
         )
     }
 
@@ -925,11 +820,8 @@ class CatalogViewModel @Inject constructor(
         collected.values.toList()
     }
 
-    private fun sanitizeTracks(tracks: List<CatalogTrack>): List<CatalogTrack> {
-        return tracks
-            .filter { it.sourceUrl.isNotBlank() && it.duration >= 45_000L }
-            .distinctBy { it.sourceUrl }
-    }
+    private fun sanitizeTracks(tracks: List<CatalogTrack>): List<CatalogTrack> =
+        CatalogRecommendationEngine.sanitizeDiscoveryTracks(tracks)
 
     private fun rotateTracks(candidates: List<CatalogTrack>, desired: Int, seedOffset: Int): List<CatalogTrack> {
         if (candidates.size <= desired) return candidates
@@ -938,206 +830,26 @@ class CatalogViewModel @Inject constructor(
     }
 
     private suspend fun buildRecommendationQueries(currentTrack: MusicTrack?, cycle: Int): List<String> {
-        val now = System.currentTimeMillis()
         val allTracks = musicRepository.allTracks.first()
-        val playlists = musicRepository.allPlaylists.first()
         val userSearches = appDatabase.catalogSearchDao().getAllSearchesSync()
-        
-        val playlistTrackUris = playlists.filterNot { it.isSystemPlaylist }.flatMap { it.trackUris }.toSet()
-        
-        // Tier 0: User Search History (highest priority discovery)
-        val searchSeeds = userSearches.sortedByDescending { it.timestamp }.take(15).map { it.query }
-
-        // Folder Intelligence: Identify dominant folders
-        val folderKeywords = allTracks
-            .mapNotNull { track -> 
-                track.path?.let { p ->
-                    val file = java.io.File(p)
-                    file.parentFile?.name?.takeIf { it.length > 3 && it != "Music" && it != "Download" && it != "Toolz Downloads" }
-                }
-            }
-            .groupingBy { it }.eachCount()
-            .toList().sortedByDescending { it.second }.take(8).map { it.first }
-
-        val scoredSeeds = allTracks
-            .filter { 
-                it.playCount > 0 || 
-                it.lastPlayed > 0L || 
-                it.isFavorite || 
-                it.uri == currentTrack?.uri || 
-                it.album == "Toolz Downloads" ||
-                playlistTrackUris.contains(it.uri)
-            }
-            .sortedByDescending { track ->
-                val daysSinceLastPlay = if (track.lastPlayed > 0L) {
-                    ((now - track.lastPlayed).coerceAtLeast(0L) / 86_400_000L).coerceAtMost(365L)
-                } else 365L
-                
-                val recencyScore = (365L - daysSinceLastPlay) * 6.0f // Heavy weighting for recency
-                
-                val isDownloaded = track.album == "Toolz Downloads" || track.path != null
-                val isInPlaylist = playlistTrackUris.contains(track.uri)
-                val loyaltyScore = (track.playCount * 800L) + // Massive play count boost
-                                  (if (track.isFavorite) 12000L else 0L) + 
-                                  (if (isDownloaded) 8000L else 0L) +
-                                  (if (isInPlaylist) 5000L else 0L)
-                
-                val currentBoost = if (track.uri == currentTrack?.uri) 20000L else 0L
-                
-                loyaltyScore + recencyScore + currentBoost
-            }
-            .distinctBy { "${cleanSeedTitle(it.title)}|${it.artist.orEmpty().lowercase()}" }
-
-        val coreSeeds = scoredSeeds.take(60)
-        val highIntentSeeds = scoredSeeds.filter { it.isFavorite || it.playCount > 3 || it.album == "Toolz Downloads" }.take(30)
-        
-        val topArtists = coreSeeds.mapNotNull { it.artist }.filter { it != "Unknown Artist" && it.length > 2 }
-            .groupingBy { it }.eachCount().toList().sortedByDescending { it.second }.take(15).map { it.first }
-            
-        val genres = coreSeeds.flatMap { track ->
-            val aiThemes = track.aiSongMeaning?.split(" ")?.filter { it.length > 6 }?.take(3) ?: emptyList()
-            listOfNotNull(track.album, track.artist).filter { it.length > 4 && it != "Unknown Artist" && it != "Toolz Downloads" } + aiThemes
-        }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second }.take(20).map { it.first }
-
-        val playlistNames = playlists.filterNot { it.isSystemPlaylist || it.name.length < 4 }.map { it.name }
-
-        val explorers = listOf(
-            "Underground gems", "Alternative discovery", "Neo soul essentials",
-            "Indie electronic", "Synthwave 2024", "Deep house selections",
-            "Acoustic morning", "Lo-fi study beats", "Phonk gym mix",
-            "Afrobeats dance", "Amapiano viral", "K-pop new wave",
-            "Modern jazz fusion", "Ambient sleep", "Post-rock soundscapes"
+        val searchSeeds = userSearches.sortedByDescending { it.timestamp }.take(12).map { it.query }
+        val relatedArtists = if (currentTrack?.sourceUrl != null) {
+            val videoId = OfflineCatalogMatcher.extractYoutubeVideoId(currentTrack.sourceUrl)
+                ?: currentTrack.sourceUrl.substringAfter("v=").substringBefore("&")
+            runCatching { repository.innerTubeClient.getRelatedArtists(videoId) }.getOrDefault(emptyList())
+        } else emptyList()
+        return CatalogRecommendationEngine.buildRecommendationQueries(
+            currentTrack = currentTrack,
+            allTracks = allTracks,
+            searchSeeds = searchSeeds,
+            relatedArtists = relatedArtists,
+            cycle = cycle
         )
-
-        val calendar = Calendar.getInstance()
-        val hour = calendar.get(Calendar.HOUR_OF_DAY)
-        val timeContext = when {
-            hour in 5..10 -> listOf("Morning coffee acoustic", "Productive energy", "Sunrise vibes")
-            hour in 11..14 -> listOf("Lunchtime chill", "Workday focus", "Midday electronic")
-            hour in 15..18 -> listOf("Afternoon boost", "Commute radio", "Alternative drive")
-            hour in 19..22 -> listOf("Evening lounge", "Sunset chill", "Late night R&B")
-            else -> listOf("Midnight study", "Ambient night", "Sleepy piano", "Deep lo-fi")
-        }
-        
-        // Tiered Seed System
-        val tier1Seeds = buildList {
-            // New Tier 0: Recent user searches (Highest discovery signal)
-            addAll(searchSeeds.map { "$it official audio" })
-            if (cycle % 2 == 0) addAll(searchSeeds.map { "songs similar to $it" })
-
-            currentTrack?.let { track ->
-                val title = cleanSeedTitle(track.title)
-                val artist = track.artist.orEmpty().trim()
-                if (title.isNotBlank() && artist.isNotBlank()) {
-                    add("$title $artist official")
-                    add("more from $artist")
-                }
-            }
-            // Favorites boost
-            highIntentSeeds.filter { it.isFavorite }.take(10).forEach { track ->
-                add("${cleanSeedTitle(track.title)} ${track.artist.orEmpty()} studio")
-            }
-        }
-
-        // Tier 2: Related Artists (Asynchronous expansion)
-        val relatedArtists = if (currentTrack != null && currentTrack.sourceUrl != null) {
-            val videoId = currentTrack.sourceUrl.substringAfter("v=").substringBefore("&")
-            repository.innerTubeClient.getRelatedArtists(videoId)
-        } else emptyList<String>()
-
-        val tier2Seeds = buildList {
-            relatedArtists.forEach { artist ->
-                add("$artist essentials mix")
-                add("best of $artist studio")
-                if (cycle % 2 == 0) add("similar to $artist")
-            }
-        }
-
-        val queries = buildList {
-            addAll(tier1Seeds)
-            addAll(tier2Seeds)
-
-            // Tier 2.5: Top Artists discovery
-            topArtists.forEach { artist ->
-                add("$artist essential songs")
-                if (cycle % 3 == 0) add("new releases from $artist")
-            }
-
-            // Tier 3: Moods & Genres
-            genres.forEach { seed ->
-                add("best of $seed")
-                add("modern $seed mix")
-                if (cycle % 2 == 0) add("underrated $seed gems")
-            }
-
-            // Tier 4: Folders
-            folderKeywords.forEach { folder ->
-                add("$folder music mix")
-                if (cycle % 2 == 0) add("songs like $folder")
-            }
-
-            playlistNames.forEach { name ->
-                add("$name official audio")
-            }
-
-            timeContext.forEach { add(it) }
-
-            repeat(4) { i ->
-                add(explorers[(cycle + i) % explorers.size])
-            }
-            
-            add("global viral music 2024")
-        }
-
-        return queries
-            .map { it.replace(Regex("\\s+"), " ").trim() }
-            .filter { it.isNotBlank() }
-            .distinct()
-            .let { list ->
-                // Strong weight to Tier 1 and 2
-                val prioritized = list.take(15) 
-                val others = list.drop(15).shuffled()
-                (prioritized + others).take(128)
-            }
     }
 
     private suspend fun buildRecommendationTitle(currentTrack: MusicTrack?): String {
         val allTracks = musicRepository.allTracks.first()
-        val playlists = musicRepository.allPlaylists.first()
-
-        // High priority: Currently playing context
-        if (currentTrack != null) {
-            val topArtist = currentTrack.artist.takeIf { it != "Unknown Artist" }
-            if (topArtist != null && Math.random() > 0.3) return "Inspired by $topArtist"
-        }
-
-        // Mid priority: Most played artist
-        val topArtist = allTracks.filter { it.artist != "Unknown Artist" }
-            .groupingBy { it.artist }.eachCount()
-            .maxByOrNull { it.value }?.key
-        if (topArtist != null && Math.random() > 0.5) return "Because you like $topArtist"
-
-        // Mid priority: Dominant Folder
-        val topFolder = allTracks.mapNotNull { track -> 
-            track.path?.let { p ->
-                val file = java.io.File(p)
-                file.parentFile?.name?.takeIf { it.length > 3 && it != "Music" && it != "Download" }
-            }
-        }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
-        if (topFolder != null && Math.random() > 0.6) return "From your $topFolder collection"
-
-        // Mid priority: Custom Playlist
-        val topPlaylist = playlists.filterNot { it.isSystemPlaylist }.maxByOrNull { it.trackUris.size }?.name
-        if (topPlaylist != null && Math.random() > 0.7) return "More like $topPlaylist"
-
-        return listOf(
-            "Just for you",
-            "Your daily mix",
-            "Discover new sounds",
-            "Fresh picks for you",
-            "Explore more styles",
-            "Trending for you"
-        ).random()
+        return CatalogRecommendationEngine.buildRecommendationTitle(currentTrack, allTracks)
     }
 
     private fun cleanSeedTitle(title: String): String {

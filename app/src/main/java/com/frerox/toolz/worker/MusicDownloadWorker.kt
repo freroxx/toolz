@@ -76,7 +76,13 @@ class MusicDownloadWorker @AssistedInject constructor(
         const val KEY_FORMAT = "format"
         const val KEY_QUALITY = "quality"
         const val KEY_PROGRESS = "progress"
-        
+        const val KEY_STAGE = "stage"
+        const val KEY_BYTES_DOWNLOADED = "bytes_downloaded"
+        const val KEY_TOTAL_BYTES = "total_bytes"
+        const val KEY_SPEED_BPS = "speed_bps"
+        const val KEY_OUTPUT_URI = "output_uri"
+        const val KEY_ERROR = "error"
+
         const val TAG_MUSIC_DOWNLOAD = "music_download"
         const val TAG_DOWNLOAD_PREFIX = "download_"
     }
@@ -101,47 +107,71 @@ class MusicDownloadWorker @AssistedInject constructor(
         val notificationId = com.frerox.toolz.util.NotificationHelper.downloadId(NOTIFICATION_ID_BASE, trackId)
         createNotificationChannel()
 
-        publishProgress(notificationId, "Preparing $title...", 0.02f)
+        publishProgress(notificationId, "Preparing $title...", 0.02f, stage = "RESOLVING")
 
         try {
-            val streamUrl = catalogRepository.resolveAudioStream(sourceUrl, quality)
-            publishProgress(notificationId, "Downloading $title...", 0.05f)
+            val safeTitle = title.replace(Regex("[^a-zA-Z0-9 \\-\\.]"), "_").trim().ifBlank { trackId }
+            val safeArtist = artist.replace(Regex("[^a-zA-Z0-9 \\-\\.]"), "_").trim().ifBlank { "Unknown" }
 
-            val safeTitle = title.replace(Regex("[^a-zA-Z0-9 \\-\\.]"), "_")
-            val safeArtist = artist.replace(Regex("[^a-zA-Z0-9 \\-\\.]"), "_")
-            
+            val partFile = File(applicationContext.cacheDir, "dl_${trackId}.part")
+            val metaFile = File(applicationContext.cacheDir, "dl_${trackId}.meta")
             val tempFile = File(applicationContext.cacheDir, "temp_download_${trackId}.source")
-            val extension = format.lowercase(Locale.US)
+            val extension = format.lowercase(Locale.US).let { if (it in setOf("m4a", "mp3", "opus")) it else "m4a" }
             val processedFile = File(applicationContext.cacheDir, "toolz_${trackId}_${System.currentTimeMillis()}.$extension")
             val thumbFile = if (!thumbnailUrl.isNullOrEmpty()) {
                 File(applicationContext.cacheDir, "temp_thumb_${trackId}.jpg")
             } else null
-            
-            val ytdlpFile = downloadWithYtDlp(
-                sourceUrl = sourceUrl,
-                trackId = trackId,
-                requestedFormat = extension,
-                quality = quality,
-                notificationId = notificationId,
-                title = title
-            )
 
-            val downloadSuccess = if (ytdlpFile != null) {
-                ytdlpFile.copyTo(tempFile, overwrite = true)
-                ytdlpFile.delete()
-                publishProgress(notificationId, "Finalizing download", 0.80f)
-                true
-            } else catalogRepository.downloadAudioStream(streamUrl, tempFile) { progress ->
-                publishProgressBlocking(
+            // Fast path first: resolve direct deciphered audio stream and download with 64KB buffer + safe resume.
+            var streamUrl: String? = runCatching { catalogRepository.resolveAudioStream(sourceUrl, quality) }.getOrNull()
+            var detectedMime: String? = null
+            var downloadSuccess = false
+
+            if (!streamUrl.isNullOrBlank() && !isStopped) {
+                publishProgress(notificationId, "Downloading $title...", 0.05f, stage = "DOWNLOADING")
+                val res = downloadWithResume(
+                    url = streamUrl,
+                    partFile = partFile,
+                    metaFile = metaFile,
                     notificationId = notificationId,
-                    contentTitle = "Downloading $title...",
-                    progress = 0.05f + (progress.coerceIn(0f, 1f) * 0.75f)
+                    title = title
                 )
+                if (res.first) {
+                    detectedMime = res.second
+                    partFile.copyTo(tempFile, overwrite = true)
+                    partFile.delete()
+                    metaFile.delete()
+                    downloadSuccess = true
+                }
             }
 
-            if (!downloadSuccess) {
+            // Fallback to yt-dlp only if the direct HTTP fast path failed and we weren't cancelled.
+            if (!downloadSuccess && !isStopped) {
+                publishProgress(notificationId, "Retrying with yt-dlp...", 0.08f, stage = "DOWNLOADING")
+                val ytdlpFile = downloadWithYtDlp(
+                    sourceUrl = sourceUrl,
+                    trackId = trackId,
+                    requestedFormat = extension,
+                    quality = quality,
+                    notificationId = notificationId,
+                    title = title
+                )
+                if (ytdlpFile != null && ytdlpFile.exists() && ytdlpFile.length() > 0L) {
+                    ytdlpFile.copyTo(tempFile, overwrite = true)
+                    ytdlpFile.delete()
+                    downloadSuccess = true
+                }
+            }
+
+            if (isStopped) {
+                partFile.delete(); metaFile.delete(); tempFile.delete(); processedFile.delete(); thumbFile?.delete()
+                return@withContext Result.failure(workDataOf(KEY_ERROR to "Cancelled"))
+            }
+
+            if (!downloadSuccess || !tempFile.exists() || tempFile.length() <= 0L) {
+                partFile.delete(); metaFile.delete(); tempFile.delete()
                 showErrorNotification(notificationId, title, "Download failed")
-                return@withContext Result.failure()
+                return@withContext Result.failure(workDataOf(KEY_ERROR to "Could not download audio stream"))
             }
 
             // Download thumbnail if available
@@ -149,32 +179,39 @@ class MusicDownloadWorker @AssistedInject constructor(
                 downloadThumbnail(thumbnailUrl, thumbFile)
             }
 
-            publishProgress(notificationId, "Processing $format...", 0.84f)
-            var success = processAudio(tempFile, thumbFile, processedFile, format, quality, title, artist)
-            if (!success && thumbFile?.exists() == true) {
+            publishProgress(notificationId, "Converting to ${extension.uppercase(Locale.US)}...", 0.84f, stage = "CONVERTING")
+            val sourceMatchesTarget = isStreamCompatibleForCopy(detectedMime, streamUrl.orEmpty(), extension)
+            var success = processAudio(
+                input = tempFile,
+                thumb = thumbFile,
+                output = processedFile,
+                format = extension,
+                quality = quality,
+                title = title,
+                artist = artist,
+                sourceUrl = sourceUrl,
+                canStreamCopy = sourceMatchesTarget && quality.uppercase(Locale.US) == "HIGH"
+            )
+            if (!success && thumbFile?.exists() == true && !isStopped) {
                 android.util.Log.w("MusicDownloadWorker", "Conversion with cover failed. Retrying audio-only.")
                 if (processedFile.exists()) processedFile.delete()
-                success = processAudio(tempFile, null, processedFile, format, quality, title, artist)
+                success = processAudio(tempFile, null, processedFile, extension, quality, title, artist, sourceUrl, canStreamCopy = false)
             }
 
-            if (success) {
-                publishProgress(notificationId, "Saving $title...", 0.94f)
+            if (success && processedFile.exists() && processedFile.length() > 0L) {
+                publishProgress(notificationId, "Saving $title...", 0.94f, stage = "TAGGING")
                 val storedUri = savePlayableFile(
                     sourceFile = processedFile,
                     displayName = "$safeArtist - $safeTitle.$extension"
                 ) ?: run {
                     showErrorNotification(notificationId, title, "Could not save file")
-                    return@withContext Result.failure()
+                    return@withContext Result.failure(workDataOf(KEY_ERROR to "Could not save file"))
                 }
 
-                // P2: dedup thumbnail persist + track insert
-                var localThumbUri = persistThumbnail(thumbFile, trackId, thumbnailUrl)
+                val localThumbUri = persistThumbnail(thumbFile, trackId, thumbnailUrl)
+                val sizeBytes = processedFile.length()
 
-                if (tempFile.exists()) tempFile.delete()
-                if (processedFile.exists()) processedFile.delete()
-                if (thumbFile?.exists() == true) thumbFile.delete()
-
-                android.util.Log.d("MusicDownloadWorker", "Download successful. Inserting track: $title, thumb: $localThumbUri")
+                tempFile.delete(); processedFile.delete(); thumbFile?.delete()
 
                 val musicTrack = MusicTrack(
                     uri = storedUri,
@@ -186,30 +223,29 @@ class MusicDownloadWorker @AssistedInject constructor(
                     path = storedUri,
                     sourceUrl = sourceUrl,
                     dateAdded = System.currentTimeMillis(),
-                    stableId = "${trackId}_${title.hashCode()}"
+                    stableId = "${trackId}_${title.hashCode()}",
+                    sizeBytes = sizeBytes
                 )
                 musicRepository.upsertDownloadedTrack(musicTrack)
 
-                publishProgress(notificationId, "Download complete", 1f)
+                publishProgress(notificationId, "Download complete", 1f, stage = "COMPLETED")
                 showCompletedNotification(notificationId, title)
-                Result.success()
+                Result.success(workDataOf(KEY_OUTPUT_URI to storedUri))
             } else {
                 android.util.Log.w("MusicDownloadWorker", "Conversion failed. Saving downloaded stream without conversion.")
-                publishProgress(notificationId, "Saving original audio...", 0.94f)
-                val rawExtension = rawExtensionForStream(streamUrl, extension)
+                publishProgress(notificationId, "Saving original audio...", 0.94f, stage = "TAGGING")
+                val rawExtension = rawExtensionForStream(streamUrl.orEmpty(), extension)
                 val storedUri = savePlayableFile(
                     sourceFile = tempFile,
                     displayName = "$safeArtist - $safeTitle.$rawExtension"
                 ) ?: run {
-                    if (tempFile.exists()) tempFile.delete()
-                    if (processedFile.exists()) processedFile.delete()
-                    if (thumbFile?.exists() == true) thumbFile.delete()
+                    tempFile.delete(); processedFile.delete(); thumbFile?.delete()
                     showErrorNotification(notificationId, title, "Could not save file")
-                    return@withContext Result.failure()
+                    return@withContext Result.failure(workDataOf(KEY_ERROR to "Could not save file"))
                 }
 
-                var localThumbUri = persistThumbnail(thumbFile, trackId, thumbnailUrl)
-
+                val localThumbUri = persistThumbnail(thumbFile, trackId, thumbnailUrl)
+                val sizeBytes = tempFile.length()
                 val musicTrack = MusicTrack(
                     uri = storedUri,
                     title = title,
@@ -220,20 +256,19 @@ class MusicDownloadWorker @AssistedInject constructor(
                     path = storedUri,
                     sourceUrl = sourceUrl,
                     dateAdded = System.currentTimeMillis(),
-                    stableId = "${trackId}_${title.hashCode()}"
+                    stableId = "${trackId}_${title.hashCode()}",
+                    sizeBytes = sizeBytes
                 )
                 musicRepository.upsertDownloadedTrack(musicTrack)
 
-                if (tempFile.exists()) tempFile.delete()
-                if (processedFile.exists()) processedFile.delete()
-                if (thumbFile?.exists() == true) thumbFile.delete()
-                publishProgress(notificationId, "Download complete", 1f)
+                tempFile.delete(); processedFile.delete(); thumbFile?.delete()
+                publishProgress(notificationId, "Download complete", 1f, stage = "COMPLETED")
                 showCompletedNotification(notificationId, title)
-                Result.success()
+                Result.success(workDataOf(KEY_OUTPUT_URI to storedUri))
             }
         } catch (e: Exception) {
             showErrorNotification(notificationId, title, e.localizedMessage ?: "Download error")
-            Result.failure()
+            Result.failure(workDataOf(KEY_ERROR to (e.localizedMessage ?: "Download error")))
         }
         }
     }
@@ -284,12 +319,27 @@ class MusicDownloadWorker @AssistedInject constructor(
         }
     }
 
-    private suspend fun publishProgress(notificationId: Int, contentTitle: String, progress: Float) {
+    private suspend fun publishProgress(
+        notificationId: Int,
+        contentTitle: String,
+        progress: Float,
+        stage: String = "DOWNLOADING",
+        bytesDownloaded: Long = 0L,
+        totalBytes: Long = -1L,
+        speedBps: Long = 0L
+    ) {
         val clamped = progress.coerceIn(0f, 1f)
-        // Always emit WorkData progress so the WorkInfo observer can read it
-        try { setProgress(workDataOf(KEY_PROGRESS to clamped)) } catch (_: Exception) {}
-        // Single owner: progress goes ONLY through setForeground, never notify().
-        // Throttled so chunk callbacks and yt-dlp storms collapse into one row.
+        try {
+            setProgress(
+                workDataOf(
+                    KEY_PROGRESS to clamped,
+                    KEY_STAGE to stage,
+                    KEY_BYTES_DOWNLOADED to bytesDownloaded,
+                    KEY_TOTAL_BYTES to totalBytes,
+                    KEY_SPEED_BPS to speedBps
+                )
+            )
+        } catch (_: Exception) {}
         val progressInt = (clamped * 100).toInt()
         val now = System.currentTimeMillis()
         if (!com.frerox.toolz.util.NotificationHelper.shouldPublishProgress(lastFgAt, lastFgPct, now, progressInt)) return
@@ -299,6 +349,112 @@ class MusicDownloadWorker @AssistedInject constructor(
             setForeground(createForegroundInfo(notificationId, contentTitle, progressInt))
         } catch (e: Exception) {
             android.util.Log.w("MusicDownloadWorker", "setForeground failed (non-fatal): ${e.message}")
+        }
+    }
+
+    /**
+     * Buffered 64KB HTTP download with safe Range resume.
+     *
+     * Resume safety: stores expected MIME type + total Content-Length in [metaFile].
+     * After re-resolving an expired stream URL, appends ONLY if the server returns
+     * HTTP 206 and both MIME type and total Content-Length match; otherwise wipes
+     * [partFile] and restarts cleanly from byte 0.
+     */
+    private suspend fun downloadWithResume(
+        url: String,
+        partFile: File,
+        metaFile: File,
+        notificationId: Int,
+        title: String
+    ): Pair<Boolean, String?> = withContext(Dispatchers.IO) {
+        val existingBytes = if (partFile.exists()) partFile.length() else 0L
+        val savedMeta = if (metaFile.exists()) runCatching { metaFile.readText().trim() }.getOrNull() else null
+        val savedMime = savedMeta?.substringBefore('|')?.takeIf { it.isNotBlank() }
+        val savedTotal = savedMeta?.substringAfter('|', "")?.toLongOrNull() ?: -1L
+        val canAttemptResume = existingBytes > 0L && savedMime != null && savedTotal > 0L
+
+        val reqBuilder = Request.Builder()
+            .url(url)
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/127.0.0.0 Mobile Safari/537.36")
+            .header("Accept", "*/*")
+        if (canAttemptResume) {
+            reqBuilder.header("Range", "bytes=$existingBytes-")
+        }
+
+        val response = runCatching { okHttpClient.newCall(reqBuilder.build()).execute() }.getOrNull()
+            ?: return@withContext false to null
+
+        response.use { resp ->
+            if (!resp.isSuccessful) return@withContext false to null
+            val body = resp.body ?: return@withContext false to null
+            val mime = resp.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase(Locale.US)
+            val isPartial = resp.code == 206
+            val totalFromHeader = if (isPartial) {
+                resp.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: -1L
+            } else {
+                body.contentLength()
+            }
+
+            val append = canAttemptResume &&
+                isPartial &&
+                mime != null && mime == savedMime &&
+                totalFromHeader > 0L && totalFromHeader == savedTotal
+
+            if (!append && partFile.exists()) {
+                partFile.delete()
+            }
+            if (!mime.isNullOrBlank() && totalFromHeader > 0L) {
+                runCatching { metaFile.writeText("$mime|$totalFromHeader") }
+            }
+
+            var downloaded = if (append) existingBytes else 0L
+            val totalBytes = if (totalFromHeader > 0L) totalFromHeader else -1L
+            val buffer = ByteArray(64 * 1024)
+            var lastTick = System.currentTimeMillis()
+            var bytesSinceTick = 0L
+
+            FileOutputStream(partFile, append).use { out ->
+                body.byteStream().use { input ->
+                    while (!isStopped) {
+                        val n = input.read(buffer)
+                        if (n <= 0) break
+                        out.write(buffer, 0, n)
+                        downloaded += n
+                        bytesSinceTick += n
+
+                        val now = System.currentTimeMillis()
+                        val elapsed = now - lastTick
+                        if (elapsed >= 250L) {
+                            val speed = (bytesSinceTick * 1000L) / elapsed.coerceAtLeast(1L)
+                            val frac = if (totalBytes > 0L) (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0.5f
+                            publishProgress(
+                                notificationId = notificationId,
+                                contentTitle = "Downloading $title...",
+                                progress = 0.05f + frac * 0.75f,
+                                stage = "DOWNLOADING",
+                                bytesDownloaded = downloaded,
+                                totalBytes = totalBytes,
+                                speedBps = speed
+                            )
+                            lastTick = now
+                            bytesSinceTick = 0L
+                        }
+                    }
+                }
+            }
+            if (isStopped) return@withContext false to mime
+            val ok = partFile.exists() && partFile.length() > 0L && (totalBytes <= 0L || partFile.length() >= totalBytes)
+            ok to mime
+        }
+    }
+
+    private fun isStreamCompatibleForCopy(mime: String?, streamUrl: String, targetFormat: String): Boolean {
+        val m = mime.orEmpty().lowercase(Locale.US)
+        val u = runCatching { URLDecoder.decode(streamUrl, "UTF-8") }.getOrDefault(streamUrl).lowercase(Locale.US)
+        return when (targetFormat.lowercase(Locale.US)) {
+            "m4a" -> m.contains("mp4") || u.contains("audio/mp4") || u.contains("mime=audio/mp4")
+            "opus" -> m.contains("opus") || (m.contains("webm") && u.contains("opus"))
+            else -> false
         }
     }
 
@@ -331,17 +487,18 @@ class MusicDownloadWorker @AssistedInject constructor(
         format: String,
         quality: String,
         title: String,
-        artist: String
+        artist: String,
+        sourceUrl: String = "",
+        canStreamCopy: Boolean = false
     ): Boolean {
-        // P0-04 fix: use arg array (not shell string) to prevent title injection.
         val safeFormat = format.lowercase().let { if (it in setOf("m4a","mp3","opus")) it else "m4a" }
-        val bitrate = when (quality.uppercase()) {
-            "LOW" -> "96k"
-            "MEDIUM" -> "160k"
-            else -> "320k"
+        val bitrate = when (safeFormat) {
+            "mp3" -> when (quality.uppercase()) { "LOW" -> "128k"; "MEDIUM" -> "192k"; else -> "320k" }
+            "opus" -> when (quality.uppercase()) { "LOW" -> "64k"; "MEDIUM" -> "128k"; else -> "160k" }
+            else -> when (quality.uppercase()) { "LOW" -> "96k"; "MEDIUM" -> "160k"; else -> "256k" }
         }
         val extension = safeFormat
-        
+
         val includeCover = thumb?.exists() == true && extension != "opus"
         val args = mutableListOf<String>()
         args.addAll(listOf("-i", input.absolutePath))
@@ -349,25 +506,36 @@ class MusicDownloadWorker @AssistedInject constructor(
             args.addAll(listOf("-i", thumb!!.absolutePath))
         }
 
-        // Map streams: audio from first input, video (cover) from second input
         if (includeCover) {
             args.addAll(listOf("-map", "0:a", "-map", "1:v"))
         } else {
             args.addAll(listOf("-map", "0:a"))
         }
 
-        // Codec and bitrate — avoid re-encoding m4a->m4a when codec already aac
-        when (extension) {
-            "mp3" -> args.addAll(listOf("-c:a", "libmp3lame", "-b:a", bitrate, "-id3v2_version", "3"))
-            "opus" -> args.addAll(listOf("-vn", "-c:a", "libopus", "-b:a", bitrate))
-            "m4a" -> args.addAll(listOf("-c:a", "aac", "-b:a", bitrate))
-            else -> args.addAll(listOf("-c:a", "copy"))
+        // Fast stream-copy path when container/codec already matches requested format.
+        if (canStreamCopy) {
+            args.addAll(listOf("-c:a", "copy"))
+            if (extension == "m4a") args.addAll(listOf("-movflags", "+faststart"))
+        } else {
+            when (extension) {
+                "mp3" -> args.addAll(listOf("-c:a", "libmp3lame", "-b:a", bitrate, "-id3v2_version", "3"))
+                "opus" -> args.addAll(listOf("-vn", "-c:a", "libopus", "-vbr", "on", "-b:a", bitrate))
+                "m4a" -> args.addAll(listOf("-c:a", "aac", "-b:a", bitrate, "-movflags", "+faststart"))
+                else -> args.addAll(listOf("-c:a", "copy"))
+            }
         }
 
-        // Metadata — passed as single arg values, no shell escaping needed
-        args.addAll(listOf("-metadata", "title=$title", "-metadata", "artist=$artist"))
-        
-        // Attachment disposition for cover art
+        args.addAll(
+            listOf(
+                "-metadata", "title=$title",
+                "-metadata", "artist=$artist",
+                "-metadata", "album=Toolz Downloads"
+            )
+        )
+        if (sourceUrl.isNotBlank()) {
+            args.addAll(listOf("-metadata", "comment=$sourceUrl"))
+        }
+
         if (includeCover) {
             if (extension == "mp3") {
                 args.addAll(listOf("-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)"))
