@@ -1482,17 +1482,19 @@ fun MusicSettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp)
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
         ) {
             Text(
                 stringResource(R.string.st_MusicPlayerScreen_ms_title74),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(vertical = 16.dp)
+                modifier = Modifier.padding(top = 8.dp, bottom = 18.dp)
             )
 
+            // ── Stepped Playback Speed (no chips, tap readout to reset 1.0x) ──
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1501,93 +1503,191 @@ fun MusicSettingsSheet(
                 Text(
                     stringResource(R.string.st_MusicPlayerScreen_ps75),
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    "${"%.2f".format(state.playbackSpeed)}x",
-                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            ExpressiveSlider(
-                value = state.playbackSpeed,
-                onValueChange = onSetPlaybackSpeed,
-                valueRange = 0.5f..2.5f,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(vertical = 8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(speeds) { speed ->
-                    ExpressiveFilterChip(
-                        selected = state.playbackSpeed == speed,
-                        onClick = { onSetPlaybackSpeed(speed) },
-                        label = { Text("${speed}x", fontWeight = FontWeight.Bold) },
-                        shape = RoundedCornerShape(14.dp)
+                Surface(
+                    onClick = {
+                        haptics.tick()
+                        lastSpeedStep = 5
+                        onSetPlaybackSpeed(1.0f)
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                ) {
+                    Text(
+                        "${"%.1f".format(Locale.US, state.playbackSpeed)}x",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
+            Spacer(Modifier.height(6.dp))
+            Slider(
+                value = state.playbackSpeed.coerceIn(0.5f, 2.0f),
+                onValueChange = { raw ->
+                    val step = kotlin.math.round((raw - 0.5f) / 0.1f).toInt().coerceIn(0, 15)
+                    val snapped = 0.5f + step * 0.1f
+                    if (step != lastSpeedStep) {
+                        lastSpeedStep = step
+                        haptics.tick()
+                    }
+                    onSetPlaybackSpeed(snapped)
+                },
+                valueRange = 0.5f..2.0f,
+                steps = 14,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("0.5x", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("1.0x", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("1.5x", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("2.0x", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(22.dp))
+
+            // ── Audio Visualizer Revamp Card ──
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    stringResource(R.string.st_MusicPlayerScreen_av76),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    stringResource(R.string.st_MusicPlayerScreen_sahaa77),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            stringResource(R.string.st_MusicPlayerScreen_av76),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            stringResource(R.string.st_MusicPlayerScreen_sahaa77),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     ExpressiveSwitch(
                         checked = state.showVisualizer,
-                        onCheckedChange = {
-                            onToggleVisualizer()
-                        }
+                        onCheckedChange = { onToggleVisualizer() }
                     )
                 }
 
                 AnimatedVisibility(
                     visible = state.showVisualizer,
-                    enter = fadeIn(tween(220)) + expandVertically(animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)),
-                    exit = fadeOut(tween(150)) + shrinkVertically(animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessHigh))
+                    enter = fadeIn(tween(220)) + expandVertically(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)),
+                    exit = fadeOut(tween(150)) + shrinkVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessHigh))
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        // Live preview surface
+                        if (musicViewModel != null) {
+                            val visVer by musicViewModel.visualizerFrameVersion.collectAsStateWithLifecycle()
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().height(92.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest
+                            ) {
+                                AudioVisualizerView(
+                                    bandsProvider = { musicViewModel.getVisualizerBandsBuffer() },
+                                    bassEnergyProvider = { musicViewModel.getVisualizerBassEnergy() },
+                                    frameVersionProvider = { visVer },
+                                    isPlaying = state.isPlaying,
+                                    style = currentStyle,
+                                    smoothing = currentSmoothing,
+                                    thumbnailUri = state.currentTrack?.thumbnailUri
+                                )
+                            }
+                        }
+
+                        // Style selector with horizontal fading edges
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "Style",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            LazyRow(
+                                state = visStyleScroll,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalFadingEdges(visStyleScroll, left = 16.dp, right = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(VisualizerStyle.entries) { style ->
+                                    val selected = currentStyle == style
+                                    Surface(
+                                        onClick = { haptics.tick(); onSetVisualizerStyle(style.wire) },
+                                        shape = RoundedCornerShape(if (selected) 18.dp else 12.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                    ) {
+                                        Text(
+                                            style.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Smoothing selector with horizontal fading edges
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "Response",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            LazyRow(
+                                state = visSmoothScroll,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalFadingEdges(visSmoothScroll, left = 16.dp, right = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(VisualizerSmoothing.entries) { sm ->
+                                    val selected = currentSmoothing == sm
+                                    Surface(
+                                        onClick = { haptics.tick(); onSetVisualizerSmoothing(sm.wire) },
+                                        shape = RoundedCornerShape(if (selected) 18.dp else 12.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                    ) {
+                                        Text(
+                                            sm.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text(
                                     stringResource(R.string.st_MusicPlayerScreen_asens81),
                                     style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
                                     stringResource(R.string.st_MusicPlayerScreen_athldes82),
@@ -1603,10 +1703,10 @@ fun MusicSettingsSheet(
 
                         AnimatedVisibility(
                             visible = !state.visualizerAutoSensitivity,
-                            enter = fadeIn(tween(220)) + expandVertically(animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)),
-                            exit = fadeOut(tween(150)) + shrinkVertically(animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessHigh))
+                            enter = fadeIn(tween(200)) + expandVertically(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)),
+                            exit = fadeOut(tween(140)) + shrinkVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessHigh))
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1615,16 +1715,16 @@ fun MusicSettingsSheet(
                                     Text(
                                         stringResource(R.string.st_MusicPlayerScreen_sens83),
                                         style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.SemiBold
                                     )
-                                    TextButton(onClick = { onSetVisualizerSensitivity(0.5f) }) {
+                                    TextButton(onClick = { onSetVisualizerSensitivity(1.0f) }) {
                                         Text(stringResource(R.string.st_MusicPlayerScreen_r84), style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                                 ExpressiveSlider(
                                     value = state.visualizerSensitivity,
                                     onValueChange = onSetVisualizerSensitivity,
-                                    valueRange = 0.1f..1.5f,
+                                    valueRange = 0.2f..2.0f,
                                     colors = SliderDefaults.colors(
                                         thumbColor = MaterialTheme.colorScheme.primary,
                                         activeTrackColor = MaterialTheme.colorScheme.primary
@@ -1636,29 +1736,45 @@ fun MusicSettingsSheet(
                 }
             }
 
-        Spacer(Modifier.height(24.dp))
-            Text(
-                stringResource(R.string.st_MusicPlayerScreen_eq85),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Spacer(Modifier.height(24.dp))
+
+            // ── Equalizer Section (Curated Toolz presets + live response curve + native vertical faders) ──
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    stringResource(R.string.st_MusicPlayerScreen_eq85),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (state.equalizerPreset == "Custom") {
+                    TextButton(onClick = onResetCustomEqualizer) {
+                        Text("Reset flat", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
 
             LazyRow(
-                modifier = Modifier.padding(vertical = 12.dp),
+                state = eqPresetScroll,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp)
+                    .horizontalFadingEdges(eqPresetScroll, left = 20.dp, right = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(end = 24.dp)
+                contentPadding = PaddingValues(horizontal = 2.dp)
             ) {
                 items(equalizerPresets) { preset ->
                     val isSelected = state.equalizerPreset == preset
                     Surface(
                         onClick = { onSetEqualizerPreset(preset) },
-                        modifier = Modifier.height(40.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+                        modifier = Modifier.height(38.dp),
+                        shape = RoundedCornerShape(if (isSelected) 19.dp else 12.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
-                        Box(modifier = Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.padding(horizontal = 15.dp), contentAlignment = Alignment.Center) {
                             Text(
                                 preset,
                                 style = MaterialTheme.typography.labelLarge,
@@ -1670,70 +1786,144 @@ fun MusicSettingsSheet(
                 }
             }
 
-            if (state.equalizerPreset == "Custom") {
-                Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(6.dp))
+            EqCurvePreview(
+                curve = activeCurve,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(84.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            )
+
+            AnimatedVisibility(visible = state.equalizerPreset == "Custom") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f))
-                        .padding(20.dp)
+                        .padding(top = 12.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 12.dp, vertical = 18.dp)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(180.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        modifier = Modifier.fillMaxWidth().height(176.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
                         val bands = listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz")
-                        state.customEqualizerGains.forEachIndexed { index, gain ->
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .weight(1f)
-                            ) {
-                                Text(
-                                    "${gain.toInt()}dB",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Box(
-                                    modifier = Modifier.weight(1f),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    // Custom Vertical Slider
-                                    Slider(
-                                        value = gain,
-                                        onValueChange = { onSetCustomEqualizerGain(index, it) },
-                                        valueRange = -15f..15f,
-                                        modifier = Modifier
-                                            .graphicsLayer {
-                                                rotationZ = -90f
-                                                transformOrigin = TransformOrigin.Center
-                                            }
-                                            .width(130.dp),
-                                        colors = SliderDefaults.colors(
-                                            thumbColor = MaterialTheme.colorScheme.primary,
-                                            activeTrackColor = MaterialTheme.colorScheme.primary,
-                                            inactiveTrackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.1f)
-                                        )
-                                    )
-                                }
-                                Text(
-                                    bands.getOrNull(index) ?: "",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                        state.customEqualizerGains.take(5).forEachIndexed { index, gain ->
+                            VerticalEqFader(
+                                label = bands.getOrElse(index) { "" },
+                                valueDb = gain,
+                                onValueChange = { onSetCustomEqualizerGain(index, it) },
+                                modifier = Modifier.weight(1f).fillMaxHeight()
+                            )
                         }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun EqCurvePreview(curve: List<Float>, modifier: Modifier = Modifier) {
+    val lineColor = MaterialTheme.colorScheme.primary
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    Canvas(modifier = modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        val midY = size.height / 2f
+        // Zero dB reference line
+        drawLine(gridColor, Offset(0f, midY), Offset(size.width, midY), strokeWidth = 1.dp.toPx())
+        if (curve.size < 2) return@Canvas
+        val pts = curve.mapIndexed { idx, norm ->
+            val x = (idx.toFloat() / (curve.size - 1)) * size.width
+            val y = midY - (norm.coerceIn(-1f, 1f) * (size.height * 0.42f))
+            Offset(x, y)
+        }
+        val path = Path().apply {
+            moveTo(pts.first().x, pts.first().y)
+            for (i in 0 until pts.size - 1) {
+                val p0 = pts[i]
+                val p1 = pts[i + 1]
+                val cx = (p0.x + p1.x) / 2f
+                cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+            }
+        }
+        val fillPath = Path().apply {
+            addPath(path)
+            lineTo(pts.last().x, midY)
+            lineTo(pts.first().x, midY)
+            close()
+        }
+        drawPath(fillPath, brush = Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.25f), Color.Transparent)))
+        drawPath(path, color = lineColor, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
+        pts.forEach { pt ->
+            drawCircle(color = lineColor, radius = 3.5.dp.toPx(), center = pt)
+        }
+    }
+}
+
+@Composable
+private fun VerticalEqFader(
+    label: String,
+    valueDb: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = "${if (valueDb > 0.4f) "+" else ""}${valueDb.toInt()}dB",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = if (kotlin.math.abs(valueDb) > 0.4f) primary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .width(44.dp)
+                .padding(vertical = 8.dp)
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures { change, _ ->
+                        change.consume()
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        val frac = (1f - (change.position.y / h)).coerceIn(0f, 1f)
+                        onValueChange(-15f + frac * 30f)
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cx = size.width / 2f
+                val h = size.height
+                val midY = h / 2f
+                val norm = ((valueDb + 15f) / 30f).coerceIn(0f, 1f)
+                val thumbY = h * (1f - norm)
+                // Inactive capsule track
+                drawLine(trackColor, Offset(cx, 0f), Offset(cx, h), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
+                // Zero-dB tick
+                drawLine(trackColor, Offset(cx - 8.dp.toPx(), midY), Offset(cx + 8.dp.toPx(), midY), strokeWidth = 1.5.dp.toPx())
+                // Active fill from zero-dB center to thumb
+                drawLine(primary, Offset(cx, midY), Offset(cx, thumbY), strokeWidth = 4.5.dp.toPx(), cap = StrokeCap.Round)
+                // Thumb
+                drawCircle(primary, radius = 8.dp.toPx(), center = Offset(cx, thumbY))
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+private fun goNextOrPrevSafeguard(next: Boolean, goNext: () -> Unit, goPrev: () -> Unit) {
+    if (next) goNext() else goPrev()
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
