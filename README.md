@@ -31,7 +31,7 @@
 
 ## ✨ Why Toolz?
 
-Toolz combines timers, converters, a password vault, media tools, and sensor tools in one Android app. Tools that do not need a network run offline. Features such as search, the built-in browser, Whisper, media downloads, and optional AI providers need a network connection.
+Toolz combines timers, converters, a password vault, media tools, and sensor tools in one Android app. Tools that do not need a network run offline. Features such as web search, the built-in browser, Whisper, media downloads, and optional AI providers need a network connection.
 
 | | |
 |---|---|
