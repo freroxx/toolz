@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.ui.screens.utils.periodic
 
+import com.frerox.toolz.R
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -55,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -71,6 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.periodic.ChemicalElement
+import com.frerox.toolz.data.periodic.ElementPhase
 import com.frerox.toolz.data.periodic.PeriodicElementPalette
 import com.frerox.toolz.data.periodic.PeriodicTableRepository
 import com.frerox.toolz.data.periodic.TempUnit
@@ -133,35 +136,40 @@ fun BohrAtomCanvas(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Electron shells",
+                    text = stringResource(R.string.ps_electron_shells),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
                 if (element.shells.isEmpty()) {
                     Text(
-                        text = "No shell data stored for ${element.name}.",
+                        text = stringResource(R.string.ps_no_shell_data_fmt, element.name),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
                     val shellName = SHELL_LABELS.getOrElse(selectedShell) { "n=${selectedShell + 1}" }
                     val shellCount = element.shells.getOrElse(selectedShell) { 0 }
-                    val valenceTag = if (selectedShell == element.shells.lastIndex) " (outermost)" else ""
+                    val valenceTag = if (selectedShell == element.shells.lastIndex) stringResource(R.string.ps_outermost_suffix) else ""
                     Text(
-                        text = "Shell $shellName (n=${selectedShell + 1}): $shellCount electron${if (shellCount == 1) "" else "s"}$valenceTag",
+                        text = if (shellCount == 1) {
+                            stringResource(R.string.ps_shell_line_one_fmt, shellName, selectedShell + 1, valenceTag)
+                        } else {
+                            stringResource(R.string.ps_shell_line_fmt, shellName, selectedShell + 1, shellCount, valenceTag)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (!canAnimate) {
                     Text(
-                        text = "Orbit motion is off (reduced motion or performance mode).",
+                        text = stringResource(R.string.ps_motion_off_note),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             if (canAnimate) {
+                val orbitDesc = stringResource(if (isPlaying) R.string.ps_pause_orbit_desc else R.string.ps_play_orbit_desc)
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -170,7 +178,7 @@ fun BohrAtomCanvas(
                         .clip(RoundedCornerShape(14.dp))
                         .clickable { isPlaying = !isPlaying }
                         .semantics {
-                            contentDescription = if (isPlaying) "Pause electron orbit" else "Play electron orbit"
+                            contentDescription = orbitDesc
                         },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -186,6 +194,7 @@ fun BohrAtomCanvas(
 
         Spacer(Modifier.height(10.dp))
 
+        val bohrDesc = stringResource(R.string.ps_bohr_desc_fmt, element.name, element.shells.joinToString(", "))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -193,7 +202,7 @@ fun BohrAtomCanvas(
                 .clip(RoundedCornerShape(24.dp))
                 .background(surfaceColor)
                 .semantics {
-                    contentDescription = "${element.name} Bohr shell diagram with shells ${element.shells.joinToString(", ")}"
+                    contentDescription = bohrDesc
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -282,6 +291,11 @@ fun BohrAtomCanvas(
         ) {
             element.shells.forEachIndexed { idx, count ->
                 val selected = idx == selectedShell
+                val shellChipDesc = stringResource(
+                    R.string.ps_shell_chip_desc_fmt,
+                    SHELL_LABELS.getOrElse(idx) { "${idx + 1}" },
+                    count,
+                )
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = if (selected) accentColor else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -292,7 +306,7 @@ fun BohrAtomCanvas(
                         .clickable { selectedShell = idx }
                         .semantics(mergeDescendants = true) {
                             this.selected = selected
-                            contentDescription = "Shell ${SHELL_LABELS.getOrElse(idx) { "${idx + 1}" }}, $count electrons"
+                            contentDescription = shellChipDesc
                         },
                 ) {
                     Column(
@@ -346,16 +360,16 @@ fun ThermalPhaseBar(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "Phase range",
+                text = stringResource(R.string.ps_phase_range_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "At ${PeriodicTableRepository.formatTemperature(currentTempK, tempUnit)}: ${
-                    PeriodicTableRepository.formatPhase(
-                        PeriodicTableRepository.phaseAtTemperature(element, currentTempK)
-                    )
-                }",
+                text = stringResource(
+                    R.string.ps_at_temp_fmt,
+                    PeriodicTableRepository.formatTemperature(currentTempK, tempUnit),
+                    phaseLabelRes(PeriodicTableRepository.phaseAtTemperature(element, currentTempK)),
+                ),
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -367,10 +381,10 @@ fun ThermalPhaseBar(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             listOf(
-                "Solid" to solidColor,
-                "Liquid" to liquidColor,
-                "Gas" to gasColor,
-                "Unknown" to unknownColor,
+                phaseLabelRes(ElementPhase.SOLID) to solidColor,
+                phaseLabelRes(ElementPhase.LIQUID) to liquidColor,
+                phaseLabelRes(ElementPhase.GAS) to gasColor,
+                phaseLabelRes(ElementPhase.UNKNOWN) to unknownColor,
             ).forEach { (label, color) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(
@@ -388,21 +402,20 @@ fun ThermalPhaseBar(
             }
         }
         Spacer(Modifier.height(6.dp))
+        val phaseBarDesc = stringResource(
+            R.string.ps_phase_bar_desc_fmt,
+            element.name,
+            PeriodicTableRepository.formatTemperature(mp, tempUnit, element.isThermalPredicted),
+            PeriodicTableRepository.formatTemperature(bp, tempUnit, element.isThermalPredicted),
+            PeriodicTableRepository.formatTemperature(currentTempK, tempUnit),
+            phaseLabelRes(PeriodicTableRepository.phaseAtTemperature(element, currentTempK)),
+        )
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(22.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .semantics {
-                    contentDescription = buildString {
-                        append("${element.name} phase boundaries. ")
-                        append("Melt ${PeriodicTableRepository.formatTemperature(mp, tempUnit, element.isThermalPredicted)}, ")
-                        append("boil ${PeriodicTableRepository.formatTemperature(bp, tempUnit, element.isThermalPredicted)}. ")
-                        append("At ${PeriodicTableRepository.formatTemperature(currentTempK, tempUnit)} it is ${
-                            PeriodicTableRepository.formatPhase(PeriodicTableRepository.phaseAtTemperature(element, currentTempK))
-                        }.")
-                    }
-                },
+                .semantics { contentDescription = phaseBarDesc },
         ) {
             val w = size.width
             val h = size.height
@@ -466,7 +479,7 @@ fun ThermalPhaseBar(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "Melt: ${PeriodicTableRepository.formatTemperature(mp, tempUnit, element.isThermalPredicted)}",
+                text = stringResource(R.string.ps_melt_fmt, PeriodicTableRepository.formatTemperature(mp, tempUnit, element.isThermalPredicted)),
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -475,9 +488,10 @@ fun ThermalPhaseBar(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${if (mp != null && bp != null && bp < mp) "Subl" else "Boil"}: ${
-                    PeriodicTableRepository.formatTemperature(bp, tempUnit, element.isThermalPredicted)
-                }",
+                text = stringResource(
+                    if (mp != null && bp != null && bp < mp) R.string.ps_subl_fmt else R.string.ps_boil_fmt,
+                    PeriodicTableRepository.formatTemperature(bp, tempUnit, element.isThermalPredicted),
+                ),
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.End,
@@ -499,7 +513,7 @@ fun EmissionSpectrumBar(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
-            text = "Visible emission lines (380 to 740 nm)",
+            text = stringResource(R.string.ps_emission_title),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
         )
@@ -511,13 +525,14 @@ fun EmissionSpectrumBar(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "No representative visible spectrum stored for ${element.name}.",
+                    text = stringResource(R.string.ps_emission_empty_fmt, element.name),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(14.dp),
                 )
             }
         } else {
+            val emissionDesc = stringResource(R.string.ps_emission_desc_fmt, element.spectralLinesNm.size)
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -525,7 +540,7 @@ fun EmissionSpectrumBar(
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xFF0A0A0D))
                     .semantics {
-                        contentDescription = "Visible emission spectrum with ${element.spectralLinesNm.size} bright lines"
+                        contentDescription = emissionDesc
                     },
             ) {
                 element.spectralLinesNm.forEach { line ->
@@ -548,7 +563,7 @@ fun EmissionSpectrumBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "380 nm (violet)",
+                    stringResource(R.string.ps_380_violet),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -565,7 +580,7 @@ fun EmissionSpectrumBar(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "740 nm (red)",
+                    stringResource(R.string.ps_740_red),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -592,7 +607,7 @@ fun IonizationMiniChart(
     val ordinals = listOf("1st", "2nd", "3rd", "4th", "5th", "6th")
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "Successive ionization energies (kJ/mol)",
+            text = stringResource(R.string.ps_ionization_title),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
         )
@@ -605,11 +620,12 @@ fun IonizationMiniChart(
             )
             val shownRatio = if (animateBars) animatedRatio else ratio
             val ordinal = ordinals.getOrElse(idx) { "${idx + 1}th" }
+            val ionizationDesc = stringResource(R.string.ps_ionization_desc_fmt, ordinal, String.format(Locale.US, "%.0f", energy))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics(mergeDescendants = true) {
-                        contentDescription = "$ordinal ionization energy ${String.format(Locale.US, "%.0f", energy)} kilojoules per mole"
+                        contentDescription = ionizationDesc
                     },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

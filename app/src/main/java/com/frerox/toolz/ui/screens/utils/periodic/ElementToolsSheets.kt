@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.ui.screens.utils.periodic
 
+import com.frerox.toolz.R
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -70,6 +71,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -145,20 +147,20 @@ fun ElementComparisonSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Choose element ${if (pickerSlot == 1) "A" else "B"}",
+                        text = stringResource(R.string.ps_choose_element_fmt, if (pickerSlot == 1) "A" else "B"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     ToolzExpressiveTextButton(onClick = { pickerSlot = null }) {
-                        Text("Back")
+                        Text(stringResource(R.string.ps_back_button))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = pickerQuery,
                     onValueChange = { pickerQuery = it },
-                    label = { Text("Search elements") },
-                    placeholder = { Text("Name, symbol, or atomic number") },
+                    label = { Text(stringResource(R.string.ps_search_elements)) },
+                    placeholder = { Text(stringResource(R.string.ps_search_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -167,7 +169,7 @@ fun ElementComparisonSheet(
                 val otherZ = if (pickerSlot == 1) element2.atomicNumber else element1.atomicNumber
                 if (pickerResults.isEmpty()) {
                     Text(
-                        text = "No elements match \"$pickerQuery\". Clear the search to browse all 118.",
+                        text = stringResource(R.string.ps_picker_empty_fmt, pickerQuery),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 16.dp),
@@ -184,6 +186,11 @@ fun ElementComparisonSheet(
                         items(pickerResults, key = { it.atomicNumber }) { el ->
                             val colors = PeriodicElementPalette.categoryTileColors(el.category, isDark)
                             val isOther = el.atomicNumber == otherZ
+                            val rowDesc = stringResource(
+                                if (isOther) R.string.ps_picker_row_other_desc else R.string.ps_picker_row_desc,
+                                el.name,
+                                el.atomicNumber,
+                            )
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -192,15 +199,14 @@ fun ElementComparisonSheet(
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable(
                                         enabled = !isOther,
-                                        onClickLabel = "Compare with ${el.name}",
+                                        onClickLabel = stringResource(R.string.ps_compare_with_desc, el.name),
                                     ) {
                                         if (pickerSlot == 1) onChangeElements(el.atomicNumber, element2.atomicNumber)
                                         else onChangeElements(element1.atomicNumber, el.atomicNumber)
                                         pickerSlot = null
                                     }
                                     .semantics(mergeDescendants = true) {
-                                        contentDescription = "${el.name}, Z = ${el.atomicNumber}" +
-                                            if (isOther) ", already in comparison" else ""
+                                        contentDescription = rowDesc
                                     },
                             ) {
                                 Row(
@@ -215,11 +221,11 @@ fun ElementComparisonSheet(
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(el.name, fontWeight = FontWeight.Bold)
-                                        Text("Z = ${el.atomicNumber} | ${el.category}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(stringResource(R.string.ps_z_category_fmt, el.atomicNumber, el.category), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     if (isOther) {
                                         Text(
-                                            text = "In comparison",
+                                            text = stringResource(R.string.ps_in_comparison),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary,
@@ -253,10 +259,10 @@ fun ElementComparisonSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.AutoMirrored.Rounded.CompareArrows, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text("Element comparison", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                    Text(stringResource(R.string.st_PeriodicTableScreen_e1f2), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
                 }
                 ToolzTonalExpressiveIconButton(onClick = onSwap) {
-                    Icon(Icons.Rounded.SwapHoriz, contentDescription = "Swap elements")
+                    Icon(Icons.Rounded.SwapHoriz, contentDescription = stringResource(R.string.ps_swap_desc))
                 }
             }
 
@@ -277,9 +283,9 @@ fun ElementComparisonSheet(
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = if (delta != null) {
-                            "Typical bonding: $bondLabel (Δχ = ${String.format(locale, "%.2f", delta)})"
+                            stringResource(R.string.ps_typical_bonding_fmt, bondLabel, String.format(locale, "%.2f", delta))
                         } else {
-                            "Typical bonding: $bondLabel"
+                            stringResource(R.string.ps_typical_bonding_plain, bondLabel)
                         },
                         style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -292,22 +298,22 @@ fun ElementComparisonSheet(
                 }
             }
 
-            CompareBarRow("Atomic number", element1.atomicNumber.toDouble(), element2.atomicNumber.toDouble(), element1.atomicNumber.toString(), element2.atomicNumber.toString())
-            CompareBarRow("Atomic mass (u)", element1.atomicMassValue, element2.atomicMassValue, PeriodicTableRepository.formatWeight(element1, massMode), PeriodicTableRepository.formatWeight(element2, massMode))
-            CompareBarRow("Electronegativity", element1.electronegativityPauling, element2.electronegativityPauling, element1.electronegativityPauling?.let { String.format(locale, "%.2f", it) } ?: "N/A", element2.electronegativityPauling?.let { String.format(locale, "%.2f", it) } ?: "N/A")
-            CompareBarRow("Atomic radius (pm)", element1.atomicRadiusPm?.toDouble(), element2.atomicRadiusPm?.toDouble(), element1.atomicRadiusPm?.let { "$it pm" } ?: "Unknown", element2.atomicRadiusPm?.let { "$it pm" } ?: "Unknown")
-            CompareBarRow("1st ionization (kJ/mol)", element1.ionizationEnergiesKjMol.firstOrNull(), element2.ionizationEnergiesKjMol.firstOrNull(), element1.ionizationEnergiesKjMol.firstOrNull()?.let { String.format(locale, "%.0f", it) } ?: "Unknown", element2.ionizationEnergiesKjMol.firstOrNull()?.let { String.format(locale, "%.0f", it) } ?: "Unknown")
-            CompareBarRow("Density (g/cm³)", element1.densityGcm3, element2.densityGcm3, element1.densityGcm3?.let { String.format(locale, "%.4g", it) } ?: "Unknown", element2.densityGcm3?.let { String.format(locale, "%.4g", it) } ?: "Unknown")
-            CompareBarRow("Melt", element1.meltingPointK, element2.meltingPointK, PeriodicTableRepository.formatTemperature(element1.meltingPointK, tempUnit, element1.isThermalPredicted), PeriodicTableRepository.formatTemperature(element2.meltingPointK, tempUnit, element2.isThermalPredicted))
-            CompareBarRow("Boil", element1.boilingPointK, element2.boilingPointK, PeriodicTableRepository.formatTemperature(element1.boilingPointK, tempUnit, element1.isThermalPredicted), PeriodicTableRepository.formatTemperature(element2.boilingPointK, tempUnit, element2.isThermalPredicted))
-            CompareTextRow("Phase at STP", element1.phaseStp, element2.phaseStp)
-            CompareTextRow("Electron config", element1.electronConfig, element2.electronConfig)
-            CompareTextRow("Block and group", "${element1.block}-block, ${element1.group?.toString() ?: "f-row"}", "${element2.block}-block, ${element2.group?.toString() ?: "f-row"}")
-            CompareTextRow("Discovery", element1.discoveryYearDisplay, element2.discoveryYearDisplay)
-            CompareTextRow("Supply risk", PeriodicTableRepository.formatSupplyRisk(element1.supplyRisk), PeriodicTableRepository.formatSupplyRisk(element2.supplyRisk))
+            CompareBarRow(stringResource(R.string.ps_cmp_number), element1.atomicNumber.toDouble(), element2.atomicNumber.toDouble(), element1.atomicNumber.toString(), element2.atomicNumber.toString())
+            CompareBarRow(stringResource(R.string.ps_cmp_mass), element1.atomicMassValue, element2.atomicMassValue, PeriodicTableRepository.formatWeight(element1, massMode), PeriodicTableRepository.formatWeight(element2, massMode))
+            CompareBarRow(stringResource(R.string.ps_electronegativity_label), element1.electronegativityPauling, element2.electronegativityPauling, element1.electronegativityPauling?.let { String.format(locale, "%.2f", it) } ?: "N/A", element2.electronegativityPauling?.let { String.format(locale, "%.2f", it) } ?: "N/A")
+            CompareBarRow(stringResource(R.string.ps_cmp_radius), element1.atomicRadiusPm?.toDouble(), element2.atomicRadiusPm?.toDouble(), element1.atomicRadiusPm?.let { "$it pm" } ?: stringResource(R.string.st_PeriodicTableScreen_unknown), element2.atomicRadiusPm?.let { "$it pm" } ?: stringResource(R.string.st_PeriodicTableScreen_unknown))
+            CompareBarRow(stringResource(R.string.ps_cmp_ion), element1.ionizationEnergiesKjMol.firstOrNull(), element2.ionizationEnergiesKjMol.firstOrNull(), element1.ionizationEnergiesKjMol.firstOrNull()?.let { String.format(locale, "%.0f", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown), element2.ionizationEnergiesKjMol.firstOrNull()?.let { String.format(locale, "%.0f", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown))
+            CompareBarRow(stringResource(R.string.ps_cmp_density), element1.densityGcm3, element2.densityGcm3, element1.densityGcm3?.let { String.format(locale, "%.4g", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown), element2.densityGcm3?.let { String.format(locale, "%.4g", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown))
+            CompareBarRow(stringResource(R.string.ps_cmp_melt), element1.meltingPointK, element2.meltingPointK, PeriodicTableRepository.formatTemperature(element1.meltingPointK, tempUnit, element1.isThermalPredicted), PeriodicTableRepository.formatTemperature(element2.meltingPointK, tempUnit, element2.isThermalPredicted))
+            CompareBarRow(stringResource(R.string.ps_cmp_boil), element1.boilingPointK, element2.boilingPointK, PeriodicTableRepository.formatTemperature(element1.boilingPointK, tempUnit, element1.isThermalPredicted), PeriodicTableRepository.formatTemperature(element2.boilingPointK, tempUnit, element2.isThermalPredicted))
+            CompareTextRow(stringResource(R.string.ps_cmp_phase_stp), element1.phaseStp, element2.phaseStp)
+            CompareTextRow(stringResource(R.string.ps_cmp_config), element1.electronConfig, element2.electronConfig)
+            CompareTextRow(stringResource(R.string.ps_cmp_block_group), "${element1.block}-block, ${element1.group?.toString() ?: "f-row"}", "${element2.block}-block, ${element2.group?.toString() ?: "f-row"}")
+            CompareTextRow(stringResource(R.string.ps_cmp_discovery), element1.discoveryYearDisplay, element2.discoveryYearDisplay)
+            CompareTextRow(stringResource(R.string.ps_supply_risk_label), supplyRiskLabelRes(element1.supplyRisk), supplyRiskLabelRes(element2.supplyRisk))
 
             ToolzExpressiveButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                Text("Close comparison")
+                Text(stringResource(R.string.st_PeriodicTableScreen_k7l8))
             }
         }
     }
@@ -340,7 +346,7 @@ private fun CompareHeaderCard(
                 modifier = Modifier
                     .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClickLabel = "Change compared element", onClick = onChange),
+                    .clickable(onClickLabel = stringResource(R.string.ps_change_desc), onClick = onChange),
             ) {
                 Box(
                     modifier = Modifier
@@ -348,7 +354,7 @@ private fun CompareHeaderCard(
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Change", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = content, maxLines = 1)
+                    Text(stringResource(R.string.ps_change_button), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = content, maxLines = 1)
                 }
             }
         }
@@ -381,7 +387,7 @@ private fun CompareBarRow(label: String, v1: Double?, v2: Double?, t1: String, t
             }
             if (v1 == null || v2 == null) {
                 Text(
-                    text = "Bar hidden where the value is unknown.",
+                    text = stringResource(R.string.ps_bar_hidden_note),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -443,14 +449,14 @@ fun MolarMassSheet(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.Calculate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("Molar mass calculator", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                Text(stringResource(R.string.periodic_molar_calc), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
             }
 
             OutlinedTextField(
                 value = formulaInput,
                 onValueChange = onFormulaChange,
-                label = { Text("Chemical formula") },
-                placeholder = { Text("Example: Ca(OH)2 or CuSO4·5H2O") },
+                label = { Text(stringResource(R.string.ps_chemical_formula)) },
+                placeholder = { Text(stringResource(R.string.ps_formula_example)) },
                 supportingText = if (outcome is FormulaParseOutcome.Error) {
                     { Text(outcome.message) }
                 } else null,
@@ -477,7 +483,7 @@ fun MolarMassSheet(
                 FormulaParseOutcome.Empty -> {
                     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "Enter a chemical formula with element symbols, subscripts, brackets, or hydrate dots.",
+                            text = stringResource(R.string.ps_enter_formula_hint),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(16.dp),
@@ -491,7 +497,7 @@ fun MolarMassSheet(
                         Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                             Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
                             Text(
-                                text = "Fix the formula above, then the molar mass will update here.",
+                                text = stringResource(R.string.ps_fix_formula_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                             )
@@ -502,7 +508,7 @@ fun MolarMassSheet(
                     val res = outcome.result
                     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(18.dp)) {
-                            Text("Total molar mass", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                            Text(stringResource(R.string.ps_total_molar_mass), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                             Text(
                                 text = String.format(locale, "%.4f g/mol", res.molarMassGPerMol),
                                 style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
@@ -510,7 +516,7 @@ fun MolarMassSheet(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                             Text(
-                                text = "Total atoms: ${res.totalAtoms} | Empirical ratio: ${res.empiricalFormula}",
+                                text = stringResource(R.string.ps_total_atoms_fmt, res.totalAtoms, res.empiricalFormula),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                             )
@@ -535,7 +541,7 @@ fun MolarMassSheet(
                         }
                     }
 
-                    Text("Composition by mass (tap an element to inspect)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.ps_composition_by_mass), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     res.components.forEach { comp ->
                         val colors = PeriodicElementPalette.categoryTileColors(comp.element.category, isDark)
                         Surface(
@@ -625,12 +631,12 @@ fun QuizAndFlashcardsSheet(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.School, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("Study and quiz", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                Text(stringResource(R.string.ps_study_quiz), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
             }
 
             ToolzConnectedButtonGroup(
                 selectedIndex = if (quizState.flashcardMode) 1 else 0,
-                options = listOf("Quiz", "Flashcards"),
+                options = listOf(stringResource(R.string.periodic_quiz), stringResource(R.string.ps_flashcards_tab)),
                 onOptionSelected = { onToggleFlashcardMode(it == 1) },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -639,29 +645,29 @@ fun QuizAndFlashcardsSheet(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f)) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Best score", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.ps_best_score), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("$bestScore", style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Black)
                     }
                 }
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f)) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Best streak", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.ps_best_streak), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("$bestStreak", style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Black)
                     }
                 }
             }
 
             if (quizState.flashcardMode) {
-                Text("Element pool", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ps_element_pool), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuizPool.entries.forEach { pool ->
-                        ExpressiveFilterChip(selected = quizState.pool == pool, onClick = { onSelectPool(pool) }, label = { Text(pool.label) })
+                        ExpressiveFilterChip(selected = quizState.pool == pool, onClick = { onSelectPool(pool) }, label = { Text(pool.labelRes()) })
                     }
                 }
                 if (poolElements.isEmpty()) {
                     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "No saved elements yet. Bookmark elements from the table or switch to Elements 1 to 20.",
+                            text = stringResource(R.string.ps_empty_saved_pool),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(16.dp),
                         )
@@ -678,7 +684,7 @@ fun QuizAndFlashcardsSheet(
                             .fillMaxWidth()
                             .heightIn(min = 210.dp)
                             .clip(RoundedCornerShape(28.dp))
-                            .clickable(onClickLabel = "Flip flashcard", onClick = onFlipCard),
+                            .clickable(onClickLabel = stringResource(R.string.ps_flip_card_desc), onClick = onFlipCard),
                     ) {
                         Column(
                             modifier = Modifier.padding(22.dp),
@@ -691,44 +697,44 @@ fun QuizAndFlashcardsSheet(
                                 label = "flashcardFace",
                             ) { flipped ->
                             if (!flipped) {
-                                Text("Z = ${el.atomicNumber}", style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = colors.content.copy(alpha = 0.8f))
+                                Text(stringResource(R.string.ps_z_fmt, el.atomicNumber), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = colors.content.copy(alpha = 0.8f))
                                 Text(el.symbol, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Black, color = colors.content)
                                 Spacer(Modifier.height(6.dp))
-                                Text("Tap card to reveal", style = MaterialTheme.typography.labelSmall, color = colors.content.copy(alpha = 0.88f))
+                                Text(stringResource(R.string.ps_tap_card_reveal), style = MaterialTheme.typography.labelSmall, color = colors.content.copy(alpha = 0.88f))
                             } else {
                                 Text(el.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, color = colors.content)
                                 Text(el.category, style = MaterialTheme.typography.labelMedium, color = colors.content.copy(alpha = 0.85f))
                                 Spacer(Modifier.height(8.dp))
                                 Text(el.everydaySummary, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = colors.content)
                                 Spacer(Modifier.height(6.dp))
-                                Text("Config: ${el.electronConfig} | Mass: ${el.standardAtomicWeightDisplay}", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = colors.content.copy(alpha = 0.85f))
+                                Text(stringResource(R.string.ps_config_mass_fmt, el.electronConfig, el.standardAtomicWeightDisplay), style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = colors.content.copy(alpha = 0.85f))
                             }
                             }
                         }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        ToolzTonalExpressiveButton(onClick = { onStepCard(-1, poolElements.size) }, enabled = poolElements.size > 1) { Text("Previous") }
+                        ToolzTonalExpressiveButton(onClick = { onStepCard(-1, poolElements.size) }, enabled = poolElements.size > 1) { Text(stringResource(R.string.ps_previous_button)) }
                         Text("${idx + 1} / ${poolElements.size}", style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
-                        ToolzTonalExpressiveButton(onClick = { onStepCard(1, poolElements.size) }, enabled = poolElements.size > 1) { Text("Next") }
+                        ToolzTonalExpressiveButton(onClick = { onStepCard(1, poolElements.size) }, enabled = poolElements.size > 1) { Text(stringResource(R.string.ps_next_button)) }
                     }
                 }
             } else if (quizState.questions.isEmpty()) {
-                Text("Topic", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ps_topic_label), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuizTopic.entries.forEach { topic ->
-                        ExpressiveFilterChip(selected = quizState.topic == topic, onClick = { onSelectTopic(topic) }, label = { Text(topic.label) })
+                        ExpressiveFilterChip(selected = quizState.topic == topic, onClick = { onSelectTopic(topic) }, label = { Text(topic.labelRes()) })
                     }
                 }
-                Text("Element pool", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ps_element_pool), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuizPool.entries.forEach { pool ->
-                        ExpressiveFilterChip(selected = quizState.pool == pool, onClick = { onSelectPool(pool) }, label = { Text(pool.label) })
+                        ExpressiveFilterChip(selected = quizState.pool == pool, onClick = { onSelectPool(pool) }, label = { Text(pool.labelRes()) })
                     }
                 }
                 if (poolElements.size < PeriodicQuizEngine.MIN_POOL_SIZE) {
                     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "Save at least 4 elements to quiz from your saved list, or switch to Elements 1 to 20.",
+                            text = stringResource(R.string.ps_saved_pool_warning),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.padding(14.dp),
@@ -741,27 +747,27 @@ fun QuizAndFlashcardsSheet(
                 }
                 ToolzExpressiveButton(onClick = onStartRound, modifier = Modifier.fillMaxWidth()) {
                     val count = minOf(8, poolElements.size)
-                    Text(if (count == 8) "Start 8-question round" else "Start $count-question round")
+                    Text(if (count == 8) stringResource(R.string.ps_start_8) else stringResource(R.string.ps_start_n_fmt, count))
                 }
             } else if (quizState.finished) {
                 Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Round complete", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(stringResource(R.string.ps_round_complete), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         Text("${quizState.score} / ${quizState.questions.size}", style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text("Best streak this round: ${quizState.bestStreakInRound}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
+                        Text(stringResource(R.string.ps_best_streak_round_fmt, quizState.bestStreakInRound), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    ToolzTonalExpressiveButton(onClick = onResetRound, modifier = Modifier.weight(1f)) { Text("Change topic") }
-                    ToolzExpressiveButton(onClick = onStartRound, modifier = Modifier.weight(1f)) { Text("Play again") }
+                    ToolzTonalExpressiveButton(onClick = onResetRound, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ps_change_topic)) }
+                    ToolzExpressiveButton(onClick = onStartRound, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ps_play_again)) }
                 }
             } else {
                 val q = quizState.questions.getOrNull(quizState.currentIndex)
                     ?: quizState.questions.first()
                 val answered = quizState.selectedOptionIndex != null
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Question ${quizState.currentIndex + 1} of ${quizState.questions.size}", style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
-                    Text("Score: ${quizState.score} | Streak: ${quizState.streak}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.ps_question_of, quizState.currentIndex + 1, quizState.questions.size), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
+                    Text(stringResource(R.string.ps_score_streak, quizState.score, quizState.streak), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
                 }
                 Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -803,8 +809,8 @@ fun QuizAndFlashcardsSheet(
                     ) {
                         Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(opt, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = fg)
-                            if (answered && isCorrect) Icon(Icons.Rounded.CheckCircle, contentDescription = "Correct", tint = fg, modifier = Modifier.size(18.dp))
-                            if (answered && isSelected && !isCorrect) Icon(Icons.Rounded.Close, contentDescription = "Incorrect", tint = fg, modifier = Modifier.size(18.dp))
+                            if (answered && isCorrect) Icon(Icons.Rounded.CheckCircle, contentDescription = stringResource(R.string.ps_correct_desc), tint = fg, modifier = Modifier.size(18.dp))
+                            if (answered && isSelected && !isCorrect) Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.ps_incorrect_desc), tint = fg, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -813,7 +819,7 @@ fun QuizAndFlashcardsSheet(
                         Text(q.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp))
                     }
                     ToolzExpressiveButton(onClick = onNextQuestion, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (quizState.currentIndex + 1 >= quizState.questions.size) "See results" else "Next question")
+                        Text(if (quizState.currentIndex + 1 >= quizState.questions.size) stringResource(R.string.ps_see_results) else stringResource(R.string.ps_next_question))
                     }
                 }
             }
@@ -850,9 +856,9 @@ fun LegendAndBeyond118Sheet(
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("Legend and modern status", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+            Text(stringResource(R.string.ps_legend_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
 
-            Text("Active overlay: ${overlayMode.label}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.ps_active_overlay_fmt, overlayMode.labelRes()), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             val sequentialOverlays = setOf(
                 TableOverlayMode.ELECTRONEGATIVITY,
                 TableOverlayMode.ATOMIC_RADIUS,
@@ -864,7 +870,7 @@ fun LegendAndBeyond118Sheet(
             )
             if (overlayMode in sequentialOverlays) {
                 Text(
-                    text = "Sequential colors run from low to high for ${overlayMode.label.lowercase()}. Grey means the value is unknown or not applicable.",
+                    text = stringResource(R.string.ps_sequential_note_fmt, overlayMode.labelRes().lowercase()),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -880,29 +886,29 @@ fun LegendAndBeyond118Sheet(
                         LegendPill("$block-block", c.container, c.content)
                     }
                     TableOverlayMode.PHASE_AT_TEMP -> listOf(
-                        ElementPhase.SOLID to "Solid",
-                        ElementPhase.LIQUID to "Liquid",
-                        ElementPhase.GAS to "Gas",
-                        ElementPhase.UNKNOWN to "Unknown",
-                    ).forEach { (ph, lbl) ->
+                        ElementPhase.SOLID,
+                        ElementPhase.LIQUID,
+                        ElementPhase.GAS,
+                        ElementPhase.UNKNOWN,
+                    ).forEach { ph ->
                         val c = PeriodicElementPalette.phaseTileColors(ph, isDark)
-                        LegendPill(lbl, c.container, c.content)
+                        LegendPill(phaseLabelRes(ph), c.container, c.content)
                     }
                     TableOverlayMode.RADIOACTIVITY -> {
                         val s = PeriodicElementPalette.radioactivityTileColors(false, isDark)
                         val r = PeriodicElementPalette.radioactivityTileColors(true, isDark)
-                        LegendPill("Stable", s.container, s.content)
-                        LegendPill("Radioactive", r.container, r.content)
+                        LegendPill(stringResource(R.string.ps_stable_label), s.container, s.content)
+                        LegendPill(stringResource(R.string.ps_radioactive_pill), r.container, r.content)
                     }
                     TableOverlayMode.SUPPLY_RISK -> listOf("low", "moderate", "elevated", "critical", "synthetic_lab").forEach { risk ->
                         val c = PeriodicElementPalette.supplyRiskTileColors(risk, isDark)
-                        LegendPill(PeriodicTableRepository.formatSupplyRisk(risk), c.container, c.content)
+                        LegendPill(supplyRiskLabelRes(risk), c.container, c.content)
                     }
                     else -> {
-                        LegendPill("Low value", PeriodicElementPalette.sequentialTileColors(0.1f, isDark, warmRamp = true).container, PeriodicElementPalette.sequentialTileColors(0.1f, isDark, warmRamp = true).content)
-                        LegendPill("Mid value", PeriodicElementPalette.sequentialTileColors(0.55f, isDark, warmRamp = true).container, PeriodicElementPalette.sequentialTileColors(0.55f, isDark, warmRamp = true).content)
-                        LegendPill("High value", PeriodicElementPalette.sequentialTileColors(1.0f, isDark, warmRamp = true).container, PeriodicElementPalette.sequentialTileColors(1.0f, isDark, warmRamp = true).content)
-                        LegendPill("Unknown / N/A", PeriodicElementPalette.sequentialTileColors(null, isDark).container, PeriodicElementPalette.sequentialTileColors(null, isDark).content)
+                        LegendPill(stringResource(R.string.ps_low_value), PeriodicElementPalette.sequentialTileColors(0.1f, isDark, warmRamp = true).container, PeriodicElementPalette.sequentialTileColors(0.1f, isDark, warmRamp = true).content)
+                        LegendPill(stringResource(R.string.ps_mid_value), PeriodicElementPalette.sequentialTileColors(0.55f, isDark, warmRamp = true).container, PeriodicElementPalette.sequentialTileColors(0.55f, isDark, warmRamp = true).content)
+                        LegendPill(stringResource(R.string.ps_high_value), PeriodicElementPalette.sequentialTileColors(1.0f, isDark, warmRamp = true).container, PeriodicElementPalette.sequentialTileColors(1.0f, isDark, warmRamp = true).content)
+                        LegendPill(stringResource(R.string.ps_unknown_na), PeriodicElementPalette.sequentialTileColors(null, isDark).container, PeriodicElementPalette.sequentialTileColors(null, isDark).content)
                     }
                 }
             }
@@ -910,16 +916,16 @@ fun LegendAndBeyond118Sheet(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Dataset and IUPAC notes", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text("Source: ${dataset.sourceVersion} (reviewed ${dataset.lastUpdated}).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Interval notation [min, max] applies to 14 elements (including H, C, O, Si, S, Cl, Ar, Br, and Pb) whose isotopic ratios vary naturally across Earth samples.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Bracketed integers such as [266] or [294] list the mass number of the longest-lived known isotope for radioactive elements without a standard atomic weight.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Group 3 note: ${dataset.group3Note}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.ps_dataset_notes_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ps_source_fmt, dataset.sourceVersion, dataset.lastUpdated), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.ps_interval_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.ps_bracket_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.ps_group3_note_fmt, dataset.group3Note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             if (dataset.beyond118.isNotEmpty()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-                Text("Beyond 118 (theoretical outlook)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ps_beyond118_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 dataset.beyond118.forEach { ext ->
                     Surface(
                         shape = RoundedCornerShape(20.dp),
@@ -931,10 +937,10 @@ fun LegendAndBeyond118Sheet(
                             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text("${ext.atomicNumber} ${ext.temporaryName} (${ext.temporarySymbol})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                                    Text("Undiscovered", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                                    Text(stringResource(R.string.ps_undiscovered), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                                 }
                             }
-                            Text("Expected Period ${ext.expectedPeriod}, Group ${ext.expectedGroup} (${ext.expectedBlock}-block). ${ext.status}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.ps_expected_fmt, ext.expectedPeriod, ext.expectedGroup, ext.expectedBlock, ext.status), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(ext.synthesisNotes, style = MaterialTheme.typography.bodySmall)
                             Text(ext.predictedProperties, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -979,32 +985,32 @@ fun DisplaySettingsSheet(
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("Display and units", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+            Text(stringResource(R.string.ps_display_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
 
-            SettingGroup("Temperature unit") {
+            SettingGroup(stringResource(R.string.ps_temp_unit_group)) {
                 TempUnit.entries.forEach { unit ->
-                    ExpressiveFilterChip(selected = tempUnit == unit, onClick = { onSelectTempUnit(unit) }, label = { Text(unit.label) })
+                    ExpressiveFilterChip(selected = tempUnit == unit, onClick = { onSelectTempUnit(unit) }, label = { Text(unit.labelRes()) })
                 }
             }
-            SettingGroup("Atomic mass notation") {
+            SettingGroup(stringResource(R.string.ps_mass_notation_group)) {
                 MassDisplayMode.entries.forEach { mode ->
-                    ExpressiveFilterChip(selected = massMode == mode, onClick = { onSelectMassMode(mode) }, label = { Text(mode.label) })
+                    ExpressiveFilterChip(selected = massMode == mode, onClick = { onSelectMassMode(mode) }, label = { Text(mode.labelRes()) })
                 }
             }
-            SettingGroup("Default detail sheet depth") {
+            SettingGroup(stringResource(R.string.ps_depth_group)) {
                 AudienceDepth.entries.forEach { depth ->
-                    ExpressiveFilterChip(selected = audienceDepth == depth, onClick = { onSelectAudienceDepth(depth) }, label = { Text(depth.label) })
+                    ExpressiveFilterChip(selected = audienceDepth == depth, onClick = { onSelectAudienceDepth(depth) }, label = { Text(depth.labelRes()) })
                 }
             }
-            SettingGroup("Table tile bottom readout") {
+            SettingGroup(stringResource(R.string.ps_tile_readout_group)) {
                 TileMetric.entries.forEach { metric ->
-                    ExpressiveFilterChip(selected = tileMetric == metric, onClick = { onSelectTileMetric(metric) }, label = { Text(metric.label) })
+                    ExpressiveFilterChip(selected = tileMetric == metric, onClick = { onSelectTileMetric(metric) }, label = { Text(metric.labelRes()) })
                 }
             }
 
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Liquid Glass styling, font family, dark mode, and performance mode follow your global Toolz appearance settings automatically.",
+                    text = stringResource(R.string.ps_settings_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(14.dp),
@@ -1047,11 +1053,11 @@ fun FilterSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Filter elements", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
-                ToolzExpressiveTextButton(onClick = onReset) { Text("Reset all") }
+                Text(stringResource(R.string.ps_filter_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                ToolzExpressiveTextButton(onClick = onReset) { Text(stringResource(R.string.ps_reset_all)) }
             }
 
-            SettingGroup("Category") {
+            SettingGroup(stringResource(R.string.ps_category_group)) {
                 PeriodicElementPalette.ALL_CATEGORIES.forEach { cat ->
                     val active = cat in filters.categories
                     ExpressiveFilterChip(
@@ -1066,7 +1072,7 @@ fun FilterSheet(
                 }
             }
 
-            SettingGroup("Block") {
+            SettingGroup(stringResource(R.string.ps_block_group)) {
                 PeriodicElementPalette.ALL_BLOCKS.forEach { block ->
                     val active = block in filters.blocks
                     ExpressiveFilterChip(
@@ -1076,18 +1082,18 @@ fun FilterSheet(
                                 f.copy(blocks = if (active) f.blocks - block else f.blocks + block)
                             }
                         },
-                        label = { Text("$block-block") },
+                        label = { Text(stringResource(R.string.ps_block_fmt, block)) },
                     )
                 }
             }
 
-            SettingGroup("Phase at $tempDescription") {
+            SettingGroup(stringResource(R.string.ps_phase_at_fmt, tempDescription)) {
                 listOf(
-                    ElementPhase.SOLID to "Solid",
-                    ElementPhase.LIQUID to "Liquid",
-                    ElementPhase.GAS to "Gas",
-                    ElementPhase.UNKNOWN to "Unknown",
-                ).forEach { (phase, label) ->
+                    ElementPhase.SOLID,
+                    ElementPhase.LIQUID,
+                    ElementPhase.GAS,
+                    ElementPhase.UNKNOWN,
+                ).forEach { phase ->
                     val active = phase in filters.phases
                     ExpressiveFilterChip(
                         selected = active,
@@ -1096,41 +1102,41 @@ fun FilterSheet(
                                 f.copy(phases = if (active) f.phases - phase else f.phases + phase)
                             }
                         },
-                        label = { Text(label) },
+                        label = { Text(phaseLabelRes(phase)) },
                     )
                 }
             }
 
-            SettingGroup("Special properties") {
+            SettingGroup(stringResource(R.string.ps_special_properties)) {
                 ExpressiveFilterChip(
                     selected = filters.radioactiveOnly,
                     onClick = { onUpdateFilters { it.copy(radioactiveOnly = !it.radioactiveOnly) } },
-                    label = { Text("Radioactive only") },
+                    label = { Text(stringResource(R.string.ps_radioactive_only)) },
                 )
                 ExpressiveFilterChip(
                     selected = filters.naturalOnly,
                     onClick = { onUpdateFilters { it.copy(naturalOnly = !it.naturalOnly, syntheticOnly = false) } },
-                    label = { Text("Natural only") },
+                    label = { Text(stringResource(R.string.ps_natural_only)) },
                 )
                 ExpressiveFilterChip(
                     selected = filters.syntheticOnly,
                     onClick = { onUpdateFilters { it.copy(syntheticOnly = !it.syntheticOnly, naturalOnly = false) } },
-                    label = { Text("Synthetic only") },
+                    label = { Text(stringResource(R.string.ps_synthetic_only)) },
                 )
                 ExpressiveFilterChip(
                     selected = filters.savedOnly,
                     onClick = { onUpdateFilters { it.copy(savedOnly = !it.savedOnly) } },
-                    label = { Text("Saved ($savedCount)") },
+                    label = { Text(stringResource(R.string.ps_saved_count_fmt, savedCount)) },
                 )
             }
 
             Text(
-                text = if (matchCount == 1) "1 element matches" else "$matchCount elements match",
+                text = if (matchCount == 1) stringResource(R.string.ps_elements_match_one) else stringResource(R.string.ps_elements_match_many, matchCount),
                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                 color = if (matchCount == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             ToolzExpressiveButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                Text("Done")
+                Text(stringResource(R.string.ps_done_button))
             }
         }
     }

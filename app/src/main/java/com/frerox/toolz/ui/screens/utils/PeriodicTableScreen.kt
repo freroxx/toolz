@@ -242,7 +242,7 @@ fun PeriodicTableScreen(
 
                     ToolzConnectedButtonGroup(
                         selectedIndex = TableViewMode.entries.indexOf(state.viewMode),
-                        options = TableViewMode.entries.map { it.label },
+                        options = TableViewMode.entries.map { it.labelRes() },
                         onOptionSelected = { viewModel.setViewMode(TableViewMode.entries[it]) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -276,7 +276,7 @@ fun PeriodicTableScreen(
                                     },
                                     label = {
                                         Text(
-                                            if (filterCount > 0) "Filters ($filterCount)"
+                                            if (filterCount > 0) stringResource(R.string.ps_filters_count, filterCount)
                                             else stringResource(R.string.periodic_filters),
                                         )
                                     },
@@ -286,7 +286,7 @@ fun PeriodicTableScreen(
                                 ExpressiveFilterChip(
                                     selected = state.overlayMode == mode,
                                     onClick = { viewModel.setOverlayMode(mode) },
-                                    label = { Text(mode.label) },
+                                    label = { Text(mode.labelRes()) },
                                 )
                             }
                         }
@@ -338,7 +338,7 @@ fun PeriodicTableScreen(
                                 modifier = Modifier.size(44.dp),
                             )
                             Text(
-                                text = "Could not load element data",
+                                text = stringResource(R.string.ps_could_not_load),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -385,11 +385,11 @@ fun PeriodicTableScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        text = "No elements match your search or filters",
+                                        text = stringResource(R.string.ps_no_match_banner),
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                     ToolzExpressiveTextButton(onClick = { viewModel.resetFilters() }) {
-                                        Text("Reset")
+                                        Text(stringResource(R.string.ps_reset_short))
                                     }
                                 }
                             }
@@ -665,9 +665,9 @@ private fun CompareBanner(
     onExit: () -> Unit,
 ) {
     val message = when {
-        first == null -> "Compare mode: select two elements"
-        second == null -> "Selected ${first.symbol}. Pick one more element to compare"
-        else -> "Comparing ${first.symbol} and ${second.symbol}"
+        first == null -> stringResource(R.string.ps_compare_select_two)
+        second == null -> stringResource(R.string.ps_compare_selected_one_fmt, first.symbol)
+        else -> stringResource(R.string.ps_comparing_two_fmt, first.symbol, second.symbol)
     }
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -690,13 +690,13 @@ private fun CompareBanner(
             )
             if (first != null && second != null) {
                 ToolzExpressiveTextButton(onClick = onOpenCompare) {
-                    Text("View")
+                    Text(stringResource(R.string.ps_view_button))
                 }
             }
             IconButton(onClick = onExit, modifier = Modifier.size(32.dp)) {
                 Icon(
                     Icons.Rounded.Close,
-                    contentDescription = "Exit compare mode",
+                    contentDescription = stringResource(R.string.ps_exit_compare_desc),
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.size(18.dp),
                 )
@@ -737,13 +737,13 @@ private fun TemperatureSimulatorDock(
     }
 
     val presets = listOf(
-        "Space" to 3.0,
+        stringResource(R.string.ps_preset_space) to 3.0,
         "N2" to 77.0,
         "STP" to 298.15,
-        "Body" to 310.15,
-        "Boil" to 373.15,
+        stringResource(R.string.ps_preset_body) to 310.15,
+        stringResource(R.string.ps_preset_boil) to 373.15,
         "Fe" to 1811.0,
-        "Sun" to 5778.0,
+        stringResource(R.string.ps_preset_sun) to 5778.0,
     )
 
     val shape = RoundedCornerShape(24.dp)
@@ -769,13 +769,14 @@ private fun TemperatureSimulatorDock(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
+                val switchUnitDesc = stringResource(R.string.ps_switch_unit_desc)
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .bouncyClick(scaleDown = 0.94f, onClick = onCycleUnit)
-                        .semantics { contentDescription = "Switch temperature unit" },
+                        .semantics { contentDescription = switchUnitDesc },
                 ) {
                     Text(
                         text = PeriodicTableRepository.formatTemperature(localTempK, tempUnit),
@@ -785,7 +786,7 @@ private fun TemperatureSimulatorDock(
                     )
                 }
                 Text(
-                    text = "S:${counts[0]}  L:${counts[1]}  G:${counts[2]}  U:${counts[3]}",
+                    text = stringResource(R.string.ps_phase_counts_fmt, counts[0], counts[1], counts[2], counts[3]),
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Bold,

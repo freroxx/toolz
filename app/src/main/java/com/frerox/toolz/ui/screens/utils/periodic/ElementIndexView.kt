@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.ui.screens.utils.periodic
 
+import com.frerox.toolz.R
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -71,6 +72,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -158,13 +160,13 @@ fun ElementIndexView(
                             tint = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            text = sortOption.label,
+                            text = sortOption.labelRes(),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                         )
                         Icon(
                             imageVector = if (sortAscending) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
-                            contentDescription = if (sortAscending) "Ascending" else "Descending",
+                            contentDescription = if (sortAscending) stringResource(R.string.ps_ascending_desc) else stringResource(R.string.ps_descending_desc),
                             modifier = Modifier.size(15.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -179,7 +181,7 @@ fun ElementIndexView(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    opt.label,
+                                    opt.labelRes(),
                                     fontWeight = if (opt == sortOption) FontWeight.Bold else FontWeight.Medium,
                                     color = if (opt == sortOption) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 )
@@ -196,11 +198,14 @@ fun ElementIndexView(
             Spacer(Modifier.weight(1f))
 
             Text(
-                text = "${elements.size} shown",
+                text = stringResource(R.string.ps_shown_fmt, elements.size),
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            val layoutToggleDesc = stringResource(
+                if (compactList) R.string.ps_switch_grid_desc else R.string.ps_switch_list_desc,
+            )
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -209,9 +214,7 @@ fun ElementIndexView(
                     .size(44.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .bouncyClick(scaleDown = 0.92f, onClick = onToggleCompactList)
-                    .semantics {
-                        contentDescription = if (compactList) "Switch to grid layout" else "Switch to list layout"
-                    },
+                    .semantics { contentDescription = layoutToggleDesc },
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     AnimatedContent(
@@ -284,20 +287,20 @@ fun ElementIndexView(
                                 }
                                 Spacer(Modifier.height(16.dp))
                                 Text(
-                                    text = "No elements found",
+                                    text = stringResource(R.string.ps_no_elements_found),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    text = "Clear the search or reset active filters to browse all 118 elements.",
+                                    text = stringResource(R.string.ps_no_elements_hint),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                 )
                                 Spacer(Modifier.height(20.dp))
                                 ToolzExpressiveButton(onClick = onResetFilters) {
-                                    Text("Reset filters")
+                                    Text(stringResource(R.string.ps_reset_filters))
                                 }
                             }
                         }
@@ -398,7 +401,7 @@ fun ElementIndexView(
                                                 if (el.atomicNumber in bookmarks) {
                                                     Icon(
                                                         imageVector = Icons.Rounded.Bookmark,
-                                                        contentDescription = "Saved",
+                                                        contentDescription = stringResource(R.string.ps_saved_desc),
                                                         tint = if (useTintedSurface) colors.content else accent,
                                                         modifier = Modifier.size(14.dp),
                                                     )
@@ -422,9 +425,7 @@ fun ElementIndexView(
                                                 maxLines = 1,
                                             )
                                             Text(
-                                                text = PeriodicTableRepository.formatPhase(
-                                                    PeriodicTableRepository.phaseAtTemperature(el, tempKelvin),
-                                                ),
+                                                text = phaseLabelRes(PeriodicTableRepository.phaseAtTemperature(el, tempKelvin)),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = subInk,
                                             )
@@ -507,14 +508,14 @@ fun ElementIndexView(
                                             if (selected) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.CheckCircle,
-                                                    contentDescription = "Selected for comparison",
+                                                    contentDescription = stringResource(R.string.ps_selected_comparison_desc),
                                                     tint = symbolColor,
                                                     modifier = Modifier.size(16.dp),
                                                 )
                                             } else if (el.atomicNumber in bookmarks) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Bookmark,
-                                                    contentDescription = "Saved",
+                                                    contentDescription = stringResource(R.string.ps_saved_desc),
                                                     tint = symbolColor,
                                                     modifier = Modifier.size(15.dp),
                                                 )

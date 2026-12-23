@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.ui.screens.utils.periodic
 
+import com.frerox.toolz.R
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -61,6 +62,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
@@ -242,7 +244,7 @@ fun PeriodicTableGridView(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ZoomPresetChip(label = "Fit", active = kotlin.math.abs(effectiveTargetZoom - fitScale) < 0.04f) {
+                ZoomPresetChip(label = stringResource(R.string.ps_zoom_fit), active = kotlin.math.abs(effectiveTargetZoom - fitScale) < 0.04f) {
                     isPinching = false
                     targetZoom = fitScale
                 }
@@ -250,14 +252,14 @@ fun PeriodicTableGridView(
                     isPinching = false
                     targetZoom = 1.0f
                 }
-                ZoomPresetChip(label = "Detail", active = kotlin.math.abs(effectiveTargetZoom - 1.32f) < 0.05f) {
+                ZoomPresetChip(label = stringResource(R.string.ps_zoom_detail), active = kotlin.math.abs(effectiveTargetZoom - 1.32f) < 0.05f) {
                     isPinching = false
                     targetZoom = 1.32f
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = if (lodLevel == 0 && !compareMode) {
-                        "Tap to zoom"
+                        stringResource(R.string.ps_tap_to_zoom)
                     } else {
                         "${matchingAtomicNumbers.size}/${elements.size}"
                     },
@@ -379,13 +381,7 @@ fun PeriodicTableGridView(
                                 PeriodicGridCell(
                                     element = el,
                                     colors = resolveTileColors(el, overlayMode, tempKelvin, ranges, isDark),
-                                    bottomText = PeriodicTableRepository.tileMetricText(
-                                        el,
-                                        tileMetric,
-                                        massMode,
-                                        tempUnit,
-                                        tempKelvin,
-                                    ),
+                                    bottomText = if (tileMetric == TileMetric.PHASE) phaseLabelRes(PeriodicTableRepository.phaseAtTemperature(el, tempKelvin)) else PeriodicTableRepository.tileMetricText(el, tileMetric, massMode, tempUnit, tempKelvin),
                                     lodLevel = lodLevel,
                                     width = baseCellW,
                                     height = baseCellH,
@@ -483,13 +479,7 @@ fun PeriodicTableGridView(
                                 PeriodicGridCell(
                                     element = el,
                                     colors = resolveTileColors(el, overlayMode, tempKelvin, ranges, isDark),
-                                    bottomText = PeriodicTableRepository.tileMetricText(
-                                        el,
-                                        tileMetric,
-                                        massMode,
-                                        tempUnit,
-                                        tempKelvin,
-                                    ),
+                                    bottomText = if (tileMetric == TileMetric.PHASE) phaseLabelRes(PeriodicTableRepository.phaseAtTemperature(el, tempKelvin)) else PeriodicTableRepository.tileMetricText(el, tileMetric, massMode, tempUnit, tempKelvin),
                                     lodLevel = lodLevel,
                                     width = baseCellW,
                                     height = baseCellH,
@@ -556,6 +546,14 @@ private fun PeriodicGridCell(
     }
     val borderWidth = if (compareSelected || isFocused) 2.2.dp else 1.dp
 
+    val tileDesc = buildString {
+        append(stringResource(R.string.ps_tile_desc_main, element.name, element.symbol, element.atomicNumber, element.category))
+        if (lodLevel >= 2) append(", $bottomText")
+        if (bookmarked) append(stringResource(R.string.ps_tile_saved_suffix))
+        if (compareSelected) append(stringResource(R.string.ps_tile_compare_suffix))
+        if (element.radioactive) append(stringResource(R.string.ps_tile_radioactive_suffix))
+        if (dimmed) append(stringResource(R.string.ps_tile_filtered_suffix))
+    }
     val tileModifier = modifier
         .size(width = width, height = height)
         .onFocusChanged { isFocused = it.isFocused }
@@ -575,14 +573,7 @@ private fun PeriodicGridCell(
         )
         .bouncyClick(scaleDown = 0.92f, onClick = onClick)
         .semantics(mergeDescendants = true) {
-            contentDescription = buildString {
-                append("${element.name}, symbol ${element.symbol}, atomic number ${element.atomicNumber}, ${element.category}")
-                if (lodLevel >= 2) append(", $bottomText")
-                if (bookmarked) append(", saved")
-                if (compareSelected) append(", selected for comparison")
-                if (element.radioactive) append(", radioactive")
-                if (dimmed) append(", does not match current filters")
-            }
+            contentDescription = tileDesc
         }
 
     Surface(
@@ -697,13 +688,14 @@ private fun SeriesSlotCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val slotDesc = stringResource(R.string.ps_series_slot_desc_fmt, label, sublabel)
     Surface(
         modifier = modifier
             .size(width = width, height = height)
             .clip(RoundedCornerShape(10.dp))
             .bouncyClick(scaleDown = 0.94f, onClick = onClick)
             .semantics(mergeDescendants = true) {
-                contentDescription = "Elements $label, $sublabel series. Scrolls to the detached series row"
+                contentDescription = slotDesc
             },
         shape = RoundedCornerShape(10.dp),
         color = colors.container.copy(alpha = 0.65f),
@@ -746,6 +738,7 @@ private fun ZoomPresetChip(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "zoomChipFg",
     )
+    val zoomDesc = stringResource(R.string.ps_zoom_desc_fmt, label)
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = bg,
@@ -754,7 +747,7 @@ private fun ZoomPresetChip(
             .clip(RoundedCornerShape(12.dp))
             .bouncyClick(scaleDown = 0.93f, onClick = onClick)
             .semantics(mergeDescendants = true) {
-                contentDescription = "$label zoom"
+                contentDescription = zoomDesc
                 this.selected = active
             },
     ) {

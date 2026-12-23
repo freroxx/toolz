@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.ui.screens.utils.periodic
 
+import com.frerox.toolz.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -54,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -165,7 +167,7 @@ fun ElementTrendsView(
                 ExpressiveFilterChip(
                     selected = property == prop,
                     onClick = { onSelectProperty(prop) },
-                    label = { Text(prop.label) },
+                    label = { Text(prop.labelRes()) },
                 )
             }
         }
@@ -173,13 +175,13 @@ fun ElementTrendsView(
         // Question header
         Column(modifier = Modifier.padding(horizontal = 20.dp)) {
             Text(
-                text = property.question,
+                text = property.questionRes(),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = property.explanation,
+                text = property.explanationRes(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -200,21 +202,21 @@ fun ElementTrendsView(
                 ExpressiveFilterChip(
                     selected = periodFilter == null && groupFilter == null,
                     onClick = { onSelectPeriod(null) },
-                    label = { Text("All (1 to 118)") },
+                    label = { Text(stringResource(R.string.ps_all_118)) },
                 )
             }
             items((1..7).toList()) { period ->
                 ExpressiveFilterChip(
                     selected = periodFilter == period,
                     onClick = { onSelectPeriod(if (periodFilter == period) null else period) },
-                    label = { Text("Period $period") },
+                    label = { Text(stringResource(R.string.ps_period_fmt, period)) },
                 )
             }
             items(listOf(1, 2, 13, 14, 15, 16, 17, 18)) { group ->
                 ExpressiveFilterChip(
                     selected = groupFilter == group,
                     onClick = { onSelectGroup(if (groupFilter == group) null else group) },
-                    label = { Text("Group $group") },
+                    label = { Text(stringResource(R.string.ps_group_fmt, group)) },
                 )
             }
         }
@@ -235,7 +237,7 @@ fun ElementTrendsView(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "${property.label} (${property.unit}${if (logScale) ", log10" else ""})",
+                        text = if (logScale) stringResource(R.string.ps_chart_title_log, property.labelRes(), property.unit) else stringResource(R.string.ps_chart_title, property.labelRes(), property.unit),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -243,7 +245,7 @@ fun ElementTrendsView(
                         ExpressiveFilterChip(
                             selected = logScale,
                             onClick = onToggleLogScale,
-                            label = { Text("Log scale") },
+                            label = { Text(stringResource(R.string.ps_log_scale)) },
                         )
                     }
                 }
@@ -257,7 +259,7 @@ fun ElementTrendsView(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "No measured ${property.label.lowercase()} values in this slice.",
+                            text = stringResource(R.string.ps_no_values_fmt, property.labelRes().lowercase()),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -266,6 +268,12 @@ fun ElementTrendsView(
                     fun formatY(v: Double): String {
                         val real = if (logScale) Math.pow(10.0, v) else v
                         return String.format(Locale.US, "%.3g", real)
+                    }
+                    val chartDesc = buildString {
+                        append(stringResource(R.string.ps_chart_desc_fmt, property.labelRes(), plotted.size))
+                        peakPoint?.let { append(stringResource(R.string.ps_chart_highest_fmt, it.first.name, formatY(it.third), property.unit)) }
+                        lowPoint?.let { append(stringResource(R.string.ps_chart_lowest_fmt, it.first.name, formatY(it.third), property.unit)) }
+                        append(stringResource(R.string.ps_chart_desc_tail))
                     }
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Column(
@@ -315,14 +323,7 @@ fun ElementTrendsView(
                                     onSelectElementPoint(if (bestDist <= threshold) bestZ else null)
                                 }
                             }
-                            .semantics {
-                                contentDescription = buildString {
-                                    append("Trend chart for ${property.label}, ${plotted.size} points")
-                                    peakPoint?.let { append(", highest ${it.first.name} at ${formatY(it.third)} ${property.unit}") }
-                                    lowPoint?.let { append(", lowest ${it.first.name} at ${formatY(it.third)} ${property.unit}") }
-                                    append(". Tap a point to inspect it.")
-                                }
-                            },
+                            .semantics { contentDescription = chartDesc },
                     ) {
                         val pad = 16.dp.toPx()
                         val plotW = size.width - pad * 2
@@ -379,17 +380,17 @@ fun ElementTrendsView(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "Z = ${xMin.toInt()}",
+                            text = stringResource(R.string.ps_z_fmt, xMin.toInt()),
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = "Tap any point to inspect",
+                            text = stringResource(R.string.ps_tap_point_hint),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = "Z = ${xMax.toInt()}",
+                            text = stringResource(R.string.ps_z_fmt, xMax.toInt()),
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -402,7 +403,7 @@ fun ElementTrendsView(
                     }
                     if (legendCategories.size > 1) {
                         Text(
-                            text = "Dot color by category",
+                            text = stringResource(R.string.ps_dot_color_legend),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -471,7 +472,7 @@ fun ElementTrendsView(
                         )
                     }
                     Text(
-                        text = "Open detail",
+                        text = stringResource(R.string.ps_open_detail),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = colors.content,
@@ -489,14 +490,14 @@ fun ElementTrendsView(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SummaryStatCard(
-                    label = "Lowest in view",
+                    label = stringResource(R.string.ps_lowest_in_view),
                     value = "${lowPoint.first.symbol} (${String.format(Locale.US, "%.3g", lowPoint.second)} ${property.unit})",
                     sublabel = lowPoint.first.name,
                     onClick = { onSelectElementPoint(lowPoint.first.atomicNumber) },
                     modifier = Modifier.weight(1f),
                 )
                 SummaryStatCard(
-                    label = "Highest in view",
+                    label = stringResource(R.string.ps_highest_in_view),
                     value = "${peakPoint.first.symbol} (${String.format(Locale.US, "%.3g", peakPoint.second)} ${property.unit})",
                     sublabel = peakPoint.first.name,
                     onClick = { onSelectElementPoint(peakPoint.first.atomicNumber) },

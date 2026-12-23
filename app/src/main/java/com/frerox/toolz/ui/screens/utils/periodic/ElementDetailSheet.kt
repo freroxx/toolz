@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.ui.screens.utils.periodic
 
+import com.frerox.toolz.R
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
@@ -68,6 +69,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -117,6 +119,24 @@ fun ElementDetailSheet(
     val performanceMode = LocalPerformanceMode.current
     val reducedMotion = rememberReducedMotionEnabled()
     val noMotion = performanceMode || reducedMotion
+    // Localized share text is resolved here (composable context) because the
+    // share button's click lambda is not one.
+    val shareSummary = buildString {
+        appendLine(stringResource(R.string.ps_share_name_line, element.name, element.symbol, element.atomicNumber))
+        appendLine(stringResource(R.string.ps_share_category, element.category))
+        appendLine(stringResource(R.string.ps_share_mass, PeriodicTableRepository.formatWeight(element, massMode)))
+        appendLine(stringResource(R.string.ps_share_config, element.electronConfig))
+        appendLine(
+            stringResource(R.string.ps_share_phase, element.phaseStp) +
+                if (element.isPhasePredicted) stringResource(R.string.ps_predicted_suffix) else "",
+        )
+        appendLine(stringResource(R.string.ps_share_melt, PeriodicTableRepository.formatTemperature(element.meltingPointK, tempUnit, element.isThermalPredicted)))
+        appendLine(stringResource(R.string.ps_share_boil, PeriodicTableRepository.formatTemperature(element.boilingPointK, tempUnit, element.isThermalPredicted)))
+        appendLine(stringResource(R.string.ps_share_summary, element.everydaySummary))
+        appendLine(stringResource(R.string.ps_share_fact, element.keyFact))
+        append(stringResource(R.string.ps_share_cas, element.casNumber))
+    }
+    val shareChooserTitle = stringResource(R.string.ps_share_chooser_fmt, element.name)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -174,7 +194,7 @@ fun ElementDetailSheet(
                     )
                     if (element.latinName != null) {
                         Text(
-                            text = "Latin: ${element.latinName}",
+                            text = stringResource(R.string.ps_latin_fmt, element.latinName ?: ""),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -189,21 +209,27 @@ fun ElementDetailSheet(
                             content = tileColors.content,
                         )
                         InfoPill(
-                            text = "${PeriodicTableRepository.formatPhase(phaseAtTemp)}${if (element.isPhasePredicted) " (est.)" else ""}",
+                            text = phaseLabelRes(phaseAtTemp) + if (element.isPhasePredicted) stringResource(R.string.ps_est_suffix) else "",
                             container = MaterialTheme.colorScheme.surfaceContainerHigh,
                             content = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (element.radioactive) {
                             InfoPill(
-                                text = "Radioactive",
+                                text = stringResource(R.string.ps_radioactive_pill),
                                 container = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
                                 content = MaterialTheme.colorScheme.onErrorContainer,
                             )
                         }
                     }
-                    val coord = "Period ${element.period}, ${element.group?.let { "Group $it" } ?: "f-block"}, ${element.block}-block"
+                    val coord = element.group?.let { group ->
+                        stringResource(R.string.ps_coord_group_fmt, element.period, group, element.block)
+                    } ?: stringResource(R.string.ps_coord_fblock_fmt, element.period, element.block)
                     Text(
-                        text = "$coord | ${PeriodicTableRepository.formatWeight(element, massMode)} u",
+                        text = stringResource(
+                            R.string.ps_coord_mass_fmt,
+                            coord,
+                            PeriodicTableRepository.formatWeight(element, massMode),
+                        ),
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -220,43 +246,42 @@ fun ElementDetailSheet(
                     onClick = { onStepElement(-1) },
                     enabled = element.atomicNumber > 1,
                 ) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous element")
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = stringResource(R.string.ps_prev_element_desc))
                 }
                 ToolzExpressiveIconButton(
                     onClick = { onStepElement(1) },
                     enabled = element.atomicNumber < 118,
                 ) {
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = "Next element")
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = stringResource(R.string.ps_next_element_desc))
                 }
                 Spacer(Modifier.weight(1f))
                 ToolzTonalExpressiveIconButton(onClick = onToggleBookmark) {
                     Icon(
                         imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                        contentDescription = if (isBookmarked) "Remove bookmark" else "Save element",
+                        contentDescription = if (isBookmarked) stringResource(R.string.ps_remove_bookmark_desc) else stringResource(R.string.ps_save_element_desc),
                     )
                 }
                 ToolzTonalExpressiveIconButton(onClick = onCompare) {
-                    Icon(Icons.AutoMirrored.Rounded.CompareArrows, contentDescription = "Compare element")
+                    Icon(Icons.AutoMirrored.Rounded.CompareArrows, contentDescription = stringResource(R.string.ps_compare_element_desc))
                 }
                 ToolzTonalExpressiveIconButton(
                     onClick = {
-                        val summary = buildShareSummary(element, massMode, tempUnit)
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_SUBJECT, "${element.name} (${element.symbol})")
-                            putExtra(Intent.EXTRA_TEXT, summary)
+                            putExtra(Intent.EXTRA_TEXT, shareSummary)
                         }
-                        context.startActivity(Intent.createChooser(intent, "Share ${element.name}"))
+                        context.startActivity(Intent.createChooser(intent, shareChooserTitle))
                     },
                 ) {
-                    Icon(Icons.Rounded.Share, contentDescription = "Share element summary")
+                    Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.ps_share_element_desc))
                 }
             }
 
             // Audience depth selector
             ToolzConnectedButtonGroup(
                 selectedIndex = AudienceDepth.entries.indexOf(audienceDepth),
-                options = AudienceDepth.entries.map { it.label },
+                options = AudienceDepth.entries.map { it.labelRes() },
                 onOptionSelected = { onDepthSelected(AudienceDepth.entries[it]) },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -297,7 +322,7 @@ private fun EverydaySection(
     tintedContainer: Color,
     tintedContent: Color,
 ) {
-    PanelCard(title = "In plain words", icon = Icons.Rounded.Science, accent = accent) {
+    PanelCard(title = stringResource(R.string.ps_in_plain_words), icon = Icons.Rounded.Science, accent = accent) {
         Text(
             text = element.everydaySummary,
             style = MaterialTheme.typography.bodyLarge,
@@ -305,14 +330,14 @@ private fun EverydaySection(
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "Appearance: ${element.appearance}.",
+            text = stringResource(R.string.ps_appearance_fmt, element.appearance),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 
     if (element.everydayUses.isNotEmpty()) {
-        PanelCard(title = "Where you meet it", icon = Icons.Rounded.Public, accent = accent) {
+        PanelCard(title = stringResource(R.string.ps_where_you_meet_it), icon = Icons.Rounded.Public, accent = accent) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -348,7 +373,7 @@ private fun EverydaySection(
             Icon(Icons.Rounded.Lightbulb, contentDescription = null, tint = tintedContent, modifier = Modifier.size(22.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Verified fact",
+                    text = stringResource(R.string.ps_verified_fact),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = tintedContent,
@@ -362,14 +387,14 @@ private fun EverydaySection(
         }
     }
 
-    PanelCard(title = "Origin and discovery", icon = Icons.Rounded.Public, accent = accent) {
-        KeyValueRow("Discovered", "${element.discoveryYearDisplay} by ${element.discoveredBy}")
-        KeyValueRow("Named after", element.namedAfter)
-        KeyValueRow("Etymology", element.etymology)
-        KeyValueRow("Found in nature", PeriodicTableRepository.formatOccurrence(element.occurrence))
+    PanelCard(title = stringResource(R.string.ps_origin_discovery), icon = Icons.Rounded.Public, accent = accent) {
+        KeyValueRow(stringResource(R.string.ps_discovered_label), stringResource(R.string.ps_discovered_fmt, element.discoveryYearDisplay, element.discoveredBy))
+        KeyValueRow(stringResource(R.string.ps_named_after_label), element.namedAfter)
+        KeyValueRow(stringResource(R.string.ps_etymology_label), element.etymology)
+        KeyValueRow(stringResource(R.string.ps_found_in_nature), occurrenceLabelRes(element.occurrence))
     }
 
-    PanelCard(title = "Safety note", icon = Icons.Rounded.WarningAmber, accent = MaterialTheme.colorScheme.error) {
+    PanelCard(title = stringResource(R.string.ps_safety_note_title), icon = Icons.Rounded.WarningAmber, accent = MaterialTheme.colorScheme.error) {
         Text(text = element.safetyTip, style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -405,41 +430,41 @@ private fun StudentSection(
     // Core atomic metrics grid
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricTile("Standard mass", "${PeriodicTableRepository.formatWeight(element, massMode)} u", Modifier.weight(1f))
-            MetricTile("Valence electrons", element.valenceElectrons.toString(), Modifier.weight(1f))
+            MetricTile(stringResource(R.string.ps_standard_mass_label), "${PeriodicTableRepository.formatWeight(element, massMode)} u", Modifier.weight(1f))
+            MetricTile(stringResource(R.string.ps_valence_electrons), element.valenceElectrons.toString(), Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricTile(
-                "Electronegativity",
+                stringResource(R.string.ps_electronegativity_label),
                 element.electronegativityPauling?.let { String.format(locale, "%.2f Pauling", it) } ?: "N/A",
                 Modifier.weight(1f),
             )
             MetricTile(
-                "1st ionization",
-                element.ionizationEnergiesKjMol.firstOrNull()?.let { String.format(locale, "%.1f kJ/mol", it) } ?: "Unknown",
+                stringResource(R.string.ps_first_ionization),
+                element.ionizationEnergiesKjMol.firstOrNull()?.let { String.format(locale, "%.1f kJ/mol", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown),
                 Modifier.weight(1f),
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricTile(
-                "Atomic radius",
-                element.atomicRadiusPm?.let { "$it pm" } ?: "Unknown",
+                stringResource(R.string.ps_atomic_radius_label),
+                element.atomicRadiusPm?.let { "$it pm" } ?: stringResource(R.string.st_PeriodicTableScreen_unknown),
                 Modifier.weight(1f),
             )
             MetricTile(
-                "Covalent radius",
-                element.covalentRadiusPm?.let { "$it pm" } ?: "Unknown",
+                stringResource(R.string.ps_covalent_radius),
+                element.covalentRadiusPm?.let { "$it pm" } ?: stringResource(R.string.st_PeriodicTableScreen_unknown),
                 Modifier.weight(1f),
             )
         }
     }
 
-    PanelCard(title = "Electron configuration", icon = Icons.Rounded.Science, accent = accent) {
-        KeyValueRow("Condensed", element.electronConfig)
-        KeyValueRow("Full", element.electronConfigFull)
+    PanelCard(title = stringResource(R.string.ps_electron_configuration), icon = Icons.Rounded.Science, accent = accent) {
+        KeyValueRow(stringResource(R.string.ps_condensed_label), element.electronConfig)
+        KeyValueRow(stringResource(R.string.ps_full_label), element.electronConfigFull)
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Oxidation states (common states highlighted)",
+            text = stringResource(R.string.ps_oxidation_hint),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -451,11 +476,13 @@ private fun StudentSection(
             element.oxidationStates.forEach { state ->
                 val isCommon = state in element.commonOxidationStates
                 val sign = if (state > 0) "+$state" else "$state"
+                val oxDesc = stringResource(R.string.ps_oxidation_desc_fmt, sign) +
+                    if (isCommon) stringResource(R.string.ps_common_suffix) else ""
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = if (isCommon) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.semantics(mergeDescendants = true) {
-                        contentDescription = "Oxidation state $sign" + if (isCommon) ", common" else ""
+                        contentDescription = oxDesc
                     },
                 ) {
                     Text(
@@ -482,7 +509,7 @@ private fun StudentSection(
     }
 
     if (element.commonCompounds.isNotEmpty()) {
-        PanelCard(title = "Common compounds and species", icon = Icons.Rounded.Science, accent = accent) {
+        PanelCard(title = stringResource(R.string.ps_common_compounds_title), icon = Icons.Rounded.Science, accent = accent) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -515,66 +542,66 @@ private fun ResearchSection(
 ) {
     val locale = Locale.US
 
-    PanelCard(title = "CIAAW and registry", icon = Icons.Rounded.Science, accent = accent) {
-        KeyValueRow("CAS number", element.casNumber)
-        KeyValueRow("Standard weight", "${element.standardAtomicWeightDisplay} u")
+    PanelCard(title = stringResource(R.string.ps_ciaaw_registry_title), icon = Icons.Rounded.Science, accent = accent) {
+        KeyValueRow(stringResource(R.string.ps_cas_number_label), element.casNumber)
+        KeyValueRow(stringResource(R.string.ps_standard_weight_label), "${element.standardAtomicWeightDisplay} u")
         if (element.weightIntervalMin != null && element.weightIntervalMax != null) {
-            KeyValueRow("Interval range", "[${element.weightIntervalMin}, ${element.weightIntervalMax}] (conv. ${element.atomicMassValue})")
+            KeyValueRow(stringResource(R.string.ps_interval_range_label), stringResource(R.string.ps_interval_value_fmt, element.weightIntervalMin.toString(), element.weightIntervalMax.toString(), element.atomicMassValue.toString()))
         }
         if (element.weightNotes.isNotBlank()) {
-            KeyValueRow("CIAAW notes", element.weightNotes)
+            KeyValueRow(stringResource(R.string.ps_ciaaw_notes_label), element.weightNotes)
         }
-        KeyValueRow("Notation", element.weightNotation.replace('_', ' '))
+        KeyValueRow(stringResource(R.string.ps_notation_label), element.weightNotation.replace('_', ' '))
         if (element.halfLifeDisplay != null) {
-            KeyValueRow("Longest isotope", element.halfLifeDisplay)
+            KeyValueRow(stringResource(R.string.ps_longest_isotope_label), element.halfLifeDisplay)
         }
-        KeyValueRow("Full config", element.electronConfigFull)
-        KeyValueRow("Note", element.scienceNote)
+        KeyValueRow(stringResource(R.string.ps_full_config_label), element.electronConfigFull)
+        KeyValueRow(stringResource(R.string.ps_note_label), element.scienceNote)
     }
 
-    PanelCard(title = "Physical, thermal, and solid-state", icon = Icons.Rounded.Science, accent = accent) {
+    PanelCard(title = stringResource(R.string.ps_physical_thermal_title), icon = Icons.Rounded.Science, accent = accent) {
         KeyValueRow(
-            "Melting point",
+            stringResource(R.string.ps_melting_point_label),
             PeriodicTableRepository.formatTemperature(element.meltingPointK, tempUnit, element.isThermalPredicted),
         )
         KeyValueRow(
-            "Boiling / sublimation",
+            stringResource(R.string.ps_boiling_sublimation_label),
             PeriodicTableRepository.formatTemperature(element.boilingPointK, tempUnit, element.isThermalPredicted),
         )
         KeyValueRow(
-            "Density (STP)",
-            element.densityGcm3?.let { String.format(locale, "%.5g g/cm³", it) } ?: "Unknown",
+            stringResource(R.string.ps_density_stp_label),
+            element.densityGcm3?.let { String.format(locale, "%.5g g/cm³", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown),
         )
         KeyValueRow(
-            "Electron affinity",
-            element.electronAffinityKjMol?.let { String.format(locale, "%.1f kJ/mol", it) } ?: "Unknown",
+            stringResource(R.string.ps_electron_affinity_label),
+            element.electronAffinityKjMol?.let { String.format(locale, "%.1f kJ/mol", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown),
         )
         KeyValueRow(
-            "Molar heat capacity",
-            element.molarHeatCapacityJ?.let { String.format(locale, "%.3f J/(mol·K)", it) } ?: "Unknown",
+            stringResource(R.string.ps_molar_heat_capacity),
+            element.molarHeatCapacityJ?.let { String.format(locale, "%.3f J/(mol·K)", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown),
         )
         KeyValueRow(
-            "Heat of fusion",
-            element.heatOfFusionKjMol?.let { String.format(locale, "%.3f kJ/mol", it) } ?: "Unknown",
+            stringResource(R.string.ps_heat_fusion),
+            element.heatOfFusionKjMol?.let { String.format(locale, "%.3f kJ/mol", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown),
         )
         KeyValueRow(
-            "Heat of vaporization",
-            element.heatOfVaporizationKjMol?.let { String.format(locale, "%.2f kJ/mol", it) } ?: "Unknown",
+            stringResource(R.string.ps_heat_vaporization),
+            element.heatOfVaporizationKjMol?.let { String.format(locale, "%.2f kJ/mol", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown),
         )
         KeyValueRow(
-            "Thermal conductivity",
-            element.thermalConductivityWmK?.let { String.format(locale, "%.4g W/(m·K)", it) } ?: "Unknown",
+            stringResource(R.string.ps_thermal_conductivity),
+            element.thermalConductivityWmK?.let { String.format(locale, "%.4g W/(m·K)", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown),
         )
         KeyValueRow(
-            "Electrical resistivity",
+            stringResource(R.string.ps_electrical_resistivity),
             PeriodicTableRepository.formatScientific(element.electricalResistivityOhmM, "Ω·m"),
         )
-        KeyValueRow("Crystal structure", element.crystalStructure ?: "Unknown")
-        KeyValueRow("Magnetic ordering", element.magneticOrdering ?: "Unknown")
-        KeyValueRow("Mohs hardness", element.mohsHardness?.toString() ?: "Unknown")
+        KeyValueRow(stringResource(R.string.ps_crystal_structure), element.crystalStructure ?: stringResource(R.string.st_PeriodicTableScreen_unknown))
+        KeyValueRow(stringResource(R.string.ps_magnetic_ordering), element.magneticOrdering ?: stringResource(R.string.st_PeriodicTableScreen_unknown))
+        KeyValueRow(stringResource(R.string.ps_mohs_hardness), element.mohsHardness?.toString() ?: stringResource(R.string.st_PeriodicTableScreen_unknown))
         KeyValueRow(
-            "Van der Waals radius",
-            element.vanDerWaalsRadiusPm?.let { "$it pm" } ?: "Unknown",
+            stringResource(R.string.ps_van_der_waals_radius),
+            element.vanDerWaalsRadiusPm?.let { "$it pm" } ?: stringResource(R.string.st_PeriodicTableScreen_unknown),
         )
     }
 
@@ -602,22 +629,22 @@ private fun ResearchSection(
         }
     }
 
-    PanelCard(title = "Abundance and supply", icon = Icons.Rounded.Public, accent = accent) {
-        KeyValueRow("Universe", PeriodicTableRepository.formatPpm(element.abundanceUniversePpm))
-        KeyValueRow("Earth crust", PeriodicTableRepository.formatPpm(element.abundanceCrustPpm))
+    PanelCard(title = stringResource(R.string.ps_abundance_supply_title), icon = Icons.Rounded.Public, accent = accent) {
+        KeyValueRow(stringResource(R.string.ps_universe_label), PeriodicTableRepository.formatPpm(element.abundanceUniversePpm))
+        KeyValueRow(stringResource(R.string.ps_earth_crust_label), PeriodicTableRepository.formatPpm(element.abundanceCrustPpm))
         KeyValueRow(
-            "Seawater",
-            element.abundanceOceanMgL?.let { PeriodicTableRepository.formatScientific(it, "mg/L") } ?: "Unknown",
+            stringResource(R.string.ps_seawater_label),
+            element.abundanceOceanMgL?.let { PeriodicTableRepository.formatScientific(it, "mg/L") } ?: stringResource(R.string.st_PeriodicTableScreen_unknown),
         )
         KeyValueRow(
-            "Human body",
-            element.abundanceHumanPct?.let { String.format(locale, "%.4g%%", it) } ?: "Trace / none",
+            stringResource(R.string.ps_human_body_label),
+            element.abundanceHumanPct?.let { String.format(locale, "%.4g%%", it) } ?: stringResource(R.string.ps_trace_none_label),
         )
-        KeyValueRow("Supply risk", PeriodicTableRepository.formatSupplyRisk(element.supplyRisk))
+        KeyValueRow(stringResource(R.string.ps_supply_risk_label), supplyRiskLabelRes(element.supplyRisk))
     }
 
     if (element.keyIsotopes.isNotEmpty()) {
-        PanelCard(title = "Key isotopes", icon = Icons.Rounded.Biotech, accent = accent) {
+        PanelCard(title = stringResource(R.string.ps_key_isotopes_title), icon = Icons.Rounded.Biotech, accent = accent) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 element.keyIsotopes.forEach { iso ->
                     Surface(
@@ -648,15 +675,15 @@ private fun ResearchSection(
         }
     }
 
-    PanelCard(title = "Biology, toxicity, and GHS", icon = Icons.Rounded.WarningAmber, accent = MaterialTheme.colorScheme.error) {
+    PanelCard(title = stringResource(R.string.ps_biology_toxicity_title), icon = Icons.Rounded.WarningAmber, accent = MaterialTheme.colorScheme.error) {
         Text(
-            text = "Hazards apply to the pure element in bulk form unless noted otherwise.",
+            text = stringResource(R.string.ps_hazards_note),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        KeyValueRow("Biological role", element.biologicalRole)
-        KeyValueRow("Toxicity", element.toxicityNote)
-        KeyValueRow("GHS summary", element.ghsSummary)
+        KeyValueRow(stringResource(R.string.ps_biological_role_label), element.biologicalRole)
+        KeyValueRow(stringResource(R.string.ps_toxicity_label), element.toxicityNote)
+        KeyValueRow(stringResource(R.string.ps_ghs_summary_label), element.ghsSummary)
         val pictograms = element.ghsPictograms.filter { it.isNotBlank() && !it.equals("None", ignoreCase = true) }
         if (pictograms.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
@@ -764,19 +791,4 @@ private fun InfoPill(text: String, container: Color, content: Color) {
     }
 }
 
-private fun buildShareSummary(
-    element: ChemicalElement,
-    massMode: MassDisplayMode,
-    tempUnit: TempUnit,
-): String = buildString {
-    appendLine("${element.name} (${element.symbol}), Z = ${element.atomicNumber}")
-    appendLine("Category: ${element.category}")
-    appendLine("Standard mass: ${PeriodicTableRepository.formatWeight(element, massMode)} u")
-    appendLine("Electron config: ${element.electronConfig}")
-    appendLine("Phase at STP: ${element.phaseStp}${if (element.isPhasePredicted) " (predicted)" else ""}")
-    appendLine("Melting point: ${PeriodicTableRepository.formatTemperature(element.meltingPointK, tempUnit, element.isThermalPredicted)}")
-    appendLine("Boiling point: ${PeriodicTableRepository.formatTemperature(element.boilingPointK, tempUnit, element.isThermalPredicted)}")
-    appendLine("Summary: ${element.everydaySummary}")
-    appendLine("Key fact: ${element.keyFact}")
-    append("CAS: ${element.casNumber}")
-}
+
