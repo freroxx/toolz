@@ -17,23 +17,83 @@
 
 package com.frerox.toolz.ui.screens.media.sections
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.verticalDrag
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.QueuePlayNext
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -43,59 +103,154 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import coil3.compose.AsyncImage
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import coil3.compose.AsyncImage
 import com.frerox.toolz.data.music.MusicTrack
 import com.frerox.toolz.ui.components.AlbumArtImage
-import com.frerox.toolz.ui.components.DragDropState
-import com.frerox.toolz.ui.components.dragDropColumn
-import com.frerox.toolz.ui.components.dragDropItem
-import com.frerox.toolz.ui.components.rememberDragDropState
-import com.frerox.toolz.ui.screens.media.DynamicColors
-import com.frerox.toolz.ui.screens.media.QueueEntry
-import com.frerox.toolz.ui.screens.media.rememberDynamicColors
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
-import com.frerox.toolz.ui.theme.LocalPerformanceMode
+import com.frerox.toolz.ui.screens.media.DynamicColors
+import com.frerox.toolz.ui.screens.media.QueueEntry
+import com.frerox.toolz.ui.screens.media.rememberDynamicColors
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
+import com.frerox.toolz.ui.theme.LocalPerformanceMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Queue Sheet — Material 3 Expressive
-//
-// Design language: one unmistakable hero, a calm dense list beneath it, and
-// shape/motion doing the storytelling instead of decoration bolted on top.
-//
-//  • The now-playing card is a real "living" surface: a heavily blurred wash
-//    of the actual album art sits behind it (not just a flat color gradient).
-//    The decorative wavy waveform line that used to run here permanently was
-//    removed — it was pure animation cost for a card that isn't even
-//    clickable, and it's part of what made the sheet feel laggy to open.
-//  • Every queue row's shape/elevation/scale is driven directly off
-//    DragDropState (isDragging / draggingItemIndex) rather than a parallel
-//    Surface-interaction proxy — the long-press-drag gesture consumes the
-//    pointer before a click-interaction source would ever see it, so tying
-//    the "picked up" look to the actual drag state is what makes the morph
-//    reliably show up the moment a row is lifted, not just on tap-press.
-//    Rows no longer also carry a swipe-to-dismiss gesture on the same
-//    pointer input — that was a second detector contending with the drag
-//    gesture for the same touch stream, which was part of what made
-//    reordering feel unstable. Delete is a plain button now.
-//  • The currently-playing track is filtered out of the reorderable list up
-//    front (see `upcoming` below), not skipped mid-loop, and every row keeps
-//    its real index into the full queue alongside its on-screen position —
-//    this is what actually makes drag-to-reorder move the right tracks.
-//  • The section header carries a live animated pill for the track count and
-//    clearer, more confident actions (Play next batch / Clear) instead of a
-//    single small icon button competing for attention with the title.
-// ─────────────────────────────────────────────────────────────────────────────
+/**
+ * Dashboard-inspired reorder engine for the music queue.
+ *
+ * Uses live layout info so the dragged row stays glued to the finger across
+ * swaps and edge autoscroll. Only commits the single final reorder to ExoPlayer
+ * when the finger lifts, avoiding async binder IPC fighting the drag gesture.
+ */
+@Stable
+private class QueueReorderState(
+    private val listState: LazyListState,
+    private val scope: CoroutineScope,
+    private val edgePx: Float,
+    private val canSwapWith: (key: Any) -> Boolean,
+    private val onSwap: (dragged: Any, target: Any) -> Unit,
+    private val onDrop: () -> Unit,
+    private val onTick: () -> Unit,
+) {
+    var draggedKey by mutableStateOf<Any?>(null)
+        private set
+    private var settlingKey by mutableStateOf<Any?>(null)
+    private var travel by mutableFloatStateOf(0f)
+    private var anchor = 0f
+    private var expectedIndex = -1
+    private val settle = Animatable(0f)
+    private var autoScrollJob: Job? = null
+    private var settleJob: Job? = null
+
+    val isDragging: Boolean get() = draggedKey != null
+
+    fun isLifted(key: Any): Boolean = key == draggedKey || key == settlingKey
+
+    fun translationOf(key: Any): Float = when (key) {
+        draggedKey -> {
+            val current = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.offset
+            anchor + travel - (current ?: anchor.toInt())
+        }
+        settlingKey -> settle.value
+        else -> 0f
+    }
+
+    fun start(key: Any) {
+        val me = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return
+        settleJob?.cancel()
+        settlingKey = null
+        anchor = me.offset.toFloat()
+        travel = 0f
+        expectedIndex = me.index
+        draggedKey = key
+        onTick()
+        autoScrollJob?.cancel()
+        autoScrollJob = scope.launch { autoScrollLoop() }
+    }
+
+    fun drag(dy: Float) {
+        val key = draggedKey ?: return
+        val layout = listState.layoutInfo
+        val me = layout.visibleItemsInfo.firstOrNull { it.key == key } ?: return
+        val lo = layout.viewportStartOffset - anchor
+        val hi = maxOf(layout.viewportEndOffset - me.size - anchor, lo)
+        travel = (travel + dy).coerceIn(lo, hi)
+        trySwap()
+    }
+
+    fun finish() {
+        val key = draggedKey ?: return
+        autoScrollJob?.cancel()
+        val from = translationOf(key)
+        settlingKey = key
+        draggedKey = null
+        onDrop()
+        settleJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            settle.snapTo(from)
+            settle.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMedium)
+            )
+            settlingKey = null
+        }
+    }
+
+    private fun trySwap() {
+        val key = draggedKey ?: return
+        val infos = listState.layoutInfo.visibleItemsInfo
+        val me = infos.firstOrNull { it.key == key } ?: return
+        if (me.index != expectedIndex) return
+        val center = anchor + travel + me.size / 2f
+        val target = infos.firstOrNull {
+            it.key != key && canSwapWith(it.key) && center >= it.offset && center < it.offset + it.size
+        } ?: return
+        expectedIndex = target.index
+        onSwap(key, target.key)
+        onTick()
+    }
+
+    private suspend fun autoScrollLoop() {
+        var last = withFrameNanos { it }
+        while (draggedKey != null) {
+            val now = withFrameNanos { it }
+            val dt = ((now - last) / 1_000_000_000f).coerceAtMost(0.05f)
+            last = now
+            val layout = listState.layoutInfo
+            val me = layout.visibleItemsInfo.firstOrNull { it.key == draggedKey } ?: continue
+            val top = anchor + travel
+            val bottom = top + me.size
+            val startEdge = layout.viewportStartOffset + edgePx
+            val endEdge = layout.viewportEndOffset - edgePx
+            val speed = when {
+                top < startEdge -> -((startEdge - top) / edgePx).coerceIn(0f, 1f) * MAX_SCROLL_PX_PER_SECOND
+                bottom > endEdge -> ((bottom - endEdge) / edgePx).coerceIn(0f, 1f) * MAX_SCROLL_PX_PER_SECOND
+                else -> 0f
+            }
+            if (speed != 0f) listState.scrollBy(speed * dt)
+            trySwap()
+        }
+    }
+
+    private companion object {
+        const val MAX_SCROLL_PX_PER_SECOND = 1_400f
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -108,6 +263,7 @@ fun QueueSheet(
     onMove: (Int, Int) -> Unit,
     onRemove: (Int) -> Unit,
     onClear: () -> Unit,
+    onShuffleRemaining: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
@@ -115,24 +271,60 @@ fun QueueSheet(
     val dynamicColors = rememberDynamicColors(currentTrack.thumbnailUri, LocalIsDarkTheme.current)
     var showClearQueueDialog by remember { mutableStateOf(false) }
 
-    // Upcoming queue elements strictly start from index currentQueueIndex + 1.
-    // The very first item shown in "Up Next" is currentQueueIndex + 1 (the next song to play).
-    val upcoming = remember(queue, currentQueueIndex) {
-        if (queue.isEmpty()) emptyList()
-        else {
-            val currIdx = currentQueueIndex.coerceIn(0, queue.size - 1)
-            if (currIdx + 1 < queue.size) {
-                queue.withIndex().drop(currIdx + 1).toList()
-            } else emptyList()
-        }
+    val baseOffset = remember(queue, currentQueueIndex) {
+        if (queue.isEmpty()) 0 else (currentQueueIndex.coerceIn(0, queue.size - 1) + 1)
+    }
+    val upstreamUpcoming = remember(queue, baseOffset) {
+        if (queue.isEmpty() || baseOffset >= queue.size) emptyList()
+        else queue.subList(baseOffset, queue.size)
     }
 
+    // Local mutable snapshot while dragging so swaps are instant with zero binder lag.
+    val localUpcoming = remember { mutableStateListOf<QueueEntry>() }
+    var dragStartIndex by remember { mutableStateOf<Int?>(null) }
+
     val lazyListState = rememberLazyListState()
-    val dragDropState = rememberDragDropState(lazyListState) { fromSlot, toSlot ->
-        val fromRow = fromSlot - 3
-        val toRow = toSlot - 3
-        if (fromRow in upcoming.indices && toRow in upcoming.indices) {
-            onMove(upcoming[fromRow].index, upcoming[toRow].index)
+    val scope = rememberCoroutineScope()
+    val edgePx = with(LocalDensity.current) { 72.dp.toPx() }
+    val upcomingKeySet = remember(localUpcoming.size, upstreamUpcoming) {
+        localUpcoming.mapTo(HashSet()) { it.id }
+    }
+
+    val reorder = remember(lazyListState) {
+        QueueReorderState(
+            listState = lazyListState,
+            scope = scope,
+            edgePx = edgePx,
+            canSwapWith = { key -> key is String && localUpcoming.any { it.id == key } },
+            onSwap = { dragged, target ->
+                val from = localUpcoming.indexOfFirst { it.id == dragged }
+                val to = localUpcoming.indexOfFirst { it.id == target }
+                if (from >= 0 && to >= 0 && from != to) {
+                    val moved = localUpcoming.removeAt(from)
+                    localUpcoming.add(to, moved)
+                }
+            },
+            onDrop = {
+                val startIdx = dragStartIndex
+                dragStartIndex = null
+                // Commit the single move once the drag settles if position changed.
+                if (startIdx != null && startIdx in upstreamUpcoming.indices) {
+                    val movedId = upstreamUpcoming[startIdx].id
+                    val finalIdx = localUpcoming.indexOfFirst { it.id == movedId }
+                    if (finalIdx >= 0 && finalIdx != startIdx) {
+                        onMove(baseOffset + startIdx, baseOffset + finalIdx)
+                    }
+                }
+            },
+            onTick = { haptic.tick() }
+        )
+    }
+
+    // Keep local snapshot in sync with ExoPlayer when not actively dragging.
+    LaunchedEffect(upstreamUpcoming, reorder.draggedKey) {
+        if (reorder.draggedKey == null) {
+            localUpcoming.clear()
+            localUpcoming.addAll(upstreamUpcoming)
         }
     }
 
@@ -141,14 +333,11 @@ fun QueueSheet(
     }
     val scrimAlpha by animateFloatAsState(
         targetValue = if (isScrolled) 1f else 0f,
-        animationSpec = tween(240, easing = FastOutSlowInEasing),
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "queueScrimAlpha"
     )
-
-    // Subtle "something is actively being reordered" backdrop tint — a
-    // whole-sheet cue that a drag is in flight, on top of the per-row morph.
     val dragTintAlpha by animateFloatAsState(
-        targetValue = if (dragDropState.isDragging) 0.05f else 0f,
+        targetValue = if (reorder.isDragging) 0.04f else 0f,
         animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium),
         label = "queueDragTint"
     )
@@ -162,10 +351,10 @@ fun QueueSheet(
             Box(
                 modifier = Modifier
                     .padding(top = 14.dp, bottom = 4.dp)
-                    .size(if (dragDropState.isDragging) 44.dp else 32.dp, 4.dp)
+                    .size(if (reorder.isDragging) 44.dp else 32.dp, 4.dp)
                     .clip(CircleShape)
                     .background(
-                        if (dragDropState.isDragging) dynamicColors.primary.copy(alpha = 0.6f)
+                        if (reorder.isDragging) dynamicColors.primary.copy(alpha = 0.65f)
                         else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                     )
                     .animateContentSize(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
@@ -187,147 +376,194 @@ fun QueueSheet(
         ) {
             LazyColumn(
                 state = lazyListState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .dragDropColumn(dragDropState, haptic),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                // ── Section title + live count pill + actions ──
-                item(key = "queue_title_row") {
+                item(key = "queue_title_row", contentType = "header") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 4.dp, bottom = 16.dp),
+                            .padding(top = 4.dp, bottom = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Text(
                                 "Up next",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.SemiBold
                             )
                             AnimatedContent(
-                                targetState = upcoming.size,
+                                targetState = localUpcoming.size,
                                 transitionSpec = {
-                                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.6f, animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)))
-                                        .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.6f))
+                                    (fadeIn(tween(160)) + scaleIn(initialScale = 0.7f))
+                                        .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.7f))
                                 },
-                                label = "queueCountPill"
+                                label = "queueCount"
                             ) { count ->
                                 if (count > 0) {
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = dynamicColors.primary.copy(alpha = 0.16f)
-                                    ) {
-                                        Text(
-                                            "$count",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = dynamicColors.primary,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                                        )
-                                    }
+                                    Text(
+                                        "$count",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
 
-                        AnimatedVisibility(
-                            visible = upcoming.isNotEmpty(),
-                            enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.8f, animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)),
-                            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.8f)
-                        ) {
-                            FilledTonalIconButton(
-                                onClick = {
-                                    haptic.longClick()
-                                    showClearQueueDialog = true
-                                },
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
-                                    contentColor = MaterialTheme.colorScheme.error
-                                ),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.size(40.dp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (onShuffleRemaining != null && localUpcoming.size >= 2) {
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        haptic.tick()
+                                        onShuffleRemaining()
+                                    },
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle upcoming", modifier = Modifier.size(19.dp))
+                                }
+                            }
+                            AnimatedVisibility(
+                                visible = localUpcoming.isNotEmpty(),
+                                enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.85f),
+                                exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.85f)
                             ) {
-                                Icon(Icons.Rounded.DeleteSweep, contentDescription = "Clear queue", modifier = Modifier.size(20.dp))
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        haptic.longClick()
+                                        showClearQueueDialog = true
+                                    },
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                                        contentColor = MaterialTheme.colorScheme.error
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(Icons.Rounded.DeleteSweep, contentDescription = "Clear queue", modifier = Modifier.size(20.dp))
+                                }
                             }
                         }
                     }
                 }
 
-                // ── Hero now-playing card — the sheet's one indulgent element ──
-                item(key = "now_playing_hero") {
+                item(key = "now_playing_hero", contentType = "hero") {
                     NowPlayingHeroCard(
                         track = currentTrack,
                         dynamicColors = dynamicColors,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 22.dp)
+                            .padding(bottom = 18.dp)
                     )
                 }
 
-                item(key = "up_next_label") {
+                item(key = "up_next_label", contentType = "sub_header") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 4.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-                        )
                         Text(
                             "Coming up",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        AnimatedVisibility(visible = dragDropState.isDragging) {
+                        AnimatedVisibility(visible = reorder.isDragging) {
                             Text(
-                                "· drag to reorder",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = dynamicColors.primary.copy(alpha = 0.8f)
+                                "Drop to reorder",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = dynamicColors.primary
                             )
                         }
                     }
                 }
 
-                if (upcoming.isEmpty()) {
-                    item(key = "empty_state") {
+                if (localUpcoming.isEmpty()) {
+                    item(key = "empty_state", contentType = "empty") {
                         QueueEmptyState(modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                     }
                 } else {
-                    itemsIndexed(upcoming, key = { _, indexed -> indexed.value.id }) { rowIndex, indexed ->
-                        val qTrack = indexed.value.track
-                        val realQueueIndex = indexed.index
-                        val absoluteIndex = rowIndex + 3 // offset for the 3 header rows above
-                        QueueItem(
-                            index = rowIndex,
-                            absoluteIndex = absoluteIndex,
-                            qTrack = qTrack,
+                    itemsIndexed(
+                        items = localUpcoming,
+                        key = { _, entry -> entry.id },
+                        contentType = { _, _ -> "queue_row" }
+                    ) { rowIndex, entry ->
+                        val lifted = reorder.isLifted(entry.id)
+                        val beingDragged = reorder.draggedKey == entry.id
+                        val realQueueIndex = baseOffset + rowIndex
+
+                        val handleDragModifier = Modifier.pointerInput(entry.id, reorder) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val startIdx = localUpcoming.indexOfFirst { it.id == entry.id }
+                                if (startIdx < 0) return@awaitEachGesture
+                                dragStartIndex = startIdx
+                                reorder.start(entry.id)
+                                verticalDrag(down.id) { change ->
+                                    val dy = change.positionChange().y
+                                    change.consume()
+                                    reorder.drag(dy)
+                                }
+                                reorder.finish()
+                            }
+                        }
+
+                        val bodyLongPressDragModifier = Modifier.pointerInput(entry.id, reorder) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    val startIdx = localUpcoming.indexOfFirst { it.id == entry.id }
+                                    if (startIdx >= 0) {
+                                        dragStartIndex = startIdx
+                                        reorder.start(entry.id)
+                                    }
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    reorder.drag(dragAmount.y)
+                                },
+                                onDragEnd = { reorder.finish() },
+                                onDragCancel = { reorder.finish() }
+                            )
+                        }
+
+                        QueueItemRow(
+                            entry = entry,
+                            isLifted = lifted,
+                            isBeingDragged = beingDragged,
+                            translationYProvider = { reorder.translationOf(entry.id) },
+                            dragHandleModifier = handleDragModifier,
                             onTrackSelect = { onQueueIndexSelect(realQueueIndex) },
-                            onRemove = { onRemove(realQueueIndex) },
-                            dragDropState = dragDropState,
+                            onRemove = {
+                                val idxInUpstream = upstreamUpcoming.indexOfFirst { it.id == entry.id }
+                                if (idxInUpstream >= 0) onRemove(baseOffset + idxInUpstream)
+                            },
                             dynamicColors = dynamicColors,
                             modifier = Modifier
                                 .padding(bottom = 8.dp)
-                                .animateItem(placementSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow))
+                                .zIndex(if (lifted) 10f else 0f)
+                                .then(if (lifted) Modifier else Modifier.animateItem(
+                                    placementSpec = spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)
+                                ))
+                                .then(bodyLongPressDragModifier)
                         )
                     }
                 }
             }
 
-            // ── Scroll scrim ──
-            // A thin gradient + hairline that fades in only once content has
-            // actually scrolled beneath the drag handle — signals "there's
-            // more above" without a permanent fixed header competing with
-            // the hero card for attention.
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -350,8 +586,13 @@ fun QueueSheet(
         AlertDialog(
             onDismissRequest = { showClearQueueDialog = false },
             icon = { Icon(Icons.Rounded.DeleteSweep, null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Clear the entire queue?") },
-            text = { Text("Playback will stop and ${upcoming.size} upcoming ${if (upcoming.size == 1) "track" else "tracks"} will be removed.") },
+            title = { Text("Clear the queue?") },
+            text = {
+                Text(
+                    "Playback will stop and ${localUpcoming.size} upcoming " +
+                        "${if (localUpcoming.size == 1) "track" else "tracks"} will be removed."
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -366,9 +607,6 @@ fun QueueSheet(
     }
 }
 
-// ── Now-playing hero card ──
-// The active track gets one album-led anchor before the quiet upcoming list.
-// Its symmetric silhouette keeps the sheet visually aligned with the player.
 @Composable
 private fun NowPlayingHeroCard(
     track: MusicTrack,
@@ -378,15 +616,15 @@ private fun NowPlayingHeroCard(
     val reducedEffects = LocalPerformanceMode.current
     val glassEnabled = LocalLiquidGlassEnabled.current
     val glassBackdrop = LocalLiquidGlassBackdrop.current
-    val heroShape = RoundedCornerShape(28.dp)
+    val heroShape = RoundedCornerShape(24.dp)
 
     Surface(
         modifier = modifier.then(
             if (glassEnabled && glassBackdrop != null) {
                 Modifier.liquidGlassEffect(
                     shape = heroShape,
-                    tint = dynamicColors.primary.copy(alpha = 0.16f),
-                    refractionFactor = 0.75f
+                    tint = dynamicColors.primary.copy(alpha = 0.14f),
+                    refractionFactor = 0.65f
                 )
             } else Modifier
         ),
@@ -403,7 +641,7 @@ private fun NowPlayingHeroCard(
                     model = track.thumbnailUri,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize().blur(18.dp).alpha(0.48f),
+                    modifier = Modifier.matchParentSize().blur(18.dp).alpha(0.36f),
                     error = rememberVectorPainter(Icons.Rounded.MusicNote)
                 )
             }
@@ -411,31 +649,29 @@ private fun NowPlayingHeroCard(
                 modifier = Modifier
                     .matchParentSize()
                     .background(
-                        Brush.linearGradient(
+                        Brush.horizontalGradient(
                             colors = listOf(
-                                dynamicColors.primary.copy(alpha = if (reducedEffects) 0.20f else 0.28f),
-                                dynamicColors.secondary.copy(alpha = if (reducedEffects) 0.12f else 0.18f)
+                                dynamicColors.primary.copy(alpha = if (reducedEffects) 0.18f else 0.24f),
+                                dynamicColors.secondary.copy(alpha = if (reducedEffects) 0.08f else 0.12f)
                             )
                         )
                     )
-                    .border(1.dp, dynamicColors.primary.copy(alpha = 0.18f), heroShape)
             )
             Row(
                 modifier = Modifier.fillMaxWidth().padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    modifier = Modifier.size(56.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shadowElevation = 4.dp
+                    modifier = Modifier.size(54.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
                 ) {
                     AlbumArtImage(
                         url = track.thumbnailUri,
                         seed = track.uri,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
-                        iconSize = 26.dp
+                        iconSize = 24.dp
                     )
                 }
                 Spacer(Modifier.width(14.dp))
@@ -443,7 +679,7 @@ private fun NowPlayingHeroCard(
                     Text(
                         track.title,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurface
@@ -452,7 +688,6 @@ private fun NowPlayingHeroCard(
                         track.artist?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Unknown artist",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -465,33 +700,22 @@ private fun NowPlayingHeroCard(
 
 @Composable
 private fun QueueEmptyState(modifier: Modifier = Modifier) {
-    val infinite = rememberInfiniteTransition(label = "emptyBob")
-    val reducedEffects = LocalPerformanceMode.current
-    val bob by if (reducedEffects) remember { mutableFloatStateOf(0f) } else infinite.animateFloat(
-        initialValue = -1f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "emptyBobValue"
-    )
-
     Column(
-        modifier = modifier.padding(vertical = 32.dp),
+        modifier = modifier.padding(vertical = 36.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(
-            modifier = Modifier
-                .size(68.dp)
-                .graphicsLayer { translationY = bob * 3f },
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 32.dp),
+            modifier = Modifier.size(60.dp),
+            shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     Icons.Rounded.QueuePlayNext,
-                    null,
-                    modifier = Modifier.size(30.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                    contentDescription = null,
+                    modifier = Modifier.size(28.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                 )
             }
         }
@@ -499,57 +723,37 @@ private fun QueueEmptyState(modifier: Modifier = Modifier) {
             Text(
                 "Nothing queued yet",
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
             Text(
-                "Tracks you add up next will show here",
+                "Tracks you add up next appear here",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
         }
     }
 }
 
-// ── Queue row ──
-// Shape communicates interaction directly: at rest, rows are a plain
-// rounded rectangle; the moment a row is the one being dragged (driven off
-// DragDropState itself, not a proxy interaction source — long-press-drag
-// consumes the pointer before Surface's own click-interaction would ever
-// see it) its trailing corner rounds out further toward the hero card's
-// asymmetric language and it lifts with real shadow, so the active item is
-// unmistakable without relying on scale/opacity tricks alone.
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun QueueItem(
-    // Row position in the on-screen (current-track-filtered) list. Only
-    // used here to trigger `onRemove` after the undo window and as the
-    // default for `absoluteIndex` below — the caller's `onRemove` lambda
-    // already has the real queue index baked in via closure, so whatever
-    // this function passes to it is ignored. It is NOT an index into the
-    // full queue; don't reuse it as one.
-    index: Int,
-    qTrack: MusicTrack,
-    onTrackSelect: (MusicTrack) -> Unit,
-    onRemove: (Int) -> Unit,
-    dragDropState: DragDropState,
-    modifier: Modifier = Modifier,
-    absoluteIndex: Int = index,
-    dynamicColors: DynamicColors? = null
+private fun QueueItemRow(
+    entry: QueueEntry,
+    isLifted: Boolean,
+    isBeingDragged: Boolean,
+    translationYProvider: () -> Float,
+    dragHandleModifier: Modifier,
+    onTrackSelect: () -> Unit,
+    onRemove: () -> Unit,
+    dynamicColors: DynamicColors,
+    modifier: Modifier = Modifier
 ) {
-    // Swipe-to-dismiss used to sit on the exact same row as the long-press
-    // drag gesture — two pointer-input detectors racing over the same touch
-    // stream. That contention was a second, independent source of the drag
-    // feeling unstable, on top of the animation-cost issues below. A plain
-    // delete button removes the conflict entirely: only one gesture
-    // recognizer (the long-press drag) ever owns the row's pointer input.
-    // Undo is now a simple latch instead of a real timer/coroutine per row.
-    var isPendingDelete by remember { mutableStateOf(false) }
+    val qTrack = entry.track
+    var isPendingDelete by remember(entry.id) { mutableStateOf(false) }
 
     LaunchedEffect(isPendingDelete) {
         if (isPendingDelete) {
-            delay(3000)
-            if (isPendingDelete) onRemove(index)
+            delay(2800)
+            if (isPendingDelete) onRemove()
         }
     }
 
@@ -557,22 +761,26 @@ fun QueueItem(
         Surface(
             modifier = modifier
                 .fillMaxWidth()
-                .height(68.dp)
+                .height(66.dp)
                 .clickable { isPendingDelete = false },
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f)
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f)
         ) {
             Row(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
                     Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
                     Text(
                         "Removed \"${qTrack.title}\"",
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -589,98 +797,47 @@ fun QueueItem(
         return
     }
 
-    // Rows no longer extract their own per-track palette. A full-fidelity
-    // Palette/bitmap-sample pass per row (multiplied by every row simultaneously
-    // on sheet open, and again every time LazyColumn recycles an item into view
-    // while scrolling) was the actual cause of the Up Next lag — it's real
-    // decode+sample work competing with the drag/scroll thread, not just a
-    // cheap color lookup. Rows now inherit the now-playing track's already-
-    // computed accent instead; it reads as one cohesive sheet accent rather
-    // than 20 competing per-row hues anyway, which is the better look here.
-    val resolvedDynamicColors = dynamicColors ?: DynamicColors(
-        primary = MaterialTheme.colorScheme.primary,
-        secondary = MaterialTheme.colorScheme.secondary,
-        background = MaterialTheme.colorScheme.background,
-        surface = MaterialTheme.colorScheme.surface,
-        onSurface = MaterialTheme.colorScheme.onSurface
+    val scale by animateFloatAsState(
+        targetValue = if (isBeingDragged) 1.025f else 1f,
+        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium),
+        label = "queueRowScale"
     )
-
-    // Driven directly off the shared drag state: this is the row currently
-    // being carried, full stop. No parallel pressed-state guess needed.
-    val isBeingDragged = dragDropState.draggingItemIndex == absoluteIndex
-
-    // Only a row that has ever been picked up pays for animated state — every
-    // other resting row reads plain static values instead of running its own
-    // corner/elevation/color/border spring. Previously all of this ran on
-    // every row unconditionally: with 20+ rows alive across the list that's
-    // up to 80 live animation subscriptions spun up together the instant the
-    // sheet mounts, and again each time LazyColumn recycles a row back into
-    // view — real per-row animator setup cost, not draw cost, which is what
-    // actually made "Up next" feel laggy. `hasEverBeenDragged` latches true
-    // on pickup and stays true, so the one row that was just dropped still
-    // gets its spring-back-to-rest animation instead of snapping — everything
-    // else never pays the cost at all.
-    var hasEverBeenDragged by remember { mutableStateOf(false) }
-    if (isBeingDragged) hasEverBeenDragged = true
-
-    val surfaceContainerLow = MaterialTheme.colorScheme.surfaceContainerLow
-    val surfaceContainerHigh = MaterialTheme.colorScheme.surfaceContainerHigh
-    val cornerMorph: androidx.compose.ui.unit.Dp
-    val elevation: androidx.compose.ui.unit.Dp
-    val containerColor: Color
-    val borderAlpha: Float
-    if (hasEverBeenDragged) {
-        cornerMorph = animateDpAsState(
-            targetValue = if (isBeingDragged) 28.dp else 18.dp,
-            animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium),
-            label = "queueItemCornerMorph"
-        ).value
-        elevation = animateDpAsState(
-            targetValue = if (isBeingDragged) 10.dp else 0.dp,
-            animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium),
-            label = "queueItemElevation"
-        ).value
-        containerColor = animateColorAsState(
-            targetValue = if (isBeingDragged) surfaceContainerHigh else surfaceContainerLow,
-            animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium),
-            label = "queueItemContainerColor"
-        ).value
-        borderAlpha = animateFloatAsState(
-            targetValue = if (isBeingDragged) 0.4f else 0f,
-            animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium),
-            label = "queueItemBorderAlpha"
-        ).value
-    } else {
-        cornerMorph = 18.dp
-        elevation = 0.dp
-        containerColor = surfaceContainerLow
-        borderAlpha = 0f
-    }
-    val rowShape = RoundedCornerShape(
-        topStart = 18.dp,
-        topEnd = 18.dp,
-        bottomStart = 18.dp,
-        bottomEnd = cornerMorph
+    val elevation by animateDpAsState(
+        targetValue = if (isBeingDragged) 10.dp else 0.dp,
+        animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium),
+        label = "queueRowElev"
     )
+    val containerColor by animateColorAsState(
+        targetValue = if (isBeingDragged) MaterialTheme.colorScheme.surfaceContainerHighest
+        else MaterialTheme.colorScheme.surfaceContainerLow,
+        animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium),
+        label = "queueRowBg"
+    )
+    val borderColor = if (isBeingDragged) dynamicColors.primary.copy(alpha = 0.45f) else Color.Transparent
 
     Surface(
-        onClick = { onTrackSelect(qTrack) },
+        onClick = onTrackSelect,
         modifier = modifier
             .fillMaxWidth()
-            .then(Modifier.dragDropItem(absoluteIndex, dragDropState)),
-        shape = rowShape,
-        tonalElevation = elevation,
+            .graphicsLayer {
+                translationY = if (isLifted) translationYProvider() else 0f
+                scaleX = scale
+                scaleY = scale
+                alpha = if (isBeingDragged) 0.98f else 1f
+            },
+        shape = RoundedCornerShape(18.dp),
         shadowElevation = elevation,
+        tonalElevation = if (isBeingDragged) 4.dp else 0.dp,
         color = containerColor,
-        border = if (borderAlpha > 0f) BorderStroke(1.dp, resolvedDynamicColors.primary.copy(alpha = borderAlpha)) else null
+        border = if (isBeingDragged) BorderStroke(1.dp, borderColor) else null
     ) {
         Row(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
                 modifier = Modifier.size(46.dp),
-                shape = RoundedCornerShape(13.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant
             ) {
                 AlbumArtImage(
@@ -691,11 +848,11 @@ fun QueueItem(
                     iconSize = 22.dp
                 )
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     qTrack.title,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge,
@@ -705,28 +862,36 @@ fun QueueItem(
                     qTrack.artist?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Unknown artist",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             IconButton(
                 onClick = { isPendingDelete = true },
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.size(36.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = "Remove from queue",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                     modifier = Modifier.size(18.dp)
                 )
             }
-            Icon(
-                imageVector = Icons.Rounded.DragHandle,
-                contentDescription = "Drag to reorder",
-                tint = resolvedDynamicColors.primary.copy(alpha = if (isBeingDragged) 0.9f else 0.35f),
-                modifier = Modifier.padding(start = 4.dp).size(20.dp)
-            )
+            // Immediate touch-down drag handle — no long-press lag.
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .then(dragHandleModifier),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DragHandle,
+                    contentDescription = "Drag to reorder",
+                    tint = if (isBeingDragged) dynamicColors.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
     }
 }
