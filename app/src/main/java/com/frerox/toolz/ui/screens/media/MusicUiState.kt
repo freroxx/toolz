@@ -26,6 +26,7 @@ import com.frerox.toolz.data.music.Playlist
 // Now slices and sections can import without pulling the entire VM.
 
 enum class SortOrder {
+    AUTOMATIC,
     TITLE,
     ARTIST,
     ALBUM,
@@ -48,7 +49,10 @@ data class MusicUiState(
     val playWhenReady           : Boolean                   = false,
     val isShuffleOn             : Boolean                   = false,
     val repeatMode              : Int                       = Player.REPEAT_MODE_OFF,
-    val sortOrder               : SortOrder                 = SortOrder.RECENT,
+    val sortOrder               : SortOrder                 = SortOrder.AUTOMATIC,
+    val hideNonMusicAudio       : Boolean                   = true,
+    val hiddenOtherAudioCount   : Int                       = 0,
+    val automaticSessionSeed    : Long                      = 0L,
     val isLoading               : Boolean                   = false,
     val sleepTimerMinutes       : Int?                      = null,
     val folders                 : Map<String, List<MusicTrack>> = emptyMap(),
@@ -62,6 +66,8 @@ data class MusicUiState(
     val sleepTimerRemaining     : Long?                     = null,
     val queue                   : List<QueueEntry>          = emptyList(),
     val currentQueueIndex       : Int                       = 0,
+    val previousQueueIndex      : Int                       = -1,
+    val nextQueueIndex          : Int                       = -1,
     val performanceMode         : Boolean                   = false,
     val playbackPosition        : Long                      = 0L,
     val duration                : Long                      = 0L,
@@ -76,6 +82,8 @@ data class MusicUiState(
     val customEqualizerGains    : List<Float>               = List(5) { 0f },
     val visualizerSensitivity   : Float                     = 1.0f,
     val visualizerAutoSensitivity: Boolean                  = false,
+    val visualizerStyle         : String                    = "RADIAL_BARS",
+    val visualizerSmoothing     : String                    = "BALANCED",
 
     val showMusicSettings       : Boolean                   = false,
     val karaokeEnabled          : Boolean                   = true,

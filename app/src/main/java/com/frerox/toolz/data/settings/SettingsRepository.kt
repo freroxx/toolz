@@ -735,6 +735,10 @@ class SettingsRepository @Inject constructor(
     private val MUSIC_CACHE_SIZE_MB = intPreferencesKey("music_cache_size_mb") // 0/50/150/500
     private val MUSIC_DOWNLOADED_ONLY_FILTER = booleanPreferencesKey("music_downloaded_only_filter")
     private val MUSIC_SORT_ORDER = stringPreferencesKey("music_sort_order")
+    private val MUSIC_HIDE_NON_MUSIC_AUDIO = booleanPreferencesKey("music_hide_non_music_audio")
+    private val MUSIC_VISUALIZER_STYLE = stringPreferencesKey("music_visualizer_style") // RADIAL_BARS, FLUID_WAVE, ORBITAL_PULSE, MIRROR_BARS
+    private val MUSIC_VISUALIZER_SMOOTHING = stringPreferencesKey("music_visualizer_smoothing") // SNAPPY, BALANCED, SMOOTH
+    private val MUSIC_DOWNLOAD_TASKS_JSON = stringPreferencesKey("music_download_tasks_json")
     // Remembers that the device library had tracks, so the very first frame on
     // app open never flashes an empty-state before Room emits the real library.
     private val MUSIC_LIBRARY_HAS_TRACKS = booleanPreferencesKey("music_library_has_tracks")
@@ -1314,7 +1318,11 @@ class SettingsRepository @Inject constructor(
     val catalogStreamQuality: Flow<String> = dataStore.data.map { it[CATALOG_STREAM_QUALITY] ?: "AUTO" }
     val musicCacheSizeMb: Flow<Int> = dataStore.data.map { it[MUSIC_CACHE_SIZE_MB] ?: 150 }
     val musicDownloadedOnlyFilter: Flow<Boolean> = dataStore.data.map { it[MUSIC_DOWNLOADED_ONLY_FILTER] ?: false }
-    val musicSortOrder: Flow<String> = dataStore.data.map { it[MUSIC_SORT_ORDER] ?: "RECENT" }
+    val musicSortOrder: Flow<String> = dataStore.data.map { it[MUSIC_SORT_ORDER] ?: "AUTOMATIC" }
+    val musicHideNonMusicAudio: Flow<Boolean> = dataStore.data.map { it[MUSIC_HIDE_NON_MUSIC_AUDIO] ?: true }
+    val musicVisualizerStyle: Flow<String> = dataStore.data.map { it[MUSIC_VISUALIZER_STYLE] ?: "RADIAL_BARS" }
+    val musicVisualizerSmoothing: Flow<String> = dataStore.data.map { it[MUSIC_VISUALIZER_SMOOTHING] ?: "BALANCED" }
+    val musicDownloadTasksJson: Flow<String?> = dataStore.data.map { it[MUSIC_DOWNLOAD_TASKS_JSON] }
     val musicLibraryHasTracks: Flow<Boolean> = dataStore.data.map { it[MUSIC_LIBRARY_HAS_TRACKS] ?: false }
 
     val lastTimerHours: Flow<Int> = dataStore.data.map {
@@ -2059,6 +2067,15 @@ class SettingsRepository @Inject constructor(
     suspend fun setMusicCacheSizeMb(mb: Int) { dataStore.edit { it[MUSIC_CACHE_SIZE_MB] = mb.coerceIn(0, 500) } }
     suspend fun setMusicDownloadedOnlyFilter(enabled: Boolean) { dataStore.edit { it[MUSIC_DOWNLOADED_ONLY_FILTER] = enabled } }
     suspend fun setMusicSortOrder(order: String) { dataStore.edit { it[MUSIC_SORT_ORDER] = order } }
+    suspend fun setMusicHideNonMusicAudio(hide: Boolean) { dataStore.edit { it[MUSIC_HIDE_NON_MUSIC_AUDIO] = hide } }
+    suspend fun setMusicVisualizerStyle(style: String) { dataStore.edit { it[MUSIC_VISUALIZER_STYLE] = style } }
+    suspend fun setMusicVisualizerSmoothing(smoothing: String) { dataStore.edit { it[MUSIC_VISUALIZER_SMOOTHING] = smoothing } }
+    suspend fun setMusicDownloadTasksJson(json: String?) {
+        dataStore.edit {
+            if (json == null) it.remove(MUSIC_DOWNLOAD_TASKS_JSON)
+            else it[MUSIC_DOWNLOAD_TASKS_JSON] = json
+        }
+    }
     suspend fun setMusicLibraryHasTracks(hasTracks: Boolean) { dataStore.edit { it[MUSIC_LIBRARY_HAS_TRACKS] = hasTracks } }
 
     suspend fun setLastTimerDuration(hours: Int, minutes: Int, seconds: Int) {
