@@ -42,6 +42,9 @@ import com.frerox.toolz.data.developer.SpoofGate
 import com.frerox.toolz.data.catalog.CatalogTrack
 import com.frerox.toolz.data.music.MusicRepository
 import com.frerox.toolz.data.music.MusicTrack
+import com.frerox.toolz.data.skin.CustomFontMeta
+import com.frerox.toolz.data.skin.FontCatalog
+import com.frerox.toolz.data.skin.FontRepository
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.util.VibrationManager
 import com.squareup.moshi.Moshi
@@ -153,9 +156,14 @@ class NowPlayingAiViewModel @Inject constructor(
     private val lrcLibService      : LrcLibService,
     private val moshi              : Moshi,
     private val vibrationManager   : VibrationManager,
+    val fontRepository             : FontRepository,
     private val gate               : SpoofGate,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
+
+    val downloadedFontIds: StateFlow<Set<String>> = fontRepository.downloadedIds
+    val customFonts: StateFlow<List<CustomFontMeta>> = fontRepository.customFonts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // DEV-SPOOF: while MUSIC is sandboxed this VM serves fixture-track lyrics
     // from RAM only — no LRCLIB/Groq/catalog network, no Room AI-cache writes,
@@ -322,7 +330,13 @@ class NowPlayingAiViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.musicLyricsFont.collect { fontStr ->
                 val font = LyricsFont.fromStored(fontStr)
-                _uiState.update { it.copy(lyricsState = it.lyricsState.copy(fontFamily = font)) }
+                val fontId = if (
+                    FontCatalog.isCustomId(fontStr) ||
+                    FontCatalog.BUILT_IN.any { it.id == fontStr.trim().lowercase() }
+                ) fontStr.trim() else LyricsFont.legacyToFontId(fontStr)
+                _uiState.update {
+                    it.copy(lyricsState = it.lyricsState.copy(fontFamily = font, lyricsFontId = fontId))
+                }
             }
         }
         viewModelScope.launch {
@@ -1466,6 +1480,34 @@ class NowPlayingAiViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.setMusicLyricsFont(font.name)
             _uiState.update { it.copy(lyricsState = it.lyricsState.copy(fontFamily = font)) }
+        }
+    }
+
+    fun setLyricsFontId(fontId: String) {
+        val clean = fontId.trim().ifBlank { FontCatalog.DEFAULT_ID }
+        viewModelScope.launch {
+            settingsRepository.setMusicLyricsFont(clean)
+            _uiState.update { it.copy(lyricsState = it.lyricsState.copy(lyricsFontId = clean)) }
+        }
+    }
+
+    fun resolveLyricsFontFamily(
+        fontId: String = _uiState.value.lyricsState.lyricsFontId,
+        customList: List<CustomFontMeta> = customFonts.value
+    ): androidx.compose.ui.text.font.FontFamily = fontRepository.resolveFontFamily(fontId, customList)
+
+    /** Returns only offline-ready Toolz fonts (system + bundled + downloaded + custom imports). */
+    fun getOfflineFonts(
+        downloadedIds: Set<String> = fontRepository.downloadedIds.value,
+        customList: List<CustomFontMeta> = customFonts.value
+    ): List<Pair<String, String>> = buildList {
+        FontCatalog.BUILT_IN.forEach { spec ->
+            if (spec.id == FontCatalog.DEFAULT_ID || spec.bundled || spec.id in downloadedIds) {
+                add(spec.id to spec.name)
+            }
+        }
+        customList.forEach { meta ->
+            add(meta.id to meta.displayName)
         }
     }
 

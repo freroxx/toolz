@@ -42,6 +42,7 @@ data class AiLyricsState(
     val isSynced: Boolean = false,
     val layout: LyricsLayout = LyricsLayout.LEFT,
     val fontFamily: LyricsFont = LyricsFont.SANS_SERIF,
+    val lyricsFontId: String = com.frerox.toolz.data.skin.FontCatalog.DEFAULT_ID,
     val alwaysSync: Boolean = true,
     val isWordSyncEnabled: Boolean = false,
     val isKaraokeWordSyncEnabled: Boolean = true
@@ -77,6 +78,18 @@ enum class LyricsFont {
             "DISPLAY" -> ROUNDED
             "HANDWRITING" -> CURSIVE
             else -> entries.firstOrNull { it.name == value } ?: SANS_SERIF
+        }
+
+        /** Maps legacy enum preference strings to closest bundled Toolz Font IDs. */
+        fun legacyToFontId(value: String): String = when (value.uppercase()) {
+            "SANS_SERIF", "SYSTEM" -> "system"
+            "SERIF" -> "fraunces"
+            "MONOSPACE" -> "system"
+            "CURSIVE", "HANDWRITING" -> "fraunces"
+            "CONDENSED" -> "dm-sans"
+            "ROUNDED", "DISPLAY" -> "outfit"
+            "SLAB" -> "atkinson-hyperlegible"
+            else -> value.trim().ifBlank { com.frerox.toolz.data.skin.FontCatalog.DEFAULT_ID }
         }
     }
 }

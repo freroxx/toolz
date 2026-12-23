@@ -505,6 +505,11 @@ fun LyricsTab(
     }
 
     val isAutoScrollInFlight = remember { mutableStateOf(false) }
+    val customFonts by viewModel.customFonts.collectAsState()
+    val downloadedFonts by viewModel.downloadedFontIds.collectAsState()
+    val resolvedLyricsFontFamily = remember(state.lyricsFontId, customFonts, downloadedFonts) {
+        viewModel.resolveLyricsFontFamily(state.lyricsFontId, customFonts)
+    }
 
     LaunchedEffect(Unit) {
         if (state.isAutoScrollEnabled && currentLineIndex >= 0) {
@@ -618,6 +623,7 @@ fun LyricsTab(
                                     onSeek(line.timeMs)
                                 },
                                 font = state.fontFamily,
+                                resolvedFontFamily = resolvedLyricsFontFamily,
                                 isWordSyncEnabled = state.isWordSyncEnabled
                             )
                         }
@@ -702,6 +708,7 @@ fun SyncedLyricLine(
     onClick: () -> Unit = {},
     isSeekEnabled: Boolean = true,
     font: LyricsFont = LyricsFont.SANS_SERIF,
+    resolvedFontFamily: androidx.compose.ui.text.font.FontFamily? = null,
     isWordSyncEnabled: Boolean = true
 ) {
     val lineAlpha by animateFloatAsState(
@@ -710,7 +717,7 @@ fun SyncedLyricLine(
         label = "lineAlpha"
     )
 
-    val fontFamily = font.toFontFamily()
+    val fontFamily = resolvedFontFamily ?: font.toFontFamily()
 
     val primary = MaterialTheme.colorScheme.primary
     val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)

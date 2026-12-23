@@ -1992,7 +1992,8 @@ fun ToolzNavHost(
                 viewModel = hiltViewModel(),
                 initialTab = initialTab,
                 initialUri = initialUri,
-                onBack = { toolOnBack() }
+                onBack = { toolOnBack() },
+                onOpenFonts = { navController.navigate(Screen.FontCatalog.route) }
             )
         }
         composable(
