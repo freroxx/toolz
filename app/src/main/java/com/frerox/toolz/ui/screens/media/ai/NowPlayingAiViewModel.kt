@@ -247,42 +247,119 @@ class NowPlayingAiViewModel @Inject constructor(
 
     private var progressPollJob: Job? = null
 
+    private var instrumentalRetryDone = false
     private var _instrumentalPlayer: ExoPlayer? = null
     private val instrumentalPlayer: ExoPlayer
         get() {
             if (_instrumentalPlayer == null) {
-                _instrumentalPlayer = ExoPlayer.Builder(context).build().apply {
-                    val attr = AudioAttributes.Builder()
-                        .setUsage(C.USAGE_MEDIA)
-                        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                        .build()
-                    setAudioAttributes(attr, false)
-                    addListener(object : Player.Listener {
-                        override fun onIsPlayingChanged(isPlaying: Boolean) {
-                            _uiState.update { it.copy(isInstrumentalPlaying = isPlaying) }
-                            progressPollJob?.cancel()
-                            if (isPlaying) {
-                                progressPollJob = viewModelScope.launch {
-                                    while (_uiState.value.isInstrumentalPlaying && _uiState.value.isSingConfidentlyActive) {
-                                        val pos = _instrumentalPlayer?.currentPosition ?: 0L
-                                        updateProgress(pos)
-                                        delay(16)
+                val httpFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                    .setUserAgent("com.google.android.youtube/21.03.36 (Linux; U; Android 15; en_US)")
+                    .setAllowCrossProtocolRedirects(true)
+                    .setConnectTimeoutMs(8_000)
+                    .setReadTimeoutMs(10_000)
+                val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context)
+                    .setDataSourceFactory(httpFactory)
+                _instrumentalPlayer = ExoPlayer.Builder(context)
+                    .setMediaSourceFactory(mediaSourceFactory)
+                    .build()
+                    .apply {
+                        val attr = AudioAttributes.Builder()
+                            .setUsage(C.USAGE_MEDIA)
+                            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                            .build()
+                        setAudioAttributes(attr, false)
+                        volume = 1f
+                        addListener(object : Player.Listener {
+                            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                                _uiState.update { it.copy(isInstrumentalPlaying = isPlaying) }
+                                if (isPlaying && _uiState.value.isSingConfidentlyActive) {
+                                    // Mute original only once instrumental audio is genuinely playing.
+                                    volume = 1f
+                                    onSetMutedByAi?.invoke(true)
+                                    instrumentalRetryDone = false
+                                }
+                                progressPollJob?.cancel()
+                                if (isPlaying) {
+                                    progressPollJob = viewModelScope.launch {
+                                        while (_uiState.value.isInstrumentalPlaying && _uiState.value.isSingConfidentlyActive) {
+                                            val pos = _instrumentalPlayer?.currentPosition ?: 0L
+                                            updateProgress(pos)
+                                            delay(16)
+                                        }
                                     }
                                 }
                             }
-                        }
-                        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                            Log.e(TAG, "Instrumental Player Error: ${error.message}", error)
-                        }
-                        override fun onPlaybackStateChanged(state: Int) {
-                            Log.d(TAG, "Instrumental Player State: $state")
-                        }
-                    })
-                    playWhenReady = true
-                }
+                            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                                Log.e(TAG, "Instrumental Player Error: ${error.message}", error)
+                                handleInstrumentalPlaybackError()
+                            }
+                            override fun onPlaybackStateChanged(state: Int) {
+                                Log.d(TAG, "Instrumental Player State: $state")
+                                if (state == Player.STATE_READY && _uiState.value.isSingConfidentlyActive && playWhenReady) {
+                                    volume = 1f
+                                    onSetMutedByAi?.invoke(true)
+                                }
+                            }
+                        })
+                        playWhenReady = false
+                    }
             }
             return _instrumentalPlayer!!
         }
+
+    private fun handleInstrumentalPlaybackError() {
+        val match = _uiState.value.instrumentalMatch
+        val resumePos = _instrumentalPlayer?.currentPosition?.coerceAtLeast(0L) ?: _playbackPositionMs.value
+        val wasPlaying = _instrumentalPlayer?.playWhenReady ?: true
+
+        // Immediately unmute original audio so the user never hears dead silence.
+        onSetMutedByAi?.invoke(false)
+        onPauseOriginal?.invoke(false)
+
+        if (!instrumentalRetryDone && match != null && !musicSandboxed) {
+            instrumentalRetryDone = true
+            _uiState.update { it.copy(isResolvingInstrumental = true, instrumentalStreamUrl = null) }
+            viewModelScope.launch(Dispatchers.IO) {
+                val freshUrl = runCatching { catalogRepository.resolveAudioStream(match.sourceUrl) }.getOrNull()
+                withContext(Dispatchers.Main.immediate) {
+                    if (freshUrl != null && _uiState.value.isSingConfidentlyActive) {
+                        _uiState.update { it.copy(instrumentalStreamUrl = freshUrl, isResolvingInstrumental = false) }
+                        instrumentalPlayer.volume = 1f
+                        instrumentalPlayer.setMediaItem(MediaItem.fromUri(freshUrl))
+                        instrumentalPlayer.prepare()
+                        instrumentalPlayer.seekTo(resumePos)
+                        instrumentalPlayer.playWhenReady = wasPlaying
+                        if (wasPlaying) instrumentalPlayer.play()
+                    } else {
+                        fallbackToOriginalAudio("Instrumental unavailable, using original audio")
+                    }
+                }
+            }
+        } else {
+            fallbackToOriginalAudio("Instrumental unavailable, using original audio")
+        }
+    }
+
+    private fun fallbackToOriginalAudio(message: String) {
+        _uiState.update {
+            it.copy(
+                isSingConfidentlyActive = false,
+                isInstrumentalPlaying = false,
+                isResolvingInstrumental = false,
+                instrumentalStreamUrl = null,
+                error = message
+            )
+        }
+        viewModelScope.launch(Dispatchers.Main.immediate) {
+            _instrumentalPlayer?.apply {
+                pause()
+                stop()
+                clearMediaItems()
+            }
+            onSetMutedByAi?.invoke(false)
+            onPauseOriginal?.invoke(false)
+        }
+    }
 
     fun setInstrumentalPlayerVolume(volume: Float) {
         if (musicSandboxed) {
@@ -1250,39 +1327,43 @@ class NowPlayingAiViewModel @Inject constructor(
                 if (_uiState.value.isSingConfidentlyActive) {
                     viewModelScope.launch(Dispatchers.Main.immediate) {
                         onSync(_playbackPositionMs.value)
+                        instrumentalPlayer.volume = 1f
                         instrumentalPlayer.seekTo(_playbackPositionMs.value)
-                        onSetMutedByAi?.invoke(true)
+                        instrumentalPlayer.playWhenReady = autoPlay
                         onPauseOriginal?.invoke(false)
                         if (autoPlay) {
                             instrumentalPlayer.play()
+                        } else {
+                            onSetMutedByAi?.invoke(false)
                         }
                     }
-                    Log.d(TAG, "Instrumental player prepared/resumed, original muted")
+                    Log.d(TAG, "Instrumental player prepared/resumed (autoPlay=$autoPlay)")
                     return
                 }
 
+                instrumentalRetryDone = false
                 viewModelScope.launch(Dispatchers.Main.immediate) {
                     _uiState.update { it.copy(isSingConfidentlyActive = true, isResolvingInstrumental = false) }
-                    
+                    instrumentalPlayer.volume = 1f
                     instrumentalPlayer.setMediaItem(MediaItem.fromUri(streamUrl))
                     instrumentalPlayer.prepare()
-
                     onSync(_playbackPositionMs.value)
                     instrumentalPlayer.seekTo(_playbackPositionMs.value)
-
-                    onSetMutedByAi?.invoke(true)
+                    instrumentalPlayer.playWhenReady = autoPlay
                     onPauseOriginal?.invoke(false)
                     if (autoPlay) {
                         instrumentalPlayer.play()
                     }
-                    Log.d(TAG, "Sing Confidently active: Instrumental prepared (pre-resolved), original muted")
+                    Log.d(TAG, "Sing Confidently active: pre-resolved stream prepared (autoPlay=$autoPlay)")
                 }
                 return
             }
 
+            instrumentalRetryDone = false
             _uiState.update { it.copy(isResolvingInstrumental = true) }
-            onPauseOriginal?.invoke(true)
-            onSetMutedByAi?.invoke(true)
+            // Keep original audible while resolving so user never hits dead silence.
+            onPauseOriginal?.invoke(false)
+            onSetMutedByAi?.invoke(false)
 
             viewModelScope.launch(Dispatchers.IO) {
                 Log.d(TAG, "Resolving instrumental stream for: ${match.sourceUrl}")
@@ -1296,24 +1377,22 @@ class NowPlayingAiViewModel @Inject constructor(
                             instrumentalStreamUrl = streamUrl
                         ) }
 
+                        instrumentalPlayer.volume = 1f
                         instrumentalPlayer.setMediaItem(MediaItem.fromUri(streamUrl))
                         instrumentalPlayer.prepare()
 
                         onSync(_playbackPositionMs.value)
                         instrumentalPlayer.seekTo(_playbackPositionMs.value)
-
-                        onSetMutedByAi?.invoke(true)
+                        instrumentalPlayer.playWhenReady = autoPlay
                         onPauseOriginal?.invoke(false)
                         if (autoPlay) {
                             instrumentalPlayer.play()
                         }
 
-                        Log.d(TAG, "Sing Confidently active: Instrumental prepared/playing, original muted")
+                        Log.d(TAG, "Sing Confidently active: Instrumental prepared (autoPlay=$autoPlay)")
                     } else {
                         Log.w(TAG, "Failed to resolve instrumental stream, falling back to original")
-                        _uiState.update { it.copy(isSingConfidentlyActive = false, isResolvingInstrumental = false) }
-                        onSetMutedByAi?.invoke(false)
-                        onPauseOriginal?.invoke(false)
+                        fallbackToOriginalAudio("Instrumental unavailable, using original audio")
                         stopKaraokeRecording()
                     }
                 }
@@ -1363,9 +1442,12 @@ class NowPlayingAiViewModel @Inject constructor(
             return
         }
         viewModelScope.launch(Dispatchers.Main.immediate) {
-            onSetMutedByAi?.invoke(true)
             onPauseOriginal?.invoke(false)
-            _instrumentalPlayer?.play()
+            _instrumentalPlayer?.let { player ->
+                player.volume = 1f
+                player.playWhenReady = true
+                player.play()
+            }
         }
     }
 

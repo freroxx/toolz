@@ -856,12 +856,13 @@ fun KaraokeView(
 
     // Sing Confidently Dialog
 
-    // Sync Sing Confidently Active with Main Player Muting
-    LaunchedEffect(aiState.isSingConfidentlyActive) {
-        if (aiState.isSingConfidentlyActive) {
+    // Sync Sing Confidently mute strictly once instrumental audio is actually playing.
+    // Never mute the main track while buffering or idle.
+    LaunchedEffect(aiState.isSingConfidentlyActive, aiState.isInstrumentalPlaying) {
+        if (aiState.isSingConfidentlyActive && aiState.isInstrumentalPlaying) {
             aiViewModel.setInstrumentalPlayerVolume(1f)
             onSetMutedByAi(true)
-        } else {
+        } else if (!aiState.isSingConfidentlyActive) {
             aiViewModel.setInstrumentalPlayerVolume(0f)
             onSetMutedByAi(false)
         }
@@ -874,7 +875,7 @@ fun KaraokeView(
             onSwitch = {
                 showSingConfidentlyDialog = false
                 wasSingConfidentlyHandled = true
-                aiViewModel.toggleSingConfidentlyActive(active = true, autoPlay = false) { onSeek(0L) }
+                aiViewModel.toggleSingConfidentlyActive(active = true, autoPlay = isPlaying) { onSeek(0L) }
             },
             onKeep = { 
                 showSingConfidentlyDialog = false 
@@ -900,7 +901,7 @@ fun KaraokeView(
                 showManualPickSheet = false
                 wasSingConfidentlyHandled = true
                 aiViewModel.setInstrumentalMatch(pickedTrack)
-                aiViewModel.toggleSingConfidentlyActive(active = true, autoPlay = false) { onSeek(0L) }
+                aiViewModel.toggleSingConfidentlyActive(active = true, autoPlay = isPlaying) { onSeek(0L) }
             },
             onDismiss = { 
                 showManualPickSheet = false
@@ -1668,11 +1669,11 @@ private fun MicToggleButton(
         label = "rmsBoost"
     )
     val basePulse by inf.animateFloat(
-        1f, if (isActiveAudio) 1.12f else 1f,
-        infiniteRepeatable(tween(if (isActiveAudio) 650 else 1000), RepeatMode.Reverse),
+        1f, if (isActiveAudio) 1.07f else 1f,
+        infiniteRepeatable(tween(if (isActiveAudio) 700 else 1000), RepeatMode.Reverse),
         label = "pulse"
     )
-    val pulse = basePulse + rmsBoost
+    val pulse = if (isActiveAudio) basePulse + rmsBoost else 1f
 
     // FIX: Decouple alpha from isReconnecting to stop background flicker.
     // The mic icon should look "active" as long as it's logically listening.
@@ -2050,7 +2051,7 @@ private fun KaraokeEvaluation(
                             HorizontalDivider(modifier = Modifier.alpha(0.08f))
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(Icons.Rounded.AutoAwesome, null, tint = gradeColor, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.Star, null, tint = gradeColor, modifier = Modifier.size(16.dp))
                                     Text(
                                         stringResource(R.string.st_KaraokeScreen_pl53),
                                         style = MaterialTheme.typography.labelMedium,
@@ -2204,22 +2205,27 @@ fun SingConfidentlyBottomSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onKeep,
-        shape = RoundedCornerShape(topStart = 44.dp, topEnd = 44.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = { WindowInsets(0) },
         dragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(top = 14.dp, bottom = 10.dp)
-                    .size(40.dp, 4.dp)
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .size(36.dp, 4.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
             )
         }
     ) {
         Column(
-            modifier = Modifier.padding(28.dp).padding(bottom = 24.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -2356,95 +2362,114 @@ fun ManualPickSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        containerColor = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = { WindowInsets(0) },
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .size(36.dp, 4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+            )
+        }
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.85f).padding(bottom = 16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            androidx.compose.material3.SearchBar(
-                query = query,
-                onQueryChange = { query = it },
-                onSearch = { if (query.isNotBlank()) onSearch(query) },
-                active = false,
-                onActiveChange = {},
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            Text(
+                stringResource(R.string.st_KaraokeScreen_si_hint9),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
                 placeholder = { Text(stringResource(R.string.st_KaraokeScreen_si_hint9)) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = { 
+                trailingIcon = {
                     if (isSearching) {
-                        com.frerox.toolz.ui.components.ExpressiveLoadingWheel(modifier = Modifier.size(24.dp))
+                        com.frerox.toolz.ui.components.ExpressiveLoadingWheel(modifier = Modifier.size(20.dp))
+                    } else if (query.isNotBlank()) {
+                        IconButton(onClick = { onSearch(query) }) {
+                            Icon(Icons.Rounded.ArrowForward, contentDescription = "Search")
+                        }
                     }
                 }
-            ) {}
-
-            Spacer(Modifier.height(16.dp))
+            )
 
             androidx.compose.foundation.lazy.LazyColumn(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                contentPadding = PaddingValues(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(displayList) { item ->
                     Surface(
                         onClick = { onPick(item) },
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             AlbumArtImage(
                                 url = item.thumbnailUrl,
                                 seed = item.title,
                                 modifier = Modifier
-                                    .size(60.dp)
-                                    .clip(RoundedCornerShape(14.dp)),
+                                    .size(52.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
                                 contentScale = ContentScale.Crop
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     item.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     item.artist,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.height(36.dp)
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer
                             ) {
-                                Box(modifier = Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                                    Text(
-                                        stringResource(R.string.st_KaraokeScreen_u10),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
+                                Text(
+                                    stringResource(R.string.st_KaraokeScreen_u10),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
                 }
-            }
-            Spacer(Modifier.height(40.dp))
-        }
-    }
-}
-                
+
                 if (searchResults.isNotEmpty() && searchResults.size < 50) {
                     item {
                         com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                             onClick = onLoadMore,
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                             enabled = !isSearching
                         ) {
                             Text(stringResource(R.string.st_KaraokeScreen_lm11))
@@ -2475,11 +2500,12 @@ fun KaraokeSettingsModal(
         onDismissRequest = onDismiss,
         shape            = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor   = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = { WindowInsets(0) },
         dragHandle       = {
             Box(
                 modifier = Modifier
-                    .padding(top = 14.dp, bottom = 10.dp)
-                    .size(40.dp, 4.dp)
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .size(36.dp, 4.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
             )
@@ -2488,9 +2514,11 @@ fun KaraokeSettingsModal(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 52.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
                 verticalAlignment     = Alignment.CenterVertically,
