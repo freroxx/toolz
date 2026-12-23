@@ -161,7 +161,13 @@ import com.frerox.toolz.ui.screens.media.*
 import com.frerox.toolz.ui.screens.media.ai.*
 import com.frerox.toolz.ui.screens.media.catalog.*
 import com.frerox.toolz.ui.screens.media.components.ArtSettingsSheet
+import com.frerox.toolz.ui.screens.media.components.AudioVisualizerView
 import com.frerox.toolz.ui.screens.media.components.TagEditorSheet
+import com.frerox.toolz.ui.screens.media.components.VisualizerSmoothing
+import com.frerox.toolz.ui.screens.media.components.VisualizerStyle
+import com.frerox.toolz.ui.screens.media.controllers.EqualizerController
+import com.frerox.toolz.data.music.PlaybackConstants
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
@@ -214,15 +220,20 @@ fun FullPlayerView(
     onSetCustomEqualizerGain: (Int, Float) -> Unit,
     onSetVisualizerSensitivity: (Float) -> Unit,
     onSetVisualizerAutoSensitivity: (Boolean) -> Unit,
+    onSetVisualizerStyle: (String) -> Unit = {},
+    onSetVisualizerSmoothing: (String) -> Unit = {},
+    onResetCustomEqualizer: () -> Unit = {},
     onMoveQueueItem: (Int, Int) -> Unit,
     onRemoveQueueItem: (Int) -> Unit,
     onClearQueue: () -> Unit,
+    onShuffleRemainingQueue: () -> Unit = {},
     onToggleVisualizer: () -> Unit,
     onToggleKaraoke: () -> Unit,
     onNextSongConfirmed: () -> Unit,
     onIncrementKaraokeSingCount: (MusicTrack) -> Unit,
     onSetVolume: (Float) -> Unit,
     onSetMutedByAi: (Boolean) -> Unit,
+    onOpenFonts: () -> Unit = {},
     equalizerPresets: List<String>
 ) {
     val haptics = rememberToolzHapticFeedback()
@@ -250,6 +261,12 @@ fun FullPlayerView(
     DisposableEffect(state.isPlaying) {
         screenAwakeView.keepScreenOn = state.isPlaying
         onDispose { screenAwakeView.keepScreenOn = false }
+    }
+
+    // Active consumer refcount so FFT runs only while a visualizer surface is visible.
+    DisposableEffect(musicViewModel) {
+        musicViewModel.acquireVisualizer()
+        onDispose { musicViewModel.releaseVisualizer() }
     }
 
     var showOverflowMenu by remember { mutableStateOf(false) }
@@ -369,11 +386,15 @@ fun FullPlayerView(
         MusicSettingsSheet(
             state = state,
             equalizerPresets = equalizerPresets,
+            musicViewModel = musicViewModel,
             onSetPlaybackSpeed = onSetPlaybackSpeed,
             onSetEqualizerPreset = onSetEqualizerPreset,
             onSetCustomEqualizerGain = onSetCustomEqualizerGain,
+            onResetCustomEqualizer = onResetCustomEqualizer,
             onSetVisualizerSensitivity = onSetVisualizerSensitivity,
             onSetVisualizerAutoSensitivity = onSetVisualizerAutoSensitivity,
+            onSetVisualizerStyle = onSetVisualizerStyle,
+            onSetVisualizerSmoothing = onSetVisualizerSmoothing,
             onToggleVisualizer = onToggleVisualizer,
             onDismiss = onToggleMusicSettings
         )
@@ -649,12 +670,21 @@ fun FullPlayerView(
                             }
 
                             if (showLyricsCustomization) {
+                                val dlFonts by aiViewModel.downloadedFontIds.collectAsState()
+                                val customFonts by aiViewModel.customFonts.collectAsState()
+                                val offlineFonts = remember(dlFonts, customFonts) {
+                                    aiViewModel.getOfflineFonts(dlFonts, customFonts)
+                                }
                                 LyricCustomizationSheet(
                                     state = aiState.lyricsState,
+                                    offlineFonts = offlineFonts,
+                                    resolveFontFamily = { id -> aiViewModel.resolveLyricsFontFamily(id, customFonts) },
+                                    onSetFontId = { id -> aiViewModel.setLyricsFontId(id) },
+                                    onOpenFonts = onOpenFonts,
                                     onDismiss = { showLyricsCustomization = false },
                                     onResetDefaults = {
                                         aiViewModel.setLyricsLayout(LyricsLayout.CENTER)
-                                        aiViewModel.setLyricsFont(LyricsFont.SANS_SERIF)
+                                        aiViewModel.setLyricsFontId(com.frerox.toolz.data.skin.FontCatalog.DEFAULT_ID)
                                     },
                                     onToggleSeek = { aiViewModel.toggleSeekEnabled() },
                                     onToggleAlwaysSync = { aiViewModel.toggleAlwaysSync() },
@@ -696,48 +726,66 @@ fun FullPlayerView(
                                 else -> RoundedCornerShape(28.dp)
                             }
 
-                            // ── Queue-derived next/prev preview ──
-                            // Purely for what's shown mid-drag — it mirrors the linear
-                            // queue order around the current track. If shuffle/repeat can
-                            // make the ViewModel's *actual* next/prev diverge from simple
-                            // queue-index neighbors, swap these two lines for real
-                            // "peek next/prev" fields on MusicUiState instead; the push
-                            // mechanics below don't care where the preview track comes from.
+                            // Use ExoPlayer's real next/previous indices so previews natively
+                            // respect BOTH shuffle order and repeat-all wrapping.
                             val queueTracks = remember(state.queue) { state.queue.map { it.track } }
-                            val currentQueueIndex = remember(queueTracks, track.uri) {
+                            val currentQueueIndex = remember(queueTracks, track.uri, state.currentQueueIndex) {
                                 queueTracks.indexOfFirst { it.uri == track.uri }
+                                    .takeIf { it >= 0 } ?: state.currentQueueIndex
                             }
-                            val nextPreviewTrack = remember(queueTracks, currentQueueIndex) {
-                                queueTracks.getOrNull(currentQueueIndex + 1)
+                            val nextPreviewTrack = remember(queueTracks, state.nextQueueIndex, currentQueueIndex) {
+                                val idx = if (state.nextQueueIndex in queueTracks.indices) state.nextQueueIndex
+                                else (currentQueueIndex + 1).takeIf { it in queueTracks.indices }
+                                idx?.let { queueTracks.getOrNull(it) }
                             }
-                            val prevPreviewTrack = remember(queueTracks, currentQueueIndex) {
-                                if (currentQueueIndex > 0) queueTracks.getOrNull(currentQueueIndex - 1) else null
+                            val willRestartOnPrev = playbackPosition > PlaybackConstants.PREVIOUS_RESTART_THRESHOLD_MS
+                            val prevPreviewTrack = remember(queueTracks, state.previousQueueIndex, currentQueueIndex, willRestartOnPrev) {
+                                if (willRestartOnPrev) null
+                                else {
+                                    val idx = if (state.previousQueueIndex in queueTracks.indices) state.previousQueueIndex
+                                    else (currentQueueIndex - 1).takeIf { it in queueTracks.indices }
+                                    idx?.let { queueTracks.getOrNull(it) }
+                                }
                             }
-                            // ── Unified drag-to-skip: one offset drives both the outgoing
-                            // and incoming disk every frame, so the incoming disk visibly
-                            // pushes the current one aside instead of appearing only after
-                            // release via a separate canned transition. Keyed on the track
-                            // uri so a real (committed) track change always starts the next
-                            // disk fresh at rest, with no leftover offset to unwind. ──
                             val dragOffsetPx = remember(track.uri) { Animatable(0f) }
+                            val rewindNudgePx = remember { Animatable(0f) }
                             val screenWidthPx = with(LocalDensity.current) { configuration.screenWidthDp.dp.toPx() }
                             val commitThresholdPx = screenWidthPx * 0.28f
 
-                            // ── Button-driven skip, reusing the exact same disk-push motion
-                            // as a committed swipe. Instead of jump-cutting the art on tap,
-                            // this animates dragOffsetPx all the way to the commit target
-                            // first (same spring as the drag-release commit path) and only
-                            // fires the real skip once that settle finishes — so tapping the
-                            // prev/next buttons looks and feels like a fast, deliberate swipe
-                            // rather than a separate, disconnected transition. ──
                             val animatedSkip: (next: Boolean) -> Unit = { next ->
-                                if (!dragOffsetPx.isRunning) {
+                                if (!dragOffsetPx.isRunning && !rewindNudgePx.isRunning) {
                                     coroutineScope.launch {
-                                        dragOffsetPx.animateTo(
-                                            targetValue = if (next) -screenWidthPx else screenWidthPx,
-                                            animationSpec = spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)
-                                        )
-                                        if (next) goNext() else goPrev()
+                                        if (!next && playbackPosition > PlaybackConstants.PREVIOUS_RESTART_THRESHOLD_MS) {
+                                            // Restarting current song: crisp rewind nudge, never swap artwork!
+                                            goPrev()
+                                            rewindNudgePx.snapTo(-32f)
+                                            rewindNudgePx.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)
+                                            )
+                                        } else {
+                                            val hasTarget = if (next) nextPreviewTrack != null else prevPreviewTrack != null
+                                            if (!hasTarget) {
+                                                goNextOrPrevSafeguard(next, goNext, goPrev)
+                                                rewindNudgePx.snapTo(if (next) 22f else -22f)
+                                                rewindNudgePx.animateTo(
+                                                    targetValue = 0f,
+                                                    animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)
+                                                )
+                                            } else {
+                                                val prevUri = track.uri
+                                                dragOffsetPx.animateTo(
+                                                    targetValue = if (next) -screenWidthPx else screenWidthPx,
+                                                    animationSpec = spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)
+                                                )
+                                                if (next) goNext() else goPrev()
+                                                // Safeguard: if track URI didn't change (e.g. error/edge), snap art back.
+                                                delay(180)
+                                                if (state.currentTrack?.uri == prevUri) {
+                                                    dragOffsetPx.animateTo(0f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium))
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -758,13 +806,25 @@ fun FullPlayerView(
                                                 coroutineScope.launch {
                                                     if (committed) {
                                                         haptics.longClick()
-                                                        // dragging right (offset > 0) reveals the prev disk from
-                                                        // the left, so a positive offset commit means "prev"
-                                                        dragOffsetPx.animateTo(
-                                                            targetValue = if (committingNext) -screenWidthPx else screenWidthPx,
-                                                            animationSpec = spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)
-                                                        )
-                                                        if (committingNext) goNext() else goPrev()
+                                                        if (!committingNext && playbackPosition > PlaybackConstants.PREVIOUS_RESTART_THRESHOLD_MS) {
+                                                            // Past restart threshold: rewind cleanly without switching art.
+                                                            goPrev()
+                                                            dragOffsetPx.animateTo(
+                                                                targetValue = 0f,
+                                                                animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)
+                                                            )
+                                                        } else {
+                                                            val hasTarget = if (committingNext) nextPreviewTrack != null else prevPreviewTrack != null
+                                                            if (hasTarget) {
+                                                                dragOffsetPx.animateTo(
+                                                                    targetValue = if (committingNext) -screenWidthPx else screenWidthPx,
+                                                                    animationSpec = spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)
+                                                                )
+                                                                if (committingNext) goNext() else goPrev()
+                                                            } else {
+                                                                dragOffsetPx.animateTo(0f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
+                                                            }
+                                                        }
                                                     } else {
                                                         dragOffsetPx.animateTo(
                                                             targetValue = 0f,
@@ -794,20 +854,20 @@ fun FullPlayerView(
                             ) {
                                 val artSize = artMaxSize.coerceAtMost(maxHeight.coerceAtLeast(0.dp))
                                 if (state.showVisualizer) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        AudioVisualizerHalo(
-                                            visualizerData = visualizerData,
+                                    val visFrameVersion by musicViewModel.visualizerFrameVersion.collectAsStateWithLifecycle()
+                                    val visStyle = remember(state.visualizerStyle) { VisualizerStyle.fromWire(state.visualizerStyle) }
+                                    val visSmoothing = remember(state.visualizerSmoothing) { VisualizerSmoothing.fromWire(state.visualizerSmoothing) }
+                                    Box(modifier = Modifier.size((artSize + 92.dp).coerceAtMost(maxHeight.coerceAtLeast(artSize))), contentAlignment = Alignment.Center) {
+                                        AudioVisualizerView(
+                                            bandsProvider = { musicViewModel.getVisualizerBandsBuffer() },
+                                            bassEnergyProvider = { musicViewModel.getVisualizerBassEnergy() },
+                                            frameVersionProvider = { visFrameVersion },
                                             isPlaying = state.isPlaying,
-                                            artMaxSize = artSize,
-                                            shape = state.artShape,
+                                            style = visStyle,
+                                            smoothing = visSmoothing,
                                             thumbnailUri = track.thumbnailUri,
-                                            trackKey = track.uri,
-                                            rotation = if (rotationFeatureOn) rotationAnimatable.value else 0f,
-                                            sensitivity = state.visualizerSensitivity,
-                                            autoSensitivity = state.visualizerAutoSensitivity
+                                            rotation = if (rotationFeatureOn) rotationAnimatable.value else 0f
                                         )
-
-
                                     }
                                 } else if (!state.performanceMode) {
                                     val haloAlpha by animateFloatAsState(if (state.isPlaying) 0.32f else 0.08f, tween(900), label = "haloAlpha")
