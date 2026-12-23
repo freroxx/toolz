@@ -968,7 +968,7 @@ fun FullPlayerView(
                                         .size(artSize)
                                         .graphicsLayer {
                                             rotationZ = if (rotationFeatureOn) rotationAnimatable.value else 0f
-                                            translationX = dragOffsetPx.value
+                                            translationX = dragOffsetPx.value + rewindNudgePx.value
                                             val settle = kotlin.math.abs((dragOffsetPx.value / screenWidthPx).coerceIn(-1f, 1f))
                                             scaleX = 1f - settle * 0.10f
                                             scaleY = scaleX
@@ -1282,24 +1282,22 @@ fun FullPlayerView(
                                         onClick = { showQueue = true },
                                         checkedIcon = Icons.AutoMirrored.Rounded.QueueMusic,
                                         uncheckedIcon = Icons.AutoMirrored.Rounded.QueueMusic,
-                                        contentDescription = stringResource(R.string.st_MusicPlayerScreen_q72),
-                                        badgeCount = (state.queue.size - state.currentQueueIndex - 1).coerceAtLeast(0).takeIf { it > 0 }
+                                        contentDescription = stringResource(R.string.st_MusicPlayerScreen_q72)
                                     )
                                     if (state.isOnline) {
                                         if (state.karaokeEnabled && (!track.aiLyrics.isNullOrEmpty() || track.sourceUrl != null || aiState.instrumentalMatch != null)) {
-                                            KaraokeMicIcon(
-                                                isActive = state.isKaraokeActive,
+                                            SegmentToggle(
+                                                checked = state.isKaraokeActive,
                                                 onClick = onToggleKaraoke,
-                                                size = 46.dp,
-                                                iconSize = 20.dp,
-                                                thumbnailUri = track.thumbnailUri,
-                                                isLoading = aiState.isResolvingInstrumental
+                                                checkedIcon = Icons.Rounded.Mic,
+                                                uncheckedIcon = Icons.Rounded.MicNone,
+                                                contentDescription = "Karaoke mode"
                                             )
                                         }
                                         SegmentToggle(
                                             checked = aiState.isAiEnabled,
                                             onClick = onOpenAi,
-                                            checkedIcon = Icons.Rounded.AutoAwesome,
+                                            checkedIcon = Icons.Rounded.Lyrics,
                                             uncheckedIcon = Icons.Rounded.Lyrics,
                                             contentDescription = stringResource(R.string.st_MusicPlayerScreen_ail73)
                                         )
@@ -1367,7 +1365,8 @@ fun FullPlayerView(
             onDismiss = { showQueue = false },
             onMove = { from, to -> onMoveQueueItem(from, to) },
             onRemove = { index -> onRemoveQueueItem(index) },
-            onClear = { onClearQueue() }
+            onClear = { onClearQueue() },
+            onShuffleRemaining = onShuffleRemainingQueue
         )
     }
 }
