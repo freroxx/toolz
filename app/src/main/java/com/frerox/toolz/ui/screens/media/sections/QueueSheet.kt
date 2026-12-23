@@ -84,14 +84,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -143,10 +146,10 @@ private class QueueReorderState(
     private val listState: LazyListState,
     private val scope: CoroutineScope,
     private val edgePx: Float,
-    private val canSwapWith: (key: Any) -> Boolean,
-    private val onSwap: (dragged: Any, target: Any) -> Unit,
-    private val onDrop: () -> Unit,
-    private val onTick: () -> Unit,
+    var canSwapWith: (key: Any) -> Boolean,
+    var onSwap: (dragged: Any, target: Any) -> Unit,
+    var onDrop: () -> Unit,
+    var onTick: () -> Unit,
 ) {
     var draggedKey by mutableStateOf<Any?>(null)
         private set
@@ -281,48 +284,82 @@ fun QueueSheet(
 
     // Local mutable snapshot while dragging so swaps are instant with zero binder lag.
     val localUpcoming = remember { mutableStateListOf<QueueEntry>() }
-    var dragStartIndex by remember { mutableStateOf<Int?>(null) }
+    var dragStartKey by remember { mutableStateOf<String?>(null) }
+    var pendingCommitExpectedIds by remember { mutableStateOf<List<String>?>(null) }
+    var pendingCommitAtMs by remember { mutableLongStateOf(0L) }
 
     val lazyListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val edgePx = with(LocalDensity.current) { 72.dp.toPx() }
-    val upcomingKeySet = remember(localUpcoming.size, upstreamUpcoming) {
-        localUpcoming.mapTo(HashSet()) { it.id }
-    }
+
+    val liveUpstream by rememberUpdatedState(upstreamUpcoming)
+    val liveBaseOffset by rememberUpdatedState(baseOffset)
+    val liveOnMove by rememberUpdatedState(onMove)
+    val liveHaptic by rememberUpdatedState(haptic)
 
     val reorder = remember(lazyListState) {
         QueueReorderState(
             listState = lazyListState,
             scope = scope,
             edgePx = edgePx,
-            canSwapWith = { key -> key is String && localUpcoming.any { it.id == key } },
-            onSwap = { dragged, target ->
-                val from = localUpcoming.indexOfFirst { it.id == dragged }
-                val to = localUpcoming.indexOfFirst { it.id == target }
-                if (from >= 0 && to >= 0 && from != to) {
-                    val moved = localUpcoming.removeAt(from)
-                    localUpcoming.add(to, moved)
-                }
-            },
-            onDrop = {
-                val startIdx = dragStartIndex
-                dragStartIndex = null
-                // Commit the single move once the drag settles if position changed.
-                if (startIdx != null && startIdx in upstreamUpcoming.indices) {
-                    val movedId = upstreamUpcoming[startIdx].id
-                    val finalIdx = localUpcoming.indexOfFirst { it.id == movedId }
-                    if (finalIdx >= 0 && finalIdx != startIdx) {
-                        onMove(baseOffset + startIdx, baseOffset + finalIdx)
-                    }
-                }
-            },
-            onTick = { haptic.tick() }
+            canSwapWith = { false },
+            onSwap = { _, _ -> },
+            onDrop = {},
+            onTick = {}
         )
     }
 
-    // Keep local snapshot in sync with ExoPlayer when not actively dragging.
-    LaunchedEffect(upstreamUpcoming, reorder.draggedKey) {
-        if (reorder.draggedKey == null) {
+    // Keep callbacks always reading fresh queue snapshot, offset, and move lambda.
+    SideEffect {
+        reorder.canSwapWith = { key -> key is String && localUpcoming.any { it.id == key } }
+        reorder.onSwap = { dragged, target ->
+            val from = localUpcoming.indexOfFirst { it.id == dragged }
+            val to = localUpcoming.indexOfFirst { it.id == target }
+            if (from >= 0 && to >= 0 && from != to) {
+                val moved = localUpcoming.removeAt(from)
+                localUpcoming.add(to, moved)
+            }
+        }
+        reorder.onDrop = {
+            val movedId = dragStartKey
+            dragStartKey = null
+            if (movedId != null) {
+                val upstream = liveUpstream
+                val fromIdx = upstream.indexOfFirst { it.id == movedId }
+                val toIdx = localUpcoming.indexOfFirst { it.id == movedId }
+                if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                    val expectedIds = localUpcoming.map { it.id }
+                    pendingCommitExpectedIds = expectedIds
+                    pendingCommitAtMs = System.currentTimeMillis()
+                    liveOnMove(liveBaseOffset + fromIdx, liveBaseOffset + toIdx)
+                }
+            }
+        }
+        reorder.onTick = { liveHaptic.tick() }
+    }
+
+    // Keep local snapshot in sync with ExoPlayer without snapping back during an in-flight IPC move.
+    LaunchedEffect(upstreamUpcoming, reorder.draggedKey, pendingCommitExpectedIds) {
+        if (reorder.draggedKey != null) return@LaunchedEffect
+
+        val expected = pendingCommitExpectedIds
+        val upstreamIds = upstreamUpcoming.map { it.id }
+        if (expected != null) {
+            if (upstreamIds == expected) {
+                pendingCommitExpectedIds = null
+            } else {
+                val remaining = 1_500L - (System.currentTimeMillis() - pendingCommitAtMs)
+                if (remaining > 0L) {
+                    delay(remaining)
+                }
+                pendingCommitExpectedIds = null
+                localUpcoming.clear()
+                localUpcoming.addAll(liveUpstream)
+                return@LaunchedEffect
+            }
+        }
+
+        if (localUpcoming.size != upstreamUpcoming.size || localUpcoming.map { it.id } != upstreamIds) {
             localUpcoming.clear()
             localUpcoming.addAll(upstreamUpcoming)
         }
@@ -509,25 +546,26 @@ fun QueueSheet(
                         val handleDragModifier = Modifier.pointerInput(entry.id, reorder) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
-                                val startIdx = localUpcoming.indexOfFirst { it.id == entry.id }
-                                if (startIdx < 0) return@awaitEachGesture
-                                dragStartIndex = startIdx
+                                if (localUpcoming.none { it.id == entry.id }) return@awaitEachGesture
+                                dragStartKey = entry.id
                                 reorder.start(entry.id)
-                                verticalDrag(down.id) { change ->
-                                    val dy = change.positionChange().y
-                                    change.consume()
-                                    reorder.drag(dy)
+                                try {
+                                    verticalDrag(down.id) { change ->
+                                        val dy = change.positionChange().y
+                                        change.consume()
+                                        reorder.drag(dy)
+                                    }
+                                } finally {
+                                    reorder.finish()
                                 }
-                                reorder.finish()
                             }
                         }
 
                         val bodyLongPressDragModifier = Modifier.pointerInput(entry.id, reorder) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
-                                    val startIdx = localUpcoming.indexOfFirst { it.id == entry.id }
-                                    if (startIdx >= 0) {
-                                        dragStartIndex = startIdx
+                                    if (localUpcoming.any { it.id == entry.id }) {
+                                        dragStartKey = entry.id
                                         reorder.start(entry.id)
                                     }
                                 },
