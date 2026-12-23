@@ -277,6 +277,17 @@ class UnitConverterTest {
     }
 
     @Test
+    fun smartSearchRanksAndMatchesTokens() {
+        val speed = UnitCatalog.search(ConversionType.SPEED, "kmh")
+        assertEquals("Km/h", speed.firstOrNull()?.name)
+        assertTrue(UnitCatalog.search(ConversionType.SPEED, "miles per hour").any { it.name == "Miles/h" })
+        assertTrue(UnitCatalog.search(ConversionType.LENGTH, "metre").any { it.name == "Meter" })
+        assertTrue(UnitCatalog.search(ConversionType.LENGTH, "kilometre").any { it.name == "Kilometer" })
+        assertTrue(UnitCatalog.search(ConversionType.LENGTH, "metter").any { it.name == "Meter" })
+        assertTrue(UnitCatalog.search(ConversionType.TEMPERATURE, "reaumur").any { it.name == "Reaumur" })
+    }
+
+    @Test
     fun savedStateRestoresTypeUnitsInputAndFavorites() {
         val handle = androidx.lifecycle.SavedStateHandle(
             mapOf(

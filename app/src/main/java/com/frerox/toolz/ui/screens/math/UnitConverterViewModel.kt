@@ -34,7 +34,9 @@ data class ConversionHistoryEntry(
     val fromUnit: String,
     val toUnit: String,
     val inputValue: String = "",
-    val outputValue: String = ""
+    val outputValue: String = "",
+    val lastUsedAt: Long = 0L,
+    val timesUsed: Int = 1
 )
 
 /** One row of the "every unit in this category" list. Null text means no displayable value. */
@@ -139,8 +141,10 @@ class UnitConverterViewModel @Inject constructor(
     }
 
     private fun encodeEntry(entry: ConversionHistoryEntry): String =
-        listOf(entry.type.name, entry.fromUnit, entry.toUnit, entry.inputValue, entry.outputValue)
-            .joinToString("|")
+        listOf(
+            entry.type.name, entry.fromUnit, entry.toUnit, entry.inputValue, entry.outputValue,
+            entry.lastUsedAt.toString(), entry.timesUsed.toString()
+        ).joinToString("|")
 
     private fun decodeEntry(raw: String): ConversionHistoryEntry? {
         val parts = raw.split("|")
@@ -151,7 +155,9 @@ class UnitConverterViewModel @Inject constructor(
             fromUnit = parts[1],
             toUnit = parts[2],
             inputValue = parts.getOrElse(3) { "" },
-            outputValue = parts.getOrElse(4) { "" }
+            outputValue = parts.getOrElse(4) { "" },
+            lastUsedAt = parts.getOrElse(5) { "0" }.toLongOrNull() ?: 0L,
+            timesUsed = parts.getOrElse(6) { "1" }.toIntOrNull() ?: 1
         )
     }
 
@@ -260,9 +266,15 @@ class UnitConverterViewModel @Inject constructor(
 
     /** Keeps stored favorite/history snapshots showing the values last used for their pair. */
     private fun refreshSnapshots(state: UnitConverterState): UnitConverterState {
+        val now = System.currentTimeMillis()
         val refreshedHistory = state.history.map { entry ->
             if (entry.type == state.type && entry.fromUnit == state.fromUnit && entry.toUnit == state.toUnit) {
-                entry.copy(inputValue = state.inputValue, outputValue = state.outputValue)
+                entry.copy(
+                    inputValue = state.inputValue,
+                    outputValue = state.outputValue,
+                    lastUsedAt = now,
+                    timesUsed = entry.timesUsed + 1
+                )
             } else {
                 entry
             }
@@ -271,7 +283,12 @@ class UnitConverterViewModel @Inject constructor(
             if (type != state.type) return@mapValues entries
             entries.map { entry ->
                 if (entry.fromUnit == state.fromUnit && entry.toUnit == state.toUnit) {
-                    entry.copy(inputValue = state.inputValue, outputValue = state.outputValue)
+                    entry.copy(
+                        inputValue = state.inputValue,
+                        outputValue = state.outputValue,
+                        lastUsedAt = now,
+                        timesUsed = entry.timesUsed + 1
+                    )
                 } else {
                     entry
                 }
@@ -427,8 +444,14 @@ class UnitConverterViewModel @Inject constructor(
         return base.sortedBy { if (it in pinned) 0 else 1 }
     }
 
-    private fun entryFrom(s: UnitConverterState): ConversionHistoryEntry =
-        ConversionHistoryEntry(s.type, s.fromUnit, s.toUnit, s.inputValue, s.outputValue)
+    private fun entryFrom(
+        s: UnitConverterState,
+        lastUsedAt: Long = System.currentTimeMillis(),
+        timesUsed: Int = 1
+    ): ConversionHistoryEntry =
+        ConversionHistoryEntry(
+            s.type, s.fromUnit, s.toUnit, s.inputValue, s.outputValue, lastUsedAt, timesUsed
+        )
 
     private fun withHistory(state: UnitConverterState): UnitConverterState {
         val paired = state.copy(
@@ -437,7 +460,11 @@ class UnitConverterViewModel @Inject constructor(
         val input = state.inputValue.toDoubleOrNull()
         val output = state.outputValue.toDoubleOrNull()
         if (input == null || output == null || !input.isFinite() || !output.isFinite()) return paired
-        val entry = entryFrom(state)
+        val now = System.currentTimeMillis()
+        val existing = paired.history.firstOrNull { h ->
+            h.type == state.type && h.fromUnit == state.fromUnit && h.toUnit == state.toUnit
+        }
+        val entry = entryFrom(state, now, (existing?.timesUsed ?: 0) + 1)
         val withoutDupe = paired.history.filterNot { h ->
             h.type == entry.type && h.fromUnit == entry.fromUnit && h.toUnit == entry.toUnit
         }

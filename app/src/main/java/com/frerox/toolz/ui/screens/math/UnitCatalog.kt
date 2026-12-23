@@ -1013,14 +1013,95 @@ object UnitCatalog {
         return result.takeIf { it.isFinite() }
     }
 
+    /**
+     * Smart search. Tokens split on whitespace, punctuation, and camelCase.
+     * Every token must match some field (AND), fields are name, symbol, and
+     * aliases, and common word orderings like "kmh" or "miles per hour" work
+     * because matching is per-token, not per-phrase. Results rank by match
+     * quality: exact symbol, then prefix, then word-boundary, then substring,
+     * then a one-edit typo match. Ranking is stable within a tier, so the
+     * catalog order decides ties.
+     */
     fun search(type: ConversionType, query: String): List<ConverterUnitDef> {
-        val q = normalize(query).trim()
-        if (q.isEmpty()) return units(type)
-        return units(type).filter { def ->
-            normalize(def.name).contains(q) ||
-                normalize(def.symbol).contains(q) ||
-                def.aliases.any { normalize(it).contains(q) }
+        val tokens = tokenize(query)
+        if (tokens.isEmpty()) return units(type)
+        val scored = units(type).mapNotNull { def ->
+            val fields = listOf(normalize(def.name), normalize(def.symbol)) +
+                def.aliases.map { normalize(it) }
+            val fieldTokens = fields.flatMap { tokenizeFields(it) }.distinct()
+            val symbolTokens = tokenizeFields(normalize(def.symbol))
+            var total = 0
+            for (token in tokens) {
+                val best = bestMatch(token, fields, fieldTokens, symbolTokens) ?: return@mapNotNull null
+                total += best
+            }
+            def to total
         }
+        return scored.sortedByDescending { it.second }.map { it.first }
+    }
+
+    private fun tokenizeFields(normalized: String): List<String> =
+        normalized.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+
+    private fun tokenize(query: String): List<String> {
+        val normalized = normalize(query)
+        val spaced = normalized.replace(Regex("([a-z])([A-Z])")) { "${it.groupValues[1]} ${it.groupValues[2]}" }
+        return spaced.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+    }
+
+    private fun bestMatch(
+        token: String,
+        fields: List<String>,
+        fieldTokens: List<String>,
+        symbolTokens: List<String>
+    ): Int? {
+        // Concatenated symbol-token match: "kmh" against "Km/h" tokens
+        // ("km", "h") joined without the separator.
+        if (symbolTokens.size >= 2 && symbolTokens.joinToString("") == token) return 95
+        var best: Int? = null
+        for (field in fields) {
+            val score = when {
+                field == token -> 100
+                field.startsWith(token) -> 80
+                tokenizeFields(field).any { it.startsWith(token) } -> 70
+                field.contains(token) -> 60
+                else -> null
+            }
+            if (score != null && (best == null || score > best)) best = score
+        }
+        if (best != null) return best
+        if (token.length >= 4) {
+            for (fieldToken in fieldTokens) {
+                if (editDistance(token, fieldToken) == 1) return 40
+            }
+        }
+        return null
+    }
+
+    private fun editDistance(a: String, b: String): Int {
+        if (kotlin.math.abs(a.length - b.length) > 1) return 2
+        var i = 0
+        var j = 0
+        var edits = 0
+        while (i < a.length && j < b.length) {
+            if (a[i] == b[j]) {
+                i++
+                j++
+            } else {
+                edits++
+                if (edits > 1) return edits
+                if (a.length > b.length) {
+                    i++
+                } else if (b.length > a.length) {
+                    j++
+                } else {
+                    i++
+                    j++
+                }
+            }
+        }
+        if (i < a.length || j < b.length) edits++
+        return edits
     }
 
     internal fun normalize(text: String): String {

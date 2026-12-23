@@ -32,6 +32,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -615,13 +617,16 @@ private fun HeroConverterCard(
                 // Always present (valid state shows the either-field hint) so
                 // the field height never collapses while typing.
                 supportingText = {
-                    Text(
-                        text = when {
-                            state.inputError -> stringResource(R.string.st_UnitConverter_InvalidValue)
-                            state.inputValue.isEmpty() -> stringResource(R.string.st_UnitConverter_EnterValueHint)
-                            else -> stringResource(R.string.st_UnitConverter_EditEitherSide)
-                        }
-                    )
+                    val line = when {
+                        state.inputError -> stringResource(R.string.st_UnitConverter_InvalidValue)
+                        state.inputValue.isEmpty() -> stringResource(R.string.st_UnitConverter_EnterValueHint)
+                        else -> null
+                    }
+                    if (line != null) {
+                        Text(line, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    } else {
+                        Text("", modifier = Modifier.heightIn(min = 20.dp))
+                    }
                 },
                 singleLine = true,
                 shape = MaterialTheme.shapes.small,
@@ -836,7 +841,12 @@ private fun ResultField(
                 val top = coords.positionInWindow().y.toInt()
                 onResultBottomPositioned(top + coords.size.height)
             },
-        label = { Text(stringResource(R.string.st_UnitConverter_Result)) },
+        // Label shows only once a value exists; empty state shows just "--".
+        label = if (state.outputValue.isNotEmpty()) {
+            { Text(stringResource(R.string.st_UnitConverter_Result)) }
+        } else {
+            null
+        },
         placeholder = {
             Text(
                 "--",
@@ -885,22 +895,22 @@ private fun ResultField(
             }
         },
         isError = state.outputError,
-        supportingText = {
-            Column {
-                val line = when {
-                    state.outputError -> stringResource(R.string.st_UnitConverter_InvalidValue)
-                    state.hasUndefinedResult -> stringResource(R.string.st_UnitConverter_UndefinedHint)
-                    else -> null
-                }
-                if (line != null) {
-                    Text(line)
-                } else {
-                    Text("", modifier = Modifier.heightIn(min = 20.dp))
-                }
-                if (state.isApproximate && !state.hasUndefinedResult) {
-                    Text(stringResource(R.string.st_UnitConverterScreen_7e8f))
+        supportingText = if (state.outputError || state.hasUndefinedResult || state.isApproximate) {
+            {
+                Column {
+                    val line = when {
+                        state.outputError -> stringResource(R.string.st_UnitConverter_InvalidValue)
+                        state.hasUndefinedResult -> stringResource(R.string.st_UnitConverter_UndefinedHint)
+                        else -> null
+                    }
+                    if (line != null) Text(line)
+                    if (state.isApproximate && !state.hasUndefinedResult) {
+                        Text(stringResource(R.string.st_UnitConverterScreen_7e8f))
+                    }
                 }
             }
+        } else {
+            { Text("", modifier = Modifier.heightIn(min = 20.dp)) }
         },
         singleLine = true,
         shape = MaterialTheme.shapes.small,
@@ -1145,6 +1155,7 @@ private fun RecentSection(
 }
 
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ShelfEntryRow(
     entry: ConversionHistoryEntry,
@@ -1152,54 +1163,88 @@ private fun ShelfEntryRow(
     onClick: () -> Unit,
     onRemove: (() -> Unit)?
 ) {
-    ExpressiveCard(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.small,
-        containerColor = if (isFavorite) MaterialTheme.colorScheme.tertiaryContainer
-        else MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = if (isFavorite) MaterialTheme.colorScheme.onTertiaryContainer
-        else MaterialTheme.colorScheme.onSurface,
-        compactGlass = true
+    val swatchColor = categorySwatchColor(entry.type)
+    val swatchContent = readableOnColor(swatchColor)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .background(if (isFavorite) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f) else Color.Transparent)
+            .combinedClickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(swatchColor),
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = getIconForType(entry.type),
                 contentDescription = null,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(20.dp),
+                tint = swatchContent
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "${categoryName(entry.type)}: ${entry.fromUnit} -> ${entry.toUnit}",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (entry.inputValue.isNotBlank() && entry.outputValue.isNotBlank()) {
-                    Text(
-                        text = "${entry.inputValue} ${entry.fromUnit} = ${entry.outputValue} ${entry.toUnit}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "${entry.fromUnit} \u2192 ${entry.toUnit}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (isFavorite) MaterialTheme.colorScheme.onTertiaryContainer
+                else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val hasValues = entry.inputValue.isNotBlank() && entry.outputValue.isNotBlank()
+            val secondary = if (hasValues) {
+                "${entry.inputValue} ${entry.fromUnit} = ${entry.outputValue} ${entry.toUnit}"
+            } else {
+                categoryName(entry.type)
             }
-            if (onRemove != null) {
-                IconButton(onClick = onRemove) {
-                    Icon(
-                        Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.st_UnitConverter_RemoveFavorite),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+            Text(
+                text = secondary,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = if (isFavorite) MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.75f)
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            if (!isFavorite && entry.lastUsedAt > 0L) {
+                Text(
+                    text = recentWhenLabel(entry.lastUsedAt),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+            if (entry.timesUsed > 1) {
+                Text(
+                    text = stringResource(R.string.st_UnitConverter_TimesUsed, entry.timesUsed),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        }
+        if (onRemove != null) {
+            IconButton(onClick = onRemove) {
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.st_UnitConverter_RemoveFavorite),
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
 }
+
 
 // ---------------------------------------------------------------------------------------
 // Unit Picker ModalBottomSheet
@@ -1219,6 +1264,8 @@ private fun UnitPickerSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { searchFocus.requestFocus() }
+    val listState = rememberLazyListState()
+    val performanceMode = LocalPerformanceMode.current
     var query by rememberSaveable(side, type) { mutableStateOf("") }
     val all = UnitCatalog.units(type)
     val searching = query.isNotBlank()
@@ -1263,14 +1310,14 @@ private fun UnitPickerSheet(
                     )
                 }
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
                     Text(
                         text = stringResource(R.string.st_UnitConverter_UnitCount, all.size),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -1288,8 +1335,9 @@ private fun UnitPickerSheet(
                         modifier = Modifier.size(20.dp)
                     )
                 },
-                trailingIcon = if (query.isNotEmpty()) {
-                    {
+
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
                         IconButton(onClick = { query = "" }) {
                             Icon(
                                 Icons.Rounded.Close,
@@ -1298,14 +1346,16 @@ private fun UnitPickerSheet(
                             )
                         }
                     }
-                } else null
+                }
             )
 
             LazyColumn(
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
+                    .then(if (performanceMode) Modifier else Modifier.fadingEdges(listState, top = 12.dp, bottom = 20.dp))
             ) {
                 if (pinnedDefs.isNotEmpty()) {
                     item(key = "pinned-header") {
@@ -1448,6 +1498,7 @@ private fun CategoryBrowserSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { searchFocus.requestFocus() }
+    val performanceMode = LocalPerformanceMode.current
     var query by rememberSaveable { mutableStateOf("") }
     val normalizedQuery = remember(query) { UnitCatalog.normalize(query).trim() }
     val listState = rememberLazyListState()
@@ -1520,8 +1571,8 @@ private fun CategoryBrowserSheet(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
-                trailingIcon = if (query.isNotEmpty()) {
-                    {
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
                         IconButton(onClick = { query = "" }) {
                             Icon(
                                 Icons.Rounded.Close,
@@ -1530,15 +1581,17 @@ private fun CategoryBrowserSheet(
                             )
                         }
                     }
-                } else null
+                }
             )
 
+            val browserFade = remember(listState) { listState }
             LazyColumn(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
+                    .then(if (performanceMode) Modifier else Modifier.fadingEdges(browserFade, top = 12.dp, bottom = 20.dp))
             ) {
                 if (filteredTypes.isEmpty()) {
                     item(key = "no-cats") {
@@ -1614,21 +1667,14 @@ private fun CategoryBrowserTile(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(getIconForType(type), contentDescription = null, modifier = Modifier.size(20.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = categoryName(type),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = stringResource(R.string.st_UnitConverter_UnitCount, UnitCatalog.units(type).size),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = categoryName(type),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -1659,6 +1705,37 @@ private fun NoticeBanner(text: String) {
             )
         }
     }
+}
+
+@Composable
+private fun recentWhenLabel(lastUsedAt: Long): String {
+    val diffMs = System.currentTimeMillis() - lastUsedAt
+    val minutes = diffMs / 60000L
+    return when {
+        minutes < 1 -> stringResource(R.string.st_UnitConverter_RecentJustNow)
+        minutes < 60 -> stringResource(R.string.st_UnitConverter_RecentMinutes, minutes.toInt())
+        minutes < 1440 -> stringResource(R.string.st_UnitConverter_RecentHours, (minutes / 60).toInt())
+        else -> stringResource(R.string.st_UnitConverter_RecentDays, (minutes / 1440).toInt())
+    }
+}
+
+/** Stable per-category swatch: same hue for a category everywhere it appears. */
+private fun categorySwatchColor(type: ConversionType): Color {
+    val hues = listOf(210f, 265f, 170f, 25f, 320f, 45f, 130f, 190f)
+    val hue = hues[kotlin.math.abs(type.name.hashCode()) % hues.size]
+    return androidx.compose.ui.graphics.Color.hsv(hue, 0.62f, 0.72f, 1f)
+}
+
+/** White or black, whichever contrasts more against [solid]. */
+private fun readableOnColor(solid: Color): Color {
+    fun luminance(c: Color): Float {
+        fun lin(v: Float): Float = if (v <= 0.04045f) v / 12.92f else ((v + 0.055f) / 2.455f).let { it * it }
+        return 0.2126f * lin(c.red) + 0.7152f * lin(c.green) + 0.0722f * lin(c.blue)
+    }
+    val lum = luminance(solid)
+    val againstWhite = (1f + 0.05f) / (lum + 0.05f)
+    val againstBlack = (lum + 0.05f) / 0.05f
+    return if (againstWhite >= againstBlack) Color.White else Color.Black
 }
 
 @Composable
