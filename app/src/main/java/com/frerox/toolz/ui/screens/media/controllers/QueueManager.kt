@@ -96,7 +96,14 @@ class QueueManager(
             if (missingCount > 0) {
                 android.util.Log.w("MusicPlayerVM", "Queue has $missingCount items not in library snapshot (stale ID / scanning) — keeping queue as-is")
             }
-            uiState.update { it.copy(queue = entries, currentQueueIndex = p.currentMediaItemIndex.coerceAtLeast(0)) }
+            uiState.update {
+                it.copy(
+                    queue = entries,
+                    currentQueueIndex = p.currentMediaItemIndex.coerceAtLeast(0),
+                    previousQueueIndex = p.previousMediaItemIndex,
+                    nextQueueIndex = p.nextMediaItemIndex
+                )
+            }
         }
     }
 

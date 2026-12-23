@@ -64,6 +64,8 @@ import com.frerox.toolz.R
 import com.frerox.toolz.data.music.MusicDao
 import com.frerox.toolz.data.music.MusicRepository
 import com.frerox.toolz.data.music.MusicTrack
+import com.frerox.toolz.data.music.PlaybackConstants
+import com.frerox.toolz.data.music.PreviousTrackAction
 import com.frerox.toolz.data.music.toMediaItem
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.widget.WidgetUpdateManager
@@ -1210,16 +1212,22 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
             markManualResume()
             if (player.mediaItemCount == 0) {
                 restorePlaybackState(autoPlay = true)
-            } else if (player.currentPosition > 3_000) {
-                player.seekTo(0L)
-            } else if (player.hasPreviousMediaItem()) {
-                player.seekToPrevious()
-            } else if (player.repeatMode == Player.REPEAT_MODE_ALL && player.mediaItemCount > 0) {
-                player.seekTo(player.mediaItemCount - 1, 0L)
-            } else {
-                FocusGate.lastRequestMs = 0L
-                requestAudioFocus("mediaButtonPrev")
-                player.play()
+                return@runCatching
+            }
+            when (PlaybackConstants.resolvePreviousAction(
+                positionMs = player.currentPosition.coerceAtLeast(0L),
+                hasPrevious = player.hasPreviousMediaItem(),
+                repeatMode = player.repeatMode,
+                mediaItemCount = player.mediaItemCount
+            )) {
+                PreviousTrackAction.RESTART_CURRENT -> player.seekTo(0L)
+                PreviousTrackAction.SKIP_PREVIOUS -> player.seekToPrevious()
+                PreviousTrackAction.WRAP_TO_LAST -> player.seekTo(player.mediaItemCount - 1, 0L)
+                PreviousTrackAction.NO_OP -> {
+                    FocusGate.lastRequestMs = 0L
+                    requestAudioFocus("mediaButtonPrev")
+                    player.play()
+                }
             }
         }
     }
@@ -1530,9 +1538,17 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
                 }
                 ACTION_SKIP_PREV -> {
                     if (player.mediaItemCount == 0) restorePlaybackState(autoPlay = true)
-                    else if (player.currentPosition > 3_000) player.seekTo(0L)
-                    else if (player.hasPreviousMediaItem()) player.seekToPrevious()
-                    else Unit
+                    else when (PlaybackConstants.resolvePreviousAction(
+                        positionMs = player.currentPosition.coerceAtLeast(0L),
+                        hasPrevious = player.hasPreviousMediaItem(),
+                        repeatMode = player.repeatMode,
+                        mediaItemCount = player.mediaItemCount
+                    )) {
+                        PreviousTrackAction.RESTART_CURRENT -> player.seekTo(0L)
+                        PreviousTrackAction.SKIP_PREVIOUS -> player.seekToPrevious()
+                        PreviousTrackAction.WRAP_TO_LAST -> player.seekTo(player.mediaItemCount - 1, 0L)
+                        PreviousTrackAction.NO_OP -> Unit
+                    }
                 }
                 ACTION_SEEK_TO_QUEUE_INDEX -> {
                     val index = intent.getIntExtra(EXTRA_QUEUE_INDEX, -1)

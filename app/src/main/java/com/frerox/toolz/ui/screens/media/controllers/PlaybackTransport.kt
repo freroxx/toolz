@@ -23,6 +23,8 @@ import com.frerox.toolz.data.catalog.CatalogRepository
 import com.frerox.toolz.data.catalog.CatalogTrack
 import com.frerox.toolz.data.music.MusicRepository
 import com.frerox.toolz.data.music.MusicTrack
+import com.frerox.toolz.data.music.PlaybackConstants
+import com.frerox.toolz.data.music.PreviousTrackAction
 import com.frerox.toolz.data.music.toMediaItem
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.service.MusicEventLog
@@ -549,32 +551,49 @@ class PlaybackTransport(
 
     fun skipNext() {
         val p: Player = playerOrController()
+        val targetVol = if (!uiState.value.isMutedByAi) {
+            if (MusicFocusState.isDucking) MusicPlayerService.DUCK_VOLUME else 1f
+        } else 0f
         if (p.hasNextMediaItem()) p.seekToNext()
-        else if (p.repeatMode == Player.REPEAT_MODE_ALL) p.seekTo(0, 0)
+        else if (p.repeatMode == Player.REPEAT_MODE_ALL && p.mediaItemCount > 0) p.seekTo(0, 0)
         hapticClick()
 
         if (!uiState.value.isMutedByAi) {
-            val target = p.volume
             p.volume = 0f
-            fadeVolume(target.takeIf { it > 0f } ?: 1f, 120)
+            fadeVolume(targetVol, 120)
         } else {
             p.volume = 0f
         }
     }
 
-    fun skipPrevious() {
+    fun skipPrevious(): PreviousTrackAction {
         val p: Player = playerOrController()
-        if (p.currentPosition > 3_000) p.seekTo(0)
-        else if (p.hasPreviousMediaItem()) p.seekToPrevious()
+        val action = PlaybackConstants.resolvePreviousAction(
+            positionMs = p.currentPosition.coerceAtLeast(0L),
+            hasPrevious = p.hasPreviousMediaItem(),
+            repeatMode = p.repeatMode,
+            mediaItemCount = p.mediaItemCount
+        )
+        when (action) {
+            PreviousTrackAction.RESTART_CURRENT -> {
+                p.seekTo(0L)
+                _playbackPosition.value = 0L
+                uiState.update { it.copy(playbackPosition = 0L) }
+            }
+            PreviousTrackAction.SKIP_PREVIOUS -> p.seekToPrevious()
+            PreviousTrackAction.WRAP_TO_LAST -> p.seekTo(p.mediaItemCount - 1, 0L)
+            PreviousTrackAction.NO_OP -> Unit
+        }
         hapticClick()
 
-        if (!uiState.value.isMutedByAi) {
-            val target = p.volume
+        if (action != PreviousTrackAction.NO_OP && !uiState.value.isMutedByAi) {
+            val targetVol = if (MusicFocusState.isDucking) MusicPlayerService.DUCK_VOLUME else 1f
             p.volume = 0f
-            fadeVolume(target.takeIf { it > 0f } ?: 1f, 120)
-        } else {
+            fadeVolume(targetVol, 120)
+        } else if (uiState.value.isMutedByAi) {
             p.volume = 0f
         }
+        return action
     }
 
     fun toggleShuffle() {
@@ -610,6 +629,7 @@ class PlaybackTransport(
 
     fun setSortOrder(order: com.frerox.toolz.ui.screens.media.SortOrder) {
         uiState.update { it.copy(sortOrder = order) }
+        scope.launch { settingsRepository.setMusicSortOrder(order.name) }
         hapticClick()
     }
 
