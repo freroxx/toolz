@@ -52,8 +52,10 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -114,6 +116,7 @@ private data class MusicHeader(
 )
 
 private fun SortOrder.displayName(): String = when (this) {
+    SortOrder.AUTOMATIC -> "automatic"
     SortOrder.TITLE -> "title"
     SortOrder.ARTIST -> "artist"
     SortOrder.ALBUM -> "album"
@@ -172,6 +175,7 @@ fun ScreenTopBar(
     onAddPlaylist: () -> Unit,
     onRefresh: () -> Unit,
     onSort: (SortOrder) -> Unit,
+    onToggleHideNonMusic: () -> Unit = {},
     onClearSelection: () -> Unit,
     onMultiAddPlaylist: () -> Unit,
     onResetCatalogOnboarding: () -> Unit = {},
@@ -419,6 +423,14 @@ fun ScreenTopBar(
                                     shape = RoundedCornerShape(24.dp),
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 ) {
+                                    SortDropdownItem(
+                                        "Automatic",
+                                        Icons.Rounded.AutoMode,
+                                        state.sortOrder == SortOrder.AUTOMATIC,
+                                    ) {
+                                        onSort(SortOrder.AUTOMATIC); onShowSortMenu(false)
+                                    }
+                                    HorizontalDivider()
                                     SortDropdownItem("Title", Icons.Rounded.Title, state.sortOrder == SortOrder.TITLE) {
                                         onSort(SortOrder.TITLE); onShowSortMenu(false)
                                     }
@@ -455,6 +467,20 @@ fun ScreenTopBar(
                                     }
                                     SortDropdownItem("Shortest first", Icons.Rounded.KeyboardArrowDown, state.sortOrder == SortOrder.SHORTEST) {
                                         onSort(SortOrder.SHORTEST); onShowSortMenu(false)
+                                    }
+                                    HorizontalDivider()
+                                    SortDropdownItem(
+                                        label = if (state.hiddenOtherAudioCount > 0 && state.hideNonMusicAudio) {
+                                            "Show ${state.hiddenOtherAudioCount} other audio"
+                                        } else if (state.hideNonMusicAudio) {
+                                            "Filter non-music audio"
+                                        } else {
+                                            "Hide non-music audio"
+                                        },
+                                        icon = Icons.Rounded.FilterList,
+                                        selected = state.hideNonMusicAudio,
+                                    ) {
+                                        onToggleHideNonMusic(); onShowSortMenu(false)
                                     }
                                 }
                             }
@@ -562,6 +588,7 @@ fun MusicTopBar(
     onAddPlaylist: () -> Unit,
     onRefresh: () -> Unit,
     onSort: (SortOrder) -> Unit,
+    onToggleHideNonMusic: () -> Unit = {},
     onClearSelection: () -> Unit,
     onMultiAddPlaylist: () -> Unit,
     onResetCatalogOnboarding: () -> Unit = {},
@@ -580,6 +607,7 @@ fun MusicTopBar(
     onAddPlaylist = onAddPlaylist,
     onRefresh = onRefresh,
     onSort = onSort,
+    onToggleHideNonMusic = onToggleHideNonMusic,
     onClearSelection = onClearSelection,
     onMultiAddPlaylist = onMultiAddPlaylist,
     onResetCatalogOnboarding = onResetCatalogOnboarding,

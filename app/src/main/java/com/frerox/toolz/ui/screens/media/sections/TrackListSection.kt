@@ -193,7 +193,7 @@ fun TrackList(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (offlineTracks.isNotEmpty()) {
-                item(key = "offline_header") {
+                item(key = "offline_header", contentType = "section_header") {
                     TrackSectionHeader(
                         label = stringResource(R.string.st_MusicPlayerScreen_off10),
                         count = offlineTracks.size,
@@ -223,7 +223,7 @@ fun TrackList(
                 // performanceMode and fast-scroll both skip the staggered
                 // entrance — it's a per-item animation cost that compounds
                 // badly once many rows enter/leave the viewport per frame.
-                itemsIndexed(offlineTracks, key = { _, t -> t.uri }) { index, track ->
+                itemsIndexed(offlineTracks, key = { _, t -> t.uri }, contentType = { _, _ -> "track_row" }) { index, track ->
                     val isSelected = state.selectedTracks.contains(track.uri)
                     TrackListItem(
                         track = track,
@@ -245,7 +245,7 @@ fun TrackList(
             }
 
             if (showOnlineSection) {
-                item(key = "online_header") {
+                item(key = "online_header", contentType = "section_header") {
                     TrackSectionHeader(
                         label = stringResource(R.string.st_MusicPlayerScreen_on11),
                         count = onlineTracks.size,
@@ -259,7 +259,7 @@ fun TrackList(
                         modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 24.dp, bottom = 10.dp)
                     )
                 }
-                itemsIndexed(onlineTracks, key = { _, t -> t.uri }) { index, track ->
+                itemsIndexed(onlineTracks, key = { _, t -> t.uri }, contentType = { _, _ -> "track_row" }) { index, track ->
                     val isSelected = state.selectedTracks.contains(track.uri)
                     TrackListItem(
                         track = track,
@@ -277,6 +277,48 @@ fun TrackList(
                             placementSpec = tween(220, easing = FastOutSlowInEasing)
                         )
                     )
+                }
+            }
+            if (state.hiddenOtherAudioCount > 0 && state.hideNonMusicAudio) {
+                item(key = "filtered_audio_footer", contentType = "filtered_footer") {
+                    Surface(
+                        onClick = { viewModel.toggleHideNonMusicAudio() },
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.FilterList,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "${state.hiddenOtherAudioCount} non-music audio files hidden",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = "Show",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 }
             }
         } // end LazyColumn
@@ -371,69 +413,36 @@ fun TrackListItem(
 ) {
     val context = LocalContext.current
     val nalwfMsg = stringResource(R.string.st_MusicPlayerScreen_nalwf14)
-    if (state.performanceMode) {
-        TrackItem(
-            track = track,
-            isCurrent = track.uri == state.currentTrack?.uri,
-            isSelected = isSelected,
-            isSelectionMode = state.isSelectionMode,
-            onClick = {
-                if (state.isSelectionMode) viewModel.toggleTrackSelection(track.uri)
-                else viewModel.playTrack(track, tracks)
-            },
-            onLongClick = { viewModel.toggleTrackSelection(track.uri) },
-            onDelete = { viewModel.deleteTrack(track) },
-            onAddToPlaylist = { viewModel.addTrackToPlaylist(it, track) },
-            onCreatePlaylist = { viewModel.createPlaylist(it) },
-            onToggleFavorite = { viewModel.toggleFavorite(track) },
-            onDownload = { onDownload(track) },
-            onEditTags = { onEditTags(track) },
-            playlists = state.playlists,
-            searchQuery = searchQuery,
-            karaokeEnabled = state.karaokeEnabled,
-            onKaraokeClick = {
-                if (track.aiLyrics.isNullOrEmpty() && track.sourceUrl == null) {
-                    android.widget.Toast.makeText(context, nalwfMsg, android.widget.Toast.LENGTH_SHORT).show()
-                } else {
-                    viewModel.playTrack(track, tracks)
-                    viewModel.setKaraokeMode(true)
-                    onOpenFullPlayer()
-                }
-            },
-            modifier = modifier
-        )
-    } else {
-        TrackItem(
-            track = track,
-            isCurrent = track.uri == state.currentTrack?.uri,
-            isSelected = isSelected,
-            isSelectionMode = state.isSelectionMode,
-            onClick = {
-                if (state.isSelectionMode) viewModel.toggleTrackSelection(track.uri)
-                else viewModel.playTrack(track, tracks)
-            },
-            onLongClick = { viewModel.toggleTrackSelection(track.uri) },
-            onDelete = { viewModel.deleteTrack(track) },
-            onAddToPlaylist = { viewModel.addTrackToPlaylist(it, track) },
-            onCreatePlaylist = { viewModel.createPlaylist(it) },
-            onToggleFavorite = { viewModel.toggleFavorite(track) },
-            onDownload = { onDownload(track) },
-            onEditTags = { onEditTags(track) },
-            playlists = state.playlists,
-            searchQuery = searchQuery,
-            karaokeEnabled = state.karaokeEnabled,
-            onKaraokeClick = {
-                if (track.aiLyrics.isNullOrEmpty() && track.sourceUrl == null) {
-                    android.widget.Toast.makeText(context, nalwfMsg, android.widget.Toast.LENGTH_SHORT).show()
-                } else {
-                    viewModel.playTrack(track, tracks)
-                    viewModel.setKaraokeMode(true)
-                    onOpenFullPlayer()
-                }
-            },
-            modifier = modifier
-        )
-    }
+    TrackItem(
+        track = track,
+        isCurrent = track.uri == state.currentTrack?.uri,
+        isSelected = isSelected,
+        isSelectionMode = state.isSelectionMode,
+        onClick = {
+            if (state.isSelectionMode) viewModel.toggleTrackSelection(track.uri)
+            else viewModel.playTrack(track, tracks)
+        },
+        onLongClick = { viewModel.toggleTrackSelection(track.uri) },
+        onDelete = { viewModel.deleteTrack(track) },
+        onAddToPlaylist = { viewModel.addTrackToPlaylist(it, track) },
+        onCreatePlaylist = { viewModel.createPlaylist(it) },
+        onToggleFavorite = { viewModel.toggleFavorite(track) },
+        onDownload = { onDownload(track) },
+        onEditTags = { onEditTags(track) },
+        playlists = state.playlists,
+        searchQuery = searchQuery,
+        karaokeEnabled = state.karaokeEnabled,
+        onKaraokeClick = {
+            if (track.aiLyrics.isNullOrEmpty() && track.sourceUrl == null) {
+                android.widget.Toast.makeText(context, nalwfMsg, android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                viewModel.playTrack(track, tracks)
+                viewModel.setKaraokeMode(true)
+                onOpenFullPlayer()
+            }
+        },
+        modifier = modifier
+    )
 }
 
 @Composable
