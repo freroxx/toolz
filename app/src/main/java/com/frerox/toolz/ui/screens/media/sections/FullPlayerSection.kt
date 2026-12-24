@@ -1437,7 +1437,6 @@ private fun SegmentToggle(
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MusicSettingsSheet(
     state: MusicUiState,
