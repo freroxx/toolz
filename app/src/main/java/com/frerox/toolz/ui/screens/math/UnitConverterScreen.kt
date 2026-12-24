@@ -1088,7 +1088,7 @@ private fun AllUnitRow(
     onClick: () -> Unit
 ) {
     val containerColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
         label = "allUnitRowColor"
     )
     val pinnedLabel = stringResource(R.string.st_UnitConverterScreen_i9j0)
@@ -1096,8 +1096,10 @@ private fun AllUnitRow(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .semantics {
                 this.selected = isSelected
+                role = Role.RadioButton
                 if (row.isPinned) stateDescription = pinnedLabel
             },
         shape = MaterialTheme.shapes.small,
@@ -1123,8 +1125,8 @@ private fun AllUnitRow(
                     Text(
                         text = row.name,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
                         else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1133,7 +1135,7 @@ private fun AllUnitRow(
                 Text(
                     text = row.symbol,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                    color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
@@ -1145,7 +1147,7 @@ private fun AllUnitRow(
                         Icons.Rounded.Check,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
             }
@@ -1153,9 +1155,9 @@ private fun AllUnitRow(
                 text = row.valueText ?: if (showUndefined) {
                     stringResource(R.string.st_UnitConverter_Undefined)
                 } else "--",
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
-                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
                 else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1211,8 +1213,8 @@ private fun RecentSection(
                 modifier = Modifier.heightIn(min = 48.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
             ) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.st_UnitConverter_ClearHistory))
             }
         }
@@ -1237,7 +1239,7 @@ private fun ShelfEntryRow(
     onRemove: (() -> Unit)?
 ) {
     val swatchColor = categorySwatchColor(entry.type)
-    val swatchContent = readableOnColor(swatchColor)
+    val swatchContent = categorySwatchContent(entry.type)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1440,7 +1442,7 @@ private fun UnitPickerSheet(
                             Icon(
                                 Icons.Rounded.PushPin,
                                 contentDescription = null,
-                                modifier = Modifier.size(14.dp),
+                                modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.tertiary
                             )
                             Text(
@@ -1495,7 +1497,7 @@ private fun PickerUnitRow(
     onTogglePin: () -> Unit
 ) {
     val containerColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+        targetValue = if (isSelected) MaterialTheme.colorScheme.secondaryContainer
         else MaterialTheme.colorScheme.surfaceContainerHigh,
         label = "pickerRowColor"
     )
@@ -1506,7 +1508,7 @@ private fun PickerUnitRow(
             .semantics { this.selected = isSelected },
         shape = MaterialTheme.shapes.small,
         color = containerColor,
-        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+        contentColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
         else MaterialTheme.colorScheme.onSurface
     ) {
         Row(
@@ -1524,7 +1526,7 @@ private fun PickerUnitRow(
                 Text(
                     text = def.symbol,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                    color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
@@ -1728,9 +1730,9 @@ private fun CategoryBrowserTile(
             .heightIn(min = 72.dp)
             .semantics { this.selected = isSelected },
         shape = MaterialTheme.shapes.small,
-        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+        color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer
         else MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+        contentColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
         else MaterialTheme.colorScheme.onSurface,
         border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
     ) {
@@ -1792,23 +1794,27 @@ private fun recentWhenLabel(lastUsedAt: Long): String {
     }
 }
 
-/** Stable per-category swatch: same hue for a category everywhere it appears. */
+/** Stable per-category swatch cycling the theme container roles, so swatch discs follow the user's dynamic palette instead of fixed hues. */
+@Composable
 private fun categorySwatchColor(type: ConversionType): Color {
-    val hues = listOf(210f, 265f, 170f, 25f, 320f, 45f, 130f, 190f)
-    val hue = hues[kotlin.math.abs(type.name.hashCode()) % hues.size]
-    return androidx.compose.ui.graphics.Color.hsv(hue, 0.62f, 0.72f, 1f)
+    val colors = MaterialTheme.colorScheme
+    return when (kotlin.math.abs(type.name.hashCode()) % 4) {
+        0 -> colors.primaryContainer
+        1 -> colors.secondaryContainer
+        2 -> colors.tertiaryContainer
+        else -> colors.surfaceContainerHighest
+    }
 }
 
-/** White or black, whichever contrasts more against [solid]. */
-private fun readableOnColor(solid: Color): Color {
-    fun luminance(c: Color): Float {
-        fun lin(v: Float): Float = if (v <= 0.04045f) v / 12.92f else ((v + 0.055f) / 2.455f).let { it * it }
-        return 0.2126f * lin(c.red) + 0.7152f * lin(c.green) + 0.0722f * lin(c.blue)
+@Composable
+private fun categorySwatchContent(type: ConversionType): Color {
+    val colors = MaterialTheme.colorScheme
+    return when (kotlin.math.abs(type.name.hashCode()) % 4) {
+        0 -> colors.onPrimaryContainer
+        1 -> colors.onSecondaryContainer
+        2 -> colors.onTertiaryContainer
+        else -> colors.onSurface
     }
-    val lum = luminance(solid)
-    val againstWhite = (1f + 0.05f) / (lum + 0.05f)
-    val againstBlack = (lum + 0.05f) / 0.05f
-    return if (againstWhite >= againstBlack) Color.White else Color.Black
 }
 
 @Composable
