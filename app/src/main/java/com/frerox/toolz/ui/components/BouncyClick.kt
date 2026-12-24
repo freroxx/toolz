@@ -22,12 +22,17 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 
 /**
@@ -51,6 +56,7 @@ fun Modifier.bouncyClick(
     // Unified interaction tracking system
     val actualInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val isPressed by actualInteractionSource.collectIsPressedAsState()
+    val isFocused by actualInteractionSource.collectIsFocusedAsState()
 
     // Premium M3 Expressive Elastic Physics
     val scale by animateFloatAsState(
@@ -64,7 +70,16 @@ fun Modifier.bouncyClick(
 
     val isClickable = enabled && (onClick != null || onLongClick != null)
 
+    // Visible keyboard focus: indication is null (press feedback is the
+    // scale), so draw a persistent ring while focused.
+    val focusRing = if (isFocused && enabled) {
+        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp))
+    } else {
+        Modifier
+    }
+
     this
+        .then(focusRing)
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
