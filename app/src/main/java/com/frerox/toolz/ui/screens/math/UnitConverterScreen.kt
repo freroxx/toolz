@@ -152,7 +152,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -163,6 +165,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
@@ -194,6 +198,39 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class PickerSide { FROM, TO }
+
+/** Plus over minus: the sign-toggle glyph, drawn as two strokes so it renders at any size and tint. */
+private val PlusMinusIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "PlusMinus",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        // Plus on top, minus below: two independent rectangles.
+        path(fill = SolidColor(Color.Black)) {
+            // Plus horizontal bar
+            moveTo(5f, 5.7f)
+            horizontalLineTo(19f)
+            verticalLineTo(9.3f)
+            horizontalLineTo(5f)
+            close()
+            // Plus vertical bar
+            moveTo(10.2f, 1f)
+            horizontalLineTo(13.8f)
+            verticalLineTo(14f)
+            horizontalLineTo(10.2f)
+            close()
+            // Minus bar
+            moveTo(5f, 15.7f)
+            horizontalLineTo(19f)
+            verticalLineTo(19.3f)
+            horizontalLineTo(5f)
+            close()
+        }
+    }.build()
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -307,13 +344,9 @@ fun UnitConverterScreen(
                                 }
                             },
                             modifier = Modifier.padding(end = 8.dp),
-                            shapes = IconButtonDefaults.toggleableShapes(
-                                shape = MaterialTheme.shapes.extraSmall,
-                                pressedShape = MaterialTheme.shapes.extraSmall
-                            ),
                             colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
-                                checkedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                checkedContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -335,10 +368,12 @@ fun UnitConverterScreen(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { padding ->
+        // No second toolzBackground here: MainActivity already paints the
+        // recorded backdrop layer once for the whole window. A second copy
+        // sampled differently by glass surfaces caused a visible seam.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .toolzBackground()
                 .padding(top = padding.calculateTopPadding())
         ) {
             Column(
@@ -371,6 +406,10 @@ fun UnitConverterScreen(
                             haptics.longClick()
                             viewModel.swapUnits()
                         },
+                        onToggleSign = {
+                            haptics.tick()
+                            viewModel.toggleSign()
+                        },
                         onTogglePin = { unit -> viewModel.togglePinned(state.type, unit) },
                         onCopyResult = {
                             val suffix = if (state.isApproximate) " ($approxLabel)" else ""
@@ -399,7 +438,7 @@ fun UnitConverterScreen(
                         viewModel.applyHistory(entry)
                         scope.launch {
                             scrollState.animateScrollTo(0)
-                            valueFocusRequester.requestFocus()
+                            snackbarHostState.showSnackbar("${state.inputValue} ${state.fromUnit} = ${state.outputValue} ${state.toUnit}")
                         }
                     },
                     onRemoveFavorite = { entry ->
@@ -440,15 +479,11 @@ fun UnitConverterScreen(
     if (showCategoryBrowser) {
         CategoryBrowserSheet(
             selected = state.type,
-            onDismiss = {
-                showCategoryBrowser = false
-                valueFocusRequester.requestFocus()
-            },
+            onDismiss = { showCategoryBrowser = false },
             onSelect = { type ->
                 haptics.tick()
                 viewModel.onTypeChange(type)
                 showCategoryBrowser = false
-                valueFocusRequester.requestFocus()
             }
         )
     }
@@ -478,14 +513,14 @@ private fun CategoryButton(selected: ConversionType, onClick: () -> Unit) {
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     getIconForType(selected),
                     contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer
                 )
             }
             Text(
@@ -499,7 +534,7 @@ private fun CategoryButton(selected: ConversionType, onClick: () -> Unit) {
             Icon(
                 Icons.Rounded.ExpandMore,
                 contentDescription = stringResource(R.string.st_UnitConverter_BrowseCategories),
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(20.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -523,16 +558,20 @@ private fun HeroConverterCard(
     onFromUnitChange: (String) -> Unit,
     onToUnitChange: (String) -> Unit,
     onSwap: () -> Unit,
+    onToggleSign: () -> Unit,
     onTogglePin: (String) -> Unit,
     onCopyResult: () -> Unit
 ) {
     val haptics = rememberToolzHapticFeedback()
     val focusManager = LocalFocusManager.current
+    val toggleSignLabel = stringResource(R.string.st_UnitConverter_ToggleSign)
     val resultFocusRequester = remember { FocusRequester() }
+    var resultFocused by remember { mutableStateOf(false) }
     var pickerSide by rememberSaveable { mutableStateOf<PickerSide?>(null) }
     var flipped by rememberSaveable { mutableStateOf(false) }
     val reducedMotion = rememberReducedMotionEnabled()
-    val liquidGlass = LocalLiquidGlassEnabled.current && !LocalPerformanceMode.current
+    val liquidGlass = LocalLiquidGlassEnabled.current && !LocalPerformanceMode.current &&
+        !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
     val swapRotation by animateFloatAsState(
         targetValue = if (flipped && !reducedMotion) 180f else 0f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
@@ -587,9 +626,18 @@ private fun HeroConverterCard(
                     {
                         Text(
                             text = sym,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                leadingIcon = {
+                    IconButton(onClick = onToggleSign) {
+                        Icon(
+                            imageVector = PlusMinusIcon,
+                            contentDescription = toggleSignLabel,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
@@ -634,7 +682,7 @@ private fun HeroConverterCard(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = if (state.inputError) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                    unfocusedBorderColor = Color.Transparent,
                     focusedContainerColor = if (liquidGlass) {
                         MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
                     } else {
@@ -714,10 +762,35 @@ private fun HeroConverterCard(
                 tabularStyle = tabularStyle,
                 liquidGlass = liquidGlass,
                 resultFocusRequester = resultFocusRequester,
+                onResultFocusChanged = { resultFocused = it },
                 onResultBottomPositioned = onResultBottomPositioned,
                 onOutputChange = onOutputChange,
+                onToggleSign = onToggleSign,
                 onCopyResult = onCopyResult
             )
+
+            // Polite announcements for TalkBack: mirror the conversion result
+            // (suppressed while the result field itself is being edited, so
+            // typing there does not talk over itself).
+            if (!resultFocused) {
+                val announcement = when {
+                    state.inputError || state.outputError ->
+                        stringResource(R.string.st_UnitConverter_InvalidValue)
+                    state.hasUndefinedResult ->
+                        stringResource(R.string.st_UnitConverter_UndefinedHint)
+                    state.outputValue.isNotBlank() ->
+                        "${state.outputValue} ${state.toUnit}"
+                    else -> ""
+                }
+                if (announcement.isNotBlank()) {
+                    Text(
+                        text = announcement,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                }
+            }
     }
 
     when (pickerSide) {
@@ -726,15 +799,11 @@ private fun HeroConverterCard(
             type = state.type,
             selectedUnit = state.fromUnit,
             pinnedUnits = pinned,
-            onDismiss = {
-                pickerSide = null
-                valueFocusRequester.requestFocus()
-            },
+            onDismiss = { pickerSide = null },
             onUnitChange = { unit ->
                 haptics.tick()
                 onFromUnitChange(unit)
                 pickerSide = null
-                valueFocusRequester.requestFocus()
             },
             onTogglePin = onTogglePin
         )
@@ -743,15 +812,11 @@ private fun HeroConverterCard(
             type = state.type,
             selectedUnit = state.toUnit,
             pinnedUnits = pinned,
-            onDismiss = {
-                pickerSide = null
-                valueFocusRequester.requestFocus()
-            },
+            onDismiss = { pickerSide = null },
             onUnitChange = { unit ->
                 haptics.tick()
                 onToUnitChange(unit)
                 pickerSide = null
-                valueFocusRequester.requestFocus()
             },
             onTogglePin = onTogglePin
         )
@@ -814,11 +879,14 @@ private fun ResultField(
     tabularStyle: androidx.compose.ui.text.TextStyle,
     liquidGlass: Boolean,
     resultFocusRequester: FocusRequester,
+    onResultFocusChanged: (Boolean) -> Unit,
     onResultBottomPositioned: (Int) -> Unit,
     onOutputChange: (String) -> Unit,
+    onToggleSign: () -> Unit,
     onCopyResult: () -> Unit
 ) {
     val focusManager = LocalFocusManager.current
+    val toggleSignLabel = stringResource(R.string.st_UnitConverter_ToggleSign)
     var justCopied by remember { mutableStateOf(false) }
     LaunchedEffect(justCopied) {
         if (justCopied) {
@@ -828,8 +896,8 @@ private fun ResultField(
     }
 
     val containerAlpha = if (liquidGlass) 0.48f else 1f
-    val containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = containerAlpha)
-    val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+    val containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = containerAlpha)
+    val contentColor = MaterialTheme.colorScheme.onSecondaryContainer
 
     OutlinedTextField(
         value = state.outputValue,
@@ -837,15 +905,21 @@ private fun ResultField(
         modifier = Modifier
             .fillMaxWidth()
             .focusRequester(resultFocusRequester)
+            .onFocusChanged { onResultFocusChanged(it.isFocused) }
             .onGloballyPositioned { coords ->
                 val top = coords.positionInWindow().y.toInt()
                 onResultBottomPositioned(top + coords.size.height)
             },
-        // Label shows only once a value exists; empty state shows just "--".
-        label = if (state.outputValue.isNotEmpty()) {
-            { Text(stringResource(R.string.st_UnitConverter_Result)) }
-        } else {
-            null
+        label = { Text(stringResource(R.string.st_UnitConverter_Result)) },
+        leadingIcon = {
+            IconButton(onClick = onToggleSign) {
+                Icon(
+                    imageVector = PlusMinusIcon,
+                    contentDescription = toggleSignLabel,
+                    modifier = Modifier.size(20.dp),
+                    tint = contentColor.copy(alpha = 0.85f)
+                )
+            }
         },
         placeholder = {
             Text(
@@ -858,8 +932,7 @@ private fun ResultField(
             {
                 Text(
                     text = sym,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
                     color = contentColor.copy(alpha = 0.85f)
                 )
             }
@@ -875,7 +948,7 @@ private fun ResultField(
                     onCopyResult()
                     justCopied = true
                 },
-                enabled = state.outputValue.isNotEmpty()
+                enabled = state.hasValidValue && !state.isIncompleteInput && !state.outputError
             ) {
                 Crossfade(targetState = justCopied, label = "copyIcon") { copied ->
                     Icon(
@@ -918,7 +991,7 @@ private fun ResultField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = if (state.outputError) MaterialTheme.colorScheme.error
             else MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+            unfocusedBorderColor = Color.Transparent,
             focusedContainerColor = containerColor,
             unfocusedContainerColor = containerColor,
             focusedTextColor = contentColor,
