@@ -429,10 +429,12 @@ fun ToolzTheme(
         LocalAppFontFamily provides appFontFamily,
         com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled provides liquidGlassModeEnabled
     ) {
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
         MaterialTheme(
             colorScheme = colorScheme,
             shapes = ToolzExpressiveShapes,
             typography = resolvedTypography,
+            motionScheme = MotionScheme.expressive(),
             content = content,
         )
     }
