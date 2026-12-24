@@ -875,7 +875,7 @@ fun KaraokeView(
             onSwitch = {
                 showSingConfidentlyDialog = false
                 wasSingConfidentlyHandled = true
-                aiViewModel.toggleSingConfidentlyActive(active = true, autoPlay = isPlaying) { onSeek(0L) }
+                aiViewModel.toggleSingConfidentlyActive(active = true, autoPlay = isLogicalPlaying) { onSeek(0L) }
             },
             onKeep = { 
                 showSingConfidentlyDialog = false 
@@ -901,7 +901,7 @@ fun KaraokeView(
                 showManualPickSheet = false
                 wasSingConfidentlyHandled = true
                 aiViewModel.setInstrumentalMatch(pickedTrack)
-                aiViewModel.toggleSingConfidentlyActive(active = true, autoPlay = isPlaying) { onSeek(0L) }
+                aiViewModel.toggleSingConfidentlyActive(active = true, autoPlay = isLogicalPlaying) { onSeek(0L) }
             },
             onDismiss = { 
                 showManualPickSheet = false
