@@ -62,13 +62,15 @@ data class UnitConverterState(
     val outputError: Boolean = false,
     val hasValidValue: Boolean = false,
     val hasUndefinedResult: Boolean = false,
+    val isIncompleteInput: Boolean = false,
     val editingOutput: Boolean = false,
     val allResults: List<ConvertedUnit> = emptyList(),
     val favorites: Map<ConversionType, List<ConversionHistoryEntry>> = emptyMap(),
     val precision: ConversionPrecision = ConversionPrecision.AUTO,
     val allUnitsQuery: String = "",
     val recentCategories: List<ConversionType> = listOf(ConversionType.LENGTH),
-    val lastPairByType: Map<ConversionType, Pair<String, String>> = emptyMap()
+    val lastPairByType: Map<ConversionType, Pair<String, String>> = emptyMap(),
+    val lastInputByType: Map<ConversionType, String> = emptyMap()
 )
 
 @HiltViewModel
@@ -108,7 +110,7 @@ class UnitConverterViewModel @Inject constructor(
         val names = UnitCatalog.units(type).map { it.name }
         val from = string(KEY_FROM)?.takeIf { it in names } ?: def.defaultFrom
         val to = string(KEY_TO)?.takeIf { it in names } ?: def.defaultTo
-        val input = string(KEY_INPUT)?.takeIf { it.isNotBlank() } ?: "1"
+        val input = string(KEY_INPUT) ?: "1"
         val precision = string(KEY_PRECISION)
             ?.let { runCatching { ConversionPrecision.valueOf(it) }.getOrNull() }
             ?: ConversionPrecision.AUTO
@@ -123,7 +125,9 @@ class UnitConverterViewModel @Inject constructor(
             isApproximate = def.approximate,
             precision = precision,
             recentCategories = decodeRecent(string(KEY_RECENT)) ?: listOf(type),
-            lastPairByType = decodePairs(string(KEY_LAST_PAIRS))
+            lastPairByType = decodePairs(string(KEY_LAST_PAIRS)),
+            lastInputByType = decodeInputs(string(KEY_LAST_INPUTS)),
+            editingOutput = string(KEY_EDITING_OUTPUT) == "true"
         )
     }
 
@@ -138,6 +142,8 @@ class UnitConverterViewModel @Inject constructor(
         savedStateHandle[KEY_PRECISION] = state.precision.name
         savedStateHandle[KEY_RECENT] = state.recentCategories.joinToString(",") { it.name }
         savedStateHandle[KEY_LAST_PAIRS] = encodePairs(state.lastPairByType)
+        savedStateHandle[KEY_LAST_INPUTS] = encodeInputs(state.lastInputByType)
+        savedStateHandle[KEY_EDITING_OUTPUT] = state.editingOutput.toString()
     }
 
     private fun encodeEntry(entry: ConversionHistoryEntry): String =
@@ -216,6 +222,20 @@ class UnitConverterViewModel @Inject constructor(
         }.toMap()
     }
 
+    private fun encodeInputs(inputs: Map<ConversionType, String>): String =
+        inputs.entries.joinToString(";") { (type, value) -> "${type.name}=$value" }
+
+    private fun decodeInputs(raw: String?): Map<ConversionType, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return raw.split(";").mapNotNull { chunk ->
+            val sep = chunk.indexOf('=')
+            if (sep < 0) return@mapNotNull null
+            val type = runCatching { ConversionType.valueOf(chunk.substring(0, sep)) }.getOrNull()
+                ?: return@mapNotNull null
+            type to chunk.substring(sep + 1)
+        }.toMap()
+    }
+
     private fun decodeRecent(raw: String?): List<ConversionType>? {
         if (raw.isNullOrBlank()) return null
         val parsed = raw.split(",").mapNotNull {
@@ -234,13 +254,14 @@ class UnitConverterViewModel @Inject constructor(
             val anchor = if (state.editingOutput) state.outputValue else state.inputValue
             val recent = (listOf(type) + state.recentCategories.filterNot { it == type }).take(8)
             val remembered = state.lastPairByType[type]
+            val restoredInput = state.lastInputByType[type]
             val computed = computeAfterEdit(
                 state.copy(
                     type = type,
                     availableUnits = orderedNames(type, state.pinnedUnits[type].orEmpty()),
                     fromUnit = remembered?.first ?: def.defaultFrom,
                     toUnit = remembered?.second ?: def.defaultTo,
-                    inputValue = anchor,
+                    inputValue = restoredInput ?: anchor,
                     isApproximate = def.approximate,
                     allUnitsQuery = "",
                     recentCategories = recent
@@ -253,16 +274,28 @@ class UnitConverterViewModel @Inject constructor(
 
     fun onInputValueChange(value: String) {
         _uiState.update {
-            refreshSnapshots(computeAfterEdit(it.copy(inputValue = sanitizeNumericInput(value)), fromInput = true))
+            val computed = computeAfterEdit(it.copy(inputValue = sanitizeNumericInput(value)), fromInput = true)
+            refreshSnapshots(computed).copy(
+                lastInputByType = runningLastInputs(it, computed)
+            )
         }
     }
 
     /** Editing the result field converts back, so both fields stay usable. */
     fun onOutputValueChange(value: String) {
         _uiState.update {
-            refreshSnapshots(computeAfterEdit(it.copy(outputValue = sanitizeNumericInput(value)), fromInput = false))
+            val computed = computeAfterEdit(it.copy(outputValue = sanitizeNumericInput(value)), fromInput = false)
+            refreshSnapshots(computed).copy(
+                lastInputByType = runningLastInputs(it, computed)
+            )
         }
     }
+
+    private fun runningLastInputs(
+        previous: UnitConverterState,
+        computed: UnitConverterState
+    ): Map<ConversionType, String> =
+        previous.lastInputByType + (computed.type to computed.inputValue)
 
     /** Keeps stored favorite/history snapshots showing the values last used for their pair. */
     private fun refreshSnapshots(state: UnitConverterState): UnitConverterState {
@@ -455,7 +488,8 @@ class UnitConverterViewModel @Inject constructor(
 
     private fun withHistory(state: UnitConverterState): UnitConverterState {
         val paired = state.copy(
-            lastPairByType = state.lastPairByType + (state.type to (state.fromUnit to state.toUnit))
+            lastPairByType = state.lastPairByType + (state.type to (state.fromUnit to state.toUnit)),
+            lastInputByType = state.lastInputByType + (state.type to state.inputValue)
         )
         val input = state.inputValue.toDoubleOrNull()
         val output = state.outputValue.toDoubleOrNull()
@@ -547,8 +581,9 @@ class UnitConverterViewModel @Inject constructor(
             outputValue = outputText,
             inputError = fromInput && parseFailed,
             outputError = !fromInput && parseFailed,
-            hasValidValue = canonicalFromValue != null,
+            hasValidValue = canonicalFromValue != null && !incomplete,
             hasUndefinedResult = undefined,
+            isIncompleteInput = incomplete,
             editingOutput = !fromInput,
             formulaHint = formulaHint(state.type, state.fromUnit, state.toUnit, state.precision),
             allResults = rows
@@ -606,5 +641,7 @@ class UnitConverterViewModel @Inject constructor(
         const val KEY_PRECISION = "uc_precision"
         const val KEY_RECENT = "uc_recent_categories"
         const val KEY_LAST_PAIRS = "uc_last_pairs"
+        const val KEY_LAST_INPUTS = "uc_last_inputs"
+        const val KEY_EDITING_OUTPUT = "uc_editing_output"
     }
 }
