@@ -113,7 +113,7 @@ fun ToolzExpressiveButton(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
-    if (liquidGlassEnabled && backdrop != null) {
+    if (liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
         val resolvedShape = shape ?: shapes.shape
         com.kyant.backdrop.catalog.components.LiquidButton(
             onClick = {
@@ -166,7 +166,7 @@ fun ToolzOutlinedExpressiveButton(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
-    if (liquidGlassEnabled && backdrop != null) {
+    if (liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
         val resolvedShape = shape ?: shapes.shape
         com.kyant.backdrop.catalog.components.LiquidButton(
             onClick = {
@@ -220,7 +220,7 @@ fun ToolzElevatedExpressiveButton(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
-    if (liquidGlassEnabled && backdrop != null) {
+    if (liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
         val resolvedShape = shape ?: shapes.shape
         com.kyant.backdrop.catalog.components.LiquidButton(
             onClick = {
@@ -269,7 +269,7 @@ fun ToolzLargeExtendedFloatingActionButton(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
-    if (liquidGlassEnabled && backdrop != null) {
+    if (liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
         com.kyant.backdrop.catalog.components.LiquidButton(
             onClick = {
                 if (enabled) {
@@ -360,7 +360,7 @@ fun ToolzTonalExpressiveButton(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
-    if (liquidGlassEnabled && backdrop != null) {
+    if (liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
         // The glass path used to drop enabled, shape and contentPadding, so
         // a disabled tonal button still fired clicks and ignored its shape.
         val resolvedShape = shape ?: shapes.shape
@@ -412,7 +412,7 @@ fun ToolzTonalExpressiveIconButton(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
-    if (liquidGlassEnabled && backdrop != null) {
+    if (liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
         val resolvedShape = shape ?: shapes.shape
         com.frerox.toolz.ui.liquidglass.LiquidGlassIconButton(
             // Handled inside the glass button itself.
@@ -484,7 +484,7 @@ fun ToolzExpressiveIconButton(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
-    if (liquidGlassEnabled && backdrop != null) {
+    if (liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
         val resolvedShape = shape ?: shapes.shape
         com.frerox.toolz.ui.liquidglass.LiquidGlassIconButton(
             // LiquidGlassIconButton fires its own haptic, so wrapping it here would
@@ -571,7 +571,7 @@ fun ExpressiveFilterChip(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
-    if (liquidGlassEnabled && backdrop != null) {
+    if (liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
         val haptic = rememberToolzHapticFeedback()
         val currentOnClick by rememberUpdatedState(onClick)
         com.frerox.toolz.ui.liquidglass.LiquidGlassChip(
@@ -840,7 +840,7 @@ fun ToolzOutlinedExpressiveIconButton(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
-    if (liquidGlassEnabled && backdrop != null) {
+    if (liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
         val resolvedShape = shape ?: shapes.shape
         com.frerox.toolz.ui.liquidglass.LiquidGlassIconButton(
             // LiquidGlassIconButton fires its own haptic, so wrapping it here would
