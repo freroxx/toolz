@@ -158,6 +158,7 @@ fun TrackList(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var editingTrack by remember { mutableStateOf<MusicTrack?>(null) }
+    var statsTrack by remember { mutableStateOf<MusicTrack?>(null) }
 
     // Partition once per track-list change, not on every recomposition —
     // these lists back the lazy items directly.
@@ -235,6 +236,7 @@ fun TrackList(
                         searchQuery = searchQuery,
                         onDownload = onDownload,
                         onEditTags = { editingTrack = it },
+                        onShowStats = { statsTrack = it },
                         modifier = if (state.performanceMode) Modifier else Modifier.animateItem(
                             fadeInSpec = null,
                             fadeOutSpec = null,
@@ -271,6 +273,7 @@ fun TrackList(
                         searchQuery = searchQuery,
                         onDownload = onDownload,
                         onEditTags = { editingTrack = it },
+                        onShowStats = { statsTrack = it },
                         modifier = if (state.performanceMode) Modifier else Modifier.animateItem(
                             fadeInSpec = null,
                             fadeOutSpec = null,
@@ -332,6 +335,13 @@ fun TrackList(
                         editingTrack = null
                     }
                 }
+            )
+        }
+        statsTrack?.let { t ->
+            TrackStatsSheet(
+                track = t,
+                playlists = state.playlists,
+                onDismiss = { statsTrack = null }
             )
         }
     } // end Box
@@ -409,6 +419,7 @@ fun TrackListItem(
     searchQuery: String,
     onDownload: (MusicTrack) -> Unit,
     onEditTags: (MusicTrack) -> Unit = {},
+    onShowStats: (MusicTrack) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -429,6 +440,7 @@ fun TrackListItem(
         onToggleFavorite = { viewModel.toggleFavorite(track) },
         onDownload = { onDownload(track) },
         onEditTags = { onEditTags(track) },
+        onShowStats = { onShowStats(track) },
         playlists = state.playlists,
         searchQuery = searchQuery,
         karaokeEnabled = state.karaokeEnabled,
@@ -492,6 +504,7 @@ fun TrackItem(
     onToggleFavorite: () -> Unit = {},
     onDownload: () -> Unit = {},
     onEditTags: () -> Unit = {},
+    onShowStats: () -> Unit = {},
     playlists: List<Playlist>,
     searchQuery: String = "",
     deleteLabel: String = "Delete",
@@ -723,6 +736,11 @@ fun TrackItem(
                                 text = { Text(stringResource(R.string.st_MusicPlayerScreen_atp23), fontWeight = FontWeight.Medium) },
                                 onClick = { showPlaylistPicker = true; showMenu = false },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Stats", fontWeight = FontWeight.Medium) },
+                                onClick = { onShowStats(); showMenu = false },
+                                leadingIcon = { Icon(Icons.Rounded.BarChart, contentDescription = null, modifier = Modifier.size(18.dp)) }
                             )
                             DropdownMenuItem(
                                 text = { Text("Edit tags", fontWeight = FontWeight.Medium) },

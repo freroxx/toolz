@@ -100,6 +100,9 @@ interface MusicDao {
     @Query("UPDATE music_tracks SET karaokeSingCount = karaokeSingCount + 1 WHERE uri = :uri")
     suspend fun incrementKaraokeSingCount(uri: String)
 
+    @Query("UPDATE music_tracks SET karaokeListenMs = karaokeListenMs + :deltaMs WHERE uri = :uri")
+    suspend fun addKaraokeListenMs(uri: String, deltaMs: Long)
+
     @Query("UPDATE music_tracks SET duration = :duration WHERE uri = :uri AND duration <= 0")
     suspend fun setDurationIfMissing(uri: String, duration: Long)
 
@@ -182,7 +185,8 @@ interface MusicDao {
             "lastPlayed = :lastPlayed, isFavorite = :isFavorite, " +
             "aiLyrics = :aiLyrics, aiArtistVitals = :aiArtistVitals, " +
             "aiSongMeaning = :aiSongMeaning, aiRecommendationsJson = :aiRecommendationsJson, " +
-            "lastAiSync = :lastAiSync, lrcOffsetMs = :lrcOffsetMs, karaokeSingCount = :karaokeSingCount " +
+            "lastAiSync = :lastAiSync, lrcOffsetMs = :lrcOffsetMs, karaokeSingCount = :karaokeSingCount, " +
+            "karaokeListenMs = :karaokeListenMs " +
             "WHERE uri = :uri"
     )
     suspend fun updateUserData(
@@ -197,7 +201,8 @@ interface MusicDao {
         aiRecommendationsJson: String?,
         lastAiSync: Long,
         lrcOffsetMs: Long,
-        karaokeSingCount: Int
+        karaokeSingCount: Int,
+        karaokeListenMs: Long = 0L
     )
 
     @Query("UPDATE music_tracks SET deletedAtMs = :deletedAtMs WHERE uri = :uri")
@@ -262,7 +267,8 @@ interface MusicDao {
                     aiRecommendationsJson = merged.aiRecommendationsJson,
                     lastAiSync = merged.lastAiSync,
                     lrcOffsetMs = merged.lrcOffsetMs,
-                    karaokeSingCount = merged.karaokeSingCount
+                    karaokeSingCount = merged.karaokeSingCount,
+                    karaokeListenMs = merged.karaokeListenMs
                 )
                 deleteTrackByUri(oldUri)
             }

@@ -2126,6 +2126,11 @@ class MusicPlayerViewModel @Inject constructor(
         viewModelScope.launch { repository.incrementKaraokeSingCount(track.uri) }
     }
 
+    fun addKaraokeListenTime(track: MusicTrack, deltaMs: Long) {
+        if (musicSandboxed || deltaMs <= 0L) return
+        viewModelScope.launch { repository.addKaraokeListenMs(track.uri, deltaMs) }
+    }
+
     fun setArtShape(shape: String) {
         if (musicSandboxed) _uiState.update { it.copy(artShape = shape) }
         viewModelScope.launch { settingsRepository.setMusicArtShape(shape); hapticClick() }

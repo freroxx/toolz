@@ -65,6 +65,8 @@ data class MusicTrack(
     val aiRecommendationsJson: String? = null, // Store list of recommendations as JSON string
     val lastAiSync: Long = 0L,
     val karaokeSingCount: Int = 0,
+    @ColumnInfo(defaultValue = "0")
+    val karaokeListenMs: Long = 0L,
     // E2 (v77): content fingerprint title|artist|album|duration|size (normalized),
     // or a sourceUrl variant for downloads. Anchors scan/backup matching when the
     // content:// URI changes on re-index.

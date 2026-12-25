@@ -805,6 +805,10 @@ class MusicRepository @Inject constructor(
         musicDao.incrementKaraokeSingCount(uri)
     }
 
+    suspend fun addKaraokeListenMs(uri: String, deltaMs: Long) {
+        if (deltaMs > 0L) musicDao.addKaraokeListenMs(uri, deltaMs)
+    }
+
     suspend fun setLrcOffset(uri: String, offsetMs: Long) {
         musicDao.setLrcOffset(uri, offsetMs)
     }
@@ -1289,7 +1293,8 @@ internal fun mergeUserData(target: MusicTrack, source: MusicTrack): MusicTrack {
         aiRecommendationsJson = latest(source.aiRecommendationsJson, target.aiRecommendationsJson),
         lastAiSync = maxOf(target.lastAiSync, source.lastAiSync),
         lrcOffsetMs = if (source.lrcOffsetMs != 0L) source.lrcOffsetMs else target.lrcOffsetMs,
-        karaokeSingCount = target.karaokeSingCount + source.karaokeSingCount
+        karaokeSingCount = target.karaokeSingCount + source.karaokeSingCount,
+        karaokeListenMs = target.karaokeListenMs + source.karaokeListenMs
     )
 }
 

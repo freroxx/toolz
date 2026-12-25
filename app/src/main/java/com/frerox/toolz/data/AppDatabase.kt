@@ -207,7 +207,9 @@ import com.frerox.toolz.data.dashboard.ToolUsageEventEntity
     // AI search honesty (79): ai_messages gains searchFailed/searchQuery so a
     // reply produced after a failed live search stays labelled after reload
     // (see MIGRATION_78_79). Purely additive with safe defaults.
-    version = 79,
+    // Karaoke stats (80): music_tracks gains karaokeListenMs so per-track Stats
+    // shows total time spent singing in karaoke mode (see MIGRATION_79_80).
+    version = 80,
     // H-10 FIX (reviewwhisper.md): schemas are now exported to app/schemas (see
     // build.gradle.kts room.schemaLocation). Every future bump MUST ship a Migration —
     // the DatabaseModule comment documents this contract too.
