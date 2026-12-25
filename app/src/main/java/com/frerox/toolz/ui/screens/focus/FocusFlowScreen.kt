@@ -862,47 +862,36 @@ fun MetricCard(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    ExpressiveCard(
-        onClick = {},
-        enabled = false,
+    Surface(
         modifier = modifier,
-        shape    = SquircleShape,
-        containerColor    = color.copy(alpha = 0.05f), // Refined glassy look
-        elevation = 0.dp
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
-            modifier = Modifier.padding(20.dp).fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                // Subtle icon halo
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .background(color.copy(alpha = 0.06f), CircleShape)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(color.copy(alpha = 0.1f), SmallExpressiveShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
-                }
             }
-            Spacer(Modifier.height(10.dp))
             Text(
                 value,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                label,
-                style      = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                color      = color.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
             )
         }
     }
@@ -938,47 +927,7 @@ fun FocusSessionHeader(
     }
 
     val isSessionActive = session.state == FocusSessionState.RUNNING || session.state == FocusSessionState.PAUSED
-    val isRunning = session.state == FocusSessionState.RUNNING
     val sessionAccentColor = MaterialTheme.colorScheme.primary
-
-    // Optimized animations. Infinite animations are skipped entirely in performance mode:
-    // an infiniteRepeatable with a snap() (0-duration) spec throws
-    // "Animation to be infinitely repeated cannot have a 0-duration".
-    val infiniteTransition = rememberInfiniteTransition(label = "focus_refined")
-
-    val pulseScale = if (performanceMode) 1f else {
-        val scale by infiniteTransition.animateFloat(
-            initialValue = 1f,
-            targetValue = 1.03f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1800, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "pulse"
-        )
-        scale
-    }
-
-    val gradientShift = if (performanceMode) 0f else {
-        val shift by infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 600f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(6000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "gradient"
-        )
-        shift
-    }
-
-    val activeBrush = if (isSessionActive && !performanceMode) {
-        Brush.linearGradient(
-            colors = listOf(sessionAccentColor.copy(alpha = 0.05f), MaterialTheme.colorScheme.tertiary.copy(alpha = 0.03f), sessionAccentColor.copy(alpha = 0.05f)),
-            start = Offset(gradientShift, 0f),
-            end = Offset(gradientShift + 300f, 300f)
-        )
-    } else null
 
     val statusLabel = when {
         score >= 85 -> stringResource(R.string.st_FocusFlowScreen_q3r4)
@@ -995,10 +944,14 @@ fun FocusSessionHeader(
 
     val animatedScore by animateIntAsState(
         targetValue = score,
-        animationSpec = if (performanceMode) snap() else tween(900, easing = FastOutSlowInEasing),
+        animationSpec = if (performanceMode) snap() else tween(700, easing = FastOutSlowInEasing),
         label = "score",
     )
-    val animatedScoreProgress = (score / 100f).coerceIn(0f, 1f)
+    val animatedScoreProgress by animateFloatAsState(
+        targetValue = (score / 100f).coerceIn(0f, 1f),
+        animationSpec = if (performanceMode) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "score_progress",
+    )
 
     val sessionProgress = if (session.totalMillis > 0) {
         (1f - session.remainingMillis.toFloat() / session.totalMillis).coerceIn(0f, 1f)
@@ -1016,222 +969,201 @@ fun FocusSessionHeader(
                 onClick = { if (!isSessionActive) onStartClick() },
                 onLongClick = onTipsLongClick,
             ),
-        shape = BouncyShape,
-        color = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
-        border = BorderStroke(
-            width = if (isSessionActive) 1.5.dp else 1.dp,
-            color = if (isSessionActive) sessionAccentColor.copy(alpha = 0.4f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
-        ),
+        shape = RoundedCornerShape(28.dp),
+        color = if (isSessionActive) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
     ) {
-        Box(modifier = Modifier.then(if (activeBrush != null) Modifier.background(activeBrush) else Modifier)) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+        Column(
+            modifier = Modifier.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
+                    modifier = Modifier.size(84.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(88.dp)
-                            .then(if (isRunning) Modifier.scale(pulseScale) else Modifier),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val ringColor = if (isSessionActive) sessionAccentColor else scoreAccentColor
-                        val ringProgress = if (isSessionActive) sessionProgress else animatedScoreProgress
+                    val ringColor = if (isSessionActive) sessionAccentColor else scoreAccentColor
+                    val ringProgress = if (isSessionActive) sessionProgress else animatedScoreProgress
 
-                        ToolzWavyCircularProgressIndicator(
-                            progress = { ringProgress },
-                            color = ringColor,
-                            trackColor = ringColor.copy(alpha = 0.12f),
-                            modifier = Modifier.fillMaxSize()
+                    CircularProgressIndicator(
+                        progress = { ringProgress },
+                        color = ringColor,
+                        trackColor = ringColor.copy(alpha = 0.14f),
+                        strokeWidth = 7.dp,
+                        strokeCap = StrokeCap.Round,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
+                    if (isSessionActive) {
+                        val remainingMin = (session.remainingMillis / 60_000L).toInt()
+                        val remainingSec = ((session.remainingMillis % 60_000L) / 1000L).toInt()
+                        Text(
+                            String.format("%d:%02d", remainingMin, remainingSec),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
-
-                        if (isSessionActive) {
-                            val remainingMin = (session.remainingMillis / 60_000L).toInt()
-                            val remainingSec = ((session.remainingMillis % 60_000L) / 1000L).toInt()
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    String.format("%d:%02d", remainingMin, remainingSec),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = sessionAccentColor,
-                                )
-                                Icon(
-                                    if (session.state == FocusSessionState.PAUSED) Icons.Rounded.Pause else Icons.Rounded.Bolt,
-                                    null,
-                                    modifier = Modifier.size(14.dp),
-                                    tint = sessionAccentColor.copy(alpha = 0.7f),
-                                )
-                            }
-                        } else {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    "$animatedScore",
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = scoreAccentColor,
-                                )
-                                Text(
-                                    "%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = scoreAccentColor.copy(alpha = 0.6f),
-                                )
-                            }
-                        }
-                    }
-
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        when (session.state) {
-                            FocusSessionState.RUNNING, FocusSessionState.PAUSED -> {
-                                ExpressiveStatePill(
-                                    text = if (session.state == FocusSessionState.PAUSED) "Paused" else "Focus session",
-                                    icon = if (session.state == FocusSessionState.PAUSED) Icons.Rounded.PauseCircle else Icons.Rounded.Timer,
-                                    color = sessionAccentColor
-                                )
-                                Text(
-                                    text = if (session.state == FocusSessionState.PAUSED) "Ready" else "Stay focused",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = "${session.totalMillis / 60_000L} min in progress",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            FocusSessionState.COMPLETED -> {
-                                ExpressiveStatePill(
-                                    text = "Done",
-                                    icon = Icons.Rounded.CheckCircle,
-                                    color = successColor
-                                )
-                                Text(
-                                    text = "Nice work",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = "Session complete.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            FocusSessionState.IDLE -> {
-                                ExpressiveStatePill(
-                                    text = "Flow state",
-                                    icon = Icons.Rounded.Bolt,
-                                    color = scoreAccentColor
-                                )
-                                Text(statusLabel, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                                Text(supportLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+                    } else {
+                        Text(
+                            "$animatedScore%",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = scoreAccentColor,
+                        )
                     }
                 }
 
-                if (isSessionActive && blockedApps.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Rounded.Block, null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.error)
-                            Text("Restricted apps (${blockedApps.size})", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(blockedApps.take(10)) { app ->
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), SquircleShape)
-                                        .padding(6.dp)
-                                ) {
-                                    AppIcon(packageName = app.packageName, modifier = Modifier.fillMaxSize())
-                                }
-                            }
-                            if (blockedApps.size > 10) {
-                                item {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), SquircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text("+${blockedApps.size - 10}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     when (session.state) {
-                        FocusSessionState.IDLE -> {
-                            ToolzExpressiveButton(
-                                onClick = onStartClick,
-                                shape = SquircleShape,
-                                colors = ButtonDefaults.buttonColors(containerColor = sessionAccentColor.copy(alpha = 0.1f), contentColor = sessionAccentColor),
-                                modifier = Modifier.weight(1f).height(48.dp),
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.st_FocusFlowScreen_a1b3_v2), fontWeight = FontWeight.SemiBold)
-                            }
-                            if (!performanceMode && !offlineModeEnabled) {
-                                ToolzTonalExpressiveIconButton(
-                                    onClick = onTipsLongClick,
-                                    shape = SquircleShape,
-                                    modifier = Modifier.size(48.dp),
-                                    colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f))
-                                ) {
-                                    Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.tertiary)
-                                }
-                            }
-                        }
                         FocusSessionState.RUNNING, FocusSessionState.PAUSED -> {
-                            ToolzExpressiveButton(
-                                onClick = onPauseResumeClick,
-                                shape = SquircleShape,
-                                colors = ButtonDefaults.buttonColors(containerColor = sessionAccentColor.copy(alpha = 0.12f), contentColor = sessionAccentColor),
-                                modifier = Modifier.weight(1f).height(48.dp),
-                            ) {
-                                Icon(if (session.state == FocusSessionState.PAUSED) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(if (session.state == FocusSessionState.PAUSED) "Resume" else "Pause", fontWeight = FontWeight.SemiBold)
-                            }
-                            ToolzTonalExpressiveIconButton(
-                                onClick = onDetailsClick,
-                                shape = SquircleShape,
-                                modifier = Modifier.size(48.dp),
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.2f), contentColor = MaterialTheme.colorScheme.secondary)
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(18.dp))
-                            }
-                            ToolzTonalExpressiveIconButton(
-                                onClick = onCancelClick,
-                                shape = SquircleShape,
-                                modifier = Modifier.size(48.dp),
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f), contentColor = MaterialTheme.colorScheme.error)
-                            ) {
-                                Icon(Icons.Rounded.Close, null, modifier = Modifier.size(18.dp))
-                            }
+                            Text(
+                                text = if (session.state == FocusSessionState.PAUSED) "Session paused" else "Focus session active",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "${session.totalMillis / 60_000L} min block",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         FocusSessionState.COMPLETED -> {
-                            ToolzExpressiveButton(
-                                onClick = onCompletedDismiss,
-                                shape = SquircleShape,
-                                colors = ButtonDefaults.buttonColors(containerColor = successColor.copy(alpha = 0.1f), contentColor = successColor),
-                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                            Text(
+                                text = "Session complete",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Nice work staying on track.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        FocusSessionState.IDLE -> {
+                            Text(
+                                text = statusLabel,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = supportLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isSessionActive && blockedApps.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Paused apps (${blockedApps.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(blockedApps.take(10)) { app ->
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .background(MaterialTheme.colorScheme.surfaceContainer, SquircleShape)
+                                    .padding(6.dp)
                             ) {
-                                Icon(Icons.Rounded.Check, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.st_FocusFlowScreen_c3d5_v2), fontWeight = FontWeight.SemiBold)
+                                AppIcon(packageName = app.packageName, modifier = Modifier.fillMaxSize())
                             }
+                        }
+                        if (blockedApps.size > 10) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .background(MaterialTheme.colorScheme.surfaceContainer, SquircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("+${blockedApps.size - 10}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (session.state) {
+                    FocusSessionState.IDLE -> {
+                        Button(
+                            onClick = onStartClick,
+                            shape = CapsuleShape,
+                            modifier = Modifier.weight(1f).height(50.dp),
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.st_FocusFlowScreen_a1b3_v2), fontWeight = FontWeight.SemiBold)
+                        }
+                        if (!performanceMode && !offlineModeEnabled) {
+                            FilledTonalIconButton(
+                                onClick = onTipsLongClick,
+                                shape = CircleShape,
+                                modifier = Modifier.size(50.dp),
+                            ) {
+                                Icon(Icons.Rounded.Lightbulb, contentDescription = "Focus tips", modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                    FocusSessionState.RUNNING, FocusSessionState.PAUSED -> {
+                        Button(
+                            onClick = onPauseResumeClick,
+                            shape = CapsuleShape,
+                            modifier = Modifier.weight(1f).height(50.dp),
+                        ) {
+                            Icon(
+                                if (session.state == FocusSessionState.PAUSED) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (session.state == FocusSessionState.PAUSED) "Resume" else "Pause", fontWeight = FontWeight.SemiBold)
+                        }
+                        FilledTonalIconButton(
+                            onClick = onDetailsClick,
+                            shape = CircleShape,
+                            modifier = Modifier.size(50.dp),
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open timer", modifier = Modifier.size(20.dp))
+                        }
+                        FilledTonalIconButton(
+                            onClick = onCancelClick,
+                            shape = CircleShape,
+                            modifier = Modifier.size(50.dp),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            ),
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Stop session", modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    FocusSessionState.COMPLETED -> {
+                        Button(
+                            onClick = onCompletedDismiss,
+                            shape = CapsuleShape,
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                        ) {
+                            Icon(Icons.Rounded.Check, null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.st_FocusFlowScreen_c3d5_v2), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -1344,46 +1276,46 @@ private fun UncategorizedAppsSection(
         }
         ExpressiveCarousel(
             items = apps,
-            preferredItemWidth = 168.dp,
+            preferredItemWidth = 188.dp,
             contentPadding = PaddingValues(horizontal = 4.dp),
         ) { app ->
             Surface(
-                shape = SquircleShape,
+                shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)),
-                modifier = Modifier.width(168.dp),
+                modifier = Modifier.width(188.dp),
             ) {
-                Column(Modifier.padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.size(28.dp)) {
-                            AppIcon(packageName = app.packageName, modifier = Modifier.fillMaxSize())
-                        }
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AppIcon(packageName = app.packageName, modifier = Modifier.size(28.dp))
                         Text(
                             app.appName,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ToolzTonalExpressiveIconButton(
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
                             onClick = { onClassify(app.packageName, true) },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), contentColor = MaterialTheme.colorScheme.primary)
+                            modifier = Modifier.weight(1f).height(40.dp),
+                            shape = CapsuleShape,
+                            contentPadding = PaddingValues(horizontal = 8.dp),
                         ) {
-                            Icon(Icons.Rounded.AddModerator, null, modifier = Modifier.size(14.dp))
+                            Text("Focus", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                         }
-                        ToolzTonalExpressiveIconButton(
+                        FilledTonalButton(
                             onClick = { onClassify(app.packageName, false) },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.1f), contentColor = MaterialTheme.colorScheme.error)
+                            modifier = Modifier.weight(1f).height(40.dp),
+                            shape = CapsuleShape,
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            ),
                         ) {
-                            Icon(Icons.Rounded.Block, null, modifier = Modifier.size(14.dp))
+                            Text("Distract", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                         }
                     }
                 }
@@ -1426,136 +1358,79 @@ fun EnhancedUsageItem(
         suggestLimitMinutes(info.usageTimeMillis)
     }
 
-    ExpressiveCard(
-        onClick = onClick,
-        onLongClick = onLongClick,
-        modifier = modifier.fillMaxWidth().expressivePressScale(interactionSource),
-        shape = SquircleShape,
-        containerColor = if (info.isBlocked) {
-            MaterialTheme.colorScheme.error.copy(alpha = 0.05f)
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
+        shape = RoundedCornerShape(20.dp),
+        color = if (info.isBlocked) {
+            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.38f)
         } else {
-            MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)
+            MaterialTheme.colorScheme.surfaceContainerLow
         },
-        border = BorderStroke(
-            width = if (info.isBlocked) 1.5.dp else 1.dp,
-            color = if (info.isBlocked) {
-                MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
-            } else {
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
-            },
-        ),
-        elevation = 0.dp
     ) {
         Column {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Surface(
-                    shape = SquircleShape,
-                    color = if (info.isBlocked) MaterialTheme.colorScheme.error.copy(0.1f) else MaterialTheme.colorScheme.surfaceContainer,
+                Box(
                     modifier = Modifier.size(44.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        AppIcon(packageName = info.packageName, modifier = Modifier.padding(8.dp))
-                        if (info.isBlocked) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(MaterialTheme.colorScheme.error.copy(0.2f))
-                            )
-                            Icon(Icons.Rounded.Lock, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                }
-
-                Column(Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            info.appName,
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (isAiClassified) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.tertiary.copy(0.12f),
-                                shape = CircleShape,
-                                modifier = Modifier.padding(start = 2.dp)
-                            ) {
-                                Text("AI", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(1.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (info.limitMillis != null) {
-                            Icon(Icons.Rounded.Timer, null, modifier = Modifier.size(10.dp), tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(3.dp))
-                            Text(
-                                "Limit ${info.limitMillis / 60_000}m",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 10.sp
-                            )
-                        } else {
-                            Text(
-                                info.packageName.lowercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontSize = 10.sp
-                            )
-                        }
-                    }
+                    AppIcon(packageName = info.packageName, modifier = Modifier.size(40.dp))
                 }
 
                 val context = LocalContext.current
                 val isToolzApp = info.packageName == context.packageName
-
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        timeStr,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (info.isBlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    val catColor = when {
-                        isToolzApp -> MaterialTheme.colorScheme.tertiary
-                        info.category == AppCategory.TOOLZ -> MaterialTheme.colorScheme.primary
-                        info.category == AppCategory.DISTRACTION -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    }
-                    Surface(
-                        color = catColor.copy(alpha = 0.1f),
-                        shape = CapsuleShape,
-                        border = BorderStroke(1.dp, catColor.copy(alpha = 0.2f))
-                    ) {
-                        Text(
-                            text = when {
-                                isToolzApp -> "System"
-                                info.category == AppCategory.TOOLZ -> "Focus"
-                                info.category == AppCategory.DISTRACTION -> "Distract"
-                                else -> "Other"
-                            },
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = catColor
-                        )
-                    }
+                val subtitleText = when {
+                    info.isSnoozed -> stringResource(R.string.focus_snoozed_label)
+                    info.isBlocked -> stringResource(R.string.focus_blocked_label)
+                    info.limitMillis != null && !info.isLimitEnabled -> stringResource(R.string.focus_paused_label)
+                    info.limitMillis != null -> "Limit ${formatFocusDuration(info.limitMillis)}"
+                    isToolzApp -> "System"
+                    info.category == AppCategory.TOOLZ -> "Focus"
+                    info.category == AppCategory.DISTRACTION -> "Distraction"
+                    else -> "Other"
                 }
+                val subtitleColor = when {
+                    info.isBlocked -> MaterialTheme.colorScheme.error
+                    info.isSnoozed -> MaterialTheme.colorScheme.tertiary
+                    info.category == AppCategory.TOOLZ -> MaterialTheme.colorScheme.primary
+                    info.category == AppCategory.DISTRACTION -> MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        info.appName,
+                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitleText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = subtitleColor,
+                        maxLines = 1,
+                    )
+                }
+
+                Text(
+                    timeStr,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (info.isBlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                )
             }
 
             if (info.limitMillis != null && limitProgress != null) {
@@ -1642,49 +1517,27 @@ fun DailyBreakdownCard(
     val distractionFraction = if (totalTime > 0) distractionTime.toFloat() / totalTime else 0f
     val otherFraction = if (totalTime > 0) otherTime.toFloat() / totalTime else 0f
 
-    ExpressiveCard(
-        onClick = {},
-        enabled = false,
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = BouncyShape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.5f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f)),
-        elevation = 0.dp
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.PieChart, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    Text(
-                        "Daily distribution",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                    shape = CapsuleShape,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
-                ) {
-                    Text(
-                        "$score% Productive",
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
+            Text(
+                "Daily balance",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(24.dp)
+                    .height(14.dp)
                     .clip(CapsuleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(0.3f))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             ) {
                 if (toolzFraction > 0f) {
                     Box(Modifier.fillMaxHeight().weight(toolzFraction).background(MaterialTheme.colorScheme.primary))
@@ -1693,15 +1546,18 @@ fun DailyBreakdownCard(
                     Box(Modifier.fillMaxHeight().weight(distractionFraction).background(MaterialTheme.colorScheme.error))
                 }
                 if (otherFraction > 0f) {
-                    Box(Modifier.fillMaxHeight().weight(otherFraction).background(MaterialTheme.colorScheme.outlineVariant.copy(0.3f)))
+                    Box(Modifier.fillMaxHeight().weight(otherFraction).background(MaterialTheme.colorScheme.outlineVariant))
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                LegendItem("Focus", MaterialTheme.colorScheme.primary)
-                LegendItem("Distract", MaterialTheme.colorScheme.error)
-                LegendItem("Other", MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                LegendItem("Focus ${formatFocusDuration(toolzTime)}", MaterialTheme.colorScheme.primary)
+                LegendItem("Distract ${formatFocusDuration(distractionTime)}", MaterialTheme.colorScheme.error)
+                LegendItem("Other ${formatFocusDuration(otherTime)}", MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }
@@ -1734,15 +1590,14 @@ private fun ActiveLimitsSection(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(SquircleShape)
+                    .clip(RoundedCornerShape(20.dp))
                     .clickable { onAppClick(app) },
-                shape = SquircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(
-                    1.dp,
-                    if (isOver && !app.isSnoozed) MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
-                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
-                ),
+                shape = RoundedCornerShape(20.dp),
+                color = if (isOver && !app.isSnoozed) {
+                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                     Row(
@@ -1975,14 +1830,10 @@ fun WeeklySummaryCard(
     val weekDistrMs = weeklyLocalStats.sumOf { it.distractionMillis }
     val weekOtherMs = (totalTime - weekFocusMs - weekDistrMs).coerceAtLeast(0L)
 
-    ExpressiveCard(
-        onClick = {},
-        enabled = false,
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = BouncyShape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)),
-        elevation = 0.dp,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.padding(20.dp)) {
             Row(
