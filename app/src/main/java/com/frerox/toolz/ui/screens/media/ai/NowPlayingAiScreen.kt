@@ -124,6 +124,7 @@ fun NowPlayingAiBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
         containerColor = Color.Transparent,
+        contentWindowInsets = { WindowInsets(0) },
         dragHandle = null,
         // The glass sheet already carries depth; a lighter scrim keeps the
         // now-playing artwork present instead of turning the backdrop into mud.
@@ -172,8 +173,7 @@ fun NowPlayingAiContent(
         artworkUri = uiState.currentSong?.coverUrl,
         performanceMode = performanceMode,
         modifier = Modifier
-            .fillMaxHeight(0.9f)
-            .fillMaxWidth()
+            .fillMaxSize()
             .clip(sheetShape)
             .then(
                 if (liquidGlassEnabled && glassBackdrop != null) {
