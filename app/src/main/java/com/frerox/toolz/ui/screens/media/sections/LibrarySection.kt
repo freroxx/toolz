@@ -215,12 +215,12 @@ fun FolderCard(
     
     ExpressiveCard(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().height(148.dp).bouncyClick(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        modifier = modifier.fillMaxWidth().height(144.dp),
+        shape = RoundedCornerShape(20.dp),
         containerColor = if (isCurrentFolder)
             MaterialTheme.colorScheme.surfaceContainerHigh
         else
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
+            MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = borderAlpha)),
         elevation = 0.dp
     ) {
@@ -325,42 +325,41 @@ fun LibrarySection(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp).fadingEdges(top = 12.dp, bottom = 24.dp),
-        contentPadding = PaddingValues(bottom = 130.dp, top = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(26.dp)
+        contentPadding = PaddingValues(bottom = 136.dp, top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(28.dp)
     ) {
-        // A balanced three-up summary keeps saved music and listening history
-        // visible without taking focus away from the content rails below.
+        // Calm tonal 3-up summary keeps saved music and listening totals scannable.
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 QuickAccessCard(
-                    modifier = Modifier.weight(1f).height(112.dp),
+                    modifier = Modifier.weight(1f).height(106.dp),
                     icon = Icons.Rounded.Favorite,
                     label = stringResource(R.string.st_MusicPlayerScreen_f33),
                     count = state.favoriteTracks.size,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     onClick = { showFavoritesDetail = true }
                 )
                 QuickAccessCard(
-                    modifier = Modifier.weight(1f).height(112.dp),
+                    modifier = Modifier.weight(1f).height(106.dp),
                     icon = Icons.Rounded.History,
                     label = stringResource(R.string.st_MusicPlayerScreen_r34),
                     count = state.recentlyPlayed.size,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     onClick = { showRecentDetail = true }
                 )
                 QuickAccessCard(
-                    modifier = Modifier.weight(1f).height(112.dp),
+                    modifier = Modifier.weight(1f).height(106.dp),
                     icon = Icons.Rounded.TrendingUp,
                     label = stringResource(R.string.st_MusicPlayerScreen_tp35),
                     count = state.mostPlayed.size,
                     value = formatListeningTime(totalListenMs),
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     onClick = { showMostPlayedDetail = true }
                 )
             }
@@ -418,8 +417,12 @@ fun LibrarySection(
             if (state.playlists.isEmpty()) {
                 PlaylistEmptyCard(onCreatePlaylist = onCreatePlaylist)
             } else {
+                val playlistsListState = rememberLazyListState()
                 LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    state = playlistsListState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalFadingEdges(playlistsListState, left = 12.dp, right = 18.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(horizontal = 1.dp, vertical = 2.dp)
                 ) {
@@ -468,8 +471,12 @@ fun LibrarySection(
             if (state.folders.isEmpty()) {
                 FolderEmptyCard(onAddFolder = onAddFolder)
             } else {
+                val foldersListState = rememberLazyListState()
                 LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    state = foldersListState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalFadingEdges(foldersListState, left = 12.dp, right = 18.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(horizontal = 1.dp, vertical = 2.dp)
                 ) {
@@ -636,32 +643,25 @@ private fun LibrarySectionHeader(
             )
         }
         if (actionLabel != null && onAction != null) {
-            Surface(
+            TextButton(
                 onClick = onAction,
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (actionIcon != null) {
-                        Icon(
-                            actionIcon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Text(
-                        actionLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
+                if (actionIcon != null) {
+                    Icon(
+                        actionIcon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
                     )
+                    Spacer(Modifier.width(4.dp))
                 }
+                Text(
+                    actionLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }
@@ -759,14 +759,14 @@ fun QuickAccessCard(
     // the label never sits on the curve or clips its descenders.
     ExpressiveCard(
         onClick = onClick,
-        modifier = modifier.bouncyClick(onClick = onClick),
-        shape = RoundedCornerShape(22.dp),
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
         containerColor = containerColor,
         contentColor = contentColor,
         elevation = 0.dp
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
+            modifier = Modifier.fillMaxSize().padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -774,10 +774,23 @@ fun QuickAccessCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                Icon(icon, contentDescription = null, tint = contentColor.copy(alpha = 0.9f), modifier = Modifier.size(22.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                ) {
+                    Box(modifier = Modifier.padding(6.dp), contentAlignment = Alignment.Center) {
+                        Icon(
+                            icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
                 Text(
                     text = value ?: "$count",
-                    style = if (value != null) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleLarge,
+                    style = (if (value != null) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium)
+                        .copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -914,19 +927,13 @@ fun PlaylistCard(
                         overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                    ) {
-                        Text(
-                            text = if (playlist.trackUris.size == 1) "1 track" else "${playlist.trackUris.size} tracks",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = if (playlist.trackUris.size == 1) "1 track" else "${playlist.trackUris.size} tracks",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
                 
                 Surface(
