@@ -27,6 +27,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -119,6 +120,14 @@ fun FocusFlowScreen(
     // computing IPC + JSON per composition.
     val weeklyLocalStats by viewModel.weeklyBars.collectAsState()
     val weeklyBarsLoading by viewModel.weeklyBarsLoading.collectAsState()
+    val weekSummary by viewModel.weekSummary.collectAsState()
+    val focusStreakDays by viewModel.focusStreakDays.collectAsState()
+    val selectedWeeklyDayIndex by viewModel.selectedWeeklyDayIndex.collectAsState()
+    val filteredUsageStats by viewModel.filteredUsageStats.collectAsState()
+    val categoryFilter by viewModel.categoryFilter.collectAsState()
+    val sortOrder by viewModel.sortOrder.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
+    var showSearchBar by remember { mutableStateOf(false) }
 
     val overlayRequiredMsg = stringResource(R.string.focus_flow_err_overlay_required)
     val a11yRequiredMsg = stringResource(R.string.focus_flow_err_a11y_required)
@@ -441,7 +450,16 @@ fun FocusFlowScreen(
                             WeeklySummaryCard(
                                 stats = usageStats,
                                 weeklyLocalStats = weeklyLocalStats,
-                                onClick = { showWeeklySheet = true }
+                                summary = weekSummary,
+                                streakDays = focusStreakDays,
+                                selectedDayIndex = selectedWeeklyDayIndex,
+                                onSelectDay = { viewModel.selectWeeklyDay(it) },
+                                onOpenAppSettings = { pkg ->
+                                    usageStats.find { it.packageName == pkg }?.let {
+                                        selectedAppForSettings = it
+                                    }
+                                },
+                                onClick = { showWeeklySheet = true },
                             )
                         } else {
                             DailyBreakdownCard(
@@ -449,6 +467,44 @@ fun FocusFlowScreen(
                                 score = productivityScore
                             )
                         }
+                    }
+                }
+
+                val limitedApps = usageStats.filter { it.limitMillis != null && it.limitMillis > 0L }
+                if (limitedApps.isNotEmpty()) {
+                    item(key = "active_limits_section") {
+                        ActiveLimitsSection(
+                            apps = limitedApps,
+                            onToggleEnabled = { pkg, enabled ->
+                                haptic.tick()
+                                viewModel.toggleAppLimitEnabled(pkg, enabled)
+                            },
+                            onAppClick = { selectedAppForSettings = it },
+                        )
+                    }
+                }
+
+                if (usageStats.isNotEmpty()) {
+                    item(key = "filter_sort_bar") {
+                        UsageFilterAndSortBar(
+                            categoryFilter = categoryFilter,
+                            sortOrder = sortOrder,
+                            searchQuery = searchQuery,
+                            showSearchBar = showSearchBar,
+                            onToggleSearch = {
+                                showSearchBar = !showSearchBar
+                                if (!showSearchBar) viewModel.setSearchQuery("")
+                            },
+                            onSearchChange = { viewModel.setSearchQuery(it) },
+                            onFilterSelect = {
+                                haptic.tick()
+                                viewModel.setCategoryFilter(it)
+                            },
+                            onSortSelect = {
+                                haptic.tick()
+                                viewModel.setSortOrder(it)
+                            },
+                        )
                     }
                 }
 
@@ -508,7 +564,47 @@ fun FocusFlowScreen(
                     }
                 }
 
-                items(usageStats, key = { it.packageName }) { info ->
+                if (usageStats.isNotEmpty() && filteredUsageStats.isEmpty()) {
+                    item(key = "filter_empty_state") {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = SquircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    stringResource(R.string.focus_no_filter_matches),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    stringResource(R.string.focus_no_filter_matches_body),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(14.dp))
+                                ToolzExpressiveTextButton(
+                                    onClick = {
+                                        viewModel.setCategoryFilter(FocusCategoryFilter.ALL)
+                                        viewModel.setSearchQuery("")
+                                        showSearchBar = false
+                                    }
+                                ) {
+                                    Text(stringResource(R.string.focus_clear_filter))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                items(filteredUsageStats, key = { it.packageName }) { info ->
                     EnhancedUsageItem(
                         info            = info,
                         isAiClassified  = info.packageName in aiClassifiedPkgs,
@@ -530,6 +626,13 @@ fun FocusFlowScreen(
                     if (minutes > 0) viewModel.setAppLimit(app.packageName, minutes)
                     else viewModel.removeAppLimit(app.packageName)
                 },
+                onToggleLimitEnabled = { enabled ->
+                    viewModel.toggleAppLimitEnabled(app.packageName, enabled)
+                },
+                onSnooze5m      = {
+                    viewModel.snoozeApp(app.packageName, 5)
+                    selectedAppForSettings = null
+                },
                 onUpdateCategory = { isProductive ->
                     viewModel.updateAppCategory(app.packageName, isProductive)
                 },
@@ -543,7 +646,13 @@ fun FocusFlowScreen(
         if (showWeeklySheet) {
             WeeklyDetailedSheet(
                 viewModel = viewModel,
-                usageStats = usageStats,
+                initialDayIndex = selectedWeeklyDayIndex,
+                onOpenAppSettings = { pkg ->
+                    usageStats.find { it.packageName == pkg }?.let {
+                        showWeeklySheet = false
+                        selectedAppForSettings = it
+                    }
+                },
                 onDismiss = { showWeeklySheet = false }
             )
         }
@@ -1599,131 +1708,584 @@ fun DailyBreakdownCard(
 }
 
 // ─────────────────────────────────────────────────────────────
-//  Weekly summary card
+//  Active limits section
+// ─────────────────────────────────────────────────────────────
+
+@Composable
+private fun ActiveLimitsSection(
+    apps: List<AppUsageInfo>,
+    onToggleEnabled: (String, Boolean) -> Unit,
+    onAppClick: (AppUsageInfo) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = stringResource(R.string.focus_limits_section_title),
+            modifier = Modifier.padding(horizontal = 4.dp),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        apps.forEach { app ->
+            val limitMs = app.limitMillis ?: 0L
+            val usedMs = app.todayUsageTimeMillis
+            val progress = if (limitMs > 0L) (usedMs.toFloat() / limitMs.toFloat()).coerceIn(0f, 1f) else 0f
+            val isOver = app.isLimitEnabled && limitMs > 0L && usedMs >= limitMs
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(SquircleShape)
+                    .clickable { onAppClick(app) },
+                shape = SquircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(
+                    1.dp,
+                    if (isOver && !app.isSnoozed) MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
+                ),
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(40.dp),
+                            shape = SmallExpressiveShape,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                        ) {
+                            AppIcon(packageName = app.packageName, modifier = Modifier.padding(6.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = app.appName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                val statusLabel = when {
+                                    app.isSnoozed -> stringResource(R.string.focus_snoozed_label)
+                                    !app.isLimitEnabled -> stringResource(R.string.focus_paused_label)
+                                    isOver -> stringResource(R.string.focus_blocked_label)
+                                    else -> null
+                                }
+                                if (statusLabel != null) {
+                                    val statusColor = when {
+                                        app.isSnoozed -> MaterialTheme.colorScheme.tertiary
+                                        !app.isLimitEnabled -> MaterialTheme.colorScheme.outline
+                                        else -> MaterialTheme.colorScheme.error
+                                    }
+                                    Surface(
+                                        shape = CapsuleShape,
+                                        color = statusColor.copy(alpha = 0.12f),
+                                    ) {
+                                        Text(
+                                            text = statusLabel,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = statusColor,
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "${formatFocusDuration(usedMs)} / ${formatFocusDuration(limitMs)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isOver && !app.isSnoozed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = app.isLimitEnabled,
+                            onCheckedChange = { onToggleEnabled(app.packageName, it) },
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CapsuleShape),
+                        color = when {
+                            !app.isLimitEnabled -> MaterialTheme.colorScheme.outline
+                            app.isSnoozed -> MaterialTheme.colorScheme.tertiary
+                            isOver -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.primary
+                        },
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Filter & sort bar
+// ─────────────────────────────────────────────────────────────
+
+@Composable
+private fun UsageFilterAndSortBar(
+    categoryFilter: FocusCategoryFilter,
+    sortOrder: FocusSortOrder,
+    searchQuery: String,
+    showSearchBar: Boolean,
+    onToggleSearch: () -> Unit,
+    onSearchChange: (String) -> Unit,
+    onFilterSelect: (FocusCategoryFilter) -> Unit,
+    onSortSelect: (FocusSortOrder) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LazyRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val filters = listOf(
+                    FocusCategoryFilter.ALL to R.string.focus_filter_all,
+                    FocusCategoryFilter.FOCUS to R.string.focus_filter_focus,
+                    FocusCategoryFilter.DISTRACTION to R.string.focus_filter_distraction,
+                    FocusCategoryFilter.LIMITED to R.string.focus_filter_limited,
+                )
+                items(filters) { (filter, labelRes) ->
+                    ExpressiveFilterChip(
+                        selected = categoryFilter == filter,
+                        onClick = { onFilterSelect(filter) },
+                        label = { Text(stringResource(labelRes)) },
+                        shape = CapsuleShape,
+                    )
+                }
+            }
+            ToolzTonalExpressiveIconButton(
+                onClick = onToggleSearch,
+                shape = SquircleShape,
+            ) {
+                Icon(
+                    imageVector = if (showSearchBar) Icons.Rounded.Close else Icons.Rounded.Search,
+                    contentDescription = stringResource(R.string.focus_search_hint),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            var sortExpanded by remember { mutableStateOf(false) }
+            Box {
+                ToolzTonalExpressiveIconButton(
+                    onClick = { sortExpanded = true },
+                    shape = SquircleShape,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Sort,
+                        contentDescription = "Sort apps",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = sortExpanded,
+                    onDismissRequest = { sortExpanded = false },
+                ) {
+                    listOf(
+                        FocusSortOrder.USAGE_DESC to R.string.focus_sort_usage,
+                        FocusSortOrder.NAME_ASC to R.string.focus_sort_name,
+                        FocusSortOrder.LIMIT_FIRST to R.string.focus_sort_limit,
+                    ).forEach { (order, labelRes) ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(labelRes),
+                                    fontWeight = if (sortOrder == order) FontWeight.Bold else FontWeight.Normal,
+                                )
+                            },
+                            leadingIcon = if (sortOrder == order) {
+                                { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            } else null,
+                            onClick = {
+                                onSortSelect(order)
+                                sortExpanded = false
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = showSearchBar) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchChange,
+                placeholder = { Text(stringResource(R.string.focus_search_hint)) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { onSearchChange("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                } else null,
+                singleLine = true,
+                shape = SquircleShape,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+private fun formatFocusDuration(ms: Long): String {
+    val totalMin = (ms / 60_000L).coerceAtLeast(0L)
+    val h = totalMin / 60L
+    val m = totalMin % 60L
+    return when {
+        h > 0L && m > 0L -> "${h}h ${m}m"
+        h > 0L -> "${h}h"
+        else -> "${m}m"
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Weekly summary card (interactive stacked 7-day breakdown)
 // ─────────────────────────────────────────────────────────────
 
 @Composable
 fun WeeklySummaryCard(
     stats: List<AppUsageInfo>,
     weeklyLocalStats: List<FocusFlowViewModel.DailyLocalStat>,
+    summary: com.frerox.toolz.data.focus.WeekSummaryMetrics,
+    streakDays: Int,
+    selectedDayIndex: Int,
+    onSelectDay: (Int) -> Unit,
+    onOpenAppSettings: (String) -> Unit,
     onClick: () -> Unit,
 ) {
-    // Headline == chart bars (trailing-7-day). Falls back to the weekly aggregate
-    // only while bars are still loading (empty) so the card never shows 0m wrongly.
     val barsTotal = weeklyLocalStats.sumOf { it.totalMillis }
     val totalTime = barsTotal.takeIf { it > 0L } ?: stats.sumOf { it.usageTimeMillis }
-    val hours     = totalTime / 3_600_000
-    val minutes   = (totalTime % 3_600_000) / 60_000
+    val clampedIndex = selectedDayIndex.coerceIn(0, (weeklyLocalStats.size - 1).coerceAtLeast(0))
+    val selectedDay = weeklyLocalStats.getOrNull(clampedIndex)
 
-    val toolzTime      = stats.filter { it.category == AppCategory.TOOLZ }.sumOf { it.usageTimeMillis }
-    val distractionTime = stats.filter { it.category == AppCategory.DISTRACTION }.sumOf { it.usageTimeMillis }
-    val otherTime      = (totalTime - toolzTime - distractionTime).coerceAtLeast(0)
+    val weekFocusMs = weeklyLocalStats.sumOf { it.focusMillis }
+    val weekDistrMs = weeklyLocalStats.sumOf { it.distractionMillis }
+    val weekOtherMs = (totalTime - weekFocusMs - weekDistrMs).coerceAtLeast(0L)
 
     ExpressiveCard(
-        onClick = onClick,
+        onClick = {},
+        enabled = false,
         modifier = Modifier.fillMaxWidth(),
-        shape    = BouncyShape,
-        containerColor    = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.08f),
-        border   = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f)),
-        elevation = 0.dp
+        shape = BouncyShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)),
+        elevation = 0.dp,
     ) {
         Column(Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Icon(Icons.Rounded.Timeline, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
                     Text(
-                        "Attention trend",
-                        style         = MaterialTheme.typography.labelLarge,
-                        fontWeight    = FontWeight.SemiBold,
-                        color         = MaterialTheme.colorScheme.secondary,
+                        "7-day attention trend",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.secondary,
                     )
                 }
-                Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f))
+                summary.deltaPercent?.let { delta ->
+                    val isDown = delta <= 0
+                    val absDelta = kotlin.math.abs(delta)
+                    val deltaColor = if (isDown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    Surface(
+                        color = deltaColor.copy(alpha = 0.12f),
+                        shape = CapsuleShape,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.focus_weekly_vs_last_week,
+                                absDelta,
+                                if (isDown) "less" else "more",
+                            ),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = deltaColor,
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(8.dp))
+
+            Spacer(Modifier.height(10.dp))
             Text(
-                if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m",
-                style      = MaterialTheme.typography.headlineMedium,
+                text = formatFocusDuration(totalTime),
+                style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
             )
+
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                WeeklyStatPill(
+                    label = stringResource(R.string.focus_weekly_daily_avg),
+                    value = formatFocusDuration(summary.dailyAvgMs),
+                    modifier = Modifier.weight(1f),
+                )
+                val peakLabel = weeklyLocalStats.getOrNull(summary.peakDayIndex)?.dayLabel ?: "-"
+                WeeklyStatPill(
+                    label = stringResource(R.string.focus_weekly_peak_day),
+                    value = peakLabel,
+                    modifier = Modifier.weight(1f),
+                )
+                if (streakDays > 0) {
+                    WeeklyStatPill(
+                        label = stringResource(R.string.focus_weekly_streak),
+                        value = "${streakDays}d",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
 
             if (weeklyLocalStats.isNotEmpty()) {
                 Spacer(Modifier.height(20.dp))
                 val maxDayMillis = weeklyLocalStats.maxOf { it.totalMillis }.coerceAtLeast(1L)
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(112.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    weeklyLocalStats.forEach { day ->
-                        val isToday = day == weeklyLocalStats.last()
-                        val targetFraction = (day.totalMillis.toFloat() / maxDayMillis).coerceIn(0.04f, 1f)
-
+                    weeklyLocalStats.forEachIndexed { idx, day ->
+                        val isSelected = idx == clampedIndex
+                        val targetFraction = (day.totalMillis.toFloat() / maxDayMillis).coerceIn(0.06f, 1f)
                         val animatedFraction by animateFloatAsState(
                             targetValue = targetFraction,
-                            animationSpec = spring(stiffness = Spring.StiffnessLow),
-                            label = "bar"
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                            label = "weekly_bar_$idx",
                         )
-                        Box(
+                        val dTotal = day.totalMillis.coerceAtLeast(1L)
+                        val fWeight = (day.focusMillis.toFloat() / dTotal).coerceAtLeast(0f)
+                        val xWeight = (day.distractionMillis.toFloat() / dTotal).coerceAtLeast(0f)
+                        val oWeight = (1f - fWeight - xWeight).coerceAtLeast(0f)
+
+                        Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxHeight(animatedFraction)
+                                .fillMaxHeight()
                                 .clip(SmallExpressiveShape)
-                                .background(
-                                    if (isToday) MaterialTheme.colorScheme.secondary
-                                    else MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f)
-                                ),
-                        )
+                                .clickable { onSelectDay(idx) }
+                                .padding(horizontal = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .fillMaxHeight(animatedFraction)
+                                    .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
+                                    .alpha(if (isSelected) 1f else 0.62f),
+                                verticalArrangement = Arrangement.Bottom,
+                            ) {
+                                if (oWeight > 0f) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .weight(oWeight)
+                                            .background(MaterialTheme.colorScheme.outlineVariant)
+                                    )
+                                }
+                                if (xWeight > 0f) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .weight(xWeight)
+                                            .background(MaterialTheme.colorScheme.error)
+                                    )
+                                }
+                                if (fWeight > 0f) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .weight(fWeight)
+                                            .background(MaterialTheme.colorScheme.primary)
+                                    )
+                                }
+                                if (fWeight == 0f && xWeight == 0f && oWeight == 0f) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f))
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-                Spacer(Modifier.height(6.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    weeklyLocalStats.forEach { day ->
-                        val isToday = day == weeklyLocalStats.last()
-                        Text(
-                            day.date.take(2),
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 9.sp,
-                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isToday) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                        )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    weeklyLocalStats.forEachIndexed { idx, day ->
+                        val isSelected = idx == clampedIndex
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(CapsuleShape)
+                                .clickable { onSelectDay(idx) },
+                            shape = CapsuleShape,
+                            color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                        ) {
+                            Text(
+                                text = day.dayLabel.ifBlank { day.date.take(3) },
+                                modifier = Modifier.padding(vertical = 4.dp),
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
-
-            if (totalTime > 0) {
-                val toolzFraction      = (toolzTime.toFloat() / totalTime).coerceIn(0f, 1f)
-                val distractionFraction = (distractionTime.toFloat() / totalTime).coerceIn(0f, 1f)
-                val otherFraction       = (otherTime.toFloat() / totalTime).coerceIn(0f, 1f)
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(16.dp)
-                        .clip(CapsuleShape)
+            if (selectedDay != null) {
+                Spacer(Modifier.height(16.dp))
+                Surface(
+                    shape = SquircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    if (toolzFraction > 0f) {
-                        Box(Modifier.fillMaxHeight().weight(toolzFraction).background(MaterialTheme.colorScheme.primary))
-                    }
-                    if (distractionFraction > 0f) {
-                        Box(Modifier.fillMaxHeight().weight(distractionFraction).background(MaterialTheme.colorScheme.error))
-                    }
-                    if (otherFraction > 0f) {
-                        Box(Modifier.fillMaxHeight().weight(otherFraction).background(MaterialTheme.colorScheme.outlineVariant.copy(0.3f)))
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = selectedDay.date,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = formatFocusDuration(selectedDay.totalMillis),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                        }
+                        if (selectedDay.topAppsDetailed.isNotEmpty()) {
+                            selectedDay.topAppsDetailed.take(3).forEach { (pkg, name, durationMs) ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(SmallExpressiveShape)
+                                        .clickable(enabled = pkg.isNotBlank()) { onOpenAppSettings(pkg) }
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    if (pkg.isNotBlank()) {
+                                        AppIcon(packageName = pkg, modifier = Modifier.size(22.dp))
+                                    }
+                                    Text(
+                                        text = name,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = formatFocusDuration(durationMs),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "No app breakdown recorded for this day.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
 
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                LegendItem("Focus", MaterialTheme.colorScheme.primary)
-                LegendItem("Distract", MaterialTheme.colorScheme.error)
-                LegendItem("Other", MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                LegendItem("Focus ${formatFocusDuration(weekFocusMs)}", MaterialTheme.colorScheme.primary)
+                LegendItem("Distract ${formatFocusDuration(weekDistrMs)}", MaterialTheme.colorScheme.error)
+                LegendItem("Other ${formatFocusDuration(weekOtherMs)}", MaterialTheme.colorScheme.outlineVariant)
             }
+
+            Spacer(Modifier.height(16.dp))
+            FilledTonalButton(
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+                shape = SquircleShape,
+            ) {
+                Text(
+                    stringResource(R.string.focus_weekly_view_full),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeeklyStatPill(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = SmallExpressiveShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -1776,6 +2338,8 @@ fun FocusAppSettingsSheet(
     app: AppUsageInfo,
     onDismiss: () -> Unit,
     onSaveLimit: (Long) -> Unit,
+    onToggleLimitEnabled: (Boolean) -> Unit,
+    onSnooze5m: () -> Unit,
     onUpdateCategory: (Boolean) -> Unit,
     onResetApp: () -> Unit,
 ) {
@@ -1851,8 +2415,45 @@ fun FocusAppSettingsSheet(
             val isToolzApp = app.packageName == context.packageName
 
             if (!isToolzApp) {
+                if (app.limitMillis != null && app.limitMillis > 0L) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = SquircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.focus_enable_limit),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Switch(
+                                checked = app.isLimitEnabled,
+                                onCheckedChange = onToggleLimitEnabled,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+                if (app.isBlocked) {
+                    OutlinedButton(
+                        onClick = onSnooze5m,
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        shape = SquircleShape,
+                    ) {
+                        Icon(Icons.Rounded.Snooze, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.focus_allow_5m_now), fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
                 Text(stringResource(R.string.st_FocusFlowScreen_k7l8), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
+                val suggestedMins = suggestLimitMinutes(app.todayUsageTimeMillis).toInt()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(15, 30, 60, 120).forEach { mins ->
                         val isSelected  = (selectedHours * 60 + selectedMins) == mins
@@ -2084,75 +2685,171 @@ private fun checkAccessibilityEnabled(context: android.content.Context): Boolean
 @Composable
 fun WeeklyDetailedSheet(
     viewModel: FocusFlowViewModel,
-    usageStats: List<AppUsageInfo>, // Pass usageStats to trigger updates
+    initialDayIndex: Int,
+    onOpenAppSettings: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // Shared warmed bars: no duplicate IPC/parse per sheet open.
     val stats by viewModel.weeklyBars.collectAsState()
+    var selectedIdx by remember(stats.size, initialDayIndex) {
+        mutableStateOf(initialDayIndex.coerceIn(0, (stats.size - 1).coerceAtLeast(0)))
+    }
+    var sheetFilter by remember { mutableStateOf(FocusCategoryFilter.ALL) }
+    val day = stats.getOrNull(selectedIdx)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor   = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape            = ExtraLargeExpressiveShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = ExtraLargeExpressiveShape,
     ) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 40.dp).navigationBarsPadding()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 32.dp)
+                .navigationBarsPadding()
+        ) {
             Text(
-                "Daily breakdown",
-                style = MaterialTheme.typography.titleMedium,
+                "Weekly breakdown",
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+                modifier = Modifier.padding(horizontal = 24.dp),
             )
+            Spacer(Modifier.height(14.dp))
 
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 24.dp),
             ) {
-                items(stats) { stat ->
-                    val totalH = stat.totalMillis / 3600000
-                    val totalM = (stat.totalMillis % 3600000) / 60_000
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-                        shape = SquircleShape,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f)),
-                        modifier = Modifier.width(220.dp).height(300.dp)
+                items(stats.size) { idx ->
+                    val item = stats[idx]
+                    ExpressiveFilterChip(
+                        selected = idx == selectedIdx,
+                        onClick = { selectedIdx = idx },
+                        label = { Text(item.date) },
+                        shape = CapsuleShape,
+                    )
+                }
+            }
+
+            if (day != null) {
+                Spacer(Modifier.height(16.dp))
+                Column(Modifier.padding(horizontal = 24.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom,
                     ) {
-                        Column(Modifier.padding(20.dp)) {
+                        Text(
+                            text = formatFocusDuration(day.totalMillis),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                FocusCategoryFilter.ALL to R.string.focus_filter_all,
+                                FocusCategoryFilter.FOCUS to R.string.focus_filter_focus,
+                                FocusCategoryFilter.DISTRACTION to R.string.focus_filter_distraction,
+                            ).forEach { (filter, resId) ->
+                                ExpressiveFilterChip(
+                                    selected = sheetFilter == filter,
+                                    onClick = { sheetFilter = filter },
+                                    label = { Text(stringResource(resId)) },
+                                    shape = CapsuleShape,
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    val dTotal = day.totalMillis.coerceAtLeast(1L)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(CapsuleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    ) {
+                        if (day.focusMillis > 0L) {
+                            Box(Modifier.fillMaxHeight().weight(day.focusMillis.toFloat() / dTotal).background(MaterialTheme.colorScheme.primary))
+                        }
+                        if (day.distractionMillis > 0L) {
+                            Box(Modifier.fillMaxHeight().weight(day.distractionMillis.toFloat() / dTotal).background(MaterialTheme.colorScheme.error))
+                        }
+                        if (day.otherMillis > 0L) {
+                            Box(Modifier.fillMaxHeight().weight(day.otherMillis.toFloat() / dTotal).background(MaterialTheme.colorScheme.outlineVariant))
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+
+                    val filteredApps = day.topAppsDetailed.filter { (pkg, _, _) ->
+                        when (sheetFilter) {
+                            FocusCategoryFilter.ALL -> true
+                            FocusCategoryFilter.FOCUS -> pkg.isNotBlank() && viewModel.categoryForPackage(pkg) == AppCategory.TOOLZ
+                            FocusCategoryFilter.DISTRACTION -> pkg.isNotBlank() && viewModel.categoryForPackage(pkg) == AppCategory.DISTRACTION
+                            FocusCategoryFilter.LIMITED -> true
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 340.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (filteredApps.isEmpty()) {
                             Text(
-                                stat.date,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
+                                text = "No apps recorded for this filter.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 20.dp),
                             )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                if(totalH > 0) "${totalH}h ${totalM}m" else "${totalM}m",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                                stat.topApps.forEach { app ->
-                                    val h = app.second / 3600000
-                                    val m = (app.second % 3600000) / 60_000
-                                    val ts = if (h > 0) "${h}h ${m}m" else "${m}m"
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            app.first,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            maxLines = 1,
-                                            modifier = Modifier.weight(1f),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            ts,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                        } else {
+                            filteredApps.forEach { (pkg, name, durationMs) ->
+                                val share = (durationMs.toFloat() / dTotal).coerceIn(0f, 1f)
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(SmallExpressiveShape)
+                                        .clickable(enabled = pkg.isNotBlank()) { onOpenAppSettings(pkg) },
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    shape = SmallExpressiveShape,
+                                ) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            if (pkg.isNotBlank()) {
+                                                AppIcon(packageName = pkg, modifier = Modifier.size(28.dp))
+                                            }
+                                            Text(
+                                                text = name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                text = formatFocusDuration(durationMs),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        LinearProgressIndicator(
+                                            progress = { share },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(4.dp)
+                                                .clip(CapsuleShape),
+                                            color = if (pkg.isNotBlank() && viewModel.categoryForPackage(pkg) == AppCategory.DISTRACTION) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                MaterialTheme.colorScheme.primary
+                                            },
+                                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                         )
                                     }
                                 }

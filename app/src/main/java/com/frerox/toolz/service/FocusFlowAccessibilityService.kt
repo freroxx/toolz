@@ -19,9 +19,18 @@ package com.frerox.toolz.service
 
 import android.accessibilityservice.AccessibilityService
 import android.app.ActivityManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import androidx.core.app.NotificationCompat
+import com.frerox.toolz.data.focus.FocusEnforcementState
+import com.frerox.toolz.data.focus.activeLimitsMap
+import com.frerox.toolz.ui.screens.focus.FocusLockActivity
 import android.graphics.PixelFormat
 import android.media.AudioManager
 import android.os.Build
@@ -90,9 +99,12 @@ class FocusFlowAccessibilityService : AccessibilityService() {
     // instantly reappears" stuck loop.
     private var dismissEpoch: Long = 0L
     // When the overlay was successfully added. Used to bound
-    // shouldKeepOverlayVisibleOnHome() so Home always escapes after a timeout
-    // instead of looking permanently stuck.
+    // shouldKeepOverlayVisibleOnHome() and the hard max-lifetime watchdog so
+    // an overlay can never remain permanently stuck.
     private var overlayShownAtMs: Long = 0L
+    private var systemEventReceiver: BroadcastReceiver? = null
+    private var overlayTimeoutJob: Job? = null
+    private var isGuardNotificationVisible = false
     // When the current focus session became active (service memory). Backs the
     // stale-session watchdog that clears a flag orphaned by process death.
     @Volatile
@@ -117,10 +129,14 @@ class FocusFlowAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "FocusFlowService"
-        private const val DISMISS_GRACE_PERIOD_MS = 3000L
+        private const val DISMISS_GRACE_PERIOD_MS = FocusEnforcementState.DEFAULT_GRACE_PERIOD_MS
         // Anti-bypass keep-alive is bounded: after this long on Home the
         // overlay auto-hides so the user can never be permanently stuck.
         private const val HOME_KEEP_OVERLAY_MS = 3000L
+        // Hard safety ceiling for any fallback overlay instance.
+        private const val MAX_OVERLAY_LIFETIME_MS = 15_000L
+        private const val GUARD_NOTIF_CHANNEL_ID = "focus_flow_guard_channel"
+        private const val GUARD_NOTIF_ID = 4912
         // Stale focus-session watchdog: a flag orphaned by process death /
         // failed timer start must never block forever.
         private const val MAX_SESSION_ACTIVE_MS = 8 * 60 * 60 * 1000L
@@ -210,10 +226,102 @@ class FocusFlowAccessibilityService : AccessibilityService() {
         super.onCreate()
         Log.d(TAG, "FocusFlowAccessibilityService created")
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        ensureGuardNotificationChannel()
+        registerSystemEventReceiver()
         refreshHomePackage()
         loadPersistedBlocklist()
         startPeriodicValidation()
         observeSettings()
+    }
+
+    private fun ensureGuardNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+                val channel = NotificationChannel(
+                    GUARD_NOTIF_CHANNEL_ID,
+                    getString(R.string.focus_notif_channel_name),
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = getString(R.string.focus_notif_channel_desc)
+                    setShowBadge(false)
+                }
+                nm.createNotificationChannel(channel)
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun updateGuardNotification(active: Boolean) {
+        if (active == isGuardNotificationVisible) return
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (!active) {
+            nm.cancel(GUARD_NOTIF_ID)
+            isGuardNotificationVisible = false
+            return
+        }
+        try {
+            val openIntent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(MainActivity.EXTRA_NAVIGATE_TO, Screen.FocusFlow.route)
+            }
+            val contentPi = PendingIntent.getActivity(
+                this, 0, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val pausePi = PendingIntent.getBroadcast(
+                this, 1,
+                Intent(this, FocusEnforcementActionReceiver::class.java).setAction(FocusEnforcementActionReceiver.ACTION_PAUSE_5M),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val stopPi = PendingIntent.getBroadcast(
+                this, 2,
+                Intent(this, FocusEnforcementActionReceiver::class.java).setAction(FocusEnforcementActionReceiver.ACTION_STOP_SESSION),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(this, GUARD_NOTIF_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_shortcut_focus_flow)
+                .setContentTitle(getString(R.string.focus_notif_title_session))
+                .setContentText(getString(R.string.focus_notif_text_session))
+                .setContentIntent(contentPi)
+                .setOngoing(true)
+                .setSilent(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .addAction(0, getString(R.string.focus_notif_action_pause), pausePi)
+                .addAction(0, getString(R.string.focus_notif_action_stop), stopPi)
+                .build()
+            nm.notify(GUARD_NOTIF_ID, notification)
+            isGuardNotificationVisible = true
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to show guard notification", e)
+        }
+    }
+
+    private fun registerSystemEventReceiver() {
+        if (systemEventReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                // Always drop any active fallback overlay on lock screen, unlock, or system dialog (power menu / shade).
+                Log.d(TAG, "System event ${intent?.action}: dismissing overlay for safety")
+                FocusEnforcementState.bumpEpoch()
+                hideOverlay()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+            @Suppress("DEPRECATION")
+            addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(receiver, filter)
+            }
+            systemEventReceiver = receiver
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to register system event receiver", e)
+        }
     }
 
     private fun observeSettings() {
@@ -226,8 +334,10 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                     if (sessionActiveSinceMs == 0L) sessionActiveSinceMs = System.currentTimeMillis()
                     scheduleSessionBlocklistRefresh(force = true)
                 }
+                updateGuardNotification(active)
                 if (!active) {
                     sessionActiveSinceMs = 0L
+                    FocusEnforcementState.bumpEpoch()
                     if (isOverlayShowing) hideOverlay()
                 }
                 currentPackage?.let { validateAndLock(it) }
@@ -243,8 +353,10 @@ class FocusFlowAccessibilityService : AccessibilityService() {
         }
         serviceScope.launch {
             appLimitRepository.allLimits.collect { limits ->
-                Log.d(TAG, "Settings: appLimits size = ${limits.size}")
-                appLimits = limits.associate { it.packageName to it.limitMillis }
+                // Respect isEnabled: disabled limits must never block apps.
+                val enabled = activeLimitsMap(limits)
+                Log.d(TAG, "Settings: enabled appLimits size = ${enabled.size} (total ${limits.size})")
+                appLimits = enabled
                 currentPackage?.let { validateAndLock(it) }
             }
         }
@@ -426,8 +538,8 @@ class FocusFlowAccessibilityService : AccessibilityService() {
         // coroutines that race to show/hide. Next tick re-checks if needed.
         if (!activeValidations.add(packageName)) return
 
-        // Capture epoch so a user tap on RETURN/EXIT while we do IO invalidates us.
-        val startEpoch = dismissEpoch
+        // Capture shared epoch so any user dismiss, snooze, or notification action invalidates us.
+        val startEpoch = currentEpoch()
 
         // Default dispatcher: freshness checks query UsageStats + PM (binder
         // IPC) that must never run on Main. show/hideOverlay self-hop to Main.
@@ -439,7 +551,7 @@ class FocusFlowAccessibilityService : AccessibilityService() {
             // re-locks of an app the user already left).
             val fg0 = try { getCombinedForegroundPackage() } catch (_: Exception) { null } ?: currentPackage
             if (fg0 != packageName) return@launch
-            if (startEpoch != dismissEpoch) return@launch
+            if (startEpoch != currentEpoch()) return@launch
             if (isInGrace(packageName)) return@launch
 
             // ── Fast path: focus session blocks ALL distraction apps (even with
@@ -450,7 +562,7 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                 when (isDistractionForSessionCached(packageName)) {
                     true -> {
                         Log.d(TAG, "validateAndLock: Blocking $packageName due to focus session")
-                        showOverlay(packageName, true)
+                        presentBlocker(packageName, isSessionBlock = true, startEpoch = startEpoch)
                         enforceLockedApp(packageName)
                         return@launch
                     }
@@ -458,7 +570,7 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                     null -> {
                         scheduleSessionBlocklistRefresh()
                         val resolved = withContext(Dispatchers.IO) { isUnknownAppDistraction(packageName) }
-                        if (startEpoch != dismissEpoch) return@launch
+                        if (startEpoch != currentEpoch()) return@launch
                         if (isInGrace(packageName)) return@launch
                         val fg1 = try { getCombinedForegroundPackage() } catch (_: Exception) { null } ?: currentPackage
                         if (fg1 != packageName) return@launch
@@ -466,7 +578,7 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                         sessionDistr = resolved
                         if (resolved) {
                             Log.d(TAG, "validateAndLock: Blocking $packageName due to focus session")
-                            showOverlay(packageName, true)
+                            presentBlocker(packageName, isSessionBlock = true, startEpoch = startEpoch)
                             enforceLockedApp(packageName)
                             return@launch
                         }
@@ -480,7 +592,7 @@ class FocusFlowAccessibilityService : AccessibilityService() {
             // ── Stale guards: abort if user dismissed or navigated away mid-IO.
             // Without these, an in-flight check re-shows the overlay right after
             // RETURN/EXIT hides it — the "button does nothing, stuck" loop.
-            if (startEpoch != dismissEpoch) return@launch
+            if (startEpoch != currentEpoch()) return@launch
             if (isInGrace(packageName)) return@launch
             val foreground = try { getCombinedForegroundPackage() } catch (_: Exception) { null } ?: currentPackage
             if (foreground != packageName) return@launch
@@ -503,7 +615,7 @@ class FocusFlowAccessibilityService : AccessibilityService() {
             if (isSessionActive && sessionDistr == null && isDistractionForSessionCached(packageName) == null) {
                 scheduleSessionBlocklistRefresh()
                 isDistraction = withContext(Dispatchers.IO) { isUnknownAppDistraction(packageName) }
-                if (startEpoch != dismissEpoch) return@launch
+                if (startEpoch != currentEpoch()) return@launch
                 if (isInGrace(packageName)) return@launch
             }
 
@@ -518,13 +630,19 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                 false
             }
 
-            if (startEpoch != dismissEpoch) return@launch
+            if (startEpoch != currentEpoch()) return@launch
             // Re-verify foreground right before showing — paranoid but cheap.
             val fgNow = try { getCombinedForegroundPackage() } catch (_: Exception) { null } ?: currentPackage
             if (shouldLock && fgNow != packageName) return@launch
 
             if (shouldLock) {
-                showOverlay(packageName, isSessionActive && isDistraction)
+                presentBlocker(
+                    packageName = packageName,
+                    isSessionBlock = isSessionActive && isDistraction,
+                    startEpoch = startEpoch,
+                    usedMillis = usageTime,
+                    limitMillis = limitMillis ?: 0L,
+                )
                 enforceLockedApp(packageName)
             } else {
                 if (isOverlayShowing && overlayShowingForPackage == packageName) {
@@ -786,14 +904,19 @@ class FocusFlowAccessibilityService : AccessibilityService() {
     }
 
 
+    private fun currentEpoch(): Long = dismissEpoch + FocusEnforcementState.dismissEpoch.get()
+
     private fun markDismissed(packageName: String) {
         val now = System.currentTimeMillis()
         lastDismissedTime = now
         lastDismissedPackage = packageName
         dismissedAtMs[packageName] = now
+        FocusEnforcementState.markDismissed(packageName, now)
     }
 
     private fun isInGrace(packageName: String): Boolean {
+        if (FocusEnforcementState.isSnoozed(packageName)) return true
+        if (FocusEnforcementState.isInGrace(packageName, gracePeriodMs = DISMISS_GRACE_PERIOD_MS)) return true
         if (packageName == lastDismissedPackage && System.currentTimeMillis() - lastDismissedTime < DISMISS_GRACE_PERIOD_MS) return true
         val t = dismissedAtMs[packageName] ?: return false
         return System.currentTimeMillis() - t < DISMISS_GRACE_PERIOD_MS
@@ -917,18 +1040,56 @@ class FocusFlowAccessibilityService : AccessibilityService() {
         if (isSessionBlock) getString(R.string.st_FocusLock_MessageSession, appName)
         else getString(R.string.st_FocusLock_MessageLimit, appName)
 
-    private fun showOverlay(packageName: String, isSessionBlock: Boolean = false) {
-        // Instant block: show immediately with the cached label (or pkg as
-        // placeholder), then upgrade the message async. Previous code waited
-        // for PM IPC before showing anything (user saw the app first).
-        // WindowManager must be touched on Main — hop there without IO delay.
+    /**
+     * Primary blocker: launches [FocusLockActivity] inside Android's normal Activity stack so
+     * system gestures, Back, Home, Recents, notification shade, lock screen, and Power Menu
+     * remain fully usable. Falls back to the hardened non-focusable overlay only if launch fails.
+     */
+    private fun presentBlocker(
+        packageName: String,
+        isSessionBlock: Boolean,
+        startEpoch: Long,
+        usedMillis: Long = 0L,
+        limitMillis: Long = 0L,
+    ) {
+        if (startEpoch != currentEpoch() || isInGrace(packageName)) return
+        val label = resolveAppLabel(packageName)
+        FocusEnforcementState.currentLockedPackage = packageName
+        FocusEnforcementState.currentLockIsSession = isSessionBlock
+        try {
+            val lockIntent = FocusLockActivity.createIntent(
+                context = this@FocusFlowAccessibilityService,
+                packageName = packageName,
+                appName = label,
+                isSessionBlock = isSessionBlock,
+                usedMillis = usedMillis,
+                limitMillis = limitMillis,
+            )
+            startActivity(lockIntent)
+            // Make sure no stale fallback overlay stays up when the safe Activity opens.
+            if (isOverlayShowing) hideOverlay()
+            return
+        } catch (e: Exception) {
+            Log.w(TAG, "FocusLockActivity launch failed, using safe fallback overlay", e)
+        }
+        showOverlay(packageName, isSessionBlock, startEpoch)
+    }
+
+    private fun showOverlay(
+        packageName: String,
+        isSessionBlock: Boolean = false,
+        startEpoch: Long = currentEpoch(),
+    ) {
+        if (startEpoch != currentEpoch() || isInGrace(packageName)) return
+        // WindowManager must be touched on Main. Re-check epoch + grace ON Main
+        // to close the race where a queued show re-adds the overlay right after Exit.
         if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
             val cached = labelCache[packageName] ?: packageName
             serviceScope.launch(Dispatchers.Main) {
-                showOverlayInternal(packageName, isSessionBlock, cached)
+                showOverlayInternal(packageName, isSessionBlock, cached, startEpoch)
             }
         } else {
-            showOverlayInternal(packageName, isSessionBlock, labelCache[packageName] ?: packageName)
+            showOverlayInternal(packageName, isSessionBlock, labelCache[packageName] ?: packageName, startEpoch)
         }
         if (labelCache[packageName] != null) return
         serviceScope.launch(Dispatchers.IO) {
@@ -944,34 +1105,42 @@ class FocusFlowAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun showOverlayInternal(packageName: String, isSessionBlock: Boolean, appName: String) {
+    private fun showOverlayInternal(
+        packageName: String,
+        isSessionBlock: Boolean,
+        appName: String,
+        startEpoch: Long,
+    ) {
+        // Re-verify freshness on the Main thread immediately before attaching any window.
+        if (startEpoch != currentEpoch() || isInGrace(packageName)) {
+            Log.d(TAG, "showOverlayInternal: Dropped stale show for $packageName")
+            return
+        }
+        if (packageName == toolzPackage || isHomePackage(packageName) || isSystemUi(packageName)) {
+            return
+        }
         // Single-flight sync guard — no async gap, so no leaked duplicates.
         if (isOverlayShowing && overlayShowingForPackage == packageName && overlayView?.isAttachedToWindow == true) {
             Log.d(TAG, "showOverlay: Already showing for $packageName")
             return
         }
 
-        Log.d(TAG, "Showing lock screen for: $packageName (Session block: $isSessionBlock)")
+        Log.d(TAG, "Showing hardened fallback overlay for: $packageName (Session block: $isSessionBlock)")
 
         try {
-            // Clean up any stale overlay (single view only — no leaks)
             removeOverlayInternal()
 
+            // Safe window flags: NEVER steal input focus, NEVER cover status/nav bars or power dialog.
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_FULLSCREEN or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, // Allow key events
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.CENTER
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                }
             }
 
             val inflater = LayoutInflater.from(this@FocusFlowAccessibilityService)
@@ -984,20 +1153,8 @@ class FocusFlowAccessibilityService : AccessibilityService() {
             }
             view.findViewById<TextView>(R.id.tv_lock_message)?.text = message
 
-            view.isClickable = true
-            view.isFocusable = true
-            view.isFocusableInTouchMode = true
-            view.setOnKeyListener { _, keyCode, _ ->
-                if (keyCode == KeyEvent.KEYCODE_BACK) {
-                    Log.d(TAG, "Overlay: Back button blocked")
-                    true // Blocked — use on-screen buttons to exit
-                } else {
-                    false
-                }
-            }
-
             view.findViewById<Button>(R.id.btn_exit)?.setOnClickListener {
-                Log.d(TAG, "Overlay: Return-to-Focus-Flow clicked for $packageName")
+                Log.d(TAG, "Overlay: Open-Focus-Flow clicked for $packageName")
                 onReturnToFocusFlowClicked(packageName)
             }
 
@@ -1006,101 +1163,68 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                 onExitToHomeClicked(packageName)
             }
 
+            view.findViewById<Button>(R.id.btn_snooze)?.setOnClickListener {
+                Log.d(TAG, "Overlay: Allow-5m snooze clicked for $packageName")
+                FocusEnforcementState.snoozePackage(packageName)
+                dismissEpoch++
+                hideOverlay()
+            }
+
             windowManager?.addView(view, params)
             overlayView = view
             isOverlayShowing = true
             overlayShowingForPackage = packageName
             overlayShownAtMs = System.currentTimeMillis()
-            Log.d(TAG, "Overlay successfully added for $packageName")
+            scheduleOverlayAutoDismiss()
+            Log.d(TAG, "Hardened fallback overlay added for $packageName")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to add window overlay", e)
-            // Don't mark showing if add failed — otherwise hideOverlay would
-            // no-op and a half-added state could look "stuck".
             overlayView = null
             isOverlayShowing = false
             overlayShowingForPackage = null
+            overlayShownAtMs = 0L
+        }
+    }
+
+    private fun scheduleOverlayAutoDismiss() {
+        overlayTimeoutJob?.cancel()
+        overlayTimeoutJob = serviceScope.launch {
+            delay(MAX_OVERLAY_LIFETIME_MS)
+            if (isOverlayShowing) {
+                Log.w(TAG, "Fallback overlay hit ${MAX_OVERLAY_LIFETIME_MS}ms safety timeout, dismissing")
+                hideOverlay()
+            }
         }
     }
 
     /**
-     * Primary escape hatch: hide the blocker and reliably bring Toolz
-     * Focus Flow to the front so the user can pause the session / edit limits.
+     * Escape hatch: dismiss blocker, grant grace, and open Toolz Focus Flow once cleanly.
+     * No competing retry/HOME timers that could yank the user back unexpectedly.
      */
     private fun onReturnToFocusFlowClicked(blockedPackage: String) {
         markDismissed(blockedPackage)
         dismissEpoch++
-        val clickEpoch = dismissEpoch
         hideOverlay()
-        // HOME first: guaranteed exit from the blocked app even if the Toolz
-        // launch below is silently denied by background-activity (BAL) rules,
-        // which throw no exception — the old code then looked dead/stuck.
         try {
-            performGlobalAction(GLOBAL_ACTION_HOME)
-        } catch (_: Exception) {}
-        // Re-sync tracking from the detector instead of hard-coding Toolz:
-        // hard-coding left currentPackage stale and caused ghost re-locks.
-        serviceScope.launch(Dispatchers.Default) {
-            delay(300)
-            try {
-                getCombinedForegroundPackage()?.let {
-                    currentPackage = it
-                    currentPackageResumedTime = System.currentTimeMillis()
-                }
-            } catch (_: Exception) {}
-        }
-        fun launchToolz(): Boolean {
-            return try {
-                val intent = Intent(this@FocusFlowAccessibilityService, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                    putExtra(MainActivity.EXTRA_NAVIGATE_TO, Screen.FocusFlow.route)
-                }
-                startActivity(intent)
-                true
-            } catch (e: Exception) {
-                Log.e(TAG, "Return-to-Focus-Flow startActivity failed", e)
-                false
+            val intent = Intent(this@FocusFlowAccessibilityService, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                putExtra(MainActivity.EXTRA_NAVIGATE_TO, Screen.FocusFlow.route)
             }
-        }
-        launchToolz()
-        // Retry: first launch often loses the race with HOME; second lands.
-        serviceScope.launch {
-            delay(700)
-            if (clickEpoch != dismissEpoch) return@launch
-            launchToolz()
-            // Watchdog: if we're somehow still inside the blocked app (BAL
-            // denial is silent), yank out to Home rather than strand the user.
-            delay(1500)
-            if (clickEpoch != dismissEpoch) return@launch
+            startActivity(intent)
+        } catch (e: Exception) {
+            Log.e(TAG, "Return-to-Focus-Flow startActivity failed, going Home", e)
             try {
-                val fg = withContext(Dispatchers.Default) { getCombinedForegroundPackage() } ?: currentPackage
-                if (fg == blockedPackage) {
-                    Log.w(TAG, "Return watchdog: still in $blockedPackage, forcing HOME")
-                    performGlobalAction(GLOBAL_ACTION_HOME)
-                    withContext(Dispatchers.Main) {
-                        try {
-                            Toast.makeText(
-                                this@FocusFlowAccessibilityService,
-                                getString(R.string.st_FocusLock_ToastCantOpen),
-                                Toast.LENGTH_LONG
-                            ).show()
-                        } catch (_: Exception) {}
-                    }
-                    // Re-sync so the next tick doesn't ghost-relock.
-                    withContext(Dispatchers.Default) {
-                        try {
-                            getCombinedForegroundPackage()?.let {
-                                currentPackage = it
-                                currentPackageResumedTime = System.currentTimeMillis()
-                            }
-                        } catch (_: Exception) {}
-                    }
-                } else if (fg != null) {
-                    currentPackage = fg
-                    currentPackageResumedTime = System.currentTimeMillis()
-                }
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            } catch (_: Exception) {}
+            try {
+                Toast.makeText(
+                    this@FocusFlowAccessibilityService,
+                    getString(R.string.st_FocusLock_ToastCantOpen),
+                    Toast.LENGTH_LONG
+                ).show()
             } catch (_: Exception) {}
         }
     }
@@ -1142,6 +1266,8 @@ class FocusFlowAccessibilityService : AccessibilityService() {
         // Always attempt removal — guarantees no leaked WindowManager view
         // can leave the user stuck on a stale blocker.
         removeOverlayInternal()
+        overlayTimeoutJob?.cancel()
+        overlayTimeoutJob = null
         isOverlayShowing = false
         overlayShowingForPackage = null
         overlayShownAtMs = 0L
@@ -1242,6 +1368,13 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                 overlayView = null
             }
         } catch (_: Exception) {}
+        systemEventReceiver?.let {
+            try { unregisterReceiver(it) } catch (_: Exception) {}
+            systemEventReceiver = null
+        }
+        updateGuardNotification(false)
+        overlayTimeoutJob?.cancel()
+        overlayTimeoutJob = null
         isOverlayShowing = false
         overlayShowingForPackage = null
         validationJob?.cancel()

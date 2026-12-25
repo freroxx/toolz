@@ -101,7 +101,10 @@ class UsageStatsRepository @Inject constructor(
                 UsageEvents.Event.MOVE_TO_BACKGROUND -> {
                     val start = resumeTime[pkg]
                     if (start != null) {
-                        durations[pkg] = (durations[pkg] ?: 0L) + (ev.timeStamp - start)
+                        val delta = ev.timeStamp - start
+                        if (delta > 0L) {
+                            durations[pkg] = (durations[pkg] ?: 0L) + delta
+                        }
                         resumeTime.remove(pkg)
                     }
                 }
@@ -110,7 +113,10 @@ class UsageStatsRepository @Inject constructor(
 
         // Handle apps still in the foreground
         resumeTime.forEach { (pkg, start) ->
-            durations[pkg] = (durations[pkg] ?: 0L) + (endMs - start)
+            val delta = endMs - start
+            if (delta > 0L) {
+                durations[pkg] = (durations[pkg] ?: 0L) + delta
+            }
         }
 
         return durations.mapNotNull { (pkg, time) ->
@@ -188,8 +194,8 @@ class UsageStatsRepository @Inject constructor(
         queryTodayUsageMap()[packageName] ?: 0L
 
     /**
-     * Batched today-usage lookup: ONE queryUsageStats call for all packages.
-     * Replaces N x per-package queries (N binder scans) in weekly refresh.
+     * Batched today-usage lookup scoped strictly to [startOfDay, now].
+     * Uses UsageEvents first to avoid cross-day bucket double-counting from queryUsageStats().
      */
     fun queryTodayUsageMap(): Map<String, Long> {
         val calendar = java.util.Calendar.getInstance()
@@ -200,12 +206,42 @@ class UsageStatsRepository @Inject constructor(
         val startMs = calendar.timeInMillis
         val endMs = System.currentTimeMillis()
 
+        val fromEvents = try {
+            val events = usageStatsManager.queryEvents(startMs, endMs)
+            if (events != null) {
+                val durations = mutableMapOf<String, Long>()
+                val resumeTime = mutableMapOf<String, Long>()
+                val ev = UsageEvents.Event()
+                while (events.hasNextEvent()) {
+                    events.getNextEvent(ev)
+                    val pkg = ev.packageName ?: continue
+                    when (ev.eventType) {
+                        UsageEvents.Event.MOVE_TO_FOREGROUND -> resumeTime[pkg] = ev.timeStamp
+                        UsageEvents.Event.MOVE_TO_BACKGROUND -> {
+                            val start = resumeTime.remove(pkg)
+                            if (start != null && ev.timeStamp > start) {
+                                durations[pkg] = (durations[pkg] ?: 0L) + (ev.timeStamp - start)
+                            }
+                        }
+                    }
+                }
+                resumeTime.forEach { (pkg, start) ->
+                    if (endMs > start) {
+                        durations[pkg] = (durations[pkg] ?: 0L) + (endMs - start)
+                    }
+                }
+                durations
+            } else {
+                emptyMap()
+            }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+        if (fromEvents.isNotEmpty()) return fromEvents
+
         return try {
-            // queryUsageStats() returns null when there is no data — not an exception.
-            val stats = usageStatsManager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startMs, endMs) ?: return emptyMap()
-            val out = mutableMapOf<String, Long>()
-            stats.forEach { out[it.packageName] = (out[it.packageName] ?: 0L) + it.totalTimeInForeground }
-            out
+            val stats = usageStatsManager.queryAndAggregateUsageStats(startMs, endMs) ?: return emptyMap()
+            stats.mapValues { (_, usage) -> usage.totalTimeInForeground.coerceAtLeast(0L) }
         } catch (e: Exception) {
             emptyMap()
         }

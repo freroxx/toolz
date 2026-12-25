@@ -23,6 +23,8 @@ data class AppUsageInfo(
     val usageTimeMillis: Long,
     val todayUsageTimeMillis: Long = 0,
     val limitMillis: Long? = null,
+    val isLimitEnabled: Boolean = true,
+    val isSnoozed: Boolean = false,
     val category: AppCategory = AppCategory.OTHER,
     val isBlocked: Boolean = false
 )

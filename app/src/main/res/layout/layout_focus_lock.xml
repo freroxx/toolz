@@ -2,93 +2,97 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#000000"
-    android:clickable="true"
-    android:focusable="true"
-    android:keepScreenOn="true">
+    android:background="#E6121216"
+    android:fitsSystemWindows="true"
+    android:clickable="false"
+    android:focusable="false">
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:fillViewport="true">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:padding="40dp">
-
-        <ImageView
-            android:id="@+id/iv_lock_icon"
-            android:layout_width="120dp"
-            android:layout_height="120dp"
-            android:src="@android:drawable/ic_lock_lock"
-            android:contentDescription="@null"
-            android:importantForAccessibility="no"
-            android:tint="#D32F2F" />
-
-        <TextView
-            android:id="@+id/tv_lock_title"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:text="@string/st_FocusLock_Title"
-            android:textColor="#D32F2F"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.3" />
-
-        <TextView
-            android:id="@+id/tv_lock_message"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/st_FocusLock_MessageDefault"
-            android:textAlignment="center"
-            android:textColor="#FFFFFF"
-            android:textSize="28sp"
-            android:fontFamily="sans-serif-black" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/st_FocusLock_Subtitle"
-            android:textAlignment="center"
-            android:textColor="#9E9E9E"
-            android:textSize="16sp" />
-
-        <Button
-            android:id="@+id/btn_exit"
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="64dp"
-            android:layout_marginTop="64dp"
-            android:backgroundTint="#FFFFFF"
-            android:textColor="#000000"
-            android:text="@string/st_FocusLock_BtnReturn"
-            android:textStyle="bold"
-            android:textSize="14sp"
-            android:letterSpacing="0.1"
-            android:contentDescription="@string/st_FocusLock_BtnReturn_CD"
-            android:nextFocusDown="@+id/btn_dismiss" />
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="32dp">
 
-        <Button
-            android:id="@+id/btn_dismiss"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:minWidth="200dp"
-            android:layout_marginTop="12dp"
-            android:backgroundTint="#212121"
-            android:textColor="#9E9E9E"
-            android:text="@string/st_FocusLock_BtnExit"
-            android:textStyle="bold"
-            android:textSize="12sp"
-            android:letterSpacing="0.1"
-            android:contentDescription="@string/st_FocusLock_BtnExit_CD"
-            android:nextFocusUp="@+id/btn_exit" />
+            <ImageView
+                android:id="@+id/iv_lock_icon"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@android:drawable/ic_lock_lock"
+                android:tint="#F2B8B5" />
 
-    </LinearLayout>
+            <TextView
+                android:id="@+id/tv_lock_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="@string/st_FocusLock_Title"
+                android:textColor="#F2B8B5"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_lock_message"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/st_FocusLock_MessageDefault"
+                android:textAlignment="center"
+                android:textColor="#FFFFFF"
+                android:textSize="24sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="@string/st_FocusLock_Subtitle"
+                android:textAlignment="center"
+                android:textColor="#CAC4D0"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/btn_dismiss"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:layout_marginTop="36dp"
+                android:backgroundTint="#FFFFFF"
+                android:contentDescription="@string/st_FocusLock_BtnExit_CD"
+                android:text="@string/focus_lock_btn_home"
+                android:textColor="#141218"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btn_exit"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginTop="12dp"
+                android:backgroundTint="#2B2930"
+                android:contentDescription="@string/st_FocusLock_BtnReturn_CD"
+                android:text="@string/focus_lock_btn_open_focus_flow"
+                android:textColor="#E6E0E9"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btn_snooze"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginTop="10dp"
+                android:backgroundTint="#00000000"
+                android:minWidth="180dp"
+                android:text="@string/focus_lock_btn_snooze_5m"
+                android:textColor="#CAC4D0"
+                android:textSize="13sp" />
+
+        </LinearLayout>
     </ScrollView>
 
 </FrameLayout>

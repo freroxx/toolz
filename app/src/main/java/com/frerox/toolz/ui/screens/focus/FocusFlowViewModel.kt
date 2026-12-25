@@ -38,8 +38,12 @@ import com.frerox.toolz.data.focus.AppCategory
 import com.frerox.toolz.data.focus.AppLimit
 import com.frerox.toolz.data.focus.AppLimitRepository
 import com.frerox.toolz.data.focus.AppUsageInfo
+import com.frerox.toolz.data.focus.FocusEnforcementState
 import com.frerox.toolz.data.focus.FocusPrefsLocks
 import com.frerox.toolz.data.focus.UsageStatsRepository
+import com.frerox.toolz.data.focus.WeekSummaryMetrics
+import com.frerox.toolz.data.focus.computeFocusStreakDays
+import com.frerox.toolz.data.focus.computeWeekSummary
 import com.frerox.toolz.data.focus.validateFocusMinutes
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.service.ToolService
@@ -82,6 +86,10 @@ data class OverLimitStatus(
 // ─────────────────────────────────────────────────────────────
 
 enum class FocusSessionState { IDLE, RUNNING, PAUSED, COMPLETED }
+
+enum class FocusCategoryFilter { ALL, FOCUS, DISTRACTION, LIMITED }
+
+enum class FocusSortOrder { USAGE_DESC, NAME_ASC, LIMIT_FIRST }
 
 data class FocusSessionUiState(
     val state: FocusSessionState = FocusSessionState.IDLE,
@@ -379,22 +387,77 @@ class FocusFlowViewModel @Inject constructor(
             }
 
             stat.copy(
-                appName     = nameMap[stat.packageName] ?: stat.appName,
-                limitMillis = limit?.limitMillis,
-                category    = category,
+                appName        = nameMap[stat.packageName] ?: stat.appName,
+                limitMillis    = limit?.limitMillis,
+                isLimitEnabled = limit?.isEnabled ?: true,
+                category       = category,
             )
         }
     }.combine(_focusSession) { stats, session ->
+        stats to session
+    }.combine(
+        combine(
+            FocusEnforcementState.snoozeSnapshot,
+            FocusEnforcementState.globalSnoozeUntil,
+        ) { pkgSnoozes, globalUntil -> pkgSnoozes to globalUntil }
+    ) { (stats, session), (_, _) ->
+        val now = System.currentTimeMillis()
+        val globalSnoozed = FocusEnforcementState.isGloballySnoozed(now)
         stats.map { stat ->
-            val isOverLimit = stat.limitMillis != null && stat.limitMillis > 0 && stat.todayUsageTimeMillis >= stat.limitMillis
-            // Service keeps enforcing while paused; UI must match or the
-            // Restricted-apps card shows 0 during a pause that still blocks.
+            val isSnoozed = globalSnoozed || FocusEnforcementState.isSnoozed(stat.packageName, now)
+            val activeLimit = stat.limitMillis?.takeIf { stat.isLimitEnabled && it > 0L }
+            val isOverLimit = activeLimit != null && stat.todayUsageTimeMillis >= activeLimit
             val isSessionBlocked = (session.state == FocusSessionState.RUNNING ||
                 session.state == FocusSessionState.PAUSED) && stat.category == AppCategory.DISTRACTION
 
-            stat.copy(isBlocked = isOverLimit || isSessionBlocked)
+            stat.copy(
+                isSnoozed = isSnoozed,
+                isBlocked = !isSnoozed && (isOverLimit || isSessionBlocked),
+            )
         }.sortedByDescending { it.usageTimeMillis }
     }.distinctUntilChanged()
+
+    private val _categoryFilter = MutableStateFlow(FocusCategoryFilter.ALL)
+    val categoryFilter: StateFlow<FocusCategoryFilter> = _categoryFilter.asStateFlow()
+
+    private val _sortOrder = MutableStateFlow(FocusSortOrder.USAGE_DESC)
+    val sortOrder: StateFlow<FocusSortOrder> = _sortOrder.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    fun setCategoryFilter(filter: FocusCategoryFilter) { _categoryFilter.value = filter }
+    fun setSortOrder(order: FocusSortOrder) { _sortOrder.value = order }
+    fun setSearchQuery(query: String) { _searchQuery.value = query }
+
+    val filteredUsageStats: StateFlow<List<AppUsageInfo>> = combine(
+        combinedUsageStats,
+        _categoryFilter,
+        _sortOrder,
+        _searchQuery,
+    ) { stats, filter, sort, query ->
+        val trimmed = query.trim().lowercase()
+        val filtered = stats.filter { info ->
+            val matchesQuery = trimmed.isEmpty() ||
+                info.appName.lowercase().contains(trimmed) ||
+                info.packageName.lowercase().contains(trimmed)
+            val matchesFilter = when (filter) {
+                FocusCategoryFilter.ALL -> true
+                FocusCategoryFilter.FOCUS -> info.category == AppCategory.TOOLZ
+                FocusCategoryFilter.DISTRACTION -> info.category == AppCategory.DISTRACTION
+                FocusCategoryFilter.LIMITED -> info.limitMillis != null && info.limitMillis > 0L
+            }
+            matchesQuery && matchesFilter
+        }
+        when (sort) {
+            FocusSortOrder.USAGE_DESC -> filtered.sortedByDescending { it.usageTimeMillis }
+            FocusSortOrder.NAME_ASC -> filtered.sortedBy { it.appName.lowercase() }
+            FocusSortOrder.LIMIT_FIRST -> filtered.sortedWith(
+                compareByDescending<AppUsageInfo> { it.limitMillis != null && it.limitMillis > 0L }
+                    .thenByDescending { it.usageTimeMillis }
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val top5Apps: StateFlow<List<AppUsageInfo>> = combinedUsageStats
         .map { it.take(5) }
@@ -410,7 +473,7 @@ class FocusFlowViewModel @Inject constructor(
     val appsOverLimit: StateFlow<Map<String, OverLimitStatus>> = combinedUsageStats
         .map { stats ->
             stats
-                .filter { it.limitMillis != null && it.limitMillis > 0 }
+                .filter { it.limitMillis != null && it.isLimitEnabled && it.limitMillis > 0 }
                 .associate { info ->
                     val pct = (info.usageTimeMillis.toFloat() / info.limitMillis!!).coerceIn(0f, 2f)
                     info.packageName to OverLimitStatus(
@@ -434,16 +497,42 @@ class FocusFlowViewModel @Inject constructor(
     data class DailyLocalStat(
         val date: String,
         val totalMillis: Long,
-        val topApps: List<Pair<String, Long>>
+        val topApps: List<Pair<String, Long>>,
+        val dateKey: String = "",
+        val dayLabel: String = "",
+        val dayNumber: String = "",
+        val focusMillis: Long = 0L,
+        val distractionMillis: Long = 0L,
+        val otherMillis: Long = 0L,
+        val topAppsDetailed: List<Triple<String, String, Long>> = emptyList(),
     )
 
-    /**
-     * Trailing-7-day bars, warmed on init so the weekly tab is instant.
-     * Single source for the weekly counter AND the chart — they can never disagree.
-     * Missing cache days are backfilled live from UsageStats on load.
-     */
     private val _weeklyBars = MutableStateFlow<List<DailyLocalStat>>(emptyList())
     val weeklyBars: StateFlow<List<DailyLocalStat>> = _weeklyBars.asStateFlow()
+
+    private val _previousWeekTotalMillis = MutableStateFlow(0L)
+    val previousWeekTotalMillis: StateFlow<Long> = _previousWeekTotalMillis.asStateFlow()
+
+    private val _selectedWeeklyDayIndex = MutableStateFlow(6)
+    val selectedWeeklyDayIndex: StateFlow<Int> = _selectedWeeklyDayIndex.asStateFlow()
+    fun selectWeeklyDay(index: Int) {
+        _selectedWeeklyDayIndex.value = index.coerceIn(0, 6)
+    }
+
+    val weekSummary: StateFlow<WeekSummaryMetrics> = combine(
+        _weeklyBars,
+        _previousWeekTotalMillis,
+    ) { bars, prevTotal ->
+        computeWeekSummary(bars.map { it.totalMillis }, prevTotal)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        WeekSummaryMetrics(totalMs = 0L, dailyAvgMs = 0L, peakDayIndex = -1, deltaPercent = null),
+    )
+
+    val focusStreakDays: StateFlow<Int> = _weeklyBars
+        .map { bars -> computeFocusStreakDays(bars.map { it.focusMillis to it.distractionMillis }) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     private val _weeklyBarsLoading = MutableStateFlow(true)
     val weeklyBarsLoading: StateFlow<Boolean> = _weeklyBarsLoading.asStateFlow()
@@ -500,25 +589,53 @@ class FocusFlowViewModel @Inject constructor(
     private suspend fun refreshWeeklyBars() {
         _weeklyBarsLoading.value = true
         try {
-            _weeklyBars.value = withContext(Dispatchers.IO) { loadWeeklyBars() }
+            val (bars, prevTotal) = withContext(Dispatchers.IO) {
+                loadWeeklyBars() to loadPreviousWeekTotal()
+            }
+            _weeklyBars.value = bars
+            _previousWeekTotalMillis.value = prevTotal
         } catch (e: CancellationException) {
-            // Structured concurrency: never swallow cancellation.
             throw e
         } catch (t: Throwable) {
-            // Keep previous bars; a transient IPC failure must not blank the chart —
-            // and must never crash the app from a background prewarm (see NPE fix).
             Log.w(TAG, "Weekly bars refresh failed; keeping previous", t)
         } finally {
             _weeklyBarsLoading.value = false
         }
     }
 
+    fun categoryForPackage(pkg: String): AppCategory = resolveCategoryForPackage(pkg)
+
+    private fun resolveCategoryForPackage(pkg: String): AppCategory {
+        val mappings = userMappings.value
+        val aiCache = _aiCategoryCache.value
+        return when {
+            mappings.containsKey(pkg) ->
+                if (mappings[pkg] == "Productive") AppCategory.TOOLZ else AppCategory.DISTRACTION
+            aiCache.containsKey(pkg) -> aiCache.getValue(pkg)
+            else -> guessCategory(pkg)
+        }
+    }
+
+    private fun loadPreviousWeekTotal(): Long {
+        val cal = Calendar.getInstance(TimeZone.getDefault()).apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_YEAR, -7)
+        }
+        val endMs = cal.timeInMillis
+        cal.add(Calendar.DAY_OF_YEAR, -7)
+        val startMs = cal.timeInMillis
+        return usageRepository.queryTotalUsageInRange(startMs, endMs)
+    }
+
     private fun loadWeeklyBars(): List<DailyLocalStat> {
         val result = mutableListOf<DailyLocalStat>()
         val tz = TimeZone.getDefault()
         val cal = Calendar.getInstance(tz)
-        
-        // Ensure we are working with midnight boundaries
+        val nameMap = appNameMappings.value
+
         cal.set(Calendar.HOUR_OF_DAY, 0)
         cal.set(Calendar.MINUTE, 0)
         cal.set(Calendar.SECOND, 0)
@@ -527,45 +644,101 @@ class FocusFlowViewModel @Inject constructor(
         for (i in 6 downTo 0) {
             val dCal = cal.clone() as Calendar
             dCal.add(Calendar.DAY_OF_YEAR, -i)
-            
+
             val y = dCal.get(Calendar.YEAR)
             val m = dCal.get(Calendar.MONTH) + 1
             val d = dCal.get(Calendar.DAY_OF_MONTH)
             val key = String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
-            // DateFormat can throw on exotic locales — fall back to the ISO key.
             val shortDate = runCatching {
-                android.text.format.DateFormat.format("EE dd", dCal).toString()
+                android.text.format.DateFormat.format("EEE dd", dCal).toString()
             }.getOrDefault(key)
+            val dayLabel = runCatching {
+                android.text.format.DateFormat.format("EEE", dCal).toString()
+            }.getOrDefault(shortDate.take(3))
+            val dayNum = d.toString()
 
-            val jsonStr = runCatching { usagePrefs.getString(key, null) }.getOrNull()
+            val dayStart = dCal.timeInMillis
+            val dayEnd = if (i == 0) System.currentTimeMillis() else dayStart + 24 * 3600_000L
+
             var total = 0L
-            val topApps = mutableListOf<Pair<String, Long>>()
-            
+            var focusMs = 0L
+            var distrMs = 0L
+            var otherMs = 0L
+            val detailedApps = mutableListOf<Triple<String, String, Long>>()
+
+            val jsonStr = if (i == 0) null else runCatching { usagePrefs.getString(key, null) }.getOrNull()
             if (jsonStr != null) {
                 try {
                     val array = org.json.JSONArray(jsonStr)
                     for (j in 0 until array.length()) {
                         val obj = array.getJSONObject(j)
-                        val time = obj.getLong("time")
-                        val name = obj.getString("name")
+                        val pkg = obj.optString("pkg", "")
+                        val time = obj.optLong("time", 0L).coerceAtLeast(0L)
+                        val name = if (pkg.isNotBlank()) (nameMap[pkg] ?: obj.optString("name", pkg)) else obj.optString("name", "")
+                        if (time <= 0L) continue
                         total += time
-                        topApps.add(Pair(name, time))
+                        if (pkg.isNotBlank()) {
+                            when (resolveCategoryForPackage(pkg)) {
+                                AppCategory.TOOLZ -> focusMs += time
+                                AppCategory.DISTRACTION -> distrMs += time
+                                AppCategory.OTHER -> otherMs += time
+                            }
+                            detailedApps.add(Triple(pkg, name, time))
+                        } else {
+                            otherMs += time
+                            detailedApps.add(Triple("", name, time))
+                        }
                     }
-                } catch(e: Exception) { Log.e(TAG, "Failed pulling daily usage", e) }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed pulling daily usage for $key", e)
+                }
             }
 
-            // Fallback: If cache is empty or it's TODAY, fetch live from system
-            // Today's cache might be stale since it only updates every refreshStats()
+            // Backfill today or missing cache days with real event data.
             if (total <= 0L || i == 0) {
-                val dayStart = dCal.timeInMillis
-                val dayEnd = dayStart + 24 * 3600_000L
-                total = usageRepository.queryTotalUsageInRange(dayStart, dayEnd)
-                // Note: We don't fill topApps for fallback to keep it fast, 
-                // chart only needs the total.
+                val live = try {
+                    usageRepository.queryDailyByEvents(dayStart, dayEnd)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                if (live.isNotEmpty()) {
+                    total = 0L
+                    focusMs = 0L
+                    distrMs = 0L
+                    otherMs = 0L
+                    detailedApps.clear()
+                    live.forEach { info ->
+                        val t = info.usageTimeMillis.coerceAtLeast(0L)
+                        if (t <= 0L) return@forEach
+                        total += t
+                        when (resolveCategoryForPackage(info.packageName)) {
+                            AppCategory.TOOLZ -> focusMs += t
+                            AppCategory.DISTRACTION -> distrMs += t
+                            AppCategory.OTHER -> otherMs += t
+                        }
+                        detailedApps.add(Triple(info.packageName, nameMap[info.packageName] ?: info.appName, t))
+                    }
+                } else if (total <= 0L) {
+                    total = usageRepository.queryTotalUsageInRange(dayStart, dayEnd)
+                    otherMs = total
+                }
             }
 
-            topApps.sortByDescending { it.second }
-            result.add(DailyLocalStat(shortDate, total, topApps.take(10)))
+            detailedApps.sortByDescending { it.third }
+            result.add(
+                DailyLocalStat(
+                    date = shortDate,
+                    totalMillis = total,
+                    topApps = detailedApps.take(10).map { it.second to it.third },
+                    dateKey = key,
+                    dayLabel = dayLabel,
+                    dayNumber = dayNum,
+                    focusMillis = focusMs,
+                    distractionMillis = distrMs,
+                    otherMillis = otherMs,
+                    topAppsDetailed = detailedApps.take(20),
+                )
+            )
         }
         return result
     }
@@ -675,8 +848,28 @@ class FocusFlowViewModel @Inject constructor(
     fun setAppLimit(packageName: String, limitMinutes: Long) {
         if (packageName == context.packageName) return // Security: Toolz is immune to limits
         viewModelScope.launch {
-            appLimitRepository.setLimit(AppLimit(packageName, limitMinutes * 60_000L))
+            appLimitRepository.setLimit(AppLimit(packageName, limitMinutes * 60_000L, isEnabled = true))
+            FocusEnforcementState.clearSnooze(packageName)
         }
+    }
+
+    fun toggleAppLimitEnabled(packageName: String, enabled: Boolean) {
+        if (packageName == context.packageName) return
+        viewModelScope.launch {
+            val existing = appLimitRepository.getLimitForApp(packageName) ?: return@launch
+            appLimitRepository.setLimit(existing.copy(isEnabled = enabled))
+            if (!enabled) {
+                FocusEnforcementState.markDismissed(packageName)
+            }
+        }
+    }
+
+    fun snoozeApp(packageName: String, minutes: Int = 5) {
+        FocusEnforcementState.snoozePackage(packageName, minutes * 60_000L)
+    }
+
+    fun clearAppSnooze(packageName: String) {
+        FocusEnforcementState.clearSnooze(packageName)
     }
 
     fun removeAppLimit(packageName: String) {
@@ -684,6 +877,7 @@ class FocusFlowViewModel @Inject constructor(
             appLimitRepository.getLimitForApp(packageName)?.let {
                 appLimitRepository.removeLimit(it)
             }
+            FocusEnforcementState.clearSnooze(packageName)
         }
     }
 
