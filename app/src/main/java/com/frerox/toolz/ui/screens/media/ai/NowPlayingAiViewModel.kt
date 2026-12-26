@@ -87,19 +87,16 @@ private const val GROQ_MODEL = "openai/gpt-oss-120b"
 // "speech correction doesn't work". Sane single-utterance dictation values
 // are in the 1-2 second range.
 // ─────────────────────────────────────────────────────────────────────────
-private const val RECOGNIZER_MIN_SPEECH_LENGTH_MS = 1500L
-private const val RECOGNIZER_COMPLETE_SILENCE_MS = 4000L
-private const val RECOGNIZER_POSSIBLY_COMPLETE_SILENCE_MS = 3000L
+private const val RECOGNIZER_MIN_SPEECH_LENGTH_MS = 1000L
+private const val RECOGNIZER_COMPLETE_SILENCE_MS = 1600L
+private const val RECOGNIZER_POSSIBLY_COMPLETE_SILENCE_MS = 1200L
 
 // Delay before requeuing startListening() after a *successful* onResults —
-// kept tiny so there's effectively no audible/visible mic gap between
-// phrases.
-private const val QUICK_RESTART_DELAY_MS = 30L
+// kept short without triggering ERROR_RECOGNIZER_BUSY on OEM services.
+private const val QUICK_RESTART_DELAY_MS = 120L
 
-// Delay before requeuing after a routine NO_MATCH / SPEECH_TIMEOUT (silence
-// between lyric lines). Also tiny, and — critically — never touches the
-// backoff/rebuild machinery below.
-private const val ROUTINE_GAP_RESTART_DELAY_MS = 150L
+// Delay before requeuing after a routine NO_MATCH / SPEECH_TIMEOUT.
+private const val ROUTINE_GAP_RESTART_DELAY_MS = 350L
 
 // ERROR_RECOGNIZER_BUSY almost always means WE tried to restart before the
 // recognition service had fully released the previous session — it is not
@@ -1137,23 +1134,58 @@ class NowPlayingAiViewModel @Inject constructor(
 
     // ── Sing Confidently ──────────────────────────────────────────────────────
 
-    private fun scoreInstrumentalCandidate(result: CatalogTrack, targetDurationMs: Long): Double {
+    private fun scoreInstrumentalCandidate(
+        result: CatalogTrack,
+        cleanTitle: String,
+        cleanArtist: String,
+        targetDurationMs: Long
+    ): Double {
         val lowTitle = result.title.lowercase()
-        val durationDeltaMs = abs(result.duration - targetDurationMs)
+        val lowArtist = result.artist.lowercase()
+        val durationDeltaMs = if (targetDurationMs > 0L && result.duration > 0L) {
+            abs(result.duration - targetDurationMs)
+        } else 0L
 
-        val hasInstrumentalSignal = lowTitle.contains("instrumental") || lowTitle.contains("karaoke")
+        val hasInstrumentalSignal = lowTitle.contains("instrumental") ||
+            lowTitle.contains("karaoke") ||
+            lowTitle.contains("backing track") ||
+            lowTitle.contains("no vocals") ||
+            lowTitle.contains("off vocal")
         if (!hasInstrumentalSignal) return Double.NEGATIVE_INFINITY
-        if (durationDeltaMs > 30_000L) return Double.NEGATIVE_INFINITY
+        if (targetDurationMs > 0L && result.duration > 0L && durationDeltaMs > 45_000L) {
+            return Double.NEGATIVE_INFINITY
+        }
 
         var score = 100.0
-        score += (1.0 - (durationDeltaMs.toDouble() / 30_000.0).coerceIn(0.0, 1.0)) * 60.0
+        // Strong reward for matching title tokens
+        val titleTokens = cleanTitle.lowercase().split(Regex("\\s+")).filter { it.length >= 2 }
+        if (titleTokens.isNotEmpty()) {
+            val matched = titleTokens.count { lowTitle.contains(it) }
+            score += (matched.toDouble() / titleTokens.size) * 45.0
+            if (matched == 0) return Double.NEGATIVE_INFINITY
+        }
+        // Artist relevance
+        val artistTokens = cleanArtist.lowercase().split(Regex("\\s+")).filter { it.length >= 2 }
+        if (artistTokens.isNotEmpty()) {
+            if (artistTokens.any { lowTitle.contains(it) || lowArtist.contains(it) }) {
+                score += 20.0
+            }
+        }
+        // Duration proximity
+        if (targetDurationMs > 0L && result.duration > 0L) {
+            score += (1.0 - (durationDeltaMs.toDouble() / 45_000.0).coerceIn(0.0, 1.0)) * 55.0
+            if (durationDeltaMs <= 5_000L) score += 18.0
+        }
 
-        if (lowTitle.contains("instrumental")) score += 15.0
-        if (lowTitle.contains("official")) score += 5.0
-
-        if (lowTitle.contains("reaction")) score -= 40.0
-        if (lowTitle.contains("cover") && !lowTitle.contains("instrumental")) score -= 25.0
-        if (lowTitle.contains("live")) score -= 10.0
+        if (lowTitle.contains("official instrumental")) score += 28.0
+        else if (lowTitle.contains("instrumental")) score += 18.0
+        if (lowTitle.contains("karaoke version")) score += 12.0
+        if (lowTitle.contains("with vocals") || lowTitle.contains("with backing vocals")) score -= 35.0
+        if (lowTitle.contains("reaction") || lowTitle.contains("tutorial")) score -= 50.0
+        if (lowTitle.contains("8 bit") || lowTitle.contains("8-bit") || lowTitle.contains("midi")) score -= 40.0
+        if (lowTitle.contains("slowed") || lowTitle.contains("reverb") || lowTitle.contains("sped up")) score -= 30.0
+        if (lowTitle.contains("piano cover") || lowTitle.contains("guitar cover")) score -= 28.0
+        if (lowTitle.contains("live")) score -= 18.0
 
         return score
     }
@@ -1167,18 +1199,33 @@ class NowPlayingAiViewModel @Inject constructor(
         instrumentalSearchJob = viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isSearchingInstrumental = true, instrumentalMatch = null) }
             try {
-                val query = "${track.title} ${track.artist} instrumental"
-                val (results, _) = catalogRepository.search(query)
+                val normalized = LyricsEngine.normalizeQuery(track.title, track.artist ?: "")
+                val cleanTitle = normalized.title.ifBlank { track.title }
+                val cleanArtist = normalized.artist
 
-                Log.d(TAG, "Instrumental search for '$query' found ${results.size} results")
+                val primaryQuery = listOf(cleanTitle, cleanArtist, "instrumental").filter { it.isNotBlank() }.joinToString(" ")
+                val (primaryResults, _) = runCatching { catalogRepository.search(primaryQuery) }.getOrDefault(emptyList<CatalogTrack>() to null)
 
-                val scoredResults = results
-                    .map { it to scoreInstrumentalCandidate(it, track.duration) }
+                val scoredPrimary = primaryResults
+                    .map { it to scoreInstrumentalCandidate(it, cleanTitle, cleanArtist, track.duration) }
                     .filter { (_, score) -> score.isFinite() }
                     .sortedByDescending { (_, score) -> score }
 
-                val best = scoredResults.firstOrNull()?.first
-                val top10 = scoredResults.take(10).map { it.first }
+                // Fallback second query if primary search yielded no strong match.
+                val combinedScored = if (scoredPrimary.isEmpty() || scoredPrimary.first().second < 155.0) {
+                    val karaokeQuery = listOf(cleanTitle, cleanArtist, "karaoke").filter { it.isNotBlank() }.joinToString(" ")
+                    val (karaokeResults, _) = runCatching { catalogRepository.search(karaokeQuery) }.getOrDefault(emptyList<CatalogTrack>() to null)
+                    (primaryResults + karaokeResults)
+                        .distinctBy { it.sourceUrl }
+                        .map { it to scoreInstrumentalCandidate(it, cleanTitle, cleanArtist, track.duration) }
+                        .filter { (_, score) -> score.isFinite() }
+                        .sortedByDescending { (_, score) -> score }
+                } else {
+                    scoredPrimary
+                }
+
+                val best = combinedScored.firstOrNull()?.first
+                val top10 = combinedScored.take(10).map { it.first }
 
                 _uiState.update { 
                     it.copy(
@@ -1189,29 +1236,22 @@ class NowPlayingAiViewModel @Inject constructor(
                 }
                 if (best != null) {
                     Log.d(TAG, "Best instrumental match: ${best.title} (${best.duration}ms)")
-                    
-                    // NEW: Pre-resolve the stream URL
                     launch {
-                        try {
-                            val streamUrl = catalogRepository.resolveAudioStream(best.sourceUrl)
-                            _uiState.update { it.copy(instrumentalStreamUrl = streamUrl) }
-                            Log.d(TAG, "Pre-resolved instrumental stream: $streamUrl")
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Failed to pre-resolve instrumental stream", e)
-                        }
+                        runCatching { catalogRepository.resolveAudioStream(best.sourceUrl) }
+                            .onSuccess { streamUrl ->
+                                _uiState.update { it.copy(instrumentalStreamUrl = streamUrl) }
+                                Log.d(TAG, "Pre-resolved instrumental stream: $streamUrl")
+                            }
+                            .onFailure { e ->
+                                Log.e(TAG, "Failed to pre-resolve instrumental stream", e)
+                            }
                     }
 
-                    // Pre-warm the SpeechRecognizer now, while the user is
-                    // still looking at the match — building/binding to the
-                    // recognition service is what actually takes a noticeable
-                    // moment, not startListening() itself. Doing it here
-                    // means that by the time the user hits play, the only
-                    // remaining step is startListening(), which is instant.
                     if (_uiState.value.karaokeSpeechCorrectionEnabled) {
                         prewarmRecognizer()
                     }
                 } else {
-                    Log.w(TAG, "No suitable instrumental match found among ${results.size} results")
+                    Log.w(TAG, "No suitable instrumental match found for '$primaryQuery'")
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -2264,18 +2304,16 @@ class NowPlayingAiViewModel @Inject constructor(
                     var anyChange = false
 
                     val updatedLyrics = state.lyricsState.syncedLyrics.mapIndexed { index, line ->
-                        // Only score current line (allow 1 line behind for recognition latency)
-                        if (index < currentIndex - 1 || index > currentIndex) return@mapIndexed line
+                        // Score current line plus 2 behind and 1 ahead for singing/recognition latency.
+                        if (index < currentIndex - 2 || index > currentIndex + 1) return@mapIndexed line
 
                         val updatedWords = line.words.map { word ->
                             val cleanTarget = normalizeAgnostic(word.word)
                             if (cleanTarget.isBlank()) return@map word
                             if (word.karaokeStatus != KaraokeWordStatus.PENDING) return@map word
 
-                            // Wide backward window: recognition latency on real devices
-                            // can be several seconds. Wide forward window: partial results
-                            // arrive before the word is expected.
-                            val windowStart = word.startTimeMs - 4_000L
+                            // Generous window around expected timing for partial and delayed cloud results.
+                            val windowStart = word.startTimeMs - 5_000L
                             val windowEnd   = word.startTimeMs + word.durationMs + MISSED_WORD_GRACE_MS
 
                             if (currentTime in windowStart..windowEnd) {
@@ -2376,14 +2414,14 @@ class NowPlayingAiViewModel @Inject constructor(
             .take(8)
 
         for (candidate in candidates) {
-            if (jaroWinklerSimilarity(candidate.token, target) >= 0.85) return true
+            if (jaroWinklerSimilarity(candidate.token, target) >= 0.80) return true
         }
 
         val targetSkeleton = getVowelSkeleton(target)
         if (targetSkeleton.length >= 2) {
             for (candidate in candidates) {
                 if (getVowelSkeleton(candidate.token) == targetSkeleton &&
-                    jaroWinklerSimilarity(candidate.token, target) >= 0.7
+                    jaroWinklerSimilarity(candidate.token, target) >= 0.66
                 ) return true
             }
         }

@@ -351,7 +351,8 @@ fun KaraokeView(
                 return@LaunchedEffect
             }
 
-            // Auto-Proceed Mode: silently switch to instrumental as soon as a match is found
+            // Auto-Proceed Mode: silently prepare instrumental and advance cleanly into COUNTDOWN
+            // instead of returning early and stranding the user on SPLASH.
             if (aiState.instrumentalMatch != null
                 && aiState.singConfidentlyMode == com.frerox.toolz.ui.screens.media.ai.SingConfidentlyMode.AUTO_PROCEED
                 && !aiState.isSingConfidentlyActive
@@ -363,6 +364,7 @@ fun KaraokeView(
                 onSeek(0L)
                 aiViewModel.seekTo(0L)
                 aiViewModel.toggleSingConfidentlyActive(active = true, autoPlay = false) { onSeek(0L) }
+                phase = KaraokePhase.COUNTDOWN
                 return@LaunchedEffect
             }
 
@@ -435,10 +437,9 @@ fun KaraokeView(
         }
     }
 
-    // Unified mic lifecycle — single LaunchedEffect with phase gate.
-    // Previously two effects shared identical keys and raced: #8 delayed start vs #9 immediate pause/resume.
-    // Now gated to ACTIVE so COUNTDOWN 3s pause doesn't schedule 5s destroy that kills ACTIVE start.
-    LaunchedEffect(phase, micPermission.status.isGranted, aiState.karaokeSpeechCorrectionEnabled, isLogicalPlayIntent) {
+    // Decoupled mic lifecycle: do NOT key on transient isLogicalPlayIntent / buffering flaps
+    // which caused SpeechRecognizer audio-focus grab -> ExoPlayer pause -> mic pause -> resume loop!
+    LaunchedEffect(phase, micPermission.status.isGranted, aiState.karaokeSpeechCorrectionEnabled) {
         if (phase != KaraokePhase.ACTIVE) return@LaunchedEffect
         if (aiState.karaokeSpeechCorrectionEnabled && !micPermission.status.isGranted) {
             micPermission.launchPermissionRequest()
@@ -446,32 +447,29 @@ fun KaraokeView(
         }
         if (!micPermission.status.isGranted) return@LaunchedEffect
         if (aiState.karaokeSpeechCorrectionEnabled) {
-            if (isLogicalPlayIntent) {
-                if (!aiState.isKaraokeRecording) {
-                    delay(400)
-                    if (!isLogicalPlayIntent || phase != KaraokePhase.ACTIVE) return@LaunchedEffect
-                    // EXCLUSIVE: Speech Correction owns the mic
-                    if (isAudioSavingEnabled || mediaRecorder != null) {
-                        isAudioSavingEnabled = false
-                        stopMediaRecording(scope, mediaRecorder, isMediaRecorderStarted) {
-                            mediaRecorder = null
-                            isMediaRecorderStarted = false
-                            scope.launch {
-                                delay(200)
-                                if (isLogicalPlayIntent && phase == KaraokePhase.ACTIVE) aiViewModel.startKaraokeRecording()
+            if (!aiState.isKaraokeRecording) {
+                delay(350)
+                if (phase != KaraokePhase.ACTIVE || !aiState.karaokeSpeechCorrectionEnabled) return@LaunchedEffect
+                if (isAudioSavingEnabled || mediaRecorder != null) {
+                    isAudioSavingEnabled = false
+                    stopMediaRecording(scope, mediaRecorder, isMediaRecorderStarted) {
+                        mediaRecorder = null
+                        isMediaRecorderStarted = false
+                        scope.launch {
+                            delay(200)
+                            if (phase == KaraokePhase.ACTIVE && aiState.karaokeSpeechCorrectionEnabled) {
+                                aiViewModel.startKaraokeRecording()
                             }
                         }
-                    } else {
-                        aiViewModel.startKaraokeRecording()
                     }
                 } else {
-                    aiViewModel.resumeKaraokeListening()
+                    aiViewModel.startKaraokeRecording()
                 }
             } else {
-                aiViewModel.pauseKaraokeListening()
+                aiViewModel.resumeKaraokeListening()
             }
         } else {
-            // Speech off: MediaRecorder owns mic — only start when intent true
+            aiViewModel.stopKaraokeRecording()
             if (isLogicalPlayIntent) {
                 delay(400)
                 if (!isLogicalPlayIntent || phase != KaraokePhase.ACTIVE || aiState.karaokeSpeechCorrectionEnabled) return@LaunchedEffect
