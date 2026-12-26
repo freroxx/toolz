@@ -49,6 +49,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -371,17 +372,26 @@ class ToolService : Service() {
         }
 
         serviceScope.launch {
+            var lastDurations: Triple<Int, Int, Int>? = null
             combine(
                 settingsRepository.pomodoroWorkMinutes,
                 settingsRepository.pomodoroShortBreakMinutes,
                 settingsRepository.pomodoroLongBreakMinutes
-            ) { work, short, long -> Triple(work, short, long) }.collect { (work, short, long) ->
-                pomodoroWorkMinutes = work.coerceIn(1, 60)
-                pomodoroShortBreakMinutes = short.coerceIn(1, 15)
-                pomodoroLongBreakMinutes = long.coerceIn(5, 45)
+            ) { work, short, long ->
+                Triple(work.coerceIn(1, 60), short.coerceIn(1, 15), long.coerceIn(5, 45))
+            }.distinctUntilChanged().collect { durations ->
+                val changed = lastDurations != null && lastDurations != durations
+                lastDurations = durations
+                pomodoroWorkMinutes = durations.first
+                pomodoroShortBreakMinutes = durations.second
+                pomodoroLongBreakMinutes = durations.third
 
-                // Update totalMs if not running
-                if (!_isPomodoroRunning.value) {
+                // Only reset total/remaining when a duration setting actually changed
+                // and the timer is idle (never clobber a paused mid-session timer).
+                val isPausedMidSession = !_isPomodoroRunning.value &&
+                    _pomodoroRemaining.value > 0L &&
+                    _pomodoroRemaining.value < _pomodoroTotalMs.value
+                if (changed && !_isPomodoroRunning.value && !isPausedMidSession) {
                     _pomodoroTotalMs.value = durationForMode(_pomodoroMode.value)
                     _pomodoroRemaining.value = _pomodoroTotalMs.value
                     pushPomodoroWidgetState()
@@ -1387,7 +1397,7 @@ class ToolService : Service() {
     // DataStore is truth for sessions/goal/durations. Service owns auto-start + sound.
     // Widget pushes on running/mode/done transitions plus a 1s loop
     // while running (Glance snapshots only re-render on push).
-    fun startPomodoro(durationMillis: Long, mode: String) {
+    fun startPomodoro(durationMillis: Long, mode: String, preserveTotalMs: Boolean = false) {
         val safeMode = when (mode) {
             "SHORT_BREAK", "LONG_BREAK", "WORK" -> mode
             else -> "WORK"
@@ -1398,8 +1408,11 @@ class ToolService : Service() {
 
         _pomodoroRemaining.value = actualDuration
         _pomodoroMode.value = safeMode
-        _pomodoroTotalMs.value = durationForMode(safeMode).coerceAtLeast(actualDuration)
-        if (_pomodoroTotalMs.value <= 0L) _pomodoroTotalMs.value = actualDuration
+        if (!preserveTotalMs || _pomodoroTotalMs.value <= 0L) {
+            _pomodoroTotalMs.value = actualDuration
+        } else {
+            _pomodoroTotalMs.value = _pomodoroTotalMs.value.coerceAtLeast(actualDuration)
+        }
         _isPomodoroRunning.value = true
         isPomodoroFinishing = false
         pomodoroEndTimestamp = SystemClock.elapsedRealtime() + actualDuration
@@ -1696,9 +1709,10 @@ class ToolService : Service() {
                 try {
                     if (!_isPomodoroRunning.value) {
                         _pomodoroMode.value = safeMode
-                        _pomodoroTotalMs.value = durationForMode(safeMode)
-                        _pomodoroRemaining.value = savedRemaining.takeIf { it > 0L }
-                            ?: _pomodoroTotalMs.value
+                        val baseTotal = durationForMode(safeMode)
+                        val restoredRemaining = savedRemaining.takeIf { it > 0L } ?: baseTotal
+                        _pomodoroTotalMs.value = maxOf(baseTotal, restoredRemaining)
+                        _pomodoroRemaining.value = restoredRemaining
                     }
                 } catch (_: Exception) {}
             }

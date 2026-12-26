@@ -56,6 +56,9 @@ object FocusEnforcementState {
     @Volatile
     var isFocusSessionActive: Boolean = false
 
+    @Volatile
+    var isLockActivityVisible: Boolean = false
+
     fun setSessionActive(active: Boolean) {
         isFocusSessionActive = active
         if (!active) {
@@ -164,6 +167,7 @@ object FocusEnforcementState {
         currentLockedPackage = null
         currentLockIsSession = false
         isFocusSessionActive = false
+        isLockActivityVisible = false
         dismissEpoch.incrementAndGet()
     }
 

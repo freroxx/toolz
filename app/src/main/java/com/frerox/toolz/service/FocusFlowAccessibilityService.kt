@@ -659,10 +659,14 @@ class FocusFlowAccessibilityService : AccessibilityService() {
             // RETURN/EXIT hides it — the "button does nothing, stuck" loop.
             if (startEpoch != currentEpoch()) return@launch
             if (isInGrace(packageName)) return@launch
-            val foreground = try { getCombinedForegroundPackage() } catch (_: Exception) { null } ?: currentPackage
-            if (foreground != packageName) return@launch
-            if (foreground == toolzPackage || isHomePackage(foreground!!) || isSystemUi(foreground)) {
-                if (isOverlayShowing && overlayShowingForPackage == packageName) hideOverlay()
+            if (!isFromWindowEvent) {
+                val foreground = try { getCombinedForegroundPackage() } catch (_: Exception) { null } ?: currentPackage
+                if (foreground != packageName) return@launch
+                if (foreground == toolzPackage || isHomePackage(foreground) || isSystemUi(foreground)) {
+                    if (isOverlayShowing && overlayShowingForPackage == packageName) hideOverlay()
+                    return@launch
+                }
+            } else if (currentPackage != packageName) {
                 return@launch
             }
 
@@ -697,8 +701,14 @@ class FocusFlowAccessibilityService : AccessibilityService() {
 
             if (startEpoch != currentEpoch()) return@launch
             // Re-verify foreground right before showing — paranoid but cheap.
-            val fgNow = try { getCombinedForegroundPackage() } catch (_: Exception) { null } ?: currentPackage
-            if (shouldLock && fgNow != packageName) return@launch
+            // Respect isFromWindowEvent so stale UsageEvents right after opening
+            // an app from Home never drop a valid block.
+            if (!isFromWindowEvent) {
+                val fgNow = try { getCombinedForegroundPackage() } catch (_: Exception) { null } ?: currentPackage
+                if (shouldLock && fgNow != packageName) return@launch
+            } else if (shouldLock && currentPackage != packageName) {
+                return@launch
+            }
 
             if (shouldLock) {
                 val usedActivity = presentBlocker(
@@ -736,7 +746,10 @@ class FocusFlowAccessibilityService : AccessibilityService() {
      */
     private fun isDistractionForSessionCached(packageName: String): Boolean? {
         if (packageName == toolzPackage) return false
-        categoryMappings[packageName]?.let { return it.equals("Distraction", ignoreCase = true) }
+        categoryMappings[packageName]?.let { mapped ->
+            if (mapped.equals("Distraction", ignoreCase = true)) return true
+            if (mapped.equals("Productive", ignoreCase = true)) return false
+        }
         aiCategoryMappings[packageName]?.let { ai ->
             if (ai.equals("DISTRACTION", ignoreCase = true)) return true
             if (ai.equals("TOOLZ", ignoreCase = true) || ai.equals("productive", ignoreCase = true)) return false
@@ -1148,21 +1161,23 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                 limitMillis = limitMillis,
             )
             Log.i(TAG, "Launching FocusLockActivity for $packageName (session=$isSessionBlock, manual=$isManualBlock)")
+            FocusEnforcementState.isLockActivityVisible = false
             startActivity(lockIntent)
             if (isOverlayShowing) hideOverlay()
-            // Android 10+ can silently drop background startActivity() without throwing.
-            // Verify after a short delay: if the blocked app is still in front, show our
-            // hardened non-focusable TYPE_ACCESSIBILITY_OVERLAY AND send HOME so blocking
-            // never silently fails.
+            // Android 10–17 can silently drop background startActivity() without throwing.
+            // Check FocusLockActivity's own onResume flag instead of guessing via rootInActiveWindow:
+            // if FocusLockActivity did NOT actually come to the front within 300ms, show the
+            // hardened non-focusable TYPE_ACCESSIBILITY_OVERLAY directly over the blocked app
+            // (do NOT call GLOBAL_ACTION_HOME immediately or it yanks Home and hides the overlay).
             serviceScope.launch(Dispatchers.Default) {
-                delay(350L)
+                delay(300L)
                 if (startEpoch != currentEpoch() || isInGrace(packageName)) return@launch
+                if (FocusEnforcementState.isLockActivityVisible) return@launch
                 val fgAfter = try { getDetectedForegroundPackage() } catch (_: Exception) { null } ?: currentPackage
-                if (fgAfter == packageName && !isHomePackage(fgAfter) && fgAfter != toolzPackage) {
-                    Log.w(TAG, "FocusLockActivity did not take foreground for $packageName (fg=$fgAfter); enforcing overlay + HOME fallback")
-                    showOverlay(packageName, isSessionBlock, startEpoch)
-                    enforceLockedApp(packageName)
-                }
+                if (fgAfter == toolzPackage || (fgAfter != null && isHomePackage(fgAfter))) return@launch
+                Log.w(TAG, "FocusLockActivity did not resume for $packageName (fg=$fgAfter); showing hardened overlay fallback")
+                showOverlay(packageName, isSessionBlock, startEpoch)
+                muteLockedAppAudio(packageName)
             }
             return true
         } catch (e: Exception) {

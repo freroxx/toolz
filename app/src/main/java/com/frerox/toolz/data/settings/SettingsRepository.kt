@@ -29,6 +29,7 @@ import com.frerox.toolz.util.haptics.HapticMapping
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.Locale
@@ -1051,27 +1052,29 @@ class SettingsRepository @Inject constructor(
     }
     
     // Pomodoro Flows — P-P2-05: repo clamps + flow clamps (never trust raw Int).
+    // distinctUntilChanged prevents unrelated DataStore edits (like pause state saves)
+    // from re-emitting unchanged durations and resetting a paused timer.
     val pomodoroWorkMinutes: Flow<Int> = dataStore.data.map {
         try {
             (it[POMODORO_WORK_MINUTES] ?: 25).coerceIn(1, 60)
         } catch (e: ClassCastException) {
             ((it[stringPreferencesKey("pomodoro_work_minutes")]?.toIntOrNull()) ?: 25).coerceIn(1, 60)
         }
-    }
+    }.distinctUntilChanged()
     val pomodoroShortBreakMinutes: Flow<Int> = dataStore.data.map {
         try {
             (it[POMODORO_SHORT_BREAK_MINUTES] ?: 5).coerceIn(1, 15)
         } catch (e: ClassCastException) {
             ((it[stringPreferencesKey("pomodoro_short_break_minutes")]?.toIntOrNull()) ?: 5).coerceIn(1, 15)
         }
-    }
+    }.distinctUntilChanged()
     val pomodoroLongBreakMinutes: Flow<Int> = dataStore.data.map {
         try {
             (it[POMODORO_LONG_BREAK_MINUTES] ?: 15).coerceIn(5, 45)
         } catch (e: ClassCastException) {
             ((it[stringPreferencesKey("pomodoro_long_break_minutes")]?.toIntOrNull()) ?: 15).coerceIn(5, 45)
         }
-    }
+    }.distinctUntilChanged()
     val pomodoroAutoStart: Flow<Boolean> = dataStore.data.map { it[POMODORO_AUTO_START] ?: false }
     val pomodoroKeepScreenOn: Flow<Boolean> = dataStore.data.map { it[POMODORO_KEEP_SCREEN_ON] ?: true }
     val pomodoroSessionsGoal: Flow<Int> = dataStore.data.map {

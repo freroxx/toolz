@@ -320,7 +320,7 @@ class FocusFlowViewModel @Inject constructor(
         } else {
             isSessionPausedExplicitly = false
             val remaining = _focusSession.value.remainingMillis.coerceAtLeast(1_000L)
-            service.startPomodoro(remaining, "WORK")
+            service.startPomodoro(remaining, "WORK", preserveTotalMs = true)
             FocusEnforcementState.setSessionActive(true)
             viewModelScope.launch {
                 settingsRepository.setFocusFlowSessionActive(true)
@@ -418,11 +418,13 @@ class FocusFlowViewModel @Inject constructor(
 
         statsMap.values.map { stat ->
             val limit = limits.find { it.packageName == stat.packageName }
-            // Priority: user-set → AI cache → heuristic
+            // Priority: user-set → AI cache → heuristic (matches FocusFlowAccessibilityService)
             val category = when {
-                mappings.containsKey(stat.packageName) ->
-                    if (mappings[stat.packageName] == "Productive") AppCategory.TOOLZ
-                    else AppCategory.DISTRACTION
+                mappings.containsKey(stat.packageName) -> when {
+                    mappings[stat.packageName].equals("Productive", ignoreCase = true) -> AppCategory.TOOLZ
+                    mappings[stat.packageName].equals("Distraction", ignoreCase = true) -> AppCategory.DISTRACTION
+                    else -> aiCache[stat.packageName] ?: guessCategory(stat.packageName)
+                }
                 aiCache.containsKey(stat.packageName) -> aiCache.getValue(stat.packageName)
                 else -> guessCategory(stat.packageName)
             }

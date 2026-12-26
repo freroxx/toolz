@@ -167,9 +167,20 @@ class FocusLockActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        FocusEnforcementState.isLockActivityVisible = true
         if (lockedPackage.isNotBlank() && FocusEnforcementState.isSnoozed(lockedPackage)) {
             finish()
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        FocusEnforcementState.isLockActivityVisible = false
+    }
+
+    override fun onDestroy() {
+        FocusEnforcementState.isLockActivityVisible = false
+        super.onDestroy()
     }
 
     private fun readExtras(intent: Intent?) {
