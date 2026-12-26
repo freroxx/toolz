@@ -216,15 +216,19 @@ private class QueueReorderState(
         }
     }
 
+    private var lastSwapAtMs = 0L
+
     private fun trySwap() {
         val key = draggedKey ?: return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastSwapAtMs < 48L) return
         val infos = listState.layoutInfo.visibleItemsInfo
         val me = infos.firstOrNull { it.key == key } ?: return
-        if (me.index != expectedIndex) return
         val center = anchor + travel + me.size / 2f
         val target = infos.firstOrNull {
             it.key != key && canSwapWith(it.key) && center >= it.offset && center < it.offset + it.size
         } ?: return
+        lastSwapAtMs = now
         expectedIndex = target.index
         onSwap(key, target.key)
         onTick()
@@ -550,6 +554,7 @@ fun QueueSheet(
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 if (localUpcoming.none { it.id == entry.id }) return@awaitEachGesture
+                                down.consume()
                                 dragStartKey = entry.id
                                 reorder.start(entry.id)
                                 try {
