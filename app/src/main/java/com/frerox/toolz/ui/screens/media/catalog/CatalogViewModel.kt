@@ -103,6 +103,7 @@ data class CatalogUiState(
     val selectedGenre: String? = null,
     val recommendationTitle: String = "Just for you",
     val canLoadMore: Boolean = true,
+    val hasCompletedSearch: Boolean = false,
     val offlineSongToPlay: CatalogTrack? = null
 )
 
@@ -368,10 +369,28 @@ class CatalogViewModel @Inject constructor(
             applySandboxCatalog(genre ?: "")
             return
         }
-        _uiState.update { it.copy(selectedGenre = genre, query = genre ?: "") }
         if (genre == null) {
+            _uiState.update {
+                it.copy(
+                    selectedGenre = null,
+                    query = "",
+                    isLoading = true,
+                    hasCompletedSearch = false,
+                    error = null
+                )
+            }
             loadStorefront(currentContextTrack)
         } else {
+            _uiState.update {
+                it.copy(
+                    selectedGenre = genre,
+                    query = genre,
+                    tracks = emptyList(),
+                    isLoading = true,
+                    hasCompletedSearch = false,
+                    error = null
+                )
+            }
             searchQueryFlow.tryEmit(genre)
         }
     }
@@ -381,7 +400,15 @@ class CatalogViewModel @Inject constructor(
             applySandboxCatalog(query)
             return
         }
-        _uiState.update { it.copy(query = query, isLoading = query.isNotBlank()) }
+        _uiState.update {
+            it.copy(
+                query = query,
+                isLoading = query.isNotBlank(),
+                hasCompletedSearch = false,
+                tracks = if (query.isBlank()) emptyList() else it.tracks,
+                error = null
+            )
+        }
         searchQueryFlow.tryEmit(query)
     }
 
@@ -674,8 +701,9 @@ class CatalogViewModel @Inject constructor(
                     tracks = if (isNewSearch) sanitized else (state.tracks + sanitized).distinctBy { it.sourceUrl },
                     isLoading = false,
                     isLoadingMore = false,
+                    hasCompletedSearch = true,
                     canLoadMore = page != null,
-                    error = if (isNewSearch && sanitized.isEmpty()) "No results for \"$query\"" else null
+                    error = null
                 )
             }
         } catch (e: CancellationException) {
@@ -729,13 +757,13 @@ class CatalogViewModel @Inject constructor(
 
     private suspend fun fetchTrendingTracks(): List<CatalogTrack> {
         val queries = CatalogRecommendationEngine.buildTrendingQueries()
-        val candidates = collectDistinctTracks(queries, limit = 36)
+        val candidates = collectDistinctTracks(queries, limit = 40)
         val scored = CatalogRecommendationEngine.sanitizeDiscoveryTracks(candidates)
             .sortedByDescending { CatalogRecommendationEngine.scoreCandidate(it) }
         return CatalogRecommendationEngine.diversify(
             tracks = scored,
             maxPerArtist = 2,
-            limit = 9
+            limit = 10
         )
     }
 
@@ -857,7 +885,8 @@ class CatalogViewModel @Inject constructor(
                 justForYou = (state.justForYou + appended).distinctBy { it.sourceUrl },
                 isLoadingRecommendations = false,
                 isLoadingMoreRecommendations = false,
-                canLoadMore = appended.isNotEmpty() || recommendationQueryIndex < recommendationQueries.size
+                // Recommended For You is always infinite-scrollable across cycling queries.
+                canLoadMore = true
             )
         }
     }

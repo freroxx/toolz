@@ -564,12 +564,12 @@ fun CatalogContent(
                         item(span = StaggeredGridItemSpan.FullLine) {
                             SectionHeader(
                                 title = stringResource(R.string.st_CatalogScreen_tr7),
-                                subtitle = "${state.trending.size.coerceAtMost(9)} tracks",
+                                subtitle = "${state.trending.size.coerceAtMost(10)} tracks",
                                 icon = Icons.AutoMirrored.Rounded.TrendingUp
                             )
                         }
                         catalogTrackRows(
-                            tracks = state.trending.take(9),
+                            tracks = state.trending.take(10),
                             layoutMode = state.layoutMode,
                             downloadedSourceUrls = downloadedSourceUrls,
                             downloadingTracks = state.downloadingTracks,
@@ -625,7 +625,7 @@ fun CatalogContent(
                         )
                     }
 
-                    if (state.isLoading) {
+                    if (state.isLoading || !state.hasCompletedSearch) {
                         item(span = StaggeredGridItemSpan.FullLine) { CatalogSectionSkeleton(listMode = state.layoutMode == LayoutMode.LIST) }
                     } else if (state.tracks.isEmpty() && state.error == null) {
                         item(span = StaggeredGridItemSpan.FullLine) {
