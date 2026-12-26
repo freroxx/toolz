@@ -534,9 +534,10 @@ fun CatalogContent(
                 }
 
                 if (state.query.isBlank()) {
-                    if (state.isLoading || state.isRefreshing) {
-                        item(span = StaggeredGridItemSpan.FullLine) { CatalogSectionSkeleton(listMode = true) }
-                        item(span = StaggeredGridItemSpan.FullLine) { CatalogSectionSkeleton(listMode = true) }
+                    if (state.isLoading || (state.isRefreshing && state.quickPicks.isEmpty() && state.trending.isEmpty())) {
+                        item(key = "all_skeleton", span = StaggeredGridItemSpan.FullLine) {
+                            CatalogAllPageSkeleton(listMode = state.layoutMode == LayoutMode.LIST)
+                        }
                     } else {
                         if (state.quickPicks.isNotEmpty()) {
                             item(span = StaggeredGridItemSpan.FullLine) {
@@ -688,16 +689,6 @@ fun CatalogContent(
                     artworkUri = track.thumbnailUrl,
                     isDark = isDark,
                 )
-                if (showShockwave) {
-                    FocusShockwave(
-                        offset = shockwaveOffset,
-                        size = focusedTrackSize,
-                        radius = focusedTrackRadius,
-                        color = focusColors.primary,
-                        animationKey = shockwaveKey,
-                        onFinished = { showShockwave = false },
-                    )
-                }
                 FocusedTrackOverlay(
                     track = track,
                     offset = shockwaveOffset,
@@ -708,6 +699,18 @@ fun CatalogContent(
                     isDiscover = focusedTrackLayoutMode == LayoutMode.FEATURED,
                     isReturning = isReturning.value,
                     onDismiss = ::resetFocus,
+                    shockwaveSlot = {
+                        if (showShockwave) {
+                            FocusShockwave(
+                                offset = shockwaveOffset,
+                                size = focusedTrackSize,
+                                radius = focusedTrackRadius,
+                                color = focusColors.primary,
+                                animationKey = shockwaveKey,
+                                onFinished = { showShockwave = false },
+                            )
+                        }
+                    }
                 )
             }
         }
@@ -815,6 +818,7 @@ private fun FocusedTrackOverlay(
     isDiscover: Boolean,
     isReturning: Boolean,
     onDismiss: () -> Unit,
+    shockwaveSlot: @Composable () -> Unit = {},
 ) {
     val overlayScaleTarget = if (layoutMode == LayoutMode.LIST) 1.06f else 1.09f
 
@@ -857,6 +861,8 @@ private fun FocusedTrackOverlay(
                 onClick = onDismiss,
             )
     ) {
+        // Draw the shockwave ABOVE the dim scrim so it travels vividly across the entire screen.
+        shockwaveSlot()
         Box(
             modifier = Modifier
                 .offset { IntOffset(offset.x.toInt(), offset.y.toInt()) }
@@ -956,8 +962,8 @@ private fun FocusShockwave(
         progress.animateTo(
             targetValue = 1f,
             animationSpec = tween(
-                durationMillis = 760,
-                easing = CubicBezierEasing(0.12f, 0.82f, 0.20f, 1f),
+                durationMillis = 920,
+                easing = CubicBezierEasing(0.14f, 0.80f, 0.22f, 1f),
             ),
         )
         onFinished()
@@ -968,71 +974,66 @@ private fun FocusShockwave(
         if (p >= 1f) return@Canvas
 
         val radiusPx = radius.toPx()
+        // Expand cleanly past every corner of the entire viewport.
+        val screenDiagonal = kotlin.math.hypot(this.size.width.toDouble(), this.size.height.toDouble()).toFloat()
         val spread = 1f - (1f - p) * (1f - p) * (1f - p)
-        val fade = (1f - p) * (1f - p)
+        val fade = (1f - p).let { it * it }
+        val waveReach = screenDiagonal * 0.88f
 
-        // 1. Soft optical body glow expanding from tapped card center.
-        val glowGrow = 4.dp.toPx() + 48.dp.toPx() * spread
+        // 1. Full-screen atmospheric color wash trailing the wave front.
+        val glowGrow = 12.dp.toPx() + waveReach * spread
         drawRoundRect(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    color.copy(alpha = 0.28f * fade),
-                    color.copy(alpha = 0.10f * fade),
+                    color.copy(alpha = 0.04f * fade),
+                    color.copy(alpha = 0.24f * fade),
                     Color.Transparent,
                 ),
                 center = Offset(
                     offset.x + size.width / 2f,
                     offset.y + size.height / 2f,
                 ),
-                radius = (size.width.coerceAtLeast(size.height) / 2f) + glowGrow + radiusPx,
+                radius = (size.width.coerceAtLeast(size.height) / 2f) + glowGrow,
             ),
             topLeft = Offset(offset.x - glowGrow, offset.y - glowGrow),
             size = Size(size.width + glowGrow * 2, size.height + glowGrow * 2),
             cornerRadius = CornerRadius(radiusPx + glowGrow),
         )
 
-        // 2. Bright leading ring.
-        val grow = 2.dp.toPx() + 62.dp.toPx() * spread
+        // 2. Bold leading shockwave ring traveling the entire screen.
+        val grow = 4.dp.toPx() + waveReach * spread
         drawRoundRect(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    color.copy(alpha = 0.25f * fade),
-                    color.copy(alpha = 0.85f * fade),
-                    color.copy(alpha = 0.40f * fade),
-                    color.copy(alpha = 0.72f * fade),
-                ),
-                start = Offset(offset.x, offset.y),
-                end = Offset(offset.x + size.width, offset.y + size.height),
-            ),
+            color = color.copy(alpha = 0.92f * fade),
             topLeft = Offset(offset.x - grow, offset.y - grow),
             size = Size(size.width + grow * 2, size.height + grow * 2),
             cornerRadius = CornerRadius(radiusPx + grow),
-            style = Stroke(width = (3.4f - 1.8f * p).dp.toPx()),
+            style = Stroke(width = (6.0f - 3.2f * p).dp.toPx()),
         )
 
-        // 3. Delayed secondary echo ring.
-        val p2 = ((p - 0.16f) / 0.84f).coerceIn(0f, 1f)
+        // 3. Vivid secondary echo ring trailing behind the primary front.
+        val p2 = ((p - 0.14f) / 0.86f).coerceIn(0f, 1f)
         if (p2 > 0f) {
-            val grow2 = 4.dp.toPx() + 88.dp.toPx() * (1f - (1f - p2) * (1f - p2))
+            val spread2 = 1f - (1f - p2) * (1f - p2) * (1f - p2)
+            val grow2 = 4.dp.toPx() + (waveReach * 0.82f) * spread2
             val fade2 = (1f - p2) * (1f - p2)
             drawRoundRect(
-                color = color.copy(alpha = 0.46f * fade2),
+                color = color.copy(alpha = 0.62f * fade2),
                 topLeft = Offset(offset.x - grow2, offset.y - grow2),
                 size = Size(size.width + grow2 * 2, size.height + grow2 * 2),
                 cornerRadius = CornerRadius(radiusPx + grow2),
-                style = Stroke(width = (1.8f - 0.8f * p2).dp.toPx()),
+                style = Stroke(width = (3.4f - 1.8f * p2).dp.toPx()),
             )
         }
 
         // 4. Crisp inner card edge flash anchoring the wave to the tapped item.
-        if (p < 0.36f) {
-            val q = p / 0.36f
+        if (p < 0.34f) {
+            val q = p / 0.34f
             drawRoundRect(
-                color = color.copy(alpha = 0.65f * (1f - q)),
+                color = color.copy(alpha = 0.85f * (1f - q)),
                 topLeft = offset,
                 size = size,
                 cornerRadius = CornerRadius(radiusPx),
-                style = Stroke(width = 2.dp.toPx()),
+                style = Stroke(width = 3.dp.toPx()),
             )
         }
     }
@@ -1615,6 +1616,74 @@ private fun HeroSkeleton() {
         }
     }
 }
+@Composable
+private fun CatalogAllPageSkeleton(listMode: Boolean) {
+    val brush = shimmerBrush()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Quick Picks header + horizontal carousel skeleton matching live FeaturedCarousel
+        SkeletonSectionHeader(brush)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            repeat(2) {
+                Box(
+                    modifier = Modifier
+                        .width(240.dp)
+                        .height(176.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(brush)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+        // Trending header + matching row/grid skeleton
+        SkeletonSectionHeader(brush)
+        CatalogSectionSkeleton(listMode = listMode)
+
+        Spacer(Modifier.height(6.dp))
+        // Recommended header + compact row skeleton
+        SkeletonSectionHeader(brush)
+        RecommendationSkeleton(compact = true)
+    }
+}
+
+@Composable
+private fun SkeletonSectionHeader(brush: Brush) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(brush)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                modifier = Modifier
+                    .width(120.dp)
+                    .height(18.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(brush)
+            )
+            Box(
+                modifier = Modifier
+                    .width(84.dp)
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(brush)
+            )
+        }
+    }
+}
+
 @Composable
 private fun CatalogSectionSkeleton(listMode: Boolean) {
     val brush = shimmerBrush()
