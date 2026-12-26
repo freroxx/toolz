@@ -557,23 +557,26 @@ class CatalogViewModel @Inject constructor(
                 // 2. Resolve stream online
                 var streamUrl: String? = null
                 var retryCount = 0
-                val maxRetries = 3
+                val maxRetries = 4
                 var lastError: Throwable? = null
                 
                 while (streamUrl == null && retryCount < maxRetries) {
                     if (retryCount > 0) {
-                        // Exponential backoff: 1s, 2s, 4s...
-                        val delayMs = (1000L * Math.pow(2.0, (retryCount - 1).toDouble())).toLong()
+                        val delayMs = when (retryCount) {
+                            1 -> 350L
+                            2 -> 800L
+                            else -> 1500L
+                        }
                         delay(delayMs)
                         android.util.Log.d("CatalogVM", "Retrying resolution (attempt ${retryCount + 1}) after ${delayMs}ms")
                     }
                     
                     try {
-                        // Use requested quality for first attempt, then AUTO/MEDIUM as fallbacks
                         val attemptQuality = when (retryCount) {
                             0 -> catalogStreamQuality.value
                             1 -> "AUTO"
-                            else -> "MEDIUM"
+                            2 -> "MEDIUM"
+                            else -> "LOW"
                         }
                         
                         streamUrl = withContext(Dispatchers.IO) {
@@ -582,11 +585,7 @@ class CatalogViewModel @Inject constructor(
                     } catch (e: Exception) {
                         lastError = e
                         if (e is CancellationException) throw e
-                        
                         android.util.Log.w("CatalogVM", "Resolution attempt $retryCount failed: ${e.message}")
-                        
-                        // If it's a "Forbidden" error, retrying might not help immediately, 
-                        // but we try with different qualities just in case.
                     }
                     retryCount++
                 }

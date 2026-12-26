@@ -188,6 +188,7 @@ class CatalogRepository @Inject constructor(
             // Step 1: Prefer NewPipeExtractor first because it properly deciphers
             // signatureCipher + n-param, avoiding 403/poToken stream failures.
             val startTime = System.currentTimeMillis()
+            var lastNpError: Throwable? = null
             val newPipeUrl = runCatching {
                 val streamInfo = StreamInfo.getInfo(youtubeService, cleanUrl)
                 val audioStreams = streamInfo.audioStreams
@@ -216,6 +217,9 @@ class CatalogRepository @Inject constructor(
                     ?: streamInfo.videoStreams
                         ?.sortedBy { it.resolution.replace("p", "").toIntOrNull() ?: Int.MAX_VALUE }
                         ?.firstOrNull()?.content
+            }.onFailure { err ->
+                lastNpError = err
+                android.util.Log.w("CatalogRepo", "NewPipe extraction failed for $videoId: ${err.message}")
             }.getOrNull()
 
             if (!newPipeUrl.isNullOrBlank()) {
@@ -225,13 +229,38 @@ class CatalogRepository @Inject constructor(
 
             // Step 2: Fallback to InnerTube direct stream resolution.
             android.util.Log.d("CatalogRepo", "NewPipe returned no stream for $videoId, trying InnerTube fallback")
-            val innerTubeUrl = innerTubeClient.resolveStream(videoId)
+            val innerTubeUrl = runCatching { innerTubeClient.resolveStream(videoId) }.getOrNull()
             if (!innerTubeUrl.isNullOrBlank()) {
                 android.util.Log.i("CatalogRepo", "Resolved stream via InnerTube fallback for $videoId")
                 return@withContext innerTubeUrl
             }
 
-            throw StreamResolutionException("No playable streams found for this content", "UNPLAYABLE")
+            // Step 3: One quick second NewPipe attempt (handles transient socket reset / cold cipher load).
+            kotlinx.coroutines.delay(250L)
+            val retryUrl = runCatching {
+                val streamInfo = StreamInfo.getInfo(youtubeService, cleanUrl)
+                streamInfo.audioStreams
+                    ?.sortedByDescending { it.averageBitrate }
+                    ?.firstOrNull()?.content
+                    ?: streamInfo.videoStreams?.firstOrNull()?.content
+            }.onFailure { err ->
+                lastNpError = err
+            }.getOrNull()
+            if (!retryUrl.isNullOrBlank()) {
+                android.util.Log.i("CatalogRepo", "Resolved stream via NewPipe retry for $videoId")
+                return@withContext retryUrl
+            }
+
+            val detail = lastNpError?.message ?: "No playable streams found for this content"
+            val errorType = when {
+                detail.contains("403") -> "FORBIDDEN"
+                detail.contains("429") -> "TOO_MANY_REQUESTS"
+                detail.contains("Age restricted", true) -> "AGE_RESTRICTED"
+                detail.contains("Region", true) -> "REGION_RESTRICTED"
+                lastNpError != null -> "NETWORK_ERROR"
+                else -> "UNPLAYABLE"
+            }
+            throw StreamResolutionException(detail, errorType)
         } catch (e: CancellationException) {
             throw e
         } catch (e: StreamResolutionException) {
