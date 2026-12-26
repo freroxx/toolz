@@ -117,7 +117,9 @@ fun KaraokeView(
     onSetMutedByAi: (Boolean) -> Unit,
     onNextSongConfirmed: () -> Unit,
     playbackPosition: Long,
-    visualizerData: FloatArray
+    visualizerData: FloatArray,
+    onSessionRecorded: (track: com.frerox.toolz.data.music.MusicTrack, elapsedMs: Long, score: Int?, mode: String) -> Unit = { _, _, _, _ -> },
+    onSetLrcOffset: (Long) -> Unit = {}
 ) {
     // Keep previous track visible during transitions so nothing flashes black.
     var activeTrack by remember { mutableStateOf(state.currentTrack) }
@@ -196,10 +198,33 @@ fun KaraokeView(
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     var isNaturalFinish by remember { mutableStateOf(false) }
+    var sessionActiveStartMs by remember(track.uri) { mutableLongStateOf(0L) }
+    var sessionRecorded by remember(track.uri) { mutableStateOf(false) }
+    val liveScore by rememberUpdatedState(aiState.karaokeScore)
+    val liveSpeechEnabled by rememberUpdatedState(aiState.karaokeSpeechCorrectionEnabled)
+    val liveSingConfidently by rememberUpdatedState(aiState.isSingConfidentlyActive)
+    val liveOnSessionRecorded by rememberUpdatedState(onSessionRecorded)
+
+    fun recordCurrentSessionIfNeeded() {
+        if (sessionRecorded || sessionActiveStartMs <= 0L) return
+        val elapsedMs = (System.currentTimeMillis() - sessionActiveStartMs).coerceAtLeast(0L)
+        if (elapsedMs < 3_000L) return
+        sessionRecorded = true
+        val mode = if (liveSingConfidently) "SING_CONFIDENTLY" else "KARAOKE"
+        val score = if (liveSpeechEnabled && liveScore > 0) liveScore else null
+        liveOnSessionRecorded(track, elapsedMs, score, mode)
+    }
+
+    LaunchedEffect(phase, track.uri) {
+        if (phase == KaraokePhase.ACTIVE && sessionActiveStartMs == 0L) {
+            sessionActiveStartMs = System.currentTimeMillis()
+        }
+    }
 
     val finishSession: (Boolean) -> Unit = { isNatural ->
         if (phase != KaraokePhase.EVALUATION) {
             isNaturalFinish = isNatural
+            recordCurrentSessionIfNeeded()
             onPause()
             phase = KaraokePhase.EVALUATION
             stopMediaRecording(scope, mediaRecorder, isMediaRecorderStarted) { 
@@ -536,6 +561,7 @@ fun KaraokeView(
 
     DisposableEffect(Unit) {
         onDispose {
+            recordCurrentSessionIfNeeded()
             stopMediaRecording(scope, mediaRecorder, isMediaRecorderStarted) { 
                 mediaRecorder = null
                 isMediaRecorderStarted = false
@@ -811,6 +837,8 @@ fun KaraokeView(
             },
             wordSyncEnabled          = aiState.lyricsState.isKaraokeWordSyncEnabled,
             onWordSyncToggle         = { aiViewModel.toggleKaraokeWordSyncEnabled() },
+            lrcOffsetMs              = track.lrcOffsetMs,
+            onSetLrcOffset           = onSetLrcOffset,
             onDismiss                = { showSettings = false }
         )
     }
@@ -2487,6 +2515,8 @@ fun KaraokeSettingsModal(
     onSingConfidentlyModeChange : (com.frerox.toolz.ui.screens.media.ai.SingConfidentlyMode) -> Unit,
     wordSyncEnabled         : Boolean,
     onWordSyncToggle        : (Boolean) -> Unit,
+    lrcOffsetMs             : Long = 0L,
+    onSetLrcOffset          : (Long) -> Unit = {},
     onDismiss               : () -> Unit
 ) {
     ModalBottomSheet(
@@ -2631,6 +2661,46 @@ fun KaraokeSettingsModal(
                 checked        = wordSyncEnabled,
                 onCheckedChange = onWordSyncToggle
             )
+
+            // Quick lyric sync offset nudge (fixes instrumental intro timing differences)
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Lyric sync", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = if (lrcOffsetMs == 0L) "Default timing" else "${if (lrcOffsetMs > 0) "+" else ""}${lrcOffsetMs}ms",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FilledTonalIconButton(
+                            onClick = { onSetLrcOffset((lrcOffsetMs - 250L).coerceIn(-5_000L, 5_000L)) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(Icons.Rounded.Remove, contentDescription = "Delay lyrics", modifier = Modifier.size(16.dp))
+                        }
+                        if (lrcOffsetMs != 0L) {
+                            TextButton(onClick = { onSetLrcOffset(0L) }) {
+                                Text("Reset", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        FilledTonalIconButton(
+                            onClick = { onSetLrcOffset((lrcOffsetMs + 250L).coerceIn(-5_000L, 5_000L)) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = "Advance lyrics", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

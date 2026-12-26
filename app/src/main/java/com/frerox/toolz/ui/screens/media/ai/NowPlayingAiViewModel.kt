@@ -245,6 +245,7 @@ class NowPlayingAiViewModel @Inject constructor(
     private var progressPollJob: Job? = null
 
     private var instrumentalRetryDone = false
+    private var pendingInstrumentalAutoPlay = false
     private var _instrumentalPlayer: ExoPlayer? = null
     private val instrumentalPlayer: ExoPlayer
         get() {
@@ -292,8 +293,11 @@ class NowPlayingAiViewModel @Inject constructor(
                             }
                             override fun onPlaybackStateChanged(state: Int) {
                                 Log.d(TAG, "Instrumental Player State: $state")
-                                if (state == Player.STATE_READY && _uiState.value.isSingConfidentlyActive && playWhenReady) {
+                                if (state == Player.STATE_READY && _uiState.value.isSingConfidentlyActive && (playWhenReady || pendingInstrumentalAutoPlay)) {
+                                    pendingInstrumentalAutoPlay = false
                                     volume = 1f
+                                    playWhenReady = true
+                                    play()
                                     onSetMutedByAi?.invoke(true)
                                 }
                             }
@@ -1460,9 +1464,11 @@ class NowPlayingAiViewModel @Inject constructor(
 
                         onSync(_playbackPositionMs.value)
                         instrumentalPlayer.seekTo(_playbackPositionMs.value)
-                        instrumentalPlayer.playWhenReady = autoPlay
+                        val shouldPlay = autoPlay || pendingInstrumentalAutoPlay
+                        instrumentalPlayer.playWhenReady = shouldPlay
                         onPauseOriginal?.invoke(false)
-                        if (autoPlay) {
+                        if (shouldPlay) {
+                            pendingInstrumentalAutoPlay = false
                             instrumentalPlayer.play()
                         }
 
@@ -1501,6 +1507,7 @@ class NowPlayingAiViewModel @Inject constructor(
 
     fun stopSingConfidently() {
         Log.d(TAG, "Stopping Sing Confidently mode")
+        pendingInstrumentalAutoPlay = false
         _uiState.update { it.copy(isSingConfidentlyActive = false, isInstrumentalPlaying = false, instrumentalStreamUrl = null) }
         viewModelScope.launch(Dispatchers.Main.immediate) {
             if (_instrumentalPlayer != null) {
@@ -1518,17 +1525,22 @@ class NowPlayingAiViewModel @Inject constructor(
             Log.w(TAG, "playInstrumental suppressed — music sandbox")
             return
         }
+        pendingInstrumentalAutoPlay = true
         viewModelScope.launch(Dispatchers.Main.immediate) {
             onPauseOriginal?.invoke(false)
             _instrumentalPlayer?.let { player ->
                 player.volume = 1f
                 player.playWhenReady = true
+                if (player.playbackState == Player.STATE_READY) {
+                    pendingInstrumentalAutoPlay = false
+                }
                 player.play()
             }
         }
     }
 
     fun pauseInstrumental() {
+        pendingInstrumentalAutoPlay = false
         viewModelScope.launch(Dispatchers.Main.immediate) {
             _instrumentalPlayer?.pause()
         }

@@ -489,14 +489,15 @@ fun FullPlayerView(
                             onSetMutedByAi = onSetMutedByAi,
                             onNextSongConfirmed = onNextSongConfirmed,
                             playbackPosition = playbackPosition,
-                            visualizerData = visualizerData
-                        )
-
-                        LaunchedEffect(aiState.karaokeScore) {
-                            if (aiState.karaokeScore > 0 && playbackPosition >= state.duration - 2000) {
-                                state.currentTrack?.let { onIncrementKaraokeSingCount(it) }
+                            visualizerData = visualizerData,
+                            onSessionRecorded = { t, elapsedMs, score, mode ->
+                                onIncrementKaraokeSingCount(t)
+                                musicViewModel.addKaraokeListenTime(t, elapsedMs, score, mode)
+                            },
+                            onSetLrcOffset = { offsetMs ->
+                                state.currentTrack?.let { musicViewModel.setLrcOffset(it, offsetMs) }
                             }
-                        }
+                        )
                     } else {
                         // One-shot entrance so opening the player feels like a
                         // gentle arrival rather than an instant cut — content
