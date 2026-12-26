@@ -487,12 +487,46 @@ class NowPlayingAiViewModel @Inject constructor(
 
     fun updateSong(track: MusicTrack) {
         val old = _uiState.value
-        val hasMetadataChanged =
-            track.aiLyrics != old.lyricsState.lyrics ||
-                    track.aiArtistVitals != old.moreInfoState.artistVitals ||
-                    track.aiSongMeaning  != old.moreInfoState.songMeaning
+        val isSameTrack = currentTrackUri == track.uri
 
-        if (currentTrackUri == track.uri && !hasMetadataChanged) return
+        if (isSameTrack) {
+            // Same track re-emitted (e.g. Room updated playCount / totalListenMs / lastPlayed / aiLyrics).
+            // NEVER tear down Sing Confidently, Speech Correction, SpeechRecognizer, or active karaoke scores.
+            val newLyrics = track.aiLyrics.orEmpty()
+            val newVitals = track.aiArtistVitals.orEmpty()
+            val newMeaning = track.aiSongMeaning.orEmpty()
+            val lyricsChanged = newLyrics.isNotBlank() && newLyrics != old.lyricsState.lyrics
+            val infoChanged = (newVitals.isNotBlank() && newVitals != old.moreInfoState.artistVitals) ||
+                (newMeaning.isNotBlank() && newMeaning != old.moreInfoState.songMeaning)
+
+            if (!lyricsChanged && !infoChanged) return
+
+            val shouldRefreshParsed = lyricsChanged && !old.isKaraokeRecording && !old.isSingConfidentlyActive
+            _uiState.update { state ->
+                state.copy(
+                    lyricsState = if (shouldRefreshParsed) {
+                        state.lyricsState.copy(
+                            lyrics = newLyrics,
+                            syncedLyrics = parseLrc(newLyrics),
+                            isSynced = LyricsEngine.isSyncedLrc(newLyrics)
+                        )
+                    } else if (lyricsChanged && state.lyricsState.lyrics.isBlank()) {
+                        state.lyricsState.copy(lyrics = newLyrics)
+                    } else state.lyricsState,
+                    moreInfoState = if (infoChanged) {
+                        state.moreInfoState.copy(
+                            artistVitals = newVitals.ifBlank { state.moreInfoState.artistVitals },
+                            songMeaning = newMeaning.ifBlank { state.moreInfoState.songMeaning }
+                        )
+                    } else state.moreInfoState
+                )
+            }
+            if (shouldRefreshParsed) {
+                rebuildPhoneticCache(_uiState.value.lyricsState.syncedLyrics)
+            }
+            return
+        }
+
         currentTrackUri = track.uri
 
         // Cancel any in-flight fetches from the previous track so a late
