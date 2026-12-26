@@ -123,6 +123,7 @@ class FocusFlowAccessibilityService : AccessibilityService() {
     // Settings Cache
     @Volatile
     private var isFocusSessionActive = false
+    private fun isSessionActiveNow(): Boolean = isFocusSessionActive || FocusEnforcementState.isFocusSessionActive
     private var categoryMappings = emptyMap<String, String>()
     private var appLimits = emptyMap<String, Long>()
     private var aiCategoryMappings = emptyMap<String, String>()
@@ -332,14 +333,16 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                 Log.d(TAG, "Settings: focusFlowSessionActive = $active")
                 val wasActive = isFocusSessionActive
                 isFocusSessionActive = active
+                FocusEnforcementState.setSessionActive(active)
                 if (active && !wasActive) {
                     if (sessionActiveSinceMs == 0L) sessionActiveSinceMs = System.currentTimeMillis()
                     scheduleSessionBlocklistRefresh(force = true)
+                    // Wake the periodic loop immediately instead of waiting up to 10s idle sleep.
+                    startPeriodicValidation()
                 }
                 updateGuardNotification(active)
                 if (!active) {
                     sessionActiveSinceMs = 0L
-                    FocusEnforcementState.bumpEpoch()
                     if (isOverlayShowing) hideOverlay()
                 }
                 currentPackage?.let { validateAndLock(it) }
@@ -364,8 +367,12 @@ class FocusFlowAccessibilityService : AccessibilityService() {
         }
         serviceScope.launch {
             settingsRepository.focusManuallyBlockedPackages.collect { blocked ->
+                val wasEmpty = manuallyBlockedPackages.isEmpty()
                 Log.d(TAG, "Settings: manuallyBlockedPackages size = ${blocked.size}")
                 manuallyBlockedPackages = blocked
+                if (wasEmpty && blocked.isNotEmpty()) {
+                    startPeriodicValidation()
+                }
                 currentPackage?.let { validateAndLock(it) }
             }
         }
@@ -437,7 +444,7 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                     return
                 }
 
-                validateAndLock(packageName)
+                validateAndLock(packageName, isFromWindowEvent = true)
             }
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
                 // Gesture nav often emits ONLY this (no STATE_CHANGED): track it
@@ -502,17 +509,19 @@ class FocusFlowAccessibilityService : AccessibilityService() {
         validationJob = serviceScope.launch(Dispatchers.Default) {
             while (isActive) {
                 // Thrift: 1s only while enforcing, 10s idle. Same checks, less IPC/battery.
-                val enforcing = isFocusSessionActive || appLimits.isNotEmpty()
+                val sessionActive = isSessionActiveNow()
+                val enforcing = sessionActive || appLimits.isNotEmpty() || manuallyBlockedPackages.isNotEmpty()
                 delay(if (enforcing) 1000L else 10_000L)
                 // Stale-session watchdog: a persisted active flag orphaned by
                 // process death or a failed timer start must never block forever.
-                if (isFocusSessionActive && sessionActiveSinceMs == 0L) {
+                if (isSessionActiveNow() && sessionActiveSinceMs == 0L) {
                     sessionActiveSinceMs = System.currentTimeMillis()
                 }
-                if (isFocusSessionActive && sessionActiveSinceMs > 0L &&
+                if (isSessionActiveNow() && sessionActiveSinceMs > 0L &&
                     System.currentTimeMillis() - sessionActiveSinceMs > MAX_SESSION_ACTIVE_MS
                 ) {
                     Log.w(TAG, "Stale focus session (>8h), auto-clearing")
+                    FocusEnforcementState.setSessionActive(false)
                     try { settingsRepository.setFocusFlowSessionActive(false) } catch (_: Exception) {}
                     sessionActiveSinceMs = 0L
                     withContext(Dispatchers.Main) { hideOverlay() }
@@ -539,7 +548,7 @@ class FocusFlowAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun validateAndLock(packageName: String) {
+    private fun validateAndLock(packageName: String, isFromWindowEvent: Boolean = false) {
         if (packageName == toolzPackage) {
             hideOverlay()
             return
@@ -560,12 +569,16 @@ class FocusFlowAccessibilityService : AccessibilityService() {
         // IPC) that must never run on Main. show/hideOverlay self-hop to Main.
         serviceScope.launch(Dispatchers.Default) {
             try {
-            // Freshness first: drop stale requests before any work. Combined
-            // detector (a11y + UsageEvents) sees secure windows + gesture nav
-            // that the old a11y-only check missed (block never fired / ghost
-            // re-locks of an app the user already left).
-            val fg0 = try { getCombinedForegroundPackage() } catch (_: Exception) { null } ?: currentPackage
-            if (fg0 != packageName) return@launch
+            // Freshness check: when triggered directly by TYPE_WINDOW_STATE_CHANGED,
+            // UsageEvents often lags 200ms-1.5s behind and still reports Home. Trust
+            // currentPackage for fresh window events so opening a distraction app
+            // from Home is blocked immediately instead of silently dropped.
+            if (!isFromWindowEvent) {
+                val fg0 = try { getCombinedForegroundPackage() } catch (_: Exception) { null } ?: currentPackage
+                if (fg0 != packageName) return@launch
+            } else if (currentPackage != packageName) {
+                return@launch
+            }
             if (startEpoch != currentEpoch()) return@launch
             if (isInGrace(packageName)) return@launch
 
@@ -591,7 +604,7 @@ class FocusFlowAccessibilityService : AccessibilityService() {
             // zero usage today). Cache-only here (Main-safe); unknown pkgs fall
             // through to a single IO lookup below — never PM on Main.
             var sessionDistr: Boolean? = null
-            if (isFocusSessionActive) {
+            if (isSessionActiveNow()) {
                 when (isDistractionForSessionCached(packageName)) {
                     true -> {
                         Log.d(TAG, "validateAndLock: Blocking $packageName due to focus session")
@@ -605,9 +618,13 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                         val resolved = withContext(Dispatchers.IO) { isUnknownAppDistraction(packageName) }
                         if (startEpoch != currentEpoch()) return@launch
                         if (isInGrace(packageName)) return@launch
-                        val fg1 = try { getCombinedForegroundPackage() } catch (_: Exception) { null } ?: currentPackage
-                        if (fg1 != packageName) return@launch
-                        if (fg1 == toolzPackage || isHomePackage(fg1) || isSystemUi(fg1)) return@launch
+                        if (!isFromWindowEvent) {
+                            val fg1 = try { getCombinedForegroundPackage() } catch (_: Exception) { null } ?: currentPackage
+                            if (fg1 != packageName) return@launch
+                            if (fg1 == toolzPackage || isHomePackage(fg1) || isSystemUi(fg1)) return@launch
+                        } else if (currentPackage != packageName) {
+                            return@launch
+                        }
                         sessionDistr = resolved
                         if (resolved) {
                             Log.d(TAG, "validateAndLock: Blocking $packageName due to focus session")
@@ -634,7 +651,7 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                 return@launch
             }
 
-            val isSessionActive = isFocusSessionActive
+            val isSessionActive = isSessionActiveNow()
             // PM-free: reuse the session resolution above when active; otherwise
             // maps + pkg-keywords only (no PM on Main). If the session toggled
             // on mid-IO and the pkg is still uncached, resolve once via IO.
@@ -1032,10 +1049,12 @@ class FocusFlowAccessibilityService : AccessibilityService() {
             // window already shows the real app — trust the live window.
             return a11y
         }
-        // Home/launcher truth wins: leaving to Home must never re-lock a ghost.
+        // Home/launcher truth wins ONLY if we haven't just transitioned into a real app window.
+        // UsageEvents lags 200ms-1.5s behind fast app launches from Home.
         if (isHomePackage(usage) && !isHomePackage(a11y)) {
-            // a11y can briefly still report the old app during the transition;
-            // usage already observed HOME, so go Home.
+            if (a11y == currentPackage && System.currentTimeMillis() - currentPackageResumedTime < 2_500L) {
+                return a11y
+            }
             return usage
         }
         if (isHomePackage(a11y) && !isHomePackage(usage)) return a11y

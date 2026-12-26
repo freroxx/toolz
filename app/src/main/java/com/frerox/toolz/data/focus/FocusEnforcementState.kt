@@ -53,6 +53,17 @@ object FocusEnforcementState {
     @Volatile
     var currentLockIsSession: Boolean = false
 
+    @Volatile
+    var isFocusSessionActive: Boolean = false
+
+    fun setSessionActive(active: Boolean) {
+        isFocusSessionActive = active
+        if (!active) {
+            currentLockIsSession = false
+            dismissEpoch.incrementAndGet()
+        }
+    }
+
     fun markDismissed(packageName: String, nowMs: Long = System.currentTimeMillis()): Long {
         dismissedAtMs[packageName] = nowMs
         if (currentLockedPackage == packageName) {
@@ -152,6 +163,7 @@ object FocusEnforcementState {
         _snoozeSnapshot.value = emptyMap()
         currentLockedPackage = null
         currentLockIsSession = false
+        isFocusSessionActive = false
         dismissEpoch.incrementAndGet()
     }
 

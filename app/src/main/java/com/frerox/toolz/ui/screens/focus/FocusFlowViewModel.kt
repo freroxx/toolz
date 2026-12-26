@@ -240,10 +240,12 @@ class FocusFlowViewModel @Inject constructor(
                 // prevented distraction apps from being blocked!
                 if (isActive) {
                     wasPomodoroActiveInFlow = true
+                    FocusEnforcementState.setSessionActive(true)
                 } else if (wasPomodoroActiveInFlow &&
                     (uiState.state == FocusSessionState.IDLE || uiState.state == FocusSessionState.COMPLETED)
                 ) {
                     wasPomodoroActiveInFlow = false
+                    FocusEnforcementState.setSessionActive(false)
                     settingsRepository.setFocusFlowSessionActive(false)
                 }
             }
@@ -288,6 +290,7 @@ class FocusFlowViewModel @Inject constructor(
                 _sessionError.value = "service_not_ready"
                 return@launch
             }
+            FocusEnforcementState.setSessionActive(true)
             settingsRepository.setFocusFlowSessionActive(true)
         }
     }
@@ -309,6 +312,7 @@ class FocusFlowViewModel @Inject constructor(
 
     fun cancelFocusSession() {
         viewModelScope.launch {
+            FocusEnforcementState.setSessionActive(false)
             settingsRepository.setFocusFlowSessionActive(false)
             toolService?.resetPomodoro()
         }
@@ -316,6 +320,7 @@ class FocusFlowViewModel @Inject constructor(
 
     fun dismissCompletedSession() {
         viewModelScope.launch {
+            FocusEnforcementState.setSessionActive(false)
             settingsRepository.setFocusFlowSessionActive(false)
             toolService?.resetPomodoro()
         }
@@ -323,6 +328,7 @@ class FocusFlowViewModel @Inject constructor(
 
     fun resetAllFocusData() {
         viewModelScope.launch {
+            FocusEnforcementState.setSessionActive(false)
             // Stop any active enforcement first so a wipe can never orphan blocking.
             try { settingsRepository.setFocusFlowSessionActive(false) } catch (_: Exception) {}
             try { toolService?.resetPomodoro() } catch (_: Exception) {}

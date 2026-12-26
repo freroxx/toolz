@@ -51,7 +51,7 @@ class FocusEnforcementActionReceiver : BroadcastReceiver() {
                 FocusEnforcementState.snoozeAll(FocusEnforcementState.DEFAULT_SNOOZE_DURATION_MS)
             }
             ACTION_STOP_SESSION -> {
-                FocusEnforcementState.bumpEpoch()
+                FocusEnforcementState.setSessionActive(false)
                 val pendingResult = goAsync()
                 CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
                     try {
