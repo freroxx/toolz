@@ -328,40 +328,80 @@ fun LibrarySection(
         contentPadding = PaddingValues(bottom = 136.dp, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(28.dp)
     ) {
-        // Calm tonal 3-up summary keeps saved music and listening totals scannable.
+        // Prominent hierarchy: wide Top played hero card above side-by-side Favorites & Recents.
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                QuickAccessCard(
-                    modifier = Modifier.weight(1f).height(106.dp),
-                    icon = Icons.Rounded.Favorite,
-                    label = stringResource(R.string.st_MusicPlayerScreen_f33),
-                    count = state.favoriteTracks.size,
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ExpressiveCard(
+                    onClick = { showMostPlayedDetail = true },
+                    modifier = Modifier.fillMaxWidth().height(126.dp),
+                    shape = RoundedCornerShape(24.dp),
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                    onClick = { showFavoritesDetail = true }
-                )
-                QuickAccessCard(
-                    modifier = Modifier.weight(1f).height(106.dp),
-                    icon = Icons.Rounded.History,
-                    label = stringResource(R.string.st_MusicPlayerScreen_r34),
-                    count = state.recentlyPlayed.size,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    onClick = { showRecentDetail = true }
-                )
-                QuickAccessCard(
-                    modifier = Modifier.weight(1f).height(106.dp),
-                    icon = Icons.Rounded.TrendingUp,
-                    label = stringResource(R.string.st_MusicPlayerScreen_tp35),
-                    count = state.mostPlayed.size,
-                    value = formatListeningTime(totalListenMs),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    onClick = { showMostPlayedDetail = true }
-                )
+                    elevation = 0.dp
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Box(modifier = Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Rounded.TrendingUp,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.st_MusicPlayerScreen_tp35),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (state.mostPlayed.size == 1) "1 track" else "${state.mostPlayed.size} tracks",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = formatListeningTime(totalListenMs),
+                            style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    QuickAccessCard(
+                        modifier = Modifier.weight(1f).height(136.dp),
+                        icon = Icons.Rounded.Favorite,
+                        label = stringResource(R.string.st_MusicPlayerScreen_f33),
+                        count = state.favoriteTracks.size,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = { showFavoritesDetail = true }
+                    )
+                    QuickAccessCard(
+                        modifier = Modifier.weight(1f).height(136.dp),
+                        icon = Icons.Rounded.History,
+                        label = stringResource(R.string.st_MusicPlayerScreen_r34),
+                        count = state.recentlyPlayed.size,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = { showRecentDetail = true }
+                    )
+                }
             }
         }
 
@@ -760,13 +800,13 @@ fun QuickAccessCard(
     ExpressiveCard(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         containerColor = containerColor,
         contentColor = contentColor,
         elevation = 0.dp
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(14.dp),
+            modifier = Modifier.fillMaxSize().padding(18.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -775,21 +815,21 @@ fun QuickAccessCard(
                 verticalAlignment = Alignment.Top
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
                 ) {
-                    Box(modifier = Modifier.padding(6.dp), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
                         Icon(
                             icon,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
                 Text(
                     text = value ?: "$count",
-                    style = (if (value != null) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium)
+                    style = (if (value != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall)
                         .copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
