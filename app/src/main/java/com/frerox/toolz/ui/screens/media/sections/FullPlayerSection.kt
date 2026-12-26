@@ -868,7 +868,8 @@ fun FullPlayerView(
                                             style = visStyle,
                                             smoothing = visSmoothing,
                                             thumbnailUri = track.thumbnailUri,
-                                            rotation = if (rotationFeatureOn) rotationAnimatable.value else 0f
+                                            rotation = if (rotationFeatureOn) rotationAnimatable.value else 0f,
+                                            artShape = if (rotationFeatureOn && !state.performanceMode) "CIRCLE" else state.artShape
                                         )
                                     }
                                 } else if (!state.performanceMode) {
@@ -1917,45 +1918,56 @@ private fun EqCurvePreview(curve: List<Float>, modifier: Modifier = Modifier) {
     val lineColor = MaterialTheme.colorScheme.primary
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
     val zeroColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    val animatedCurve = curve.mapIndexed { idx, target ->
-        animateFloatAsState(
-            targetValue = target.coerceIn(-1f, 1f),
-            animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow),
-            label = "eqPt$idx"
-        ).value
-    }
-    Canvas(modifier = modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-        val midY = size.height / 2f
-        val topY = size.height * 0.12f
-        val botY = size.height * 0.88f
-        // Subtle dB reference grid
-        drawLine(gridColor, Offset(0f, topY), Offset(size.width, topY), strokeWidth = 1.dp.toPx())
-        drawLine(zeroColor, Offset(0f, midY), Offset(size.width, midY), strokeWidth = 1.dp.toPx())
-        drawLine(gridColor, Offset(0f, botY), Offset(size.width, botY), strokeWidth = 1.dp.toPx())
-        if (animatedCurve.size < 2) return@Canvas
-        val pts = animatedCurve.mapIndexed { idx, norm ->
-            val x = (idx.toFloat() / (animatedCurve.size - 1)) * size.width
-            val y = midY - (norm * (size.height * 0.38f))
-            Offset(x, y)
-        }
-        val path = Path().apply {
-            moveTo(pts.first().x, pts.first().y)
-            for (i in 0 until pts.size - 1) {
-                val p0 = pts[i]
-                val p1 = pts[i + 1]
-                val cx = (p0.x + p1.x) / 2f
-                cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+    val curvePath = remember { Path() }
+    val fillPath = remember { Path() }
+    val liveCurve by rememberUpdatedState(curve)
+
+    Spacer(
+        modifier = modifier
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .drawBehind {
+                val midY = size.height / 2f
+                val topY = size.height * 0.12f
+                val botY = size.height * 0.88f
+                drawLine(gridColor, Offset(0f, topY), Offset(size.width, topY), strokeWidth = 1.dp.toPx())
+                drawLine(zeroColor, Offset(0f, midY), Offset(size.width, midY), strokeWidth = 1.dp.toPx())
+                drawLine(gridColor, Offset(0f, botY), Offset(size.width, botY), strokeWidth = 1.dp.toPx())
+
+                val pts = liveCurve
+                val count = pts.size
+                if (count < 2) return@drawBehind
+
+                curvePath.reset()
+                val stepX = size.width / (count - 1).toFloat()
+                val ampScale = size.height * 0.38f
+                var prevX = 0f
+                var prevY = midY - pts[0].coerceIn(-1f, 1f) * ampScale
+                curvePath.moveTo(prevX, prevY)
+                for (i in 1 until count) {
+                    val x = i * stepX
+                    val y = midY - pts[i].coerceIn(-1f, 1f) * ampScale
+                    val cx = (prevX + x) * 0.5f
+                    curvePath.cubicTo(cx, prevY, cx, y, x, y)
+                    prevX = x
+                    prevY = y
+                }
+                fillPath.reset()
+                fillPath.addPath(curvePath)
+                fillPath.lineTo(prevX, midY)
+                fillPath.lineTo(0f, midY)
+                fillPath.close()
+
+                drawPath(
+                    fillPath,
+                    brush = Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.20f), Color.Transparent))
+                )
+                drawPath(
+                    curvePath,
+                    color = lineColor,
+                    style = Stroke(width = 2.25.dp.toPx(), cap = StrokeCap.Round)
+                )
             }
-        }
-        val fillPath = Path().apply {
-            addPath(path)
-            lineTo(pts.last().x, midY)
-            lineTo(pts.first().x, midY)
-            close()
-        }
-        drawPath(fillPath, brush = Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.20f), Color.Transparent)))
-        drawPath(path, color = lineColor, style = Stroke(width = 2.25.dp.toPx(), cap = StrokeCap.Round))
-    }
+    )
 }
 
 @Composable
@@ -2002,6 +2014,8 @@ private fun VerticalEqFader(
                         down.consume()
 
                         val pointerId = down.id
+                        var lastEmitMs = System.currentTimeMillis()
+                        var latestVal = initial
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == pointerId } ?: break
@@ -2011,9 +2025,16 @@ private fun VerticalEqFader(
                             }
                             val v = valueAt(change.position.y)
                             dragDb = v
-                            liveOnValueChange(v)
+                            latestVal = v
+                            val nowMs = System.currentTimeMillis()
+                            if (nowMs - lastEmitMs >= 55L) {
+                                lastEmitMs = nowMs
+                                liveOnValueChange(v)
+                            }
                             change.consume()
                         }
+                        // Commit exact final value immediately on finger lift.
+                        liveOnValueChange(latestVal)
                         dragDb = null
                     }
                 },
