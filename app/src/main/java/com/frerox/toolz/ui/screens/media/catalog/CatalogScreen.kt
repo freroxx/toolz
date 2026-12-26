@@ -467,12 +467,11 @@ fun CatalogContent(
                 .graphicsLayer {
                     val progress = focusBackdrop.value
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        // Blur only the content that sits behind the focused
-                        // card. CLAMP keeps the edge pixels from turning
-                        // transparent the way DECAL did, which looked like a
-                        // vignette leak on bright artwork.
-                        if (progress > 0.001f) {
-                            val radiusPx = progress * 22.dp.toPx()
+                        // Quantize blur radius to 2dp steps so Skia doesn't re-allocate
+                        // a full-screen Gaussian RenderEffect kernel 120x/sec (fixes visible lag).
+                        val steppedDp = (kotlin.math.round((progress * 14f) / 2f) * 2f)
+                        if (steppedDp >= 2f) {
+                            val radiusPx = steppedDp.dp.toPx()
                             renderEffect = android.graphics.RenderEffect
                                 .createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
                                 .asComposeRenderEffect()
@@ -480,9 +479,7 @@ fun CatalogContent(
                             renderEffect = null
                         }
                     } else {
-                        // Pre-31 fallback: a restrained dim, since there is no
-                        // cheap render-effect blur available.
-                        alpha = 1f - progress * 0.18f
+                        alpha = 1f - progress * 0.22f
                     }
                 }
         ) {
@@ -950,7 +947,7 @@ private fun FocusedTrackOverlay(
 private fun FocusShockwave(
     offset: Offset,
     size: Size,
-    radius: androidx.compose.ui.unit.Dp,
+    @Suppress("UNUSED_PARAMETER") radius: androidx.compose.ui.unit.Dp,
     color: Color,
     animationKey: Int,
     onFinished: () -> Unit,
@@ -962,78 +959,65 @@ private fun FocusShockwave(
         progress.animateTo(
             targetValue = 1f,
             animationSpec = tween(
-                durationMillis = 920,
-                easing = CubicBezierEasing(0.14f, 0.80f, 0.22f, 1f),
+                durationMillis = 860,
+                easing = CubicBezierEasing(0.16f, 0.78f, 0.24f, 1f),
             ),
         )
         onFinished()
     }
 
+    // Pure drawCircle shockwave: GPU-accelerated, zero rounded-rect tessellation lag,
+    // zero per-frame Brush allocations, travels cleanly past every corner of the screen.
     Canvas(modifier = Modifier.fillMaxSize()) {
         val p = progress.value
         if (p >= 1f) return@Canvas
 
-        val radiusPx = radius.toPx()
-        // Expand cleanly past every corner of the entire viewport.
-        val screenDiagonal = kotlin.math.hypot(this.size.width.toDouble(), this.size.height.toDouble()).toFloat()
-        val spread = 1f - (1f - p) * (1f - p) * (1f - p)
-        val fade = (1f - p).let { it * it }
-        val waveReach = screenDiagonal * 0.88f
+        val cx = offset.x + size.width * 0.5f
+        val cy = offset.y + size.height * 0.5f
+        val origin = Offset(cx, cy)
+        val baseR = minOf(size.width, size.height) * 0.35f
+        val maxR = kotlin.math.hypot(this.size.width.toDouble(), this.size.height.toDouble()).toFloat() * 1.05f
 
-        // 1. Full-screen atmospheric color wash trailing the wave front.
-        val glowGrow = 12.dp.toPx() + waveReach * spread
-        drawRoundRect(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    color.copy(alpha = 0.04f * fade),
-                    color.copy(alpha = 0.24f * fade),
-                    Color.Transparent,
-                ),
-                center = Offset(
-                    offset.x + size.width / 2f,
-                    offset.y + size.height / 2f,
-                ),
-                radius = (size.width.coerceAtLeast(size.height) / 2f) + glowGrow,
-            ),
-            topLeft = Offset(offset.x - glowGrow, offset.y - glowGrow),
-            size = Size(size.width + glowGrow * 2, size.height + glowGrow * 2),
-            cornerRadius = CornerRadius(radiusPx + glowGrow),
+        // Hold high visibility through mid-screen before smoothly fading out.
+        val fade = (1f - (p * p * 0.95f)).coerceIn(0f, 1f)
+        val r1 = baseR + (maxR - baseR) * p
+
+        // 1. Subtle expanding color flash wash behind the wave front.
+        drawCircle(
+            color = color.copy(alpha = 0.16f * fade),
+            radius = r1,
+            center = origin
         )
 
-        // 2. Bold leading shockwave ring traveling the entire screen.
-        val grow = 4.dp.toPx() + waveReach * spread
-        drawRoundRect(
-            color = color.copy(alpha = 0.92f * fade),
-            topLeft = Offset(offset.x - grow, offset.y - grow),
-            size = Size(size.width + grow * 2, size.height + grow * 2),
-            cornerRadius = CornerRadius(radiusPx + grow),
-            style = Stroke(width = (6.0f - 3.2f * p).dp.toPx()),
+        // 2. Thick, vivid primary shockwave ring traveling the entire screen.
+        drawCircle(
+            color = color.copy(alpha = 0.95f * fade),
+            radius = r1,
+            center = origin,
+            style = Stroke(width = (10f - 5.5f * p).dp.toPx())
         )
 
-        // 3. Vivid secondary echo ring trailing behind the primary front.
+        // 3. Delayed secondary echo ring for flagship optical depth.
         val p2 = ((p - 0.14f) / 0.86f).coerceIn(0f, 1f)
         if (p2 > 0f) {
-            val spread2 = 1f - (1f - p2) * (1f - p2) * (1f - p2)
-            val grow2 = 4.dp.toPx() + (waveReach * 0.82f) * spread2
-            val fade2 = (1f - p2) * (1f - p2)
-            drawRoundRect(
-                color = color.copy(alpha = 0.62f * fade2),
-                topLeft = Offset(offset.x - grow2, offset.y - grow2),
-                size = Size(size.width + grow2 * 2, size.height + grow2 * 2),
-                cornerRadius = CornerRadius(radiusPx + grow2),
-                style = Stroke(width = (3.4f - 1.8f * p2).dp.toPx()),
+            val fade2 = (1f - p2 * p2).coerceIn(0f, 1f)
+            val r2 = baseR + (maxR - baseR) * p2
+            drawCircle(
+                color = color.copy(alpha = 0.65f * fade2),
+                radius = r2,
+                center = origin,
+                style = Stroke(width = (5.5f - 3.0f * p2).dp.toPx())
             )
         }
 
-        // 4. Crisp inner card edge flash anchoring the wave to the tapped item.
-        if (p < 0.34f) {
-            val q = p / 0.34f
-            drawRoundRect(
-                color = color.copy(alpha = 0.85f * (1f - q)),
-                topLeft = offset,
-                size = size,
-                cornerRadius = CornerRadius(radiusPx),
-                style = Stroke(width = 3.dp.toPx()),
+        // 4. Crisp bright inner highlight flash on the first moments of the tap.
+        if (p < 0.28f) {
+            val q = p / 0.28f
+            drawCircle(
+                color = Color.White.copy(alpha = 0.55f * (1f - q)),
+                radius = baseR + 28.dp.toPx() * q,
+                center = origin,
+                style = Stroke(width = 3.dp.toPx())
             )
         }
     }
