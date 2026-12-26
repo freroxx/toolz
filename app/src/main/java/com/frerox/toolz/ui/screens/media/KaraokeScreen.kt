@@ -174,10 +174,16 @@ fun KaraokeView(
     // ── Current lyric index ───────────────────────────────────────────────────
     val listState = rememberLazyListState()
     val instrumentalPosMs by aiViewModel.playbackPositionMs.collectAsState()
-    val effectivePlaybackPosition = if (aiState.isSingConfidentlyActive && aiState.isInstrumentalPlaying) {
+    // Follow the instrumental clock whenever Sing Confidently is active (including buffering)
+    // so lyrics & progress bar never snap back to the paused main player's 0:00.
+    val effectivePlaybackPosition = if (aiState.isSingConfidentlyActive) {
         instrumentalPosMs
     } else {
         playbackPosition
+    }
+    val seekActive: (Long) -> Unit = { posMs ->
+        onSeek(posMs)
+        aiViewModel.seekTo(posMs)
     }
     // Include per-track manual LRC offset + subtle 120ms highlight lead.
     val syncedPlaybackPosition = (effectivePlaybackPosition + track.lrcOffsetMs + 120L).coerceAtLeast(0L)
@@ -431,10 +437,10 @@ fun KaraokeView(
     }
 
     // Auto-end at song finish
-    LaunchedEffect(playbackPosition, state.duration) {
+    LaunchedEffect(effectivePlaybackPosition, state.duration) {
         if (state.duration > 3000
-            && playbackPosition > 0
-            && playbackPosition >= state.duration - 800
+            && effectivePlaybackPosition > 0
+            && effectivePlaybackPosition >= state.duration - 800
             && phase == KaraokePhase.ACTIVE
         ) {
             finishSession(true)
@@ -442,9 +448,9 @@ fun KaraokeView(
     }
 
     // Quick Sing
-    LaunchedEffect(playbackPosition) {
+    LaunchedEffect(effectivePlaybackPosition) {
         if (phase == KaraokePhase.ACTIVE && aiState.quickSingEnabled) {
-            aiViewModel.checkQuickSing { onSeek(it) }
+            aiViewModel.checkQuickSing { seekActive(it) }
         }
     }
 
@@ -552,23 +558,8 @@ fun KaraokeView(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(32.dp))
-            .border(
-                BorderStroke(
-                    2.dp, 
-                    Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                            Color.Transparent,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
-                        )
-                    )
-                ),
-                RoundedCornerShape(32.dp)
-            )
             .background(MaterialTheme.colorScheme.surface)
+            .statusBarsPadding()
     ) {
 
         // Blurred album art background
@@ -650,9 +641,9 @@ fun KaraokeView(
                 )
 
                 KaraokeProgressBar(
-                    position = playbackPosition,
+                    position = effectivePlaybackPosition,
                     duration = state.duration,
-                    onSeek   = onSeek
+                    onSeek   = seekActive
                 )
 
                 Box(modifier = Modifier.weight(1f)) {
@@ -665,7 +656,7 @@ fun KaraokeView(
                                 currentIndex             = currentLineIndex,
                                 playbackPosition         = syncedPlaybackPosition,
                                 speechCorrectionEnabled  = aiState.karaokeSpeechCorrectionEnabled,
-                                onSeek                   = onSeek,
+                                onSeek                   = seekActive,
                                 listState                = listState,
                                 performanceMode          = performanceMode,
                                 isWordSyncEnabled        = aiState.lyricsState.isKaraokeWordSyncEnabled
@@ -688,7 +679,7 @@ fun KaraokeView(
                     onStart                 = {
                         if (hasStartedOnce) {
                             phase = KaraokePhase.ACTIVE
-                            onPlay()
+                            if (aiState.isSingConfidentlyActive) aiViewModel.playInstrumental() else onPlay()
                         } else {
                             phase = KaraokePhase.COUNTDOWN
                         }
@@ -939,74 +930,49 @@ fun KaraokeView(
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun KaraokeSplash(trackTitle: String, trackUri: String?, onSkip: () -> Unit) {
-    val inf = rememberInfiniteTransition(label = "splash")
-    val pulse by inf.animateFloat(
-        0.92f, 1.08f,
-        infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "pulse"
-    )
-
+private fun KaraokeSplash(trackTitle: String, @Suppress("UNUSED_PARAMETER") trackUri: String?, onSkip: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                // Ambient glow ring
-                Box(
-                    modifier = Modifier
-                        .size(108.dp)
-                        .scale(pulse)
-                        .background(
-                            Brush.radialGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
-                                    Color.Transparent
-                                )
-                            ),
-                            CircleShape
-                        )
-                )
-                Surface(
-                    modifier = Modifier.size(68.dp),
-                    shape    = CircleShape,
-                    color    = MaterialTheme.colorScheme.primary,
-                    shadowElevation = 12.dp
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Rounded.Mic,
-                            contentDescription = null,
-                            tint     = Color.White,
-                            modifier = Modifier.size(34.dp)
-                        )
-                    }
+            Surface(
+                modifier = Modifier.size(68.dp),
+                shape    = RoundedCornerShape(22.dp),
+                color    = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.Mic,
+                        contentDescription = null,
+                        tint     = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(32.dp)
+                    )
                 }
             }
 
             Text(
                 stringResource(R.string.st_KaraokeScreen_k31),
-                style       = MaterialTheme.typography.headlineLarge,
+                style       = MaterialTheme.typography.headlineMedium,
                 fontWeight  = FontWeight.SemiBold,
-                color       = MaterialTheme.colorScheme.primary
+                color       = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 trackTitle,
                 style       = MaterialTheme.typography.bodyLarge,
-                fontWeight  = FontWeight.Medium,
-                color       = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                color       = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign   = TextAlign.Center,
                 modifier    = Modifier.padding(horizontal = 48.dp)
             )
 
-            Spacer(Modifier.height(8.dp))
-            
-            TextButton(
-                onClick = onSkip,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
-            ) {
-                Text(stringResource(R.string.st_KaraokeScreen_rtts32), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(6.dp))
+
+            TextButton(onClick = onSkip) {
+                Text(
+                    stringResource(R.string.st_KaraokeScreen_rtts32),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium
+                )
             }
         }
     }
@@ -1628,13 +1594,13 @@ private fun KaraokeProgressBar(
     duration: Long,
     onSeek: (Long) -> Unit
 ) {
-    val progress = if (duration > 0) position.toFloat() / duration else 0f
+    val progress = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Slider(
             value = progress,
@@ -1643,24 +1609,24 @@ private fun KaraokeProgressBar(
             colors = SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.primary,
                 activeTrackColor = MaterialTheme.colorScheme.primary,
-                inactiveTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
             )
         )
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 formatTime(position),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.primary
             )
             Text(
                 formatTime(duration),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
