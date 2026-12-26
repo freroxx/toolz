@@ -477,13 +477,14 @@ class InnerTubeClient @Inject constructor(
             "IOS" -> iosUa
             else -> webUa
         }
+        val originBase = if (useWebBase) "https://www.youtube.com" else "https://music.youtube.com"
         val request = Request.Builder()
             .url(endpoint)
             .post(requestBody)
             .header("User-Agent", ua)
             .header("X-Goog-Api-Format-Version", "2")
-            .header("Origin", "https://www.youtube.com")
-            .header("Referer", "https://www.youtube.com/")
+            .header("Origin", originBase)
+            .header("Referer", "$originBase/")
             .build()
         try {
             val response = okHttpClient.newCall(request).execute()

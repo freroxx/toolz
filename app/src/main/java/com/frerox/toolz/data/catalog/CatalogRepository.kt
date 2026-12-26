@@ -181,68 +181,57 @@ class CatalogRepository @Inject constructor(
     suspend fun resolveAudioStream(sourceUrl: String, quality: String = "AUTO"): String = withContext(Dispatchers.IO) {
         val videoId = sourceUrl.substringAfter("v=", "")
             .substringBefore("&")
-            .ifBlank { sourceUrl.substringAfterLast("/", "") }
+            .ifBlank { sourceUrl.substringAfterLast("/", "").substringBefore("?") }
+        val cleanUrl = if (sourceUrl.startsWith("http")) sourceUrl else "https://www.youtube.com/watch?v=$videoId"
 
         try {
-            // Step 1: Try InnerTube resolution (fastest)
+            // Step 1: Prefer NewPipeExtractor first because it properly deciphers
+            // signatureCipher + n-param, avoiding 403/poToken stream failures.
+            val startTime = System.currentTimeMillis()
+            val newPipeUrl = runCatching {
+                val streamInfo = StreamInfo.getInfo(youtubeService, cleanUrl)
+                val audioStreams = streamInfo.audioStreams
+                android.util.Log.d("CatalogRepo", "Extractor found ${audioStreams.size} audio streams for $cleanUrl")
+
+                val filtered = audioStreams
+                    .filter { stream ->
+                        val format = stream.getFormat() ?: return@filter true
+                        val name = format.name.lowercase()
+                        name.contains("m4a") ||
+                            name.contains("mp4a") ||
+                            name.contains("webma") ||
+                            name.contains("opus") ||
+                            name.contains("webm")
+                    }
+                    .sortedByDescending { it.averageBitrate }
+                    .ifEmpty { audioStreams.sortedByDescending { it.averageBitrate } }
+
+                val preferred = when (quality.uppercase()) {
+                    "LOW" -> filtered.lastOrNull() ?: filtered.firstOrNull()
+                    "MEDIUM" -> if (filtered.size <= 2) filtered.firstOrNull() else filtered[filtered.size / 2]
+                    else -> filtered.firstOrNull()
+                }
+                preferred?.content
+                    ?: audioStreams.sortedByDescending { it.averageBitrate }.firstOrNull()?.content
+                    ?: streamInfo.videoStreams
+                        ?.sortedBy { it.resolution.replace("p", "").toIntOrNull() ?: Int.MAX_VALUE }
+                        ?.firstOrNull()?.content
+            }.getOrNull()
+
+            if (!newPipeUrl.isNullOrBlank()) {
+                android.util.Log.d("CatalogRepo", "Resolved stream via NewPipe in ${System.currentTimeMillis() - startTime}ms")
+                return@withContext newPipeUrl
+            }
+
+            // Step 2: Fallback to InnerTube direct stream resolution.
+            android.util.Log.d("CatalogRepo", "NewPipe returned no stream for $videoId, trying InnerTube fallback")
             val innerTubeUrl = innerTubeClient.resolveStream(videoId)
-            if (innerTubeUrl != null) {
-                android.util.Log.i("CatalogRepo", "Resolved stream via InnerTube for $videoId")
+            if (!innerTubeUrl.isNullOrBlank()) {
+                android.util.Log.i("CatalogRepo", "Resolved stream via InnerTube fallback for $videoId")
                 return@withContext innerTubeUrl
             }
-            
-            android.util.Log.d("CatalogRepo", "InnerTube resolution failed for $videoId, falling back to extractor")
 
-            // Step 2: Fallback to NewPipeExtractor
-            val startTime = System.currentTimeMillis()
-            val streamInfo = StreamInfo.getInfo(youtubeService, sourceUrl)
-            val audioStreams = streamInfo.audioStreams
-
-            android.util.Log.d("CatalogRepo", "Extractor found ${audioStreams.size} audio streams for $sourceUrl")
-
-            // Prefer M4A (AAC), then Opus, then any audio
-            val filtered = audioStreams
-                .filter { stream ->
-                    val format = stream.getFormat()
-                    if (format == null) return@filter true
-                    val name = format.name.lowercase()
-                    name.contains("m4a") ||
-                    name.contains("mp4a") ||
-                    name.contains("webma") ||
-                    name.contains("opus") ||
-                    name.contains("webm")
-                }
-                .sortedByDescending { it.averageBitrate }
-                .ifEmpty { audioStreams.sortedByDescending { it.averageBitrate } }
-
-            val preferred = when (quality.uppercase()) {
-                "LOW" -> filtered.lastOrNull() ?: filtered.firstOrNull()
-                "MEDIUM" -> {
-                    if (filtered.size <= 2) filtered.firstOrNull()
-                    else filtered[filtered.size / 2]
-                }
-                else -> filtered.firstOrNull() // AUTO or HIGH
-            }
-
-            var streamUrl = preferred?.content
-
-            if (streamUrl == null) {
-                streamUrl = audioStreams.sortedByDescending { it.averageBitrate }.firstOrNull()?.content
-            }
-
-            if (streamUrl == null) {
-                val videoStreams = streamInfo.videoStreams
-                if (!videoStreams.isNullOrEmpty()) {
-                    streamUrl = videoStreams.sortedBy { it.resolution.replace("p", "").toIntOrNull() ?: Int.MAX_VALUE }.firstOrNull()?.content
-                }
-            }
-
-            if (streamUrl == null) {
-                throw StreamResolutionException("No playable streams found for this content", "UNPLAYABLE")
-            }
-
-            android.util.Log.d("CatalogRepo", "Resolved stream via extractor in ${System.currentTimeMillis() - startTime}ms")
-            streamUrl
+            throw StreamResolutionException("No playable streams found for this content", "UNPLAYABLE")
         } catch (e: CancellationException) {
             throw e
         } catch (e: StreamResolutionException) {
@@ -250,7 +239,7 @@ class CatalogRepository @Inject constructor(
         } catch (e: Exception) {
             val msg = e.message ?: "Unknown resolution error"
             android.util.Log.e("CatalogRepo", "resolveAudioStream failed: $msg")
-            
+
             val errorType = when {
                 msg.contains("403") -> "FORBIDDEN"
                 msg.contains("429") -> "TOO_MANY_REQUESTS"
