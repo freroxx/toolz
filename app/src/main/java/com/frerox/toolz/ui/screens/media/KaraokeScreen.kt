@@ -1398,10 +1398,11 @@ private fun KaraokeBottomBar(
     Column(
         modifier              = Modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
             .padding(horizontal = 20.dp)
-            .padding(bottom = 24.dp),
+            .padding(bottom = 18.dp),
         horizontalAlignment   = Alignment.CenterHorizontally,
-        verticalArrangement   = Arrangement.spacedBy(14.dp)
+        verticalArrangement   = Arrangement.spacedBy(12.dp)
     ) {
         AnimatedVisibility(
             visible = !speechCorrectionEnabled,
@@ -1429,35 +1430,37 @@ private fun KaraokeBottomBar(
             )
         }
 
-        Row(
-            modifier              = Modifier.fillMaxWidth(),
-            verticalAlignment     = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly
+        Surface(
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
         ) {
-            // Mic button: disabled (display-only listening indicator) when
-            // Speech Correction owns the mic; interactive recording toggle otherwise.
-            MicToggleButton(
-                isRecording             = isRecording,
-                isListening             = isListening,
-                isReconnecting          = isReconnecting,
-                speechCorrectionEnabled = speechCorrectionEnabled,
-                micRms                  = micRms,
-                onClick                 = onToggleRecording
-            )
+            Row(
+                modifier              = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment     = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                MicToggleButton(
+                    isRecording             = isRecording,
+                    isListening             = isListening,
+                    isReconnecting          = isReconnecting,
+                    speechCorrectionEnabled = speechCorrectionEnabled,
+                    micRms                  = micRms,
+                    onClick                 = onToggleRecording
+                )
 
-            // Play/Pause Master
-            PlayPauseMasterButton(
-                isPlaying       = isPlaying,
-                onPause         = onPause,
-                onStart         = onStart,
-                performanceMode = performanceMode
-            )
+                PlayPauseMasterButton(
+                    isPlaying       = isPlaying,
+                    onPause         = onPause,
+                    onStart         = onStart,
+                    performanceMode = performanceMode
+                )
 
-            // Skip Next
-            SkipNextButton(onClick = onSkipNext)
+                SkipNextButton(onClick = onSkipNext)
 
-            // Finish/Stop session
-            FinishSessionButton(onClick = onStop)
+                FinishSessionButton(onClick = onStop)
+            }
         }
     }
 }
