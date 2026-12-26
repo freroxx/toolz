@@ -126,22 +126,21 @@ class InnerTubeClient @Inject constructor(
     suspend fun resolveStream(videoId: String): String? = withContext(Dispatchers.IO) {
         if (!isConfigured()) return@withContext null
 
-        // Rotate modern clients first so cipher-only responses from legacy ANDROID_MUSIC don't fail silently.
-        val attempts = listOf(
-            Triple("ANDROID", androidClientVersion, true),
-            Triple("IOS", iosClientVersion, true),
-            Triple("ANDROID_MUSIC", "7.19.52", false)
-        )
-        for ((clientName, clientVersion, useWebBase) in attempts) {
-            val playerResponse = fetchPlayer(videoId, clientName, clientVersion, useWebBase) ?: continue
-            if (playerResponse.playabilityStatus?.status != "OK") continue
-            val audioStreams = playerResponse.streamingData?.adaptiveFormats?.filter {
-                it.mimeType?.contains("audio/") == true && !it.url.isNullOrBlank()
-            } ?: emptyList()
-            val best = audioStreams.maxByOrNull { it.bitrate ?: 0L }?.url
-            if (!best.isNullOrBlank()) return@withContext best
+        // Use ANDROID_MUSIC first — www.youtube.com ANDROID/IOS player responses
+        // frequently return poToken-gated URLs that 403 on ExoPlayer.
+        // If ANDROID_MUSIC returns null or ciphered streams, CatalogRepository
+        // cleanly falls back to NewPipeExtractor.
+        val playerResponse = fetchPlayer(videoId, "ANDROID_MUSIC", "7.19.52", useWebBase = false)
+            ?: return@withContext null
+        if (playerResponse.playabilityStatus?.status != "OK") {
+            android.util.Log.w("InnerTubeClient", "Stream not playable via ANDROID_MUSIC: ${playerResponse.playabilityStatus?.reason}")
+            return@withContext null
         }
-        null
+
+        val audioStreams = playerResponse.streamingData?.adaptiveFormats?.filter {
+            it.mimeType?.contains("audio/") == true && !it.url.isNullOrBlank()
+        } ?: emptyList()
+        audioStreams.maxByOrNull { it.bitrate ?: 0L }?.url
     }
 
     /**
