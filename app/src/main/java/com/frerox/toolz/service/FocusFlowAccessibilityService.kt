@@ -227,7 +227,7 @@ class FocusFlowAccessibilityService : AccessibilityService() {
 
     override fun onCreate() {
         super.onCreate()
-        Log.d(TAG, "FocusFlowAccessibilityService created")
+        Log.i(TAG, "FocusFlowAccessibilityService created")
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         ensureGuardNotificationChannel()
         registerSystemEventReceiver()
@@ -235,6 +235,16 @@ class FocusFlowAccessibilityService : AccessibilityService() {
         loadPersistedBlocklist()
         startPeriodicValidation()
         observeSettings()
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        Log.i(TAG, "FocusFlowAccessibilityService connected (sessionMem=${FocusEnforcementState.isFocusSessionActive}, sessionPref=$isFocusSessionActive)")
+        refreshHomePackage()
+        if (isSessionActiveNow()) {
+            scheduleSessionBlocklistRefresh(force = true)
+        }
+        startPeriodicValidation()
     }
 
     private fun ensureGuardNotificationChannel() {
@@ -1142,14 +1152,16 @@ class FocusFlowAccessibilityService : AccessibilityService() {
             if (isOverlayShowing) hideOverlay()
             // Android 10+ can silently drop background startActivity() without throwing.
             // Verify after a short delay: if the blocked app is still in front, show our
-            // hardened non-focusable TYPE_ACCESSIBILITY_OVERLAY so blocking never silently fails.
+            // hardened non-focusable TYPE_ACCESSIBILITY_OVERLAY AND send HOME so blocking
+            // never silently fails.
             serviceScope.launch(Dispatchers.Default) {
                 delay(350L)
                 if (startEpoch != currentEpoch() || isInGrace(packageName)) return@launch
                 val fgAfter = try { getDetectedForegroundPackage() } catch (_: Exception) { null } ?: currentPackage
                 if (fgAfter == packageName && !isHomePackage(fgAfter) && fgAfter != toolzPackage) {
-                    Log.w(TAG, "FocusLockActivity did not take foreground for $packageName (fg=$fgAfter); showing hardened overlay fallback")
+                    Log.w(TAG, "FocusLockActivity did not take foreground for $packageName (fg=$fgAfter); enforcing overlay + HOME fallback")
                     showOverlay(packageName, isSessionBlock, startEpoch)
+                    enforceLockedApp(packageName)
                 }
             }
             return true

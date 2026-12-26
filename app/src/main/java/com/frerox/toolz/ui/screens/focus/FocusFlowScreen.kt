@@ -640,6 +640,7 @@ fun FocusFlowScreen(
         selectedAppForSettings?.let { app ->
             FocusAppSettingsSheet(
                 app             = app,
+                isSessionRunning = focusSession.state == FocusSessionState.RUNNING,
                 onDismiss       = { selectedAppForSettings = null },
                 onSaveLimit     = { minutes ->
                     if (minutes > 0) viewModel.setAppLimit(app.packageName, minutes)
@@ -2497,6 +2498,7 @@ fun AppIcon(packageName: String, modifier: Modifier = Modifier) {
 @Composable
 fun FocusAppSettingsSheet(
     app: AppUsageInfo,
+    isSessionRunning: Boolean = false,
     onDismiss: () -> Unit,
     onSaveLimit: (Long) -> Unit,
     onToggleLimitEnabled: (Boolean) -> Unit,
@@ -2586,41 +2588,54 @@ fun FocusAppSettingsSheet(
 
             if (!isToolzApp) {
                 Spacer(Modifier.height(14.dp))
-                AnimatedContent(
-                    targetState = isManuallyBlocked,
-                    transitionSpec = {
-                        (fadeIn(tween(180)) + scaleIn(initialScale = 0.96f))
-                            .togetherWith(fadeOut(tween(120)))
-                    },
-                    label = "manual_block_btn",
-                ) { blocked ->
-                    val btnContainer = if (blocked) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.errorContainer
-                    val btnContent = if (blocked) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onErrorContainer
-                    Button(
-                        onClick = {
-                            val next = !blocked
-                            isManuallyBlocked = next
-                            onToggleManualBlock(next)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AnimatedContent(
+                        targetState = isManuallyBlocked,
+                        transitionSpec = {
+                            (fadeIn(tween(180)) + scaleIn(initialScale = 0.96f))
+                                .togetherWith(fadeOut(tween(120)))
                         },
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
-                        shape = CapsuleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = btnContainer,
-                            contentColor = btnContent,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = if (blocked) Icons.Rounded.CheckCircle else Icons.Rounded.Block,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(10.dp))
+                        label = "manual_block_btn",
+                    ) { blocked ->
+                        val btnContainer = if (blocked) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.errorContainer
+                        val btnContent = if (blocked) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onErrorContainer
+                        Button(
+                            onClick = {
+                                val next = !blocked
+                                isManuallyBlocked = next
+                                onToggleManualBlock(next)
+                            },
+                            enabled = !isSessionRunning,
+                            modifier = Modifier.fillMaxWidth().height(54.dp),
+                            shape = CapsuleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = btnContainer,
+                                contentColor = btnContent,
+                                disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = if (blocked) Icons.Rounded.CheckCircle else Icons.Rounded.Block,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = stringResource(if (blocked) R.string.focus_unblock_app else R.string.focus_block_app),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                    if (isSessionRunning) {
                         Text(
-                            text = stringResource(if (blocked) R.string.focus_unblock_app else R.string.focus_block_app),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            text = "Pause or end the focus session to block or unblock apps.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
                 }

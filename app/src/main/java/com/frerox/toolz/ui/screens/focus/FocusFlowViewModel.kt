@@ -212,6 +212,7 @@ class FocusFlowViewModel @Inject constructor(
     }
 
     private var wasPomodoroActiveInFlow = false
+    private var isSessionPausedExplicitly = false
 
     private fun bindPomodoroFlows(service: ToolService) {
         viewModelScope.launch {
@@ -224,6 +225,7 @@ class FocusFlowViewModel @Inject constructor(
                 val state = when {
                     remaining <= 0 && !running -> FocusSessionState.COMPLETED
                     running -> FocusSessionState.RUNNING
+                    isSessionPausedExplicitly && !running -> FocusSessionState.PAUSED
                     remaining < total && !running -> FocusSessionState.PAUSED
                     else -> FocusSessionState.IDLE
                 }
@@ -234,17 +236,21 @@ class FocusFlowViewModel @Inject constructor(
                 )
             }.collect { uiState ->
                 val isActive = uiState.state == FocusSessionState.RUNNING || uiState.state == FocusSessionState.PAUSED
+                if (uiState.state == FocusSessionState.RUNNING) {
+                    isSessionPausedExplicitly = false
+                }
                 _focusSession.value = uiState
                 // Only clear the session flag when transitioning FROM active TO inactive.
                 // Clearing on the initial IDLE emission raced with startFocusSession() and
                 // prevented distraction apps from being blocked!
                 if (isActive) {
                     wasPomodoroActiveInFlow = true
-                    FocusEnforcementState.setSessionActive(true)
+                    FocusEnforcementState.setSessionActive(uiState.state == FocusSessionState.RUNNING)
                 } else if (wasPomodoroActiveInFlow &&
                     (uiState.state == FocusSessionState.IDLE || uiState.state == FocusSessionState.COMPLETED)
                 ) {
                     wasPomodoroActiveInFlow = false
+                    isSessionPausedExplicitly = false
                     FocusEnforcementState.setSessionActive(false)
                     settingsRepository.setFocusFlowSessionActive(false)
                 }
@@ -290,6 +296,7 @@ class FocusFlowViewModel @Inject constructor(
                 _sessionError.value = "service_not_ready"
                 return@launch
             }
+            isSessionPausedExplicitly = false
             FocusEnforcementState.setSessionActive(true)
             settingsRepository.setFocusFlowSessionActive(true)
         }
@@ -302,15 +309,27 @@ class FocusFlowViewModel @Inject constructor(
             return
         }
         if (service.isPomodoroRunning.value) {
+            isSessionPausedExplicitly = true
             service.pausePomodoro()
+            // Keep the session visible as PAUSED even if paused immediately (remaining == total).
+            _focusSession.value = _focusSession.value.copy(state = FocusSessionState.PAUSED)
+            FocusEnforcementState.setSessionActive(false)
+            viewModelScope.launch {
+                settingsRepository.setFocusFlowSessionActive(false)
+            }
         } else {
-            // Resume exact remaining time; never inflate a nearly-done session to 60s.
+            isSessionPausedExplicitly = false
             val remaining = _focusSession.value.remainingMillis.coerceAtLeast(1_000L)
             service.startPomodoro(remaining, "WORK")
+            FocusEnforcementState.setSessionActive(true)
+            viewModelScope.launch {
+                settingsRepository.setFocusFlowSessionActive(true)
+            }
         }
     }
 
     fun cancelFocusSession() {
+        isSessionPausedExplicitly = false
         viewModelScope.launch {
             FocusEnforcementState.setSessionActive(false)
             settingsRepository.setFocusFlowSessionActive(false)
@@ -319,6 +338,7 @@ class FocusFlowViewModel @Inject constructor(
     }
 
     fun dismissCompletedSession() {
+        isSessionPausedExplicitly = false
         viewModelScope.launch {
             FocusEnforcementState.setSessionActive(false)
             settingsRepository.setFocusFlowSessionActive(false)
@@ -327,6 +347,7 @@ class FocusFlowViewModel @Inject constructor(
     }
 
     fun resetAllFocusData() {
+        isSessionPausedExplicitly = false
         viewModelScope.launch {
             FocusEnforcementState.setSessionActive(false)
             // Stop any active enforcement first so a wipe can never orphan blocking.
@@ -429,8 +450,7 @@ class FocusFlowViewModel @Inject constructor(
             val isSnoozed = globalSnoozed || FocusEnforcementState.isSnoozed(stat.packageName, now)
             val activeLimit = stat.limitMillis?.takeIf { stat.isLimitEnabled && it > 0L }
             val isOverLimit = activeLimit != null && stat.todayUsageTimeMillis >= activeLimit
-            val isSessionBlocked = (session.state == FocusSessionState.RUNNING ||
-                session.state == FocusSessionState.PAUSED) && stat.category == AppCategory.DISTRACTION
+            val isSessionBlocked = session.state == FocusSessionState.RUNNING && stat.category == AppCategory.DISTRACTION
 
             stat.copy(
                 isSnoozed = isSnoozed,
