@@ -93,6 +93,7 @@ class FocusLockActivity : ComponentActivity() {
         const val EXTRA_PACKAGE_NAME = "extra_locked_package"
         const val EXTRA_APP_NAME = "extra_locked_app_name"
         const val EXTRA_IS_SESSION_BLOCK = "extra_is_session_block"
+        const val EXTRA_IS_MANUAL_BLOCK = "extra_is_manual_block"
         const val EXTRA_USED_MILLIS = "extra_used_millis"
         const val EXTRA_LIMIT_MILLIS = "extra_limit_millis"
 
@@ -101,6 +102,7 @@ class FocusLockActivity : ComponentActivity() {
             packageName: String,
             appName: String,
             isSessionBlock: Boolean,
+            isManualBlock: Boolean = false,
             usedMillis: Long = 0L,
             limitMillis: Long = 0L,
         ): Intent = Intent(context, FocusLockActivity::class.java).apply {
@@ -110,6 +112,7 @@ class FocusLockActivity : ComponentActivity() {
             putExtra(EXTRA_PACKAGE_NAME, packageName)
             putExtra(EXTRA_APP_NAME, appName)
             putExtra(EXTRA_IS_SESSION_BLOCK, isSessionBlock)
+            putExtra(EXTRA_IS_MANUAL_BLOCK, isManualBlock)
             putExtra(EXTRA_USED_MILLIS, usedMillis)
             putExtra(EXTRA_LIMIT_MILLIS, limitMillis)
         }
@@ -118,6 +121,7 @@ class FocusLockActivity : ComponentActivity() {
     private var lockedPackage by mutableStateOf("")
     private var appName by mutableStateOf("")
     private var isSessionBlock by mutableStateOf(false)
+    private var isManualBlock by mutableStateOf(false)
     private var usedMillis by mutableStateOf(0L)
     private var limitMillis by mutableStateOf(0L)
 
@@ -144,6 +148,7 @@ class FocusLockActivity : ComponentActivity() {
                     packageName = lockedPackage,
                     appName = appName.ifBlank { lockedPackage },
                     isSessionBlock = isSessionBlock,
+                    isManualBlock = isManualBlock,
                     usedMillis = usedMillis,
                     limitMillis = limitMillis,
                     onExitToHome = { exitToHome() },
@@ -172,6 +177,7 @@ class FocusLockActivity : ComponentActivity() {
         lockedPackage = intent.getStringExtra(EXTRA_PACKAGE_NAME).orEmpty()
         appName = intent.getStringExtra(EXTRA_APP_NAME).orEmpty()
         isSessionBlock = intent.getBooleanExtra(EXTRA_IS_SESSION_BLOCK, false)
+        isManualBlock = intent.getBooleanExtra(EXTRA_IS_MANUAL_BLOCK, false)
         usedMillis = intent.getLongExtra(EXTRA_USED_MILLIS, 0L)
         limitMillis = intent.getLongExtra(EXTRA_LIMIT_MILLIS, 0L)
     }
@@ -233,6 +239,7 @@ private fun FocusLockScreen(
     packageName: String,
     appName: String,
     isSessionBlock: Boolean,
+    isManualBlock: Boolean,
     usedMillis: Long,
     limitMillis: Long,
     onExitToHome: () -> Unit,
@@ -332,10 +339,10 @@ private fun FocusLockScreen(
             Spacer(Modifier.height(28.dp))
 
             Text(
-                text = if (isSessionBlock) {
-                    stringResource(R.string.st_FocusLock_MessageSession, appName)
-                } else {
-                    stringResource(R.string.st_FocusLock_MessageLimit, appName)
+                text = when {
+                    isManualBlock -> "$appName is blocked"
+                    isSessionBlock -> stringResource(R.string.st_FocusLock_MessageSession, appName)
+                    else -> stringResource(R.string.st_FocusLock_MessageLimit, appName)
                 },
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
@@ -346,17 +353,17 @@ private fun FocusLockScreen(
             Spacer(Modifier.height(12.dp))
 
             Text(
-                text = if (isSessionBlock) {
-                    stringResource(R.string.focus_lock_session_subtitle)
-                } else {
-                    stringResource(R.string.st_FocusLock_Subtitle)
+                text = when {
+                    isManualBlock -> "You blocked this app manually. Open Focus Flow to unblock it."
+                    isSessionBlock -> stringResource(R.string.focus_lock_session_subtitle)
+                    else -> stringResource(R.string.st_FocusLock_Subtitle)
                 },
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
 
-            if (!isSessionBlock && limitMillis > 0L) {
+            if (!isSessionBlock && !isManualBlock && limitMillis > 0L) {
                 Spacer(Modifier.height(24.dp))
                 Surface(
                     shape = SquircleShape,

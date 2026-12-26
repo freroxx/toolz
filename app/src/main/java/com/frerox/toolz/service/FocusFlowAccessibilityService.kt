@@ -126,6 +126,8 @@ class FocusFlowAccessibilityService : AccessibilityService() {
     private var categoryMappings = emptyMap<String, String>()
     private var appLimits = emptyMap<String, Long>()
     private var aiCategoryMappings = emptyMap<String, String>()
+    @Volatile
+    private var manuallyBlockedPackages = emptySet<String>()
 
     companion object {
         private const val TAG = "FocusFlowService"
@@ -360,6 +362,13 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                 currentPackage?.let { validateAndLock(it) }
             }
         }
+        serviceScope.launch {
+            settingsRepository.focusManuallyBlockedPackages.collect { blocked ->
+                Log.d(TAG, "Settings: manuallyBlockedPackages size = ${blocked.size}")
+                manuallyBlockedPackages = blocked
+                currentPackage?.let { validateAndLock(it) }
+            }
+        }
         // Load AI categories from SharedPreferences
         serviceScope.launch {
             while(isActive) {
@@ -402,7 +411,13 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                     currentPackageResumedTime = System.currentTimeMillis()
                 }
 
-                // Ignore events from the overlay itself or Toolz UI
+                // Ignore events from FocusLockActivity itself so it keeps audio muted
+                // and is never torn down while actively blocking an app.
+                if (packageName == toolzPackage && className.contains("FocusLockActivity")) {
+                    return
+                }
+
+                // Ignore events from the overlay itself or non-Activity Toolz UI
                 if (packageName == toolzPackage && !className.contains("Activity") && !className.contains("MainActivity")) {
                     return
                 }
@@ -554,7 +569,25 @@ class FocusFlowAccessibilityService : AccessibilityService() {
             if (startEpoch != currentEpoch()) return@launch
             if (isInGrace(packageName)) return@launch
 
-            // ── Fast path: focus session blocks ALL distraction apps (even with
+            // ── Fast path 0: manually blocked apps are ALWAYS blocked immediately
+            // (unless temporarily snoozed or inside post-dismiss grace).
+            if (manuallyBlockedPackages.contains(packageName)) {
+                Log.d(TAG, "validateAndLock: Blocking $packageName due to manual block")
+                val usedActivity = presentBlocker(
+                    packageName = packageName,
+                    isSessionBlock = false,
+                    isManualBlock = true,
+                    startEpoch = startEpoch,
+                )
+                if (usedActivity) {
+                    muteLockedAppAudio(packageName)
+                } else {
+                    enforceLockedApp(packageName)
+                }
+                return@launch
+            }
+
+            // ── Fast path 1: focus session blocks ALL distraction apps (even with
             // zero usage today). Cache-only here (Main-safe); unknown pkgs fall
             // through to a single IO lookup below — never PM on Main.
             var sessionDistr: Boolean? = null
@@ -562,8 +595,8 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                 when (isDistractionForSessionCached(packageName)) {
                     true -> {
                         Log.d(TAG, "validateAndLock: Blocking $packageName due to focus session")
-                        presentBlocker(packageName, isSessionBlock = true, startEpoch = startEpoch)
-                        enforceLockedApp(packageName)
+                        val usedActivity = presentBlocker(packageName, isSessionBlock = true, startEpoch = startEpoch)
+                        if (usedActivity) muteLockedAppAudio(packageName) else enforceLockedApp(packageName)
                         return@launch
                     }
                     false -> sessionDistr = false
@@ -574,12 +607,12 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                         if (isInGrace(packageName)) return@launch
                         val fg1 = try { getCombinedForegroundPackage() } catch (_: Exception) { null } ?: currentPackage
                         if (fg1 != packageName) return@launch
-                        if (fg1 == toolzPackage || isHomePackage(fg1!!) || isSystemUi(fg1)) return@launch
+                        if (fg1 == toolzPackage || isHomePackage(fg1) || isSystemUi(fg1)) return@launch
                         sessionDistr = resolved
                         if (resolved) {
                             Log.d(TAG, "validateAndLock: Blocking $packageName due to focus session")
-                            presentBlocker(packageName, isSessionBlock = true, startEpoch = startEpoch)
-                            enforceLockedApp(packageName)
+                            val usedActivity = presentBlocker(packageName, isSessionBlock = true, startEpoch = startEpoch)
+                            if (usedActivity) muteLockedAppAudio(packageName) else enforceLockedApp(packageName)
                             return@launch
                         }
                     }
@@ -608,8 +641,8 @@ class FocusFlowAccessibilityService : AccessibilityService() {
             var isDistraction = if (isSessionActive) {
                 sessionDistr ?: (isDistractionForSessionCached(packageName) ?: false)
             } else (
-                categoryMappings[packageName] == "Distraction" ||
-                    aiCategoryMappings[packageName] == "DISTRACTION" ||
+                categoryMappings[packageName]?.equals("Distraction", ignoreCase = true) == true ||
+                    aiCategoryMappings[packageName]?.equals("DISTRACTION", ignoreCase = true) == true ||
                     (categoryMappings[packageName] == null && aiCategoryMappings[packageName] == null && isLikelyDistraction(packageName))
                 )
             if (isSessionActive && sessionDistr == null && isDistractionForSessionCached(packageName) == null) {
@@ -636,14 +669,21 @@ class FocusFlowAccessibilityService : AccessibilityService() {
             if (shouldLock && fgNow != packageName) return@launch
 
             if (shouldLock) {
-                presentBlocker(
+                val usedActivity = presentBlocker(
                     packageName = packageName,
                     isSessionBlock = isSessionActive && isDistraction,
                     startEpoch = startEpoch,
                     usedMillis = usageTime,
                     limitMillis = limitMillis ?: 0L,
                 )
-                enforceLockedApp(packageName)
+                // Only use GLOBAL_ACTION_HOME enforcement for the fallback overlay.
+                // When FocusLockActivity is launched, calling HOME immediately yanks
+                // the user out of FocusLockActivity and makes both disappear!
+                if (usedActivity) {
+                    muteLockedAppAudio(packageName)
+                } else {
+                    enforceLockedApp(packageName)
+                }
             } else {
                 if (isOverlayShowing && overlayShowingForPackage == packageName) {
                     Log.d(TAG, "hiding overlay for $packageName because shouldLock is false (usage: $usageTime)")
@@ -664,8 +704,11 @@ class FocusFlowAccessibilityService : AccessibilityService() {
      */
     private fun isDistractionForSessionCached(packageName: String): Boolean? {
         if (packageName == toolzPackage) return false
-        categoryMappings[packageName]?.let { return it == "Distraction" }
-        aiCategoryMappings[packageName]?.let { return it == "DISTRACTION" }
+        categoryMappings[packageName]?.let { return it.equals("Distraction", ignoreCase = true) }
+        aiCategoryMappings[packageName]?.let { ai ->
+            if (ai.equals("DISTRACTION", ignoreCase = true)) return true
+            if (ai.equals("TOOLZ", ignoreCase = true) || ai.equals("productive", ignoreCase = true)) return false
+        }
         if (sessionDistractionSet.contains(packageName)) return true
         if (isLikelyDistraction(packageName)) return true
         return null
@@ -1044,15 +1087,19 @@ class FocusFlowAccessibilityService : AccessibilityService() {
      * Primary blocker: launches [FocusLockActivity] inside Android's normal Activity stack so
      * system gestures, Back, Home, Recents, notification shade, lock screen, and Power Menu
      * remain fully usable. Falls back to the hardened non-focusable overlay only if launch fails.
+     *
+     * @return true when [FocusLockActivity] was launched successfully (caller must NOT send
+     * GLOBAL_ACTION_HOME or it will immediately close the lock screen).
      */
     private fun presentBlocker(
         packageName: String,
         isSessionBlock: Boolean,
+        isManualBlock: Boolean = false,
         startEpoch: Long,
         usedMillis: Long = 0L,
         limitMillis: Long = 0L,
-    ) {
-        if (startEpoch != currentEpoch() || isInGrace(packageName)) return
+    ): Boolean {
+        if (startEpoch != currentEpoch() || isInGrace(packageName)) return true
         val label = resolveAppLabel(packageName)
         FocusEnforcementState.currentLockedPackage = packageName
         FocusEnforcementState.currentLockIsSession = isSessionBlock
@@ -1062,17 +1109,19 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                 packageName = packageName,
                 appName = label,
                 isSessionBlock = isSessionBlock,
+                isManualBlock = isManualBlock,
                 usedMillis = usedMillis,
                 limitMillis = limitMillis,
             )
             startActivity(lockIntent)
             // Make sure no stale fallback overlay stays up when the safe Activity opens.
             if (isOverlayShowing) hideOverlay()
-            return
+            return true
         } catch (e: Exception) {
             Log.w(TAG, "FocusLockActivity launch failed, using safe fallback overlay", e)
         }
         showOverlay(packageName, isSessionBlock, startEpoch)
+        return false
     }
 
     private fun showOverlay(

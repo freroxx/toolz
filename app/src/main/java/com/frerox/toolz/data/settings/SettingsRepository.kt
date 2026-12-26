@@ -809,6 +809,7 @@ class SettingsRepository @Inject constructor(
 
     // Focus Flow Session Active (Blocks distractions)
     private val FOCUS_FLOW_SESSION_ACTIVE = booleanPreferencesKey("focus_flow_session_active")
+    private val FOCUS_MANUALLY_BLOCKED_PACKAGES = stringSetPreferencesKey("focus_manually_blocked_packages")
 
     // AI Clipboard Monitoring
     private val AI_CLIPBOARD_MONITORING = booleanPreferencesKey("ai_clipboard_monitoring")
@@ -888,6 +889,7 @@ class SettingsRepository @Inject constructor(
     val autoOfflineEnabled: Flow<Boolean> = dataStore.data.map { it[AUTO_OFFLINE_ENABLED] ?: true }
 
     val focusFlowSessionActive: Flow<Boolean> = dataStore.data.map { it[FOCUS_FLOW_SESSION_ACTIVE] ?: false }
+    val focusManuallyBlockedPackages: Flow<Set<String>> = dataStore.data.map { it[FOCUS_MANUALLY_BLOCKED_PACKAGES] ?: emptySet() }
 
     val stepGoal: Flow<Int> = dataStore.data.map { 
         try {
@@ -1807,6 +1809,7 @@ class SettingsRepository @Inject constructor(
     suspend fun clearFocusMappings() {
         dataStore.edit { pref ->
             pref.remove(APP_CATEGORY_MAPPINGS)
+            pref.remove(FOCUS_MANUALLY_BLOCKED_PACKAGES)
             pref.remove(APP_NAME_MAPPINGS)
         }
     }
@@ -2388,6 +2391,17 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setFocusFlowSessionActive(active: Boolean) {
         dataStore.edit { it[FOCUS_FLOW_SESSION_ACTIVE] = active }
+    }
+
+    suspend fun setAppManuallyBlocked(packageName: String, blocked: Boolean) {
+        dataStore.edit { prefs ->
+            val current = prefs[FOCUS_MANUALLY_BLOCKED_PACKAGES] ?: emptySet()
+            prefs[FOCUS_MANUALLY_BLOCKED_PACKAGES] = if (blocked) {
+                current + packageName
+            } else {
+                current - packageName
+            }
+        }
     }
 
     suspend fun setLastLoadingTime(timestamp: Long) {

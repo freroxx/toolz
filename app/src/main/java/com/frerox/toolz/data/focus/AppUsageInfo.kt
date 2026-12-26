@@ -25,6 +25,7 @@ data class AppUsageInfo(
     val limitMillis: Long? = null,
     val isLimitEnabled: Boolean = true,
     val isSnoozed: Boolean = false,
+    val isManuallyBlocked: Boolean = false,
     val category: AppCategory = AppCategory.OTHER,
     val isBlocked: Boolean = false
 )

@@ -5830,6 +5830,10 @@
     <string name="focus_filter_focus">Focus</string>
     <string name="focus_filter_distraction">Distraction</string>
     <string name="focus_filter_limited">Limited</string>
+    <string name="focus_filter_blocked">Blocked</string>
+    <string name="focus_filter_btn">Filter</string>
+    <string name="focus_block_app">Block app</string>
+    <string name="focus_unblock_app">Unblock app</string>
     <string name="focus_sort_usage">Most used</string>
     <string name="focus_sort_name">Name</string>
     <string name="focus_sort_limit">Limit</string>

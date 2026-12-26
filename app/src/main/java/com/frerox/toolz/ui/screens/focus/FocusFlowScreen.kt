@@ -72,6 +72,10 @@ import com.frerox.toolz.data.focus.AppCategory
 import com.frerox.toolz.data.focus.AppUsageInfo
 import com.frerox.toolz.data.focus.suggestLimitMinutes
 import com.frerox.toolz.ui.components.*
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import com.frerox.toolz.ui.liquidglass.GlassCard
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.Dispatchers
@@ -404,36 +408,31 @@ fun FocusFlowScreen(
 
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        HorizontalDivider(modifier = Modifier.alpha(0.05f), color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(modifier = Modifier.alpha(0.06f), color = MaterialTheme.colorScheme.outlineVariant)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment     = Alignment.CenterVertically,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 stringResource(R.string.st_FocusFlowScreen_o5p6),
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                style    = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color    = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
-                            Row(
-                                Modifier.height(40.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, SquircleShape).padding(4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                ExpressiveFilterChip(
-                                    selected = !isWeekly,
-                                    onClick = { haptic.tick(); viewModel.toggleWeekly(false) },
-                                    label = { Text(stringResource(R.string.st_FocusFlowScreen_q7r8)) },
-                                    shape = SquircleShape
-                                )
-                                ExpressiveFilterChip(
-                                    selected = isWeekly,
-                                    onClick = { haptic.tick(); viewModel.toggleWeekly(true) },
-                                    label = { Text(stringResource(R.string.st_FocusFlowScreen_s9t0)) },
-                                    shape = SquircleShape
-                                )
-                            }
+                            AnimatedSegmentedToggle(
+                                options = listOf(
+                                    stringResource(R.string.st_FocusFlowScreen_q7r8),
+                                    stringResource(R.string.st_FocusFlowScreen_s9t0),
+                                ),
+                                selectedIndex = if (isWeekly) 1 else 0,
+                                onSelect = { index ->
+                                    haptic.tick()
+                                    viewModel.toggleWeekly(index == 1)
+                                },
+                                modifier = Modifier.width(176.dp),
+                            )
                         }
                     }
                 }
@@ -442,9 +441,15 @@ fun FocusFlowScreen(
                     AnimatedContent(
                         targetState = isWeekly,
                         transitionSpec = {
-                            fadeIn(tween(300)).togetherWith(fadeOut(tween(300)))
+                            val dir = if (targetState) 1 else -1
+                            (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
+                                slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { it / 12 * dir })
+                                .togetherWith(
+                                    fadeOut(tween(150)) +
+                                        slideOutHorizontally(tween(180)) { -it / 16 * dir }
+                                ) using SizeTransform(clip = false)
                         },
-                        label = "analytics_fade"
+                        label = "analytics_switch"
                     ) { weekly ->
                         if (weekly) {
                             WeeklySummaryCard(
@@ -453,13 +458,19 @@ fun FocusFlowScreen(
                                 summary = weekSummary,
                                 streakDays = focusStreakDays,
                                 selectedDayIndex = selectedWeeklyDayIndex,
-                                onSelectDay = { viewModel.selectWeeklyDay(it) },
+                                onSelectDay = {
+                                    haptic.tick()
+                                    viewModel.selectWeeklyDay(it)
+                                },
                                 onOpenAppSettings = { pkg ->
                                     usageStats.find { it.packageName == pkg }?.let {
                                         selectedAppForSettings = it
                                     }
                                 },
-                                onClick = { showWeeklySheet = true },
+                                onClick = {
+                                    haptic.click()
+                                    showWeeklySheet = true
+                                },
                             )
                         } else {
                             DailyBreakdownCard(
@@ -611,6 +622,14 @@ fun FocusFlowScreen(
                         onClick         = { selectedAppForSettings = info },
                         onLongClick     = { appToRename = info },
                         onQuickLimit    = { viewModel.setAppLimit(info.packageName, it) },
+                        modifier        = Modifier.animateItem(
+                            fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            placementSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        ),
                     )
                 }
 
@@ -628,6 +647,10 @@ fun FocusFlowScreen(
                 },
                 onToggleLimitEnabled = { enabled ->
                     viewModel.toggleAppLimitEnabled(app.packageName, enabled)
+                },
+                onToggleManualBlock = { blocked ->
+                    haptic.click()
+                    viewModel.toggleManualBlock(app.packageName, blocked)
                 },
                 onSnooze5m      = {
                     viewModel.snoozeApp(app.packageName, 5)
@@ -1684,7 +1707,87 @@ private fun ActiveLimitsSection(
 }
 
 // ─────────────────────────────────────────────────────────────
-//  Filter & sort bar
+//  Animated segmented toggle (no chips)
+// ─────────────────────────────────────────────────────────────
+
+@Composable
+private fun AnimatedSegmentedToggle(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    height: androidx.compose.ui.unit.Dp = 42.dp,
+) {
+    val liquidGlass = LocalLiquidGlassEnabled.current
+    val containerColor = if (liquidGlass) {
+        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    Surface(
+        modifier = modifier.height(height),
+        shape = CapsuleShape,
+        color = containerColor,
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(4.dp)
+        ) {
+            val count = options.size.coerceAtLeast(1)
+            val segmentWidth = maxWidth / count
+            val indicatorOffset by animateDpAsState(
+                targetValue = segmentWidth * selectedIndex.coerceIn(0, count - 1),
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+                label = "segment_thumb",
+            )
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(segmentWidth)
+                    .fillMaxHeight()
+                    .clip(CapsuleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+            Row(modifier = Modifier.fillMaxSize()) {
+                options.forEachIndexed { index, label ->
+                    val isSelected = index == selectedIndex
+                    val textColor by animateColorAsState(
+                        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(180),
+                        label = "segment_text_$index",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CapsuleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { onSelect(index) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = textColor,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Filter & morphing search pill bar (no chips)
 // ─────────────────────────────────────────────────────────────
 
 @Composable
@@ -1698,99 +1801,277 @@ private fun UsageFilterAndSortBar(
     onFilterSelect: (FocusCategoryFilter) -> Unit,
     onSortSelect: (FocusSortOrder) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            LazyRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val filters = listOf(
-                    FocusCategoryFilter.ALL to R.string.focus_filter_all,
-                    FocusCategoryFilter.FOCUS to R.string.focus_filter_focus,
-                    FocusCategoryFilter.DISTRACTION to R.string.focus_filter_distraction,
-                    FocusCategoryFilter.LIMITED to R.string.focus_filter_limited,
+    val focusRequester = remember { FocusRequester() }
+    var menuExpanded by remember { mutableStateOf(false) }
+    val hasActiveFilter = categoryFilter != FocusCategoryFilter.ALL || sortOrder != FocusSortOrder.USAGE_DESC
+    val liquidGlass = LocalLiquidGlassEnabled.current
+
+    LaunchedEffect(showSearchBar) {
+        if (showSearchBar) {
+            delay(140)
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
                 )
-                items(filters) { (filter, labelRes) ->
-                    ExpressiveFilterChip(
-                        selected = categoryFilter == filter,
-                        onClick = { onFilterSelect(filter) },
-                        label = { Text(stringResource(labelRes)) },
-                        shape = CapsuleShape,
-                    )
-                }
-            }
-            ToolzTonalExpressiveIconButton(
-                onClick = onToggleSearch,
-                shape = SquircleShape,
-            ) {
-                Icon(
-                    imageVector = if (showSearchBar) Icons.Rounded.Close else Icons.Rounded.Search,
-                    contentDescription = stringResource(R.string.focus_search_hint),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            var sortExpanded by remember { mutableStateOf(false) }
-            Box {
-                ToolzTonalExpressiveIconButton(
-                    onClick = { sortExpanded = true },
-                    shape = SquircleShape,
+            )
+    ) {
+        AnimatedContent(
+            targetState = showSearchBar,
+            transitionSpec = {
+                (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
+                    scaleIn(initialScale = 0.94f, animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)))
+                    .togetherWith(
+                        fadeOut(tween(130)) + scaleOut(targetScale = 0.96f, animationSpec = tween(130))
+                    ) using SizeTransform(clip = false)
+            },
+            label = "search_filter_morph",
+        ) { expanded ->
+            if (expanded) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    shape = CapsuleShape,
+                    color = if (liquidGlass) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
+                    else MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Sort,
-                        contentDescription = "Sort apps",
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                DropdownMenu(
-                    expanded = sortExpanded,
-                    onDismissRequest = { sortExpanded = false },
-                ) {
-                    listOf(
-                        FocusSortOrder.USAGE_DESC to R.string.focus_sort_usage,
-                        FocusSortOrder.NAME_ASC to R.string.focus_sort_name,
-                        FocusSortOrder.LIMIT_FIRST to R.string.focus_sort_limit,
-                    ).forEach { (order, labelRes) ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    stringResource(labelRes),
-                                    fontWeight = if (sortOrder == order) FontWeight.Bold else FontWeight.Normal,
-                                )
-                            },
-                            leadingIcon = if (sortOrder == order) {
-                                { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                            } else null,
-                            onClick = {
-                                onSortSelect(order)
-                                sortExpanded = false
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = searchQuery,
+                            onValueChange = onSearchChange,
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(focusRequester),
+                            decorationBox = { innerTextField ->
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.focus_search_hint),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                innerTextField()
                             },
                         )
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { onSearchChange("") },
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Backspace,
+                                    contentDescription = "Clear search",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        FilledTonalIconButton(
+                            onClick = onToggleSearch,
+                            modifier = Modifier.size(36.dp),
+                            shape = CircleShape,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close search",
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        onClick = onToggleSearch,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(54.dp),
+                        shape = CapsuleShape,
+                        color = if (liquidGlass) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = stringResource(R.string.focus_search_hint),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+
+                    Box(modifier = Modifier.weight(1f)) {
+                        val filterBg by animateColorAsState(
+                            targetValue = if (hasActiveFilter) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else if (liquidGlass) {
+                                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            animationSpec = tween(220),
+                            label = "filter_pill_bg",
+                        )
+                        val filterContent by animateColorAsState(
+                            targetValue = if (hasActiveFilter) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurface,
+                            animationSpec = tween(220),
+                            label = "filter_pill_fg",
+                        )
+                        Surface(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp),
+                            shape = CapsuleShape,
+                            color = filterBg,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 20.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = null,
+                                    tint = filterContent,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = stringResource(R.string.focus_filter_btn),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = filterContent,
+                                    maxLines = 1,
+                                )
+                                if (hasActiveFilter) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary)
+                                    )
+                                }
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            shape = RoundedCornerShape(20.dp),
+                        ) {
+                            Text(
+                                text = "Show",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
+                            listOf(
+                                FocusCategoryFilter.ALL to R.string.focus_filter_all,
+                                FocusCategoryFilter.FOCUS to R.string.focus_filter_focus,
+                                FocusCategoryFilter.DISTRACTION to R.string.focus_filter_distraction,
+                                FocusCategoryFilter.LIMITED to R.string.focus_filter_limited,
+                                FocusCategoryFilter.BLOCKED to R.string.focus_filter_blocked,
+                            ).forEach { (filter, labelRes) ->
+                                val selected = categoryFilter == filter
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            stringResource(labelRes),
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        )
+                                    },
+                                    leadingIcon = if (selected) {
+                                        { Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
+                                    } else null,
+                                    onClick = {
+                                        onFilterSelect(filter)
+                                        menuExpanded = false
+                                    },
+                                )
+                            }
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            Text(
+                                text = "Sort by",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
+                            listOf(
+                                FocusSortOrder.USAGE_DESC to R.string.focus_sort_usage,
+                                FocusSortOrder.NAME_ASC to R.string.focus_sort_name,
+                                FocusSortOrder.LIMIT_FIRST to R.string.focus_sort_limit,
+                            ).forEach { (order, labelRes) ->
+                                val selected = sortOrder == order
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            stringResource(labelRes),
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        )
+                                    },
+                                    leadingIcon = if (selected) {
+                                        { Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
+                                    } else null,
+                                    onClick = {
+                                        onSortSelect(order)
+                                        menuExpanded = false
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
-
-        AnimatedVisibility(visible = showSearchBar) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchChange,
-                placeholder = { Text(stringResource(R.string.focus_search_hint)) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                trailingIcon = if (searchQuery.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { onSearchChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
-                        }
-                    }
-                } else null,
-                singleLine = true,
-                shape = SquircleShape,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
 }
@@ -1807,7 +2088,7 @@ private fun formatFocusDuration(ms: Long): String {
 }
 
 // ─────────────────────────────────────────────────────────────
-//  Weekly summary card (interactive stacked 7-day breakdown)
+//  Weekly summary card (liquid glass + M3 Expressive motion)
 // ─────────────────────────────────────────────────────────────
 
 @Composable
@@ -1830,64 +2111,63 @@ fun WeeklySummaryCard(
     val weekDistrMs = weeklyLocalStats.sumOf { it.distractionMillis }
     val weekOtherMs = (totalTime - weekFocusMs - weekDistrMs).coerceAtLeast(0L)
 
-    Surface(
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(28.dp),
     ) {
-        Column(Modifier.padding(20.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            // Header + headline total + optional real delta
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Rounded.Timeline, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
                     Text(
                         "7-day attention trend",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.secondary,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
-                }
-                summary.deltaPercent?.let { delta ->
-                    val isDown = delta <= 0
-                    val absDelta = kotlin.math.abs(delta)
-                    val deltaColor = if (isDown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                    Surface(
-                        color = deltaColor.copy(alpha = 0.12f),
-                        shape = CapsuleShape,
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.focus_weekly_vs_last_week,
-                                absDelta,
-                                if (isDown) "less" else "more",
-                            ),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = deltaColor,
-                        )
+                    summary.deltaPercent?.let { delta ->
+                        val isDown = delta <= 0
+                        val absDelta = kotlin.math.abs(delta)
+                        val bg = if (isDown) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.errorContainer
+                        val fg = if (isDown) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onErrorContainer
+                        Surface(color = bg, shape = CapsuleShape) {
+                            Text(
+                                text = stringResource(
+                                    R.string.focus_weekly_vs_last_week,
+                                    absDelta,
+                                    if (isDown) "less" else "more",
+                                ),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = fg,
+                            )
+                        }
                     }
                 }
+                Text(
+                    text = formatFocusDuration(totalTime),
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             }
 
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = formatFocusDuration(totalTime),
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            Spacer(Modifier.height(14.dp))
+            // Key summary metrics (open spaced row)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 WeeklyStatPill(
                     label = stringResource(R.string.focus_weekly_daily_avg),
@@ -1909,200 +2189,230 @@ fun WeeklySummaryCard(
                 }
             }
 
+            // Interactive 7-day stacked bar chart
             if (weeklyLocalStats.isNotEmpty()) {
-                Spacer(Modifier.height(20.dp))
                 val maxDayMillis = weeklyLocalStats.maxOf { it.totalMillis }.coerceAtLeast(1L)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(112.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    weeklyLocalStats.forEachIndexed { idx, day ->
-                        val isSelected = idx == clampedIndex
-                        val targetFraction = (day.totalMillis.toFloat() / maxDayMillis).coerceIn(0.06f, 1f)
-                        val animatedFraction by animateFloatAsState(
-                            targetValue = targetFraction,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioLowBouncy,
-                                stiffness = Spring.StiffnessMediumLow,
-                            ),
-                            label = "weekly_bar_$idx",
-                        )
-                        val dTotal = day.totalMillis.coerceAtLeast(1L)
-                        val fWeight = (day.focusMillis.toFloat() / dTotal).coerceAtLeast(0f)
-                        val xWeight = (day.distractionMillis.toFloat() / dTotal).coerceAtLeast(0f)
-                        val oWeight = (1f - fWeight - xWeight).coerceAtLeast(0f)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(136.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        weeklyLocalStats.forEachIndexed { idx, day ->
+                            val isSelected = idx == clampedIndex
+                            val targetFraction = (day.totalMillis.toFloat() / maxDayMillis).coerceIn(0.08f, 1f)
+                            val animatedFraction by animateFloatAsState(
+                                targetValue = targetFraction,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                                label = "weekly_bar_$idx",
+                            )
+                            val barAlpha by animateFloatAsState(
+                                targetValue = if (isSelected) 1f else 0.45f,
+                                animationSpec = tween(200),
+                                label = "weekly_bar_alpha_$idx",
+                            )
+                            val dTotal = day.totalMillis.coerceAtLeast(1L)
+                            val fWeight = (day.focusMillis.toFloat() / dTotal).coerceAtLeast(0f)
+                            val xWeight = (day.distractionMillis.toFloat() / dTotal).coerceAtLeast(0f)
+                            val oWeight = (1f - fWeight - xWeight).coerceAtLeast(0f)
 
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(SmallExpressiveShape)
-                                .clickable { onSelectDay(idx) }
-                                .padding(horizontal = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Bottom,
-                        ) {
-                            Column(
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .fillMaxHeight(animatedFraction)
-                                    .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
-                                    .alpha(if (isSelected) 1f else 0.62f),
-                                verticalArrangement = Arrangement.Bottom,
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.4f))
+                                    .clickable { onSelectDay(idx) },
+                                contentAlignment = Alignment.BottomCenter,
                             ) {
-                                if (oWeight > 0f) {
-                                    Box(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .weight(oWeight)
-                                            .background(MaterialTheme.colorScheme.outlineVariant)
-                                    )
-                                }
-                                if (xWeight > 0f) {
-                                    Box(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .weight(xWeight)
-                                            .background(MaterialTheme.colorScheme.error)
-                                    )
-                                }
-                                if (fWeight > 0f) {
-                                    Box(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .weight(fWeight)
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    )
-                                }
-                                if (fWeight == 0f && xWeight == 0f && oWeight == 0f) {
-                                    Box(
-                                        Modifier
-                                            .fillMaxSize()
-                                            .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f))
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    weeklyLocalStats.forEachIndexed { idx, day ->
-                        val isSelected = idx == clampedIndex
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(CapsuleShape)
-                                .clickable { onSelectDay(idx) },
-                            shape = CapsuleShape,
-                            color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                        ) {
-                            Text(
-                                text = day.dayLabel.ifBlank { day.date.take(3) },
-                                modifier = Modifier.padding(vertical = 4.dp),
-                                textAlign = TextAlign.Center,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (selectedDay != null) {
-                Spacer(Modifier.height(16.dp))
-                Surface(
-                    shape = SquircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = selectedDay.date,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = formatFocusDuration(selectedDay.totalMillis),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.secondary,
-                            )
-                        }
-                        if (selectedDay.topAppsDetailed.isNotEmpty()) {
-                            selectedDay.topAppsDetailed.take(3).forEach { (pkg, name, durationMs) ->
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(SmallExpressiveShape)
-                                        .clickable(enabled = pkg.isNotBlank()) { onOpenAppSettings(pkg) }
-                                        .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        .fillMaxHeight(animatedFraction)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .alpha(barAlpha),
+                                    verticalArrangement = Arrangement.Bottom,
                                 ) {
-                                    if (pkg.isNotBlank()) {
-                                        AppIcon(packageName = pkg, modifier = Modifier.size(22.dp))
+                                    if (oWeight > 0f) {
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .weight(oWeight)
+                                                .background(MaterialTheme.colorScheme.outlineVariant)
+                                        )
                                     }
-                                    Text(
-                                        text = name,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = formatFocusDuration(durationMs),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    if (xWeight > 0f) {
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .weight(xWeight)
+                                                .background(MaterialTheme.colorScheme.error)
+                                        )
+                                    }
+                                    if (fWeight > 0f) {
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .weight(fWeight)
+                                                .background(MaterialTheme.colorScheme.primary)
+                                        )
+                                    }
+                                    if (fWeight == 0f && xWeight == 0f && oWeight == 0f) {
+                                        Box(
+                                            Modifier
+                                                .fillMaxSize()
+                                                .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+                                        )
+                                    }
                                 }
                             }
-                        } else {
-                            Text(
-                                text = "No app breakdown recorded for this day.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        weeklyLocalStats.forEachIndexed { idx, day ->
+                            val isSelected = idx == clampedIndex
+                            val pillColor by animateColorAsState(
+                                targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                animationSpec = tween(200),
+                                label = "day_pill_$idx",
                             )
+                            val textColor by animateColorAsState(
+                                targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                animationSpec = tween(200),
+                                label = "day_pill_txt_$idx",
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(CapsuleShape)
+                                    .background(pillColor)
+                                    .clickable { onSelectDay(idx) }
+                                    .padding(vertical = 6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = day.dayLabel.ifBlank { day.date.take(3) },
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = textColor,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            // Animated selected-day breakdown
+            if (selectedDay != null) {
+                AnimatedContent(
+                    targetState = selectedDay,
+                    transitionSpec = {
+                        (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
+                            slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it / 10 })
+                            .togetherWith(fadeOut(tween(120))) using SizeTransform(clip = false)
+                    },
+                    label = "selected_day_card",
+                ) { day ->
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = day.date,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = formatFocusDuration(day.totalMillis),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            if (day.topAppsDetailed.isNotEmpty()) {
+                                day.topAppsDetailed.take(3).forEach { (pkg, name, durationMs) ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable(enabled = pkg.isNotBlank()) { onOpenAppSettings(pkg) }
+                                            .padding(vertical = 4.dp, horizontal = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        if (pkg.isNotBlank()) {
+                                            AppIcon(packageName = pkg, modifier = Modifier.size(26.dp))
+                                        }
+                                        Text(
+                                            text = name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            text = formatFocusDuration(durationMs),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = "No app breakdown recorded for this day.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 LegendItem("Focus ${formatFocusDuration(weekFocusMs)}", MaterialTheme.colorScheme.primary)
                 LegendItem("Distract ${formatFocusDuration(weekDistrMs)}", MaterialTheme.colorScheme.error)
                 LegendItem("Other ${formatFocusDuration(weekOtherMs)}", MaterialTheme.colorScheme.outlineVariant)
             }
 
-            Spacer(Modifier.height(16.dp))
             FilledTonalButton(
                 onClick = onClick,
-                modifier = Modifier.fillMaxWidth().height(46.dp),
-                shape = SquircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = CapsuleShape,
             ) {
                 Text(
                     stringResource(R.string.focus_weekly_view_full),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -2118,10 +2428,10 @@ private fun WeeklyStatPill(
 ) {
     Surface(
         modifier = modifier,
-        shape = SmallExpressiveShape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
@@ -2129,10 +2439,10 @@ private fun WeeklyStatPill(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -2190,29 +2500,40 @@ fun FocusAppSettingsSheet(
     onDismiss: () -> Unit,
     onSaveLimit: (Long) -> Unit,
     onToggleLimitEnabled: (Boolean) -> Unit,
+    onToggleManualBlock: (Boolean) -> Unit,
     onSnooze5m: () -> Unit,
     onUpdateCategory: (Boolean) -> Unit,
     onResetApp: () -> Unit,
 ) {
     val haptic = rememberToolzHapticFeedback()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val initialMinutes   = app.limitMillis?.div(60_000) ?: 0L
     var selectedHours    by remember(app.packageName, initialMinutes) { mutableStateOf((initialMinutes / 60).toInt()) }
     var selectedMins     by remember(app.packageName, initialMinutes) { mutableStateOf((initialMinutes % 60).toInt()) }
     var selectedCategory by remember(app.packageName, app.category) { mutableStateOf(app.category) }
+    var isManuallyBlocked by remember(app.packageName, app.isManuallyBlocked) { mutableStateOf(app.isManuallyBlocked) }
     var showResetConfirm by remember { mutableStateOf(false) }
     val isCurrentlyProductive = selectedCategory == AppCategory.TOOLZ
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState       = sheetState,
         containerColor   = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape            = ExtraLargeExpressiveShape,
         dragHandle = {
             Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(32.dp, 3.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(0.18f), CircleShape))
+                Box(Modifier.size(32.dp, 4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(0.24f), CircleShape))
             }
         },
     ) {
-        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 48.dp).navigationBarsPadding()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 40.dp)
+                .navigationBarsPadding()
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Surface(
                     modifier = Modifier.size(56.dp),
@@ -2260,10 +2581,52 @@ fun FocusAppSettingsSheet(
                 }
             }
 
-            Spacer(Modifier.height(28.dp))
-
             val context = LocalContext.current
             val isToolzApp = app.packageName == context.packageName
+
+            if (!isToolzApp) {
+                Spacer(Modifier.height(14.dp))
+                AnimatedContent(
+                    targetState = isManuallyBlocked,
+                    transitionSpec = {
+                        (fadeIn(tween(180)) + scaleIn(initialScale = 0.96f))
+                            .togetherWith(fadeOut(tween(120)))
+                    },
+                    label = "manual_block_btn",
+                ) { blocked ->
+                    val btnContainer = if (blocked) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.errorContainer
+                    val btnContent = if (blocked) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onErrorContainer
+                    Button(
+                        onClick = {
+                            val next = !blocked
+                            isManuallyBlocked = next
+                            onToggleManualBlock(next)
+                        },
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = CapsuleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = btnContainer,
+                            contentColor = btnContent,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = if (blocked) Icons.Rounded.CheckCircle else Icons.Rounded.Block,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(if (blocked) R.string.focus_unblock_app else R.string.focus_block_app),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
 
             if (!isToolzApp) {
                 if (app.limitMillis != null && app.limitMillis > 0L) {
@@ -2541,15 +2904,28 @@ fun WeeklyDetailedSheet(
     onDismiss: () -> Unit,
 ) {
     val stats by viewModel.weeklyBars.collectAsState()
+    val haptic = rememberToolzHapticFeedback()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedIdx by remember(stats.size, initialDayIndex) {
         mutableStateOf(initialDayIndex.coerceIn(0, (stats.size - 1).coerceAtLeast(0)))
     }
-    var sheetFilter by remember { mutableStateOf(FocusCategoryFilter.ALL) }
+    var sheetFilterIndex by remember { mutableStateOf(0) }
+    val sheetFilter = when (sheetFilterIndex) {
+        1 -> FocusCategoryFilter.FOCUS
+        2 -> FocusCategoryFilter.DISTRACTION
+        else -> FocusCategoryFilter.ALL
+    }
     val day = stats.getOrNull(selectedIdx)
+    val liquidGlass = LocalLiquidGlassEnabled.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        sheetState = sheetState,
+        containerColor = if (liquidGlass) {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
         shape = ExtraLargeExpressiveShape,
     ) {
         Column(
@@ -2559,149 +2935,239 @@ fun WeeklyDetailedSheet(
                 .navigationBarsPadding()
         ) {
             Text(
-                "Weekly breakdown",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
+                "Full week breakdown",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 24.dp),
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(18.dp))
 
-            LazyRow(
+            // Pill day selector (no chips)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(horizontal = 24.dp),
             ) {
-                items(stats.size) { idx ->
-                    val item = stats[idx]
-                    ExpressiveFilterChip(
-                        selected = idx == selectedIdx,
-                        onClick = { selectedIdx = idx },
-                        label = { Text(item.date) },
-                        shape = CapsuleShape,
+                stats.forEachIndexed { idx, item ->
+                    val isSelected = idx == selectedIdx
+                    val bg by animateColorAsState(
+                        targetValue = if (isSelected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surfaceContainer,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        label = "sheet_day_bg_$idx",
                     )
+                    val fg by animateColorAsState(
+                        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(180),
+                        label = "sheet_day_fg_$idx",
+                    )
+                    Surface(
+                        onClick = {
+                            haptic.tick()
+                            selectedIdx = idx
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp),
+                        color = bg,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = item.dayLabel.ifBlank { item.date.take(3) }.take(2),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = fg.copy(alpha = if (isSelected) 0.9f else 0.75f),
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = item.dayNumber.ifBlank { item.date.takeLast(2).trim() },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = fg,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
 
             if (day != null) {
-                Spacer(Modifier.height(16.dp))
-                Column(Modifier.padding(horizontal = 24.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Bottom,
-                    ) {
-                        Text(
-                            text = formatFocusDuration(day.totalMillis),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(
-                                FocusCategoryFilter.ALL to R.string.focus_filter_all,
-                                FocusCategoryFilter.FOCUS to R.string.focus_filter_focus,
-                                FocusCategoryFilter.DISTRACTION to R.string.focus_filter_distraction,
-                            ).forEach { (filter, resId) ->
-                                ExpressiveFilterChip(
-                                    selected = sheetFilter == filter,
-                                    onClick = { sheetFilter = filter },
-                                    label = { Text(stringResource(resId)) },
-                                    shape = CapsuleShape,
-                                )
+                Spacer(Modifier.height(20.dp))
+                Column(
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    AnimatedContent(
+                        targetState = day,
+                        transitionSpec = {
+                            (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
+                                slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { it / 16 })
+                                .togetherWith(fadeOut(tween(120)))
+                        },
+                        label = "sheet_day_header",
+                    ) { activeDay ->
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                Column {
+                                    Text(
+                                        text = activeDay.date,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = formatFocusDuration(activeDay.totalMillis),
+                                        style = MaterialTheme.typography.displaySmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+
+                            val dTotal = activeDay.totalMillis.coerceAtLeast(1L)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(12.dp)
+                                    .clip(CapsuleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            ) {
+                                if (activeDay.focusMillis > 0L) {
+                                    Box(Modifier.fillMaxHeight().weight(activeDay.focusMillis.toFloat() / dTotal).background(MaterialTheme.colorScheme.primary))
+                                }
+                                if (activeDay.distractionMillis > 0L) {
+                                    Box(Modifier.fillMaxHeight().weight(activeDay.distractionMillis.toFloat() / dTotal).background(MaterialTheme.colorScheme.error))
+                                }
+                                if (activeDay.otherMillis > 0L) {
+                                    Box(Modifier.fillMaxHeight().weight(activeDay.otherMillis.toFloat() / dTotal).background(MaterialTheme.colorScheme.outlineVariant))
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                LegendItem("Focus ${formatFocusDuration(activeDay.focusMillis)}", MaterialTheme.colorScheme.primary)
+                                LegendItem("Distract ${formatFocusDuration(activeDay.distractionMillis)}", MaterialTheme.colorScheme.error)
+                                LegendItem("Other ${formatFocusDuration(activeDay.otherMillis)}", MaterialTheme.colorScheme.outlineVariant)
                             }
                         }
                     }
 
-                    Spacer(Modifier.height(12.dp))
-                    val dTotal = day.totalMillis.coerceAtLeast(1L)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(10.dp)
-                            .clip(CapsuleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    ) {
-                        if (day.focusMillis > 0L) {
-                            Box(Modifier.fillMaxHeight().weight(day.focusMillis.toFloat() / dTotal).background(MaterialTheme.colorScheme.primary))
-                        }
-                        if (day.distractionMillis > 0L) {
-                            Box(Modifier.fillMaxHeight().weight(day.distractionMillis.toFloat() / dTotal).background(MaterialTheme.colorScheme.error))
-                        }
-                        if (day.otherMillis > 0L) {
-                            Box(Modifier.fillMaxHeight().weight(day.otherMillis.toFloat() / dTotal).background(MaterialTheme.colorScheme.outlineVariant))
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
+                    // Connected pill segmented control (replaces chips)
+                    AnimatedSegmentedToggle(
+                        options = listOf(
+                            stringResource(R.string.focus_filter_all),
+                            stringResource(R.string.focus_filter_focus),
+                            stringResource(R.string.focus_filter_distraction),
+                        ),
+                        selectedIndex = sheetFilterIndex,
+                        onSelect = {
+                            haptic.tick()
+                            sheetFilterIndex = it
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 46.dp,
+                    )
 
                     val filteredApps = day.topAppsDetailed.filter { (pkg, _, _) ->
                         when (sheetFilter) {
                             FocusCategoryFilter.ALL -> true
                             FocusCategoryFilter.FOCUS -> pkg.isNotBlank() && viewModel.categoryForPackage(pkg) == AppCategory.TOOLZ
                             FocusCategoryFilter.DISTRACTION -> pkg.isNotBlank() && viewModel.categoryForPackage(pkg) == AppCategory.DISTRACTION
-                            FocusCategoryFilter.LIMITED -> true
+                            else -> true
                         }
                     }
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 340.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        if (filteredApps.isEmpty()) {
-                            Text(
-                                text = "No apps recorded for this filter.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 20.dp),
-                            )
-                        } else {
-                            filteredApps.forEach { (pkg, name, durationMs) ->
-                                val share = (durationMs.toFloat() / dTotal).coerceIn(0f, 1f)
+                    val dTotal = day.totalMillis.coerceAtLeast(1L)
+                    AnimatedContent(
+                        targetState = filteredApps,
+                        transitionSpec = {
+                            fadeIn(spring(stiffness = Spring.StiffnessMediumLow))
+                                .togetherWith(fadeOut(tween(120)))
+                        },
+                        label = "sheet_app_list",
+                    ) { list ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 380.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (list.isEmpty()) {
                                 Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(SmallExpressiveShape)
-                                        .clickable(enabled = pkg.isNotBlank()) { onOpenAppSettings(pkg) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(20.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainer,
-                                    shape = SmallExpressiveShape,
                                 ) {
-                                    Column(Modifier.padding(12.dp)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        ) {
-                                            if (pkg.isNotBlank()) {
-                                                AppIcon(packageName = pkg, modifier = Modifier.size(28.dp))
+                                    Text(
+                                        text = "No apps recorded for this filter.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(24.dp),
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            } else {
+                                list.forEach { (pkg, name, durationMs) ->
+                                    val targetShare = (durationMs.toFloat() / dTotal).coerceIn(0f, 1f)
+                                    val animShare by animateFloatAsState(
+                                        targetValue = targetShare,
+                                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                        label = "share_$pkg",
+                                    )
+                                    val isDistr = pkg.isNotBlank() && viewModel.categoryForPackage(pkg) == AppCategory.DISTRACTION
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .clickable(enabled = pkg.isNotBlank()) { onOpenAppSettings(pkg) },
+                                        color = MaterialTheme.colorScheme.surfaceContainer,
+                                        shape = RoundedCornerShape(18.dp),
+                                    ) {
+                                        Column(Modifier.padding(14.dp)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                if (pkg.isNotBlank()) {
+                                                    AppIcon(packageName = pkg, modifier = Modifier.size(32.dp))
+                                                }
+                                                Text(
+                                                    text = name,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                Text(
+                                                    text = formatFocusDuration(durationMs),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (isDistr) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                                )
                                             }
-                                            Text(
-                                                text = name,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            Text(
-                                                text = formatFocusDuration(durationMs),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold,
+                                            Spacer(Modifier.height(8.dp))
+                                            LinearProgressIndicator(
+                                                progress = { animShare },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(6.dp)
+                                                    .clip(CapsuleShape),
+                                                color = if (isDistr) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                             )
                                         }
-                                        Spacer(Modifier.height(6.dp))
-                                        LinearProgressIndicator(
-                                            progress = { share },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(4.dp)
-                                                .clip(CapsuleShape),
-                                            color = if (pkg.isNotBlank() && viewModel.categoryForPackage(pkg) == AppCategory.DISTRACTION) {
-                                                MaterialTheme.colorScheme.error
-                                            } else {
-                                                MaterialTheme.colorScheme.primary
-                                            },
-                                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        )
                                     }
                                 }
                             }

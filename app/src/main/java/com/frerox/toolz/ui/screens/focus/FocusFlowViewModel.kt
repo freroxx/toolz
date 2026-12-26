@@ -87,7 +87,7 @@ data class OverLimitStatus(
 
 enum class FocusSessionState { IDLE, RUNNING, PAUSED, COMPLETED }
 
-enum class FocusCategoryFilter { ALL, FOCUS, DISTRACTION, LIMITED }
+enum class FocusCategoryFilter { ALL, FOCUS, DISTRACTION, LIMITED, BLOCKED }
 
 enum class FocusSortOrder { USAGE_DESC, NAME_ASC, LIMIT_FIRST }
 
@@ -211,6 +211,8 @@ class FocusFlowViewModel @Inject constructor(
         }
     }
 
+    private var wasPomodoroActiveInFlow = false
+
     private fun bindPomodoroFlows(service: ToolService) {
         viewModelScope.launch {
             combine(
@@ -231,8 +233,17 @@ class FocusFlowViewModel @Inject constructor(
                     remainingMillis = remaining
                 )
             }.collect { uiState ->
+                val isActive = uiState.state == FocusSessionState.RUNNING || uiState.state == FocusSessionState.PAUSED
                 _focusSession.value = uiState
-                if (uiState.state == FocusSessionState.IDLE || uiState.state == FocusSessionState.COMPLETED) {
+                // Only clear the session flag when transitioning FROM active TO inactive.
+                // Clearing on the initial IDLE emission raced with startFocusSession() and
+                // prevented distraction apps from being blocked!
+                if (isActive) {
+                    wasPomodoroActiveInFlow = true
+                } else if (wasPomodoroActiveInFlow &&
+                    (uiState.state == FocusSessionState.IDLE || uiState.state == FocusSessionState.COMPLETED)
+                ) {
+                    wasPomodoroActiveInFlow = false
                     settingsRepository.setFocusFlowSessionActive(false)
                 }
             }
@@ -337,6 +348,9 @@ class FocusFlowViewModel @Inject constructor(
     private val appNameMappings = settingsRepository.appNameMappings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    private val manuallyBlockedPackages = settingsRepository.focusManuallyBlockedPackages
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     val customInstructions = settingsRepository.focusAiCustomInstructions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
@@ -399,11 +413,13 @@ class FocusFlowViewModel @Inject constructor(
         combine(
             FocusEnforcementState.snoozeSnapshot,
             FocusEnforcementState.globalSnoozeUntil,
-        ) { pkgSnoozes, globalUntil -> pkgSnoozes to globalUntil }
-    ) { (stats, session), (_, _) ->
+            manuallyBlockedPackages,
+        ) { pkgSnoozes, globalUntil, manualBlocked -> Triple(pkgSnoozes, globalUntil, manualBlocked) }
+    ) { (stats, session), (_, _, manualBlocked) ->
         val now = System.currentTimeMillis()
         val globalSnoozed = FocusEnforcementState.isGloballySnoozed(now)
         stats.map { stat ->
+            val isManual = manualBlocked.contains(stat.packageName)
             val isSnoozed = globalSnoozed || FocusEnforcementState.isSnoozed(stat.packageName, now)
             val activeLimit = stat.limitMillis?.takeIf { stat.isLimitEnabled && it > 0L }
             val isOverLimit = activeLimit != null && stat.todayUsageTimeMillis >= activeLimit
@@ -412,7 +428,8 @@ class FocusFlowViewModel @Inject constructor(
 
             stat.copy(
                 isSnoozed = isSnoozed,
-                isBlocked = !isSnoozed && (isOverLimit || isSessionBlocked),
+                isManuallyBlocked = isManual,
+                isBlocked = !isSnoozed && (isManual || isOverLimit || isSessionBlocked),
             )
         }.sortedByDescending { it.usageTimeMillis }
     }.distinctUntilChanged()
@@ -446,6 +463,7 @@ class FocusFlowViewModel @Inject constructor(
                 FocusCategoryFilter.FOCUS -> info.category == AppCategory.TOOLZ
                 FocusCategoryFilter.DISTRACTION -> info.category == AppCategory.DISTRACTION
                 FocusCategoryFilter.LIMITED -> info.limitMillis != null && info.limitMillis > 0L
+                FocusCategoryFilter.BLOCKED -> info.isManuallyBlocked || info.isBlocked
             }
             matchesQuery && matchesFilter
         }
@@ -747,6 +765,8 @@ class FocusFlowViewModel @Inject constructor(
         viewModelScope.launch {
             removeAppLimit(packageName)
             settingsRepository.removeAppCategoryMapping(packageName)
+            settingsRepository.setAppManuallyBlocked(packageName, false)
+            FocusEnforcementState.clearSnooze(packageName)
             refreshStats()
         }
     }
@@ -866,6 +886,18 @@ class FocusFlowViewModel @Inject constructor(
 
     fun snoozeApp(packageName: String, minutes: Int = 5) {
         FocusEnforcementState.snoozePackage(packageName, minutes * 60_000L)
+    }
+
+    fun toggleManualBlock(packageName: String, blocked: Boolean) {
+        if (packageName == context.packageName) return // Security: Toolz cannot block itself
+        viewModelScope.launch {
+            settingsRepository.setAppManuallyBlocked(packageName, blocked)
+            if (blocked) {
+                FocusEnforcementState.clearSnooze(packageName)
+            } else {
+                FocusEnforcementState.markDismissed(packageName)
+            }
+        }
     }
 
     fun clearAppSnooze(packageName: String) {
