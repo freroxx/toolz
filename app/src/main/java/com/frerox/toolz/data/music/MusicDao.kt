@@ -235,6 +235,15 @@ interface MusicDao {
     @Query("SELECT COUNT(*) FROM music_play_events")
     suspend fun getPlayEventCount(): Int
 
+    @Query(
+        "SELECT * FROM music_play_events " +
+            "WHERE trackUri = :uri " +
+            "OR (:stableId != '' AND stableId = :stableId) " +
+            "OR (:fingerprint != '' AND fingerprint = :fingerprint) " +
+            "ORDER BY startedAtMs DESC"
+    )
+    suspend fun getPlayEventsForTrack(uri: String, stableId: String, fingerprint: String): List<MusicPlayEvent>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTracks(tracks: List<MusicTrack>)
 

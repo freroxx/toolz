@@ -338,9 +338,14 @@ fun TrackList(
             )
         }
         statsTrack?.let { t ->
+            var trackEvents by remember(t.uri) { mutableStateOf<List<com.frerox.toolz.data.music.MusicPlayEvent>>(emptyList()) }
+            LaunchedEffect(t.uri) {
+                trackEvents = viewModel.getTrackPlayEvents(t)
+            }
             TrackStatsSheet(
                 track = t,
                 playlists = state.playlists,
+                playEvents = trackEvents,
                 onDismiss = { statsTrack = null }
             )
         }

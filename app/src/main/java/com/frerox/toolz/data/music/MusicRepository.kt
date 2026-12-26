@@ -857,6 +857,9 @@ class MusicRepository @Inject constructor(
         )
     }
 
+    suspend fun getPlayEventsForTrack(track: MusicTrack): List<MusicPlayEvent> =
+        musicDao.getPlayEventsForTrack(track.uri, track.stableId, track.fingerprint)
+
     suspend fun getWrappedSummary(year: Int? = null): WrappedSummary {
         val events = if (year != null) {
             musicDao.getPlayEventsInRange(year * 100 + 1, year * 100 + 12)

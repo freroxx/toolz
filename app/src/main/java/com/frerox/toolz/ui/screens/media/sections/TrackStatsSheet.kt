@@ -77,6 +77,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.frerox.toolz.data.music.MusicPlayEvent
 import com.frerox.toolz.data.music.MusicTrack
 import com.frerox.toolz.data.music.Playlist
 import com.frerox.toolz.ui.components.AlbumArtImage
@@ -97,6 +98,7 @@ import java.util.Locale
 fun TrackStatsSheet(
     track: MusicTrack,
     playlists: List<Playlist>,
+    playEvents: List<MusicPlayEvent> = emptyList(),
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -137,13 +139,38 @@ fun TrackStatsSheet(
         }
     }
 
-    val avgCompletionPct = remember(track.totalListenMs, track.playCount, track.duration) {
-        if (track.playCount > 0 && track.duration > 0L) {
+    val avgCompletionPct = remember(track.totalListenMs, track.playCount, track.duration, playEvents) {
+        if (playEvents.isNotEmpty()) {
+            (playEvents.map { it.completionRatio }.average() * 100.0).toInt().coerceIn(0, 100)
+        } else if (track.playCount > 0 && track.duration > 0L) {
             ((track.totalListenMs.toDouble() / (track.playCount.toDouble() * track.duration.toDouble())) * 100.0)
                 .toInt()
                 .coerceIn(0, 100)
         } else null
     }
+
+    val karaokeEvents = remember(playEvents) {
+        playEvents.filter { it.mode == "KARAOKE" || it.mode == "SING_CONFIDENTLY" }
+    }
+    val karaokeScores = remember(karaokeEvents) {
+        karaokeEvents.mapNotNull { it.karaokeScore }
+    }
+    val totalKaraokeSessions = maxOf(track.karaokeSingCount, karaokeEvents.size)
+    val totalKaraokeMs = maxOf(track.karaokeListenMs, karaokeEvents.sumOf { it.listenedMs })
+    val peakHourLabel = remember(playEvents) {
+        val h = playEvents.groupBy { it.hourOfDay }.maxByOrNull { it.value.size }?.key ?: return@remember null
+        String.format(Locale.US, "%02d:00", h)
+    }
+    val topEqPreset = remember(playEvents) {
+        playEvents.groupBy { it.equalizerPreset }.maxByOrNull { it.value.size }?.key
+    }
+    val topSpeed = remember(playEvents) {
+        playEvents.groupBy { it.playbackSpeed }.maxByOrNull { it.value.size }?.key
+    }
+    val completedCount = remember(playEvents) { playEvents.count { it.wasCompleted } }
+    val skippedCount = remember(playEvents) { playEvents.count { it.wasSkipped } }
+    val offlineEventsMs = remember(playEvents) { playEvents.filter { it.isOffline }.sumOf { it.listenedMs } }
+    val onlineEventsMs = remember(playEvents) { playEvents.filter { !it.isOffline }.sumOf { it.listenedMs } }
 
     val lyricsLabel = remember(track.aiLyrics, track.lrcOffsetMs) {
         val status = when {
@@ -321,13 +348,22 @@ fun TrackStatsSheet(
                     accent = accent,
                     label = "Karaoke",
                     value = buildString {
-                        append(if (track.karaokeSingCount == 1) "1 session" else "${track.karaokeSingCount} sessions")
-                        if (track.karaokeListenMs > 0L) {
+                        append(if (totalKaraokeSessions == 1) "1 session" else "$totalKaraokeSessions sessions")
+                        if (totalKaraokeMs > 0L) {
                             append(" · ")
-                            append(formatStatsDuration(track.karaokeListenMs))
+                            append(formatStatsDuration(totalKaraokeMs))
                         }
                     }
                 )
+                if (karaokeScores.isNotEmpty()) {
+                    StatsDivider()
+                    StatsRow(
+                        icon = Icons.Rounded.Mic,
+                        accent = accent,
+                        label = "Karaoke score",
+                        value = "Best ${karaokeScores.max()}% · Avg ${karaokeScores.average().toInt()}%"
+                    )
+                }
                 if (avgCompletionPct != null) {
                     StatsDivider()
                     StatsRow(
@@ -336,6 +372,48 @@ fun TrackStatsSheet(
                         label = "Avg. completion",
                         value = "$avgCompletionPct%"
                     )
+                }
+                if (playEvents.isNotEmpty()) {
+                    StatsDivider()
+                    StatsRow(
+                        icon = Icons.Rounded.History,
+                        accent = accent,
+                        label = "Play history",
+                        value = "$completedCount finished · $skippedCount skipped"
+                    )
+                    if (peakHourLabel != null) {
+                        StatsDivider()
+                        StatsRow(
+                            icon = Icons.Rounded.Timer,
+                            accent = accent,
+                            label = "Peak hour",
+                            value = peakHourLabel
+                        )
+                    }
+                    if (!topEqPreset.isNullOrBlank() || topSpeed != null) {
+                        StatsDivider()
+                        StatsRow(
+                            icon = Icons.Rounded.Lyrics,
+                            accent = accent,
+                            label = "Preferred playback",
+                            value = buildString {
+                                append(topEqPreset ?: "Flat")
+                                if (topSpeed != null) {
+                                    append(" · ")
+                                    append(String.format(Locale.US, "%.1fx", topSpeed))
+                                }
+                            }
+                        )
+                    }
+                    if (offlineEventsMs > 0L || onlineEventsMs > 0L) {
+                        StatsDivider()
+                        StatsRow(
+                            icon = Icons.Rounded.Storage,
+                            accent = accent,
+                            label = "Offline / online",
+                            value = "${formatStatsDuration(offlineEventsMs)} / ${formatStatsDuration(onlineEventsMs)}"
+                        )
+                    }
                 }
             }
 

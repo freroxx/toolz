@@ -2145,6 +2145,11 @@ class MusicPlayerViewModel @Inject constructor(
         }
     }
 
+    suspend fun getTrackPlayEvents(track: MusicTrack): List<com.frerox.toolz.data.music.MusicPlayEvent> {
+        if (musicSandboxed) return emptyList()
+        return repository.getPlayEventsForTrack(track)
+    }
+
     /** Silently logs a listening session into permanent Toolz Music Wrapped storage. */
     fun recordWrappedPlayEvent(
         track: MusicTrack,
