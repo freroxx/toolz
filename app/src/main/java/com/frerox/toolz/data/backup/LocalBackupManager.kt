@@ -482,6 +482,7 @@ class LocalBackupManager @Inject constructor(
         if (items.contains(BackupItem.MUSIC) || items.contains(BackupItem.OTHERS)) {
             setProgress("Music Library", 0.52f)
             addTextEntry(zip, "data/music_tracks.json", listAdapter<MusicTrack>().toJson(database.musicDao().getAllTracksSync()), entryHashes)
+            addTextEntry(zip, "data/music_play_events.json", listAdapter<com.frerox.toolz.data.music.MusicPlayEvent>().toJson(database.musicDao().getAllPlayEventsSync()), entryHashes)
             addTextEntry(zip, "data/playlists.json", listAdapter<Playlist>().toJson(database.musicDao().getAllPlaylistsSync()), entryHashes)
         }
         if (items.contains(BackupItem.OTHERS)) {
@@ -1060,6 +1061,21 @@ class LocalBackupManager @Inject constructor(
                 if (!musicPreRestored) {
                     val remap = mutableMapOf<String, String>()
                     restoreMusicTracksFromJson(json, remap)
+                }
+                true
+            } else false
+            "data/music_play_events.json" -> if (itemsToRestore.contains(BackupItem.MUSIC) || itemsToRestore.contains(BackupItem.OTHERS)) {
+                val incoming = runCatching {
+                    listAdapter<com.frerox.toolz.data.music.MusicPlayEvent>().fromJson(json).orEmpty()
+                }.getOrDefault(emptyList())
+                if (incoming.isNotEmpty()) {
+                    val existingKeys = database.musicDao().getAllPlayEventsSync().mapTo(HashSet()) { it.backupKey() }
+                    val toInsert = incoming
+                        .filter { it.backupKey() !in existingKeys }
+                        .map { it.copy(id = 0L) }
+                    if (toInsert.isNotEmpty()) {
+                        database.musicDao().insertPlayEvents(toInsert)
+                    }
                 }
                 true
             } else false

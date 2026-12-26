@@ -809,6 +809,87 @@ class MusicRepository @Inject constructor(
         if (deltaMs > 0L) musicDao.addKaraokeListenMs(uri, deltaMs)
     }
 
+    // ── Toolz Music Wrapped permanent event log ──
+    suspend fun recordPlayEvent(
+        track: MusicTrack,
+        startedAtMs: Long,
+        endedAtMs: Long,
+        listenedMs: Long,
+        playbackSpeed: Float = 1.0f,
+        equalizerPreset: String = "Flat",
+        mode: String = "NORMAL",
+        karaokeScore: Int? = null
+    ) {
+        if (listenedMs < 3_000L) return
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = startedAtMs }
+        val ym = cal.get(java.util.Calendar.YEAR) * 100 + (cal.get(java.util.Calendar.MONTH) + 1)
+        val completion = if (track.duration > 0L) {
+            (listenedMs.toFloat() / track.duration.toFloat()).coerceIn(0f, 1f)
+        } else 0f
+        val folder = track.path?.let { java.io.File(it).parentFile?.name }.orEmpty()
+        musicDao.insertPlayEvent(
+            MusicPlayEvent(
+                trackUri = track.uri,
+                stableId = track.stableId,
+                fingerprint = track.fingerprint,
+                title = track.title,
+                artist = track.artist.orEmpty(),
+                album = track.album.orEmpty(),
+                sourceUrl = track.sourceUrl,
+                folderName = folder,
+                durationMs = track.duration,
+                listenedMs = listenedMs,
+                completionRatio = completion,
+                wasSkipped = completion < 0.35f && track.duration > 0L,
+                wasCompleted = completion >= 0.80f && track.duration > 0L,
+                isFavoriteAtTime = track.isFavorite,
+                startedAtMs = startedAtMs,
+                endedAtMs = endedAtMs,
+                yearMonth = ym,
+                hourOfDay = cal.get(java.util.Calendar.HOUR_OF_DAY),
+                dayOfWeek = cal.get(java.util.Calendar.DAY_OF_WEEK),
+                playbackSpeed = playbackSpeed,
+                equalizerPreset = equalizerPreset,
+                mode = mode,
+                karaokeScore = karaokeScore,
+                isOffline = !track.path.isNullOrBlank()
+            )
+        )
+    }
+
+    suspend fun getWrappedSummary(year: Int? = null): WrappedSummary {
+        val events = if (year != null) {
+            musicDao.getPlayEventsInRange(year * 100 + 1, year * 100 + 12)
+        } else {
+            musicDao.getAllPlayEventsSync()
+        }
+        val karaokeEvents = events.filter { it.mode == "KARAOKE" || it.mode == "SING_CONFIDENTLY" }
+        val scoredKaraoke = karaokeEvents.mapNotNull { it.karaokeScore }
+        return WrappedSummary(
+            totalListenMs = events.sumOf { it.listenedMs },
+            totalPlays = events.size,
+            completedPlays = events.count { it.wasCompleted },
+            skippedPlays = events.count { it.wasSkipped },
+            uniqueTracks = events.mapTo(HashSet()) { it.stableId.ifBlank { it.fingerprint.ifBlank { it.title } } }.size,
+            uniqueArtists = events.mapNotNull { it.artist.takeIf(String::isNotBlank) }.toSet().size,
+            topTracks = events.groupBy { it.title }.mapValues { (_, list) -> list.sumOf { it.listenedMs } }
+                .entries.sortedByDescending { it.value }.take(10).map { it.key to it.value },
+            topArtists = events.filter { it.artist.isNotBlank() }
+                .groupBy { it.artist }.mapValues { (_, list) -> list.sumOf { it.listenedMs } }
+                .entries.sortedByDescending { it.value }.take(10).map { it.key to it.value },
+            topAlbums = events.filter { it.album.isNotBlank() }
+                .groupBy { it.album }.mapValues { (_, list) -> list.sumOf { it.listenedMs } }
+                .entries.sortedByDescending { it.value }.take(10).map { it.key to it.value },
+            peakHourOfDay = events.groupBy { it.hourOfDay }.maxByOrNull { it.value.size }?.key,
+            peakDayOfWeek = events.groupBy { it.dayOfWeek }.maxByOrNull { it.value.size }?.key,
+            karaokeSessions = karaokeEvents.size,
+            karaokeListenMs = karaokeEvents.sumOf { it.listenedMs },
+            averageKaraokeScore = if (scoredKaraoke.isNotEmpty()) scoredKaraoke.average().toInt() else null,
+            onlineListenMs = events.filter { !it.isOffline }.sumOf { it.listenedMs },
+            offlineListenMs = events.filter { it.isOffline }.sumOf { it.listenedMs }
+        )
+    }
+
     suspend fun setLrcOffset(uri: String, offsetMs: Long) {
         musicDao.setLrcOffset(uri, offsetMs)
     }

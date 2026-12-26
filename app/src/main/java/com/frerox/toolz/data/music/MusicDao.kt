@@ -219,6 +219,22 @@ interface MusicDao {
     @Query("SELECT * FROM playlists")
     suspend fun getAllPlaylistsSync(): List<Playlist>
 
+    // ── Toolz Music Wrapped permanent event log ──
+    @Insert
+    suspend fun insertPlayEvent(event: MusicPlayEvent)
+
+    @Insert
+    suspend fun insertPlayEvents(events: List<MusicPlayEvent>)
+
+    @Query("SELECT * FROM music_play_events ORDER BY startedAtMs DESC")
+    suspend fun getAllPlayEventsSync(): List<MusicPlayEvent>
+
+    @Query("SELECT * FROM music_play_events WHERE yearMonth >= :fromYm AND yearMonth <= :toYm ORDER BY startedAtMs DESC")
+    suspend fun getPlayEventsInRange(fromYm: Int, toYm: Int): List<MusicPlayEvent>
+
+    @Query("SELECT COUNT(*) FROM music_play_events")
+    suspend fun getPlayEventCount(): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTracks(tracks: List<MusicTrack>)
 

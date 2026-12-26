@@ -2126,9 +2126,45 @@ class MusicPlayerViewModel @Inject constructor(
         viewModelScope.launch { repository.incrementKaraokeSingCount(track.uri) }
     }
 
-    fun addKaraokeListenTime(track: MusicTrack, deltaMs: Long) {
+    fun addKaraokeListenTime(track: MusicTrack, deltaMs: Long, karaokeScore: Int? = null, mode: String = "KARAOKE") {
         if (musicSandboxed || deltaMs <= 0L) return
-        viewModelScope.launch { repository.addKaraokeListenMs(track.uri, deltaMs) }
+        val now = System.currentTimeMillis()
+        val state = _uiState.value
+        viewModelScope.launch {
+            repository.addKaraokeListenMs(track.uri, deltaMs)
+            repository.recordPlayEvent(
+                track = track,
+                startedAtMs = now - deltaMs,
+                endedAtMs = now,
+                listenedMs = deltaMs,
+                playbackSpeed = state.playbackSpeed,
+                equalizerPreset = state.equalizerPreset,
+                mode = mode,
+                karaokeScore = karaokeScore
+            )
+        }
+    }
+
+    /** Silently logs a listening session into permanent Toolz Music Wrapped storage. */
+    fun recordWrappedPlayEvent(
+        track: MusicTrack,
+        startedAtMs: Long,
+        endedAtMs: Long,
+        listenedMs: Long
+    ) {
+        if (musicSandboxed || listenedMs < 3_000L) return
+        val state = _uiState.value
+        viewModelScope.launch {
+            repository.recordPlayEvent(
+                track = track,
+                startedAtMs = startedAtMs,
+                endedAtMs = endedAtMs,
+                listenedMs = listenedMs,
+                playbackSpeed = state.playbackSpeed,
+                equalizerPreset = state.equalizerPreset,
+                mode = if (state.isKaraokeActive) "KARAOKE" else "NORMAL"
+            )
+        }
     }
 
     fun setArtShape(shape: String) {
