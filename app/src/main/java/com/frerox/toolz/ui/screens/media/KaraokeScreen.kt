@@ -173,9 +173,14 @@ fun KaraokeView(
 
     // ── Current lyric index ───────────────────────────────────────────────────
     val listState = rememberLazyListState()
-    // +250ms offset so the highlight leads slightly — matching the same offset
-    // used in NowPlayingAiScreen for consistent LRC timestamp mapping.
-    val syncedPlaybackPosition = playbackPosition + 250L
+    val instrumentalPosMs by aiViewModel.playbackPositionMs.collectAsState()
+    val effectivePlaybackPosition = if (aiState.isSingConfidentlyActive && aiState.isInstrumentalPlaying) {
+        instrumentalPosMs
+    } else {
+        playbackPosition
+    }
+    // Include per-track manual LRC offset + subtle 120ms highlight lead.
+    val syncedPlaybackPosition = (effectivePlaybackPosition + track.lrcOffsetMs + 120L).coerceAtLeast(0L)
     val currentLineIndex = remember(syncedPlaybackPosition, aiState.lyricsState.syncedLyrics) {
         val lyrics = aiState.lyricsState.syncedLyrics
         if (lyrics.isEmpty()) -1
@@ -512,11 +517,13 @@ fun KaraokeView(
             }
         }
     }
-    LaunchedEffect(currentLineIndex) {
+    LaunchedEffect(currentLineIndex, phase) {
         if (currentLineIndex >= 0 && aiState.lyricsState.syncedLyrics.isNotEmpty() && phase == KaraokePhase.ACTIVE) {
+            val viewportH = listState.layoutInfo.viewportSize.height
+            val centerOffset = if (viewportH > 0) -(viewportH / 3) else -220
             listState.animateScrollToItem(
                 index        = currentLineIndex.coerceAtMost(aiState.lyricsState.syncedLyrics.size - 1),
-                scrollOffset = -200
+                scrollOffset = centerOffset
             )
         }
     }

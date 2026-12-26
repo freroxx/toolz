@@ -2289,44 +2289,41 @@ class NowPlayingAiViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.Default) {
             val currentTime = _playbackPositionMs.value
 
+            // Finalized results own the rolling token buffer; partial results are
+            // matched strictly against the latest hypothesis only so wrong guesses
+            // don't pollute future lines.
             val newTokens = texts
-                .asSequence()
-                .flatMap { it.split(Regex("\\s+")) }
+                .firstOrNull() // Best recognition hypothesis only (avoid cross-hypothesis pollution)
+                .orEmpty()
+                .split(Regex("\\s+"))
                 .map { normalizeAgnostic(it) }
                 .filter { it.isNotBlank() }
                 .map { TokenEvent(it, phoneticKey(it), currentTime) }
-                .toList()
 
-            synchronized(recognitionBuffer) {
+            val effectiveTokens: List<TokenEvent> = synchronized(recognitionBuffer) {
+                recognitionBuffer.removeAll { currentTime - it.timestamp > 4_500L }
                 if (!isPartial) {
-                    // Deduplicate within RECOGNITION_DEDUP_WINDOW_MS (3s).
-                    // We intentionally do NOT deduplicate across the whole buffer —
-                    // repeated words in a lyric line ("na na na") must each score.
-                    val recentTokens = recognitionBuffer
-                        .filter { currentTime - it.timestamp < RECOGNITION_DEDUP_WINDOW_MS }
-                        .map { it.token }.toSet()
-                    val filteredNew = newTokens.filter { it.token !in recentTokens }
-                    recognitionBuffer.addAll(filteredNew)
+                    val recentCounts = recognitionBuffer
+                        .filter { currentTime - it.timestamp < 2_500L }
+                        .groupingBy { it.token }.eachCount()
+                    val incomingCounts = mutableMapOf<String, Int>()
+                    newTokens.forEach { ev ->
+                        val seen = (recentCounts[ev.token] ?: 0) + (incomingCounts[ev.token] ?: 0)
+                        if (seen == 0) {
+                            recognitionBuffer.add(ev)
+                            incomingCounts[ev.token] = 1
+                        }
+                    }
+                    recognitionBuffer.toList()
+                } else {
+                    newTokens
                 }
-                // Keep a reasonable rolling window of recognized tokens.
-                recognitionBuffer.removeAll { currentTime - it.timestamp > 12_000L }
-            }
-
-            // For partial results, combine buffer with newTokens but don't persist yet.
-            val effectiveTokens = if (isPartial) {
-                synchronized(recognitionBuffer) { (recognitionBuffer + newTokens).distinctBy { it.token } }
-            } else {
-                synchronized(recognitionBuffer) { recognitionBuffer.toList().distinctBy { it.token } }
             }
 
             if (effectiveTokens.isEmpty()) return@launch
 
-            val bufferedByKey: Map<String, List<TokenEvent>> = effectiveTokens.groupBy { it.phoneticKey }
-            val bufferedTextSet = effectiveTokens.map { it.token }.toSet()
-
             // Serialize with lyricsMutex so this never races with checkMissedWords
             lyricsMutex.withLock {
-                // Guard: bail if the session changed while waiting for the lock
                 if (_uiState.value.karaokeSessionId != sessionId) return@withLock
 
                 _uiState.update { state ->
@@ -2336,70 +2333,60 @@ class NowPlayingAiViewModel @Inject constructor(
                         .indexOfLast { it.timeMs <= currentTime }
                         .coerceAtLeast(0)
 
+                    // Mutable token pool: each spoken word can match AT MOST ONE target word.
+                    val availableTokens = effectiveTokens.mapTo(mutableListOf()) { it.token }
+                    val consumedEvents = mutableListOf<String>()
+
                     var newWordsCounted = 0
                     var partialMatchFound = false
                     var anyChange = false
 
                     val updatedLyrics = state.lyricsState.syncedLyrics.mapIndexed { index, line ->
-                        // Score current line plus 2 behind and 1 ahead for singing/recognition latency.
-                        if (index < currentIndex - 2 || index > currentIndex + 1) return@mapIndexed line
+                        // Tight line window: current line and at most 1 previous line for latency.
+                        if (index < currentIndex - 1 || index > currentIndex) return@mapIndexed line
 
                         val updatedWords = line.words.map { word ->
                             val cleanTarget = normalizeAgnostic(word.word)
                             if (cleanTarget.isBlank()) return@map word
                             if (word.karaokeStatus != KaraokeWordStatus.PENDING) return@map word
 
-                            // Generous window around expected timing for partial and delayed cloud results.
-                            val windowStart = word.startTimeMs - 5_000L
-                            val windowEnd   = word.startTimeMs + word.durationMs + MISSED_WORD_GRACE_MS
+                            val windowStart = word.startTimeMs - 2_500L
+                            val windowEnd   = word.startTimeMs + word.durationMs + 4_500L
+                            if (currentTime !in windowStart..windowEnd) return@map word
 
-                            if (currentTime in windowStart..windowEnd) {
-                                val matched = isWordMatchFast(cleanTarget, bufferedTextSet, bufferedByKey)
-                                if (matched) {
-                                    if (!isPartial) newWordsCounted++
-                                    else partialMatchFound = true
-                                    anyChange = true
-                                    word.copy(karaokeStatus = KaraokeWordStatus.CORRECT)
-                                } else word
-                            } else word
+                            val matchIdx = findStrictTokenMatchIndex(cleanTarget, availableTokens, allowFuzzy = !isPartial)
+                            if (matchIdx >= 0) {
+                                val consumed = availableTokens.removeAt(matchIdx)
+                                consumedEvents.add(consumed)
+                                if (!isPartial) newWordsCounted++
+                                else partialMatchFound = true
+                                anyChange = true
+                                word.copy(karaokeStatus = KaraokeWordStatus.CORRECT)
+                            } else {
+                                word
+                            }
                         }
 
-                        if (updatedWords === line.words) return@mapIndexed line
+                        if (updatedWords === line.words) line else line.copy(words = updatedWords)
+                    }
 
-                        // "Snap" partial lines: if enough significant words are correct,
-                        // mark remaining pending ones correct too (generous marking for
-                        // lines where the singer clearly sang most of it).
-                        val significantWords    = updatedWords.filter { it.word.lowercase() !in STOP_WORDS }
-                        val correctSignificant  = significantWords.count { it.karaokeStatus == KaraokeWordStatus.CORRECT }
-
-                        val threshold = when {
-                            significantWords.size <= 2 -> 0.6f
-                            significantWords.size >= 5 -> 0.55f
-                            else                       -> 0.65f
-                        }
-
-                        if (significantWords.isNotEmpty() &&
-                            (correctSignificant.toFloat() / significantWords.size >= threshold)
-                        ) {
-                            line.copy(words = updatedWords.map {
-                                if (it.karaokeStatus == KaraokeWordStatus.PENDING)
-                                    it.copy(karaokeStatus = KaraokeWordStatus.CORRECT)
-                                else it
-                            })
-                        } else {
-                            line.copy(words = updatedWords)
+                    // Remove consumed tokens from buffer so a single spoken word can never
+                    // mark words on subsequent lines.
+                    if (!isPartial && consumedEvents.isNotEmpty()) {
+                        synchronized(recognitionBuffer) {
+                            consumedEvents.forEach { tok ->
+                                val idx = recognitionBuffer.indexOfFirst { it.token == tok }
+                                if (idx >= 0) recognitionBuffer.removeAt(idx)
+                            }
                         }
                     }
 
                     if (!anyChange) return@update state
 
-                    // Use stable totalWords from session start as denominator.
                     val totalWords   = state.karaokeTotalWords.coerceAtLeast(1)
                     val correctWords = updatedLyrics.sumOf { l -> l.words.count { it.karaokeStatus == KaraokeWordStatus.CORRECT } }
                     val score        = (correctWords * 100 / totalWords).coerceIn(0, 100)
 
-                    // "Most accurate line" = line with highest correct-word ratio
-                    // among lines where ≥60% of words have been evaluated.
                     val bestLine = updatedLyrics
                         .filter { l ->
                             l.words.isNotEmpty() &&
@@ -2412,12 +2399,10 @@ class NowPlayingAiViewModel @Inject constructor(
                     val nextMissedStreak = if (newWordsCounted > 0 || (isPartial && partialMatchFound)) 0 else state.karaokeMissedStreak
                     val currentStreak    = if (newWordsCounted > 0) state.karaokeStreak + newWordsCounted else state.karaokeStreak
 
-                    // Lines metric: a line counts as correct if ≥60% of its
-                    // significant words are CORRECT.
                     val linesWithWords = updatedLyrics.filter { it.words.isNotEmpty() }
                     val correctLines = linesWithWords.count { l ->
                         val sig = l.words.filter { it.word.lowercase() !in STOP_WORDS }
-                        sig.isNotEmpty() && sig.count { it.karaokeStatus == KaraokeWordStatus.CORRECT }.toFloat() / sig.size >= 0.6f
+                        sig.isNotEmpty() && sig.count { it.karaokeStatus == KaraokeWordStatus.CORRECT }.toFloat() / sig.size >= 0.7f
                     }
 
                     state.copy(
@@ -2435,35 +2420,32 @@ class NowPlayingAiViewModel @Inject constructor(
         }
     }
 
-    private fun isWordMatchFast(
+    /**
+     * Strict single-token matching:
+     * - Short words (< 4 chars) require an exact match.
+     * - Longer words require exact match or Jaro-Winkler >= 0.88 (no loose vowel-skeleton freebies).
+     */
+    private fun findStrictTokenMatchIndex(
         target: String,
-        bufferedTextSet: Set<String>,
-        bufferedByKey: Map<String, List<TokenEvent>>
-    ): Boolean {
-        if (target in bufferedTextSet) return true
+        availableTokens: List<String>,
+        allowFuzzy: Boolean
+    ): Int {
+        val exactIdx = availableTokens.indexOf(target)
+        if (exactIdx >= 0) return exactIdx
+        if (!allowFuzzy || target.length < 4) return -1
 
-        val targetKey = phoneticKeyFor(target)
-        if (bufferedByKey.containsKey(targetKey)) return true
-
-        val candidates = bufferedByKey.values.asSequence()
-            .flatten()
-            .filter { abs(it.token.length - target.length) <= 2 }
-            .take(8)
-
-        for (candidate in candidates) {
-            if (jaroWinklerSimilarity(candidate.token, target) >= 0.80) return true
-        }
-
-        val targetSkeleton = getVowelSkeleton(target)
-        if (targetSkeleton.length >= 2) {
-            for (candidate in candidates) {
-                if (getVowelSkeleton(candidate.token) == targetSkeleton &&
-                    jaroWinklerSimilarity(candidate.token, target) >= 0.66
-                ) return true
+        var bestIdx = -1
+        var bestSim = 0.879
+        for (i in availableTokens.indices) {
+            val cand = availableTokens[i]
+            if (cand.length < 4 || abs(cand.length - target.length) > 2) continue
+            val sim = jaroWinklerSimilarity(cand, target)
+            if (sim > bestSim) {
+                bestSim = sim
+                bestIdx = i
             }
         }
-
-        return false
+        return bestIdx
     }
 
     private fun normalizeAgnostic(text: String): String {
