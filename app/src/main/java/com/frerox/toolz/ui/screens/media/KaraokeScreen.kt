@@ -439,7 +439,12 @@ fun KaraokeView(
     // Previously two effects shared identical keys and raced: #8 delayed start vs #9 immediate pause/resume.
     // Now gated to ACTIVE so COUNTDOWN 3s pause doesn't schedule 5s destroy that kills ACTIVE start.
     LaunchedEffect(phase, micPermission.status.isGranted, aiState.karaokeSpeechCorrectionEnabled, isLogicalPlayIntent) {
-        if (phase != KaraokePhase.ACTIVE || !micPermission.status.isGranted) return@LaunchedEffect
+        if (phase != KaraokePhase.ACTIVE) return@LaunchedEffect
+        if (aiState.karaokeSpeechCorrectionEnabled && !micPermission.status.isGranted) {
+            micPermission.launchPermissionRequest()
+            return@LaunchedEffect
+        }
+        if (!micPermission.status.isGranted) return@LaunchedEffect
         if (aiState.karaokeSpeechCorrectionEnabled) {
             if (isLogicalPlayIntent) {
                 if (!aiState.isKaraokeRecording) {
@@ -764,8 +769,15 @@ fun KaraokeView(
 
     // Settings bottom-sheet
     if (showSettings) {
+        val isOnlineNow = remember(context) {
+            val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            val net = cm?.activeNetwork
+            val caps = cm?.getNetworkCapabilities(net)
+            caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        }
         KaraokeSettingsModal(
             speechCorrectionEnabled = aiState.karaokeSpeechCorrectionEnabled,
+            isOnline = isOnlineNow,
             onSpeechCorrectionToggle = { enabled ->
                 if (enabled) {
                     isAudioSavingEnabled = false
@@ -2485,6 +2497,7 @@ fun ManualPickSheet(
 @Composable
 fun KaraokeSettingsModal(
     speechCorrectionEnabled : Boolean,
+    isOnline                : Boolean = true,
     onSpeechCorrectionToggle: (Boolean) -> Unit,
     quickSingEnabled        : Boolean,
     onQuickSingToggle       : (Boolean) -> Unit,
@@ -2575,7 +2588,9 @@ fun KaraokeSettingsModal(
                 onCheckedChange = onQuickSingToggle
             )
 
-            Column {
+            Column(
+                modifier = Modifier.alpha(if (isOnline) 1f else 0.48f)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -2593,7 +2608,11 @@ fun KaraokeSettingsModal(
                         }
                         Column(modifier = Modifier.weight(1f, fill = false)) {
                             Text(stringResource(R.string.st_KaraokeScreen_sc21), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(stringResource(R.string.st_KaraokeScreen_im22), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                            Text(
+                                if (isOnline) stringResource(R.string.st_KaraokeScreen_im22) else "Requires internet connection",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                            )
                         }
                     }
                 }
@@ -2611,6 +2630,7 @@ fun KaraokeSettingsModal(
                     modes.forEachIndexed { index, mode ->
                         SegmentedButton(
                             shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                            enabled = isOnline,
                             onClick = { onSingConfidentlyModeChange(mode) },
                             selected = mode == singConfidentlyMode,
                             colors = SegmentedButtonDefaults.colors(

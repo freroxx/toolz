@@ -1639,6 +1639,15 @@ class NowPlayingAiViewModel @Inject constructor(
         }
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             Log.w(TAG, "SpeechRecognizer not available on this device")
+            viewModelScope.launch(Dispatchers.Main) {
+                runCatching {
+                    android.widget.Toast.makeText(
+                        context,
+                        "Speech recognition service unavailable on this device",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
             return
         }
         if (_uiState.value.isKaraokeRecording) return
@@ -1793,6 +1802,12 @@ class NowPlayingAiViewModel @Inject constructor(
         }
     }
 
+    private fun isNetworkConnected(): Boolean = runCatching {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(false)
+
     /** Must be called on the MAIN thread. */
     private fun buildRecognizer() {
         // Always use the standard (cloud) SpeechRecognizer.
@@ -1802,14 +1817,20 @@ class NowPlayingAiViewModel @Inject constructor(
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context)
         Log.d(TAG, "SpeechRecognizer created (standard cloud recognizer)")
 
+        val localeTag = java.util.Locale.getDefault().toLanguageTag()
+        val offlineNow = !isNetworkConnected()
         recognitionIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+            if (offlineNow) {
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            }
 
-            // Force longer silence windows so normal singing pauses (breathing/phrase gaps) 
-            // don't close the utterance. This prevents the hardware mic release/flicker.
+            // Force sane silence windows so normal singing pauses don't close the utterance.
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, RECOGNIZER_COMPLETE_SILENCE_MS)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, RECOGNIZER_POSSIBLY_COMPLETE_SILENCE_MS)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, RECOGNIZER_MIN_SPEECH_LENGTH_MS)

@@ -336,7 +336,7 @@ fun MusicPlayerScreen(
         listOfNotNull(
             "Tracks",
             "Library",
-            if (state.isOnline && state.karaokeEnabled) "Karaoke" else null,
+            if (state.karaokeEnabled) "Karaoke" else null,
             if (state.isOnline) "Catalog" else null
         )
     }
