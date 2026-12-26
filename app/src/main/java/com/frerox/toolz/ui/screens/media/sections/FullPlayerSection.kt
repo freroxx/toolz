@@ -110,6 +110,8 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
@@ -853,9 +855,9 @@ fun FullPlayerView(
                                 contentAlignment = Alignment.Center
                             ) {
                                 val artSize = artMaxSize.coerceAtMost(maxHeight.coerceAtLeast(0.dp))
-                                if (state.showVisualizer) {
+                                val visStyle = remember(state.visualizerStyle) { VisualizerStyle.fromWire(state.visualizerStyle) }
+                                if (state.showVisualizer && visStyle == VisualizerStyle.RADIAL_BARS) {
                                     val visFrameVersion by musicViewModel.visualizerFrameVersion.collectAsStateWithLifecycle()
-                                    val visStyle = remember(state.visualizerStyle) { VisualizerStyle.fromWire(state.visualizerStyle) }
                                     val visSmoothing = remember(state.visualizerSmoothing) { VisualizerSmoothing.fromWire(state.visualizerSmoothing) }
                                     Box(modifier = Modifier.size((artSize + 92.dp).coerceAtMost(maxHeight.coerceAtLeast(artSize))), contentAlignment = Alignment.Center) {
                                         AudioVisualizerView(
@@ -993,8 +995,31 @@ fun FullPlayerView(
                                 }
                             }
 
+                            // ── 2b. Mirror Bars horizontal strip (sits clearly below artwork, never hidden behind it) ──
+                            val activeVisStyle = remember(state.visualizerStyle) { VisualizerStyle.fromWire(state.visualizerStyle) }
+                            if (state.showVisualizer && activeVisStyle == VisualizerStyle.MIRROR_BARS) {
+                                val visFrameVersion by musicViewModel.visualizerFrameVersion.collectAsStateWithLifecycle()
+                                val visSmoothing = remember(state.visualizerSmoothing) { VisualizerSmoothing.fromWire(state.visualizerSmoothing) }
+                                Spacer(Modifier.height(if (isCompactPlayer) 8.dp else 14.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(if (isCompactPlayer) 34.dp else 42.dp)
+                                ) {
+                                    AudioVisualizerView(
+                                        bandsProvider = { musicViewModel.getVisualizerBandsBuffer() },
+                                        bassEnergyProvider = { musicViewModel.getVisualizerBassEnergy() },
+                                        frameVersionProvider = { visFrameVersion },
+                                        isPlaying = state.isPlaying,
+                                        style = VisualizerStyle.MIRROR_BARS,
+                                        smoothing = visSmoothing,
+                                        thumbnailUri = track.thumbnailUri
+                                    )
+                                }
+                            }
+
                             // ── 3. Track info — plain type hierarchy, no chrome ──
-                            Spacer(Modifier.height(if (isCompactPlayer) 12.dp else 20.dp))
+                            Spacer(Modifier.height(if (isCompactPlayer) 12.dp else 18.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1284,24 +1309,22 @@ fun FullPlayerView(
                                         uncheckedIcon = Icons.AutoMirrored.Rounded.QueueMusic,
                                         contentDescription = stringResource(R.string.st_MusicPlayerScreen_q72)
                                     )
-                                    if (state.isOnline) {
-                                        if (state.karaokeEnabled && (!track.aiLyrics.isNullOrEmpty() || track.sourceUrl != null || aiState.instrumentalMatch != null)) {
-                                            SegmentToggle(
-                                                checked = state.isKaraokeActive,
-                                                onClick = onToggleKaraoke,
-                                                checkedIcon = Icons.Rounded.Mic,
-                                                uncheckedIcon = Icons.Rounded.MicNone,
-                                                contentDescription = "Karaoke mode"
-                                            )
-                                        }
+                                    if (state.karaokeEnabled && (!track.aiLyrics.isNullOrEmpty() || track.sourceUrl != null || aiState.instrumentalMatch != null)) {
                                         SegmentToggle(
-                                            checked = aiState.isAiEnabled,
-                                            onClick = onOpenAi,
-                                            checkedIcon = Icons.Rounded.Lyrics,
-                                            uncheckedIcon = Icons.Rounded.Lyrics,
-                                            contentDescription = stringResource(R.string.st_MusicPlayerScreen_ail73)
+                                            checked = state.isKaraokeActive,
+                                            onClick = onToggleKaraoke,
+                                            checkedIcon = Icons.Rounded.Mic,
+                                            uncheckedIcon = Icons.Rounded.MicNone,
+                                            contentDescription = "Karaoke mode"
                                         )
                                     }
+                                    SegmentToggle(
+                                        checked = aiState.isAiEnabled,
+                                        onClick = onOpenAi,
+                                        checkedIcon = Icons.Rounded.Lyrics,
+                                        uncheckedIcon = Icons.Rounded.Lyrics,
+                                        contentDescription = stringResource(R.string.st_MusicPlayerScreen_ail73)
+                                    )
                             }
 
                             if (isLiquidGlass && glassBackdrop != null) {
@@ -1672,12 +1695,12 @@ fun MusicSettingsSheet(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
                 )
 
-                // Direct-manipulation 5-band faders (always visible; dragging switches to Custom).
+                // Direct-manipulation 5-band faders (instant 1:1 drag, switches preset to Custom once).
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 10.dp)
-                        .height(152.dp),
+                        .height(148.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     val bands = listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz")
@@ -1686,13 +1709,14 @@ fun MusicSettingsSheet(
                             label = bands.getOrElse(index) { "" },
                             valueDb = gain,
                             onValueChange = { newGain ->
+                                onSetCustomEqualizerGain(index, newGain)
+                            },
+                            onDragStart = {
                                 if (state.equalizerPreset != "Custom") {
                                     faderGains.forEachIndexed { i, g ->
-                                        onSetCustomEqualizerGain(i, if (i == index) newGain else g)
+                                        onSetCustomEqualizerGain(i, g)
                                     }
                                     onSetEqualizerPreset("Custom")
-                                } else {
-                                    onSetCustomEqualizerGain(index, newGain)
                                 }
                             },
                             modifier = Modifier.weight(1f).fillMaxHeight()
@@ -1769,7 +1793,7 @@ fun MusicSettingsSheet(
                             }
                         }
 
-                        // Compact 2×2 style grid (all 4 visible without horizontal hunting)
+                        // Clean 2-option style segmented control (Radial Bars / Mirror Bars)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 "Style",
@@ -1777,45 +1801,26 @@ fun MusicSettingsSheet(
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            val styles = VisualizerStyle.entries
-                            for (rowStart in styles.indices step 2) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    for (col in 0 until 2) {
-                                        val s = styles.getOrNull(rowStart + col)
-                                        if (s != null) {
-                                            val selected = currentStyle == s
-                                            val styleIcon = when (s) {
-                                                VisualizerStyle.RADIAL_BARS -> Icons.Rounded.DonutLarge
-                                                VisualizerStyle.FLUID_WAVE -> Icons.Rounded.Waves
-                                                VisualizerStyle.ORBITAL_PULSE -> Icons.Rounded.RadioButtonChecked
-                                                VisualizerStyle.MIRROR_BARS -> Icons.Rounded.Equalizer
-                                            }
-                                            Surface(
-                                                onClick = { haptics.tick(); onSetVisualizerStyle(s.wire) },
-                                                modifier = Modifier.weight(1f).height(42.dp),
-                                                shape = RoundedCornerShape(12.dp),
-                                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                ) {
-                                                    Icon(styleIcon, null, modifier = Modifier.size(18.dp))
-                                                    Text(
-                                                        s.label,
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                        }
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                val styles = VisualizerStyle.entries
+                                styles.forEachIndexed { index, s ->
+                                    SegmentedButton(
+                                        selected = currentStyle == s,
+                                        onClick = { haptics.tick(); onSetVisualizerStyle(s.wire) },
+                                        shape = SegmentedButtonDefaults.itemShape(index = index, count = styles.size),
+                                        icon = {
+                                            Icon(
+                                                if (s == VisualizerStyle.RADIAL_BARS) Icons.Rounded.DonutLarge else Icons.Rounded.Equalizer,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
+                                        colors = SegmentedButtonDefaults.colors(
+                                            activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    ) {
+                                        Text(s.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                     }
                                 }
                             }
@@ -1958,39 +1963,58 @@ private fun VerticalEqFader(
     label: String,
     valueDb: Float,
     onValueChange: (Float) -> Unit,
+    onDragStart: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-    val thumbBg = MaterialTheme.colorScheme.surfaceContainerLowest
     val liveOnValueChange by rememberUpdatedState(onValueChange)
-    val animatedDb by animateFloatAsState(
-        targetValue = valueDb,
-        animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium),
-        label = "faderDb"
-    )
+    val liveOnDragStart by rememberUpdatedState(onDragStart)
+    var dragDb by remember { mutableStateOf<Float?>(null) }
+    val shownDb = dragDb ?: valueDb
+
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = "${if (valueDb > 0.4f) "+" else ""}${valueDb.toInt()}dB",
+            text = "${if (shownDb > 0.4f) "+" else ""}${shownDb.toInt()}",
             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Medium,
-            color = if (kotlin.math.abs(valueDb) > 0.4f) primary else MaterialTheme.colorScheme.onSurfaceVariant
+            color = if (kotlin.math.abs(shownDb) > 0.4f) primary else MaterialTheme.colorScheme.onSurfaceVariant
         )
         Box(
             modifier = Modifier
                 .weight(1f)
-                .width(44.dp)
+                .width(48.dp)
                 .padding(vertical = 8.dp)
                 .pointerInput(Unit) {
-                    detectVerticalDragGestures { change, _ ->
-                        change.consume()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
                         val h = size.height.toFloat().coerceAtLeast(1f)
-                        val frac = (1f - (change.position.y / h)).coerceIn(0f, 1f)
-                        liveOnValueChange(-15f + frac * 30f)
+                        fun valueAt(y: Float): Float = (-15f + (1f - (y / h)).coerceIn(0f, 1f) * 30f)
+
+                        liveOnDragStart()
+                        val initial = valueAt(down.position.y)
+                        dragDb = initial
+                        liveOnValueChange(initial)
+                        down.consume()
+
+                        val pointerId = down.id
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            val v = valueAt(change.position.y)
+                            dragDb = v
+                            liveOnValueChange(v)
+                            change.consume()
+                        }
+                        dragDb = null
                     }
                 },
             contentAlignment = Alignment.Center
@@ -1999,13 +2023,21 @@ private fun VerticalEqFader(
                 val cx = size.width / 2f
                 val h = size.height
                 val midY = h / 2f
-                val norm = ((animatedDb + 15f) / 30f).coerceIn(0f, 1f)
+                val norm = ((shownDb + 15f) / 30f).coerceIn(0f, 1f)
                 val thumbY = h * (1f - norm)
-                drawLine(trackColor, Offset(cx, 0f), Offset(cx, h), strokeWidth = 3.5.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(trackColor, Offset(cx - 7.dp.toPx(), midY), Offset(cx + 7.dp.toPx(), midY), strokeWidth = 1.dp.toPx())
-                drawLine(primary, Offset(cx, midY), Offset(cx, thumbY), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
-                drawCircle(primary, radius = 8.dp.toPx(), center = Offset(cx, thumbY))
-                drawCircle(thumbBg, radius = 3.dp.toPx(), center = Offset(cx, thumbY))
+                // Clean capsule track
+                drawLine(trackColor, Offset(cx, 0f), Offset(cx, h), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
+                // Active gain fill from 0 dB center
+                drawLine(primary, Offset(cx, midY), Offset(cx, thumbY), strokeWidth = 4.5.dp.toPx(), cap = StrokeCap.Round)
+                // Minimal horizontal M3 pill thumb
+                val tw = 16.dp.toPx()
+                val th = if (dragDb != null) 7.dp.toPx() else 5.dp.toPx()
+                drawRoundRect(
+                    color = primary,
+                    topLeft = Offset(cx - tw / 2f, thumbY - th / 2f),
+                    size = Size(tw, th),
+                    cornerRadius = CornerRadius(th / 2f, th / 2f)
+                )
             }
         }
         Text(
