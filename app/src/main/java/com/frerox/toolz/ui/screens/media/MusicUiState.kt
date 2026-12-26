@@ -81,7 +81,7 @@ data class MusicUiState(
     ),
     val customEqualizerGains    : List<Float>               = List(5) { 0f },
     val visualizerSensitivity   : Float                     = 1.0f,
-    val visualizerAutoSensitivity: Boolean                  = false,
+    val visualizerAutoSensitivity: Boolean                  = true,
     val visualizerStyle         : String                    = "RADIAL_BARS",
     val visualizerSmoothing     : String                    = "BALANCED",
 
