@@ -279,9 +279,11 @@ fun KaraokeView(
                 aiViewModel.pauseInstrumental()
             }
         } else {
-            onPlay()
-            // onPlay lambda in FullPlayerSection restarts instrumental if needed,
-            // but ensure mic resumes via isLogicalPlayIntent flip.
+            if (aiState.isSingConfidentlyActive) {
+                aiViewModel.playInstrumental()
+            } else {
+                onPlay()
+            }
         }
     }
 
@@ -413,7 +415,11 @@ fun KaraokeView(
             }
             onSeek(0L)
             aiViewModel.seekTo(0L)
-            onPlay()
+            if (aiState.isSingConfidentlyActive) {
+                aiViewModel.playInstrumental()
+            } else {
+                onPlay()
+            }
             phase = KaraokePhase.ACTIVE
             hasStartedOnce = true
         }

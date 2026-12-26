@@ -1392,9 +1392,12 @@ class NowPlayingAiViewModel @Inject constructor(
                 return
             }
 
-            // Start listening right away — don't wait for the stream to
-            // resolve first. This is what makes recording feel instant.
-            startRecordingForKaraokeIfNeeded()
+            // Only start SpeechRecognizer eagerly when actually auto-playing.
+            // During SPLASH/COUNTDOWN (autoPlay=false), let KaraokeScreen start it
+            // cleanly once ACTIVE so it doesn't fight audio focus during countdown.
+            if (autoPlay) {
+                startRecordingForKaraokeIfNeeded()
+            }
 
             if (_uiState.value.instrumentalStreamUrl != null) {
                 val streamUrl = _uiState.value.instrumentalStreamUrl!!
