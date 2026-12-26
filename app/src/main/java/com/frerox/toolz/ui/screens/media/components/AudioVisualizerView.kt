@@ -98,6 +98,7 @@ fun AudioVisualizerView(
     smoothing: VisualizerSmoothing,
     thumbnailUri: String?,
     rotation: Float = 0f,
+    artShape: String = "CIRCLE",
     modifier: Modifier = Modifier
 ) {
     val dynamicColors = rememberDynamicColors(thumbnailUri, LocalIsDarkTheme.current)
@@ -203,12 +204,18 @@ fun AudioVisualizerView(
 
         when (style) {
             VisualizerStyle.RADIAL_BARS -> {
-                val baseRadius = size.minDimension / 2.18f
+                val baseHalf = size.minDimension / 2.18f
+                val cornerFrac = when (artShape) {
+                    "CIRCLE" -> 1.0f
+                    "SQUIRCLE" -> 0.48f
+                    else -> 0.18f
+                }
                 val minLen = 3.dp.toPx()
                 val maxLen = (size.minDimension * 0.13f).coerceAtLeast(20.dp.toPx())
                 val minW = 2.5.dp.toPx()
                 val maxW = (size.minDimension * 0.018f).coerceIn(3.5.dp.toPx(), 6.dp.toPx())
                 val corner = CornerRadius(maxW / 2f, maxW / 2f)
+                val artCornerPx = baseHalf * cornerFrac
                 mainPath.reset()
 
                 for (i in 0 until V_BARS) {
@@ -217,7 +224,10 @@ fun AudioVisualizerView(
                     val width = minW + (maxW - minW) * amp
                     val dx = barDirs[i * 2]
                     val dy = barDirs[i * 2 + 1]
-                    val midR = baseRadius + len / 2f
+                    // Project bar base onto the matching rounded-rect / circle perimeter
+                    // so square and squircle art never clip over circular bars.
+                    val perimeterR = rayToRoundedRectDistance(dx, dy, baseHalf, baseHalf, artCornerPx)
+                    val midR = perimeterR + 4.dp.toPx() + len / 2f
                     val midX = center.x + dx * midR
                     val midY = center.y + dy * midR
                     val deg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
@@ -234,12 +244,22 @@ fun AudioVisualizerView(
                     mainPath.addPath(scratchPath)
                 }
                 drawPath(mainPath, brush = sweepBrush, alpha = if (isPlaying) 0.90f else 0.32f)
-                drawCircle(
-                    color = primary.copy(alpha = 0.18f),
-                    radius = baseRadius,
-                    center = center,
-                    style = Stroke(1.dp.toPx())
-                )
+                if (artShape == "CIRCLE") {
+                    drawCircle(
+                        color = primary.copy(alpha = 0.18f),
+                        radius = baseHalf,
+                        center = center,
+                        style = Stroke(1.dp.toPx())
+                    )
+                } else {
+                    drawRoundRect(
+                        color = primary.copy(alpha = 0.18f),
+                        topLeft = Offset(center.x - baseHalf, center.y - baseHalf),
+                        size = Size(baseHalf * 2f, baseHalf * 2f),
+                        cornerRadius = CornerRadius(artCornerPx, artCornerPx),
+                        style = Stroke(1.dp.toPx())
+                    )
+                }
             }
 
             VisualizerStyle.MIRROR_BARS -> {
@@ -268,4 +288,24 @@ fun AudioVisualizerView(
             }
         }
     }
+}
+
+/** Computes distance from center along unit ray (dx, dy) to a centered rounded rectangle. */
+private fun rayToRoundedRectDistance(dx: Float, dy: Float, halfW: Float, halfH: Float, cornerR: Float): Float {
+    val ax = kotlin.math.abs(dx)
+    val ay = kotlin.math.abs(dy)
+    val r = cornerR.coerceIn(0f, minOf(halfW, halfH))
+    val tx = if (ax > 1e-5f) halfW / ax else Float.MAX_VALUE
+    val ty = if (ay > 1e-5f) halfH / ay else Float.MAX_VALUE
+    val tBox = minOf(tx, ty)
+    val px = ax * tBox
+    val py = ay * tBox
+    val cx = halfW - r
+    val cy = halfH - r
+    if (px <= cx || py <= cy || r <= 0.01f) return tBox
+    // Ray-circle intersection for the corner arc centered at (cx, cy).
+    val b = ax * cx + ay * cy
+    val c = cx * cx + cy * cy - r * r
+    val disc = (b * b - c).coerceAtLeast(0f)
+    return b + sqrt(disc)
 }

@@ -532,10 +532,11 @@ fun MiniPlayer(
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val finalArtShape = when (artShape) {
-                        "CIRCLE" -> CircleShape
-                        "SQUIRCLE" -> RoundedCornerShape(22.dp)
-                        else -> RoundedCornerShape(16.dp)
+                    val finalArtShape = when {
+                        rotationEnabled && !performanceMode -> CircleShape
+                        artShape == "CIRCLE" -> CircleShape
+                        artShape == "SQUIRCLE" -> RoundedCornerShape(18.dp)
+                        else -> RoundedCornerShape(14.dp)
                     }
 
                     // Consolidated Thumbnail with Pulse and Download/Resolving Indicator
