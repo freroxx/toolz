@@ -330,18 +330,23 @@ class FocusFlowAccessibilityService : AccessibilityService() {
     private fun observeSettings() {
         serviceScope.launch {
             settingsRepository.focusFlowSessionActive.collect { active ->
-                Log.d(TAG, "Settings: focusFlowSessionActive = $active")
+                Log.i(TAG, "Settings: focusFlowSessionActive = $active (was $isFocusSessionActive, mem=${FocusEnforcementState.isFocusSessionActive})")
                 val wasActive = isFocusSessionActive
                 isFocusSessionActive = active
-                FocusEnforcementState.setSessionActive(active)
+                // Only clear the in-memory flag on a true->false transition so a stale
+                // initial DataStore emission never wipes a freshly started session.
+                if (active) {
+                    FocusEnforcementState.setSessionActive(true)
+                } else if (wasActive) {
+                    FocusEnforcementState.setSessionActive(false)
+                }
                 if (active && !wasActive) {
                     if (sessionActiveSinceMs == 0L) sessionActiveSinceMs = System.currentTimeMillis()
                     scheduleSessionBlocklistRefresh(force = true)
-                    // Wake the periodic loop immediately instead of waiting up to 10s idle sleep.
                     startPeriodicValidation()
                 }
-                updateGuardNotification(active)
-                if (!active) {
+                updateGuardNotification(isSessionActiveNow())
+                if (!isSessionActiveNow()) {
                     sessionActiveSinceMs = 0L
                     if (isOverlayShowing) hideOverlay()
                 }
@@ -743,12 +748,12 @@ class FocusFlowAccessibilityService : AccessibilityService() {
         aiCategoryMappings[packageName]?.let { return it == "DISTRACTION" }
         if (sessionDistractionSet.contains(packageName)) return true
         // Opportunistically warm the full list (throttled) so future checks hit cache.
-        if (isFocusSessionActive) scheduleSessionBlocklistRefresh()
+        if (isSessionActiveNow()) scheduleSessionBlocklistRefresh()
         return isUnknownAppDistraction(packageName)
     }
 
     private fun scheduleSessionBlocklistRefresh(force: Boolean = false) {
-        if (!isFocusSessionActive) return
+        if (!isSessionActiveNow()) return
         if (sessionBlocklistRefreshJob?.isActive == true) return
         val now = System.currentTimeMillis()
         if (!force && now - lastBlocklistRefreshMs < 60_000L) return
@@ -1132,9 +1137,21 @@ class FocusFlowAccessibilityService : AccessibilityService() {
                 usedMillis = usedMillis,
                 limitMillis = limitMillis,
             )
+            Log.i(TAG, "Launching FocusLockActivity for $packageName (session=$isSessionBlock, manual=$isManualBlock)")
             startActivity(lockIntent)
-            // Make sure no stale fallback overlay stays up when the safe Activity opens.
             if (isOverlayShowing) hideOverlay()
+            // Android 10+ can silently drop background startActivity() without throwing.
+            // Verify after a short delay: if the blocked app is still in front, show our
+            // hardened non-focusable TYPE_ACCESSIBILITY_OVERLAY so blocking never silently fails.
+            serviceScope.launch(Dispatchers.Default) {
+                delay(350L)
+                if (startEpoch != currentEpoch() || isInGrace(packageName)) return@launch
+                val fgAfter = try { getDetectedForegroundPackage() } catch (_: Exception) { null } ?: currentPackage
+                if (fgAfter == packageName && !isHomePackage(fgAfter) && fgAfter != toolzPackage) {
+                    Log.w(TAG, "FocusLockActivity did not take foreground for $packageName (fg=$fgAfter); showing hardened overlay fallback")
+                    showOverlay(packageName, isSessionBlock, startEpoch)
+                }
+            }
             return true
         } catch (e: Exception) {
             Log.w(TAG, "FocusLockActivity launch failed, using safe fallback overlay", e)
