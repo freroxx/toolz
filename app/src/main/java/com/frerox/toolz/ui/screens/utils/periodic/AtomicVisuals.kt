@@ -61,7 +61,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -78,6 +77,7 @@ import com.frerox.toolz.data.periodic.PeriodicElementPalette
 import com.frerox.toolz.data.periodic.PeriodicTableRepository
 import com.frerox.toolz.data.periodic.TempUnit
 import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
+import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import java.util.Locale
 import kotlin.math.PI
@@ -342,11 +342,12 @@ fun ThermalPhaseBar(
     tempUnit: TempUnit,
     modifier: Modifier = Modifier,
 ) {
+    val isDark = LocalIsDarkTheme.current
     val mp = element.meltingPointK
     val bp = element.boilingPointK
-    val solidColor = Color(0xFF5D768B)
-    val liquidColor = Color(0xFF2968C8)
-    val gasColor = Color(0xFFCC5A17)
+    val solidColor = PeriodicElementPalette.phaseTileColors(ElementPhase.SOLID, isDark).border.copy(alpha = 1f)
+    val liquidColor = PeriodicElementPalette.phaseTileColors(ElementPhase.LIQUID, isDark).border.copy(alpha = 1f)
+    val gasColor = PeriodicElementPalette.phaseTileColors(ElementPhase.GAS, isDark).border.copy(alpha = 1f)
     val unknownColor = MaterialTheme.colorScheme.outlineVariant
     val markerColor = MaterialTheme.colorScheme.onSurface
 
@@ -649,11 +650,7 @@ fun IonizationMiniChart(
                             .fillMaxWidth(shownRatio)
                             .height(14.dp)
                             .clip(RoundedCornerShape(7.dp))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(accentColor.copy(alpha = 0.72f), accentColor),
-                                )
-                            ),
+                            .background(accentColor),
                     )
                 }
                 Text(
