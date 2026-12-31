@@ -59,10 +59,13 @@ import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import kotlin.math.roundToInt
 
 /**
- * MaterialGlass slider replacing Kyant's `LiquidSlider`.
- * Uses a tonal active/inactive track with a [GlassScope.glass] refracting thumb
- * that scales and squishes via [PressShape] during drag. Supports RTL, reduced
- * motion, keyboard focus, and TalkBack `setProgress` actions.
+ * MaterialGlass slider built on the `m3e x LG` aesthetic:
+ * - Clean rounded 6dp active/inactive track (never double-frosted).
+ * - Single optical [GlassScope.glass] pill thumb tuned for 24dp height that
+ *   becomes crystal-clear during drag so the track edge visibly refracts
+ *   through the lens.
+ * - Full RTL support, keyboard focus ring, reduced-motion snap, and TalkBack
+ *   `setProgress` actions.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -77,8 +80,15 @@ fun GlassScope.GlassSlider(
     inactiveTrackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     thumbTint: Color = Color.White,
     appearance: GlassAppearance = LocalLiquidGlassConfig.current.toGlassAppearance(
-        GlassAppearance().sizedFor(32.dp),
-    ),
+        base = GlassAppearance(
+            bevelWidth = 5.dp,
+            extrusion = 2.dp,
+            strength = 76f,
+            aberration = 18f,
+            blurRadius = 1.dp,
+            rimStrength = 0.55f,
+        ),
+    ).sizedFor(24.dp),
 ) {
     val haptic = rememberToolzHapticFeedback()
     val noMotion = LocalPerformanceMode.current || rememberReducedMotionEnabled()
@@ -95,20 +105,25 @@ fun GlassScope.GlassSlider(
     val fraction = ((rawValue - valueRange.start) / span).coerceIn(0f, 1f)
 
     val thumbScale by animateFloatAsState(
-        targetValue = if (isInteracting && enabled && !noMotion) 1.24f else 1f,
+        targetValue = if (isInteracting && enabled && !noMotion) 1.18f else 1f,
         animationSpec = if (noMotion) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "glassSliderThumbScale",
     )
+    val thumbAlpha by animateFloatAsState(
+        targetValue = if (isInteracting) 0.28f else 0.88f,
+        animationSpec = if (noMotion) snap() else MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "glassSliderThumbAlpha",
+    )
 
     val thumbWidth = 36.dp
-    val thumbHeight = 24.dp
-    val trackHeight = 8.dp
+    val thumbHeight = 22.dp
+    val trackHeight = 6.dp
     val density = LocalDensity.current
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(40.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
             .progressSemantics(rawValue, valueRange, steps = 0)
             .semantics {
@@ -166,7 +181,7 @@ fun GlassScope.GlassSlider(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .height(40.dp)
                 .then(trackModifier),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -179,14 +194,16 @@ fun GlassScope.GlassSlider(
                     .background(inactiveTrackColor),
             )
             // Active track
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction.coerceIn(0.01f, 1f))
-                    .height(trackHeight)
-                    .clip(CircleShape)
-                    .background(activeTrackColor),
-            )
-            // Refracting glass thumb
+            if (fraction > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                        .height(trackHeight)
+                        .clip(CircleShape)
+                        .background(activeTrackColor),
+                )
+            }
+            // Crystal glass pill thumb
             Box(
                 modifier = Modifier
                     .offset {
@@ -195,9 +212,9 @@ fun GlassScope.GlassSlider(
                     .size(width = thumbWidth, height = thumbHeight)
                     .glass(
                         corners = GlassCorners(thumbHeight / 2),
-                        tint = thumbTint.copy(alpha = if (isInteracting) 0.48f else 0.88f),
+                        tint = thumbTint.copy(alpha = thumbAlpha),
                         scale = thumbScale,
-                        appearance = appearance,
+                        appearance = appearance.copy(rimStrength = if (isInteracting) 0.72f else 0.42f),
                     ),
             )
         }

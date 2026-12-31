@@ -21,8 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.frerox.toolz.ui.liquidglass.engine.BackgroundGlassSource
 import com.frerox.toolz.ui.liquidglass.engine.GlassAppearance
 import com.frerox.toolz.ui.liquidglass.engine.GlassScope
+import com.frerox.toolz.ui.liquidglass.engine.LocalBackgroundGlassSource
 import com.frerox.toolz.ui.liquidglass.engine.LocalGlassScope
 import com.frerox.toolz.ui.liquidglass.engine.toGlassAppearance
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
@@ -61,7 +63,7 @@ val LocalLiquidGlassConfig = compositionLocalOf { LiquidGlassConfig() }
 /**
  * Specular highlight light angle in degrees. Deliberately static (zero sensor cost).
  */
-val LocalLiquidGlassGravityAngle = compositionLocalOf { 135f }
+val LocalLiquidGlassGravityAngle = compositionLocalOf { 45f }
 
 /**
  * True when the user has disabled animations system-wide
@@ -107,6 +109,7 @@ fun LiquidGlassSceneRoot(
     config: LiquidGlassConfig = LocalLiquidGlassConfig.current,
     modifier: Modifier = Modifier,
     appearance: GlassAppearance = config.toGlassAppearance(),
+    backgroundSource: BackgroundGlassSource? = null,
     content: @Composable () -> Unit,
 ) {
     val effectiveEnabled = enabled && !config.performanceMode && !LocalPerformanceMode.current
@@ -118,6 +121,7 @@ fun LiquidGlassSceneRoot(
             LocalLiquidGlassConfig provides config,
             LocalLiquidGlassGravityAngle provides gravityAngle,
             LocalGlassScope provides null,
+            LocalBackgroundGlassSource provides null,
             content = content,
         )
         return
@@ -127,6 +131,7 @@ fun LiquidGlassSceneRoot(
         LocalLiquidGlassEnabled provides true,
         LocalLiquidGlassConfig provides config,
         LocalLiquidGlassGravityAngle provides gravityAngle,
+        LocalBackgroundGlassSource provides backgroundSource,
     ) {
         GlassScope(
             modifier = modifier,
