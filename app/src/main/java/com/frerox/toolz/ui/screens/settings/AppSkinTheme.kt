@@ -55,55 +55,17 @@ fun AppSkinThemeSection(viewModel: SettingsViewModel) {
         subtitle = themeModeLabel(themeMode),
         icon = Icons.Rounded.DarkMode
     ) {
-        Row(
+        val modes = listOf("SYSTEM", "LIGHT", "DARK")
+        val selectedIndex = modes.indexOf(themeMode).coerceAtLeast(0)
+        com.frerox.toolz.ui.components.ToolzConnectedButtonGroup(
+            selectedIndex = selectedIndex,
+            options = modes,
+            onOptionSelected = { idx ->
+                vibrationManager?.vibrateClick()
+                viewModel.setThemeMode(modes[idx])
+            },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
-            val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
-
-            listOf("SYSTEM", "LIGHT", "DARK").forEach { mode ->
-                val isSelected = themeMode == mode
-                if (liquidGlassEnabled && backdrop != null) {
-                    com.kyant.backdrop.catalog.components.LiquidButton(
-                        onClick = {
-                            vibrationManager?.vibrateClick()
-                            viewModel.setThemeMode(mode)
-                        },
-                        backdrop = backdrop,
-                        tint = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(1f).height(48.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                mode,
-                                fontWeight = FontWeight.Black,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                } else {
-                    Surface(
-                        onClick = {
-                            vibrationManager?.vibrateClick()
-                            viewModel.setThemeMode(mode)
-                        },
-                        modifier = Modifier.weight(1f).height(48.dp).bouncyClick {},
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                        border = if (!isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)) else null
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            @Suppress("DEPRECATION")
-                            Text(mode, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelSmall, color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        }
+        )
     }
 
     SettingsToggleItem(
