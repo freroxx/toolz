@@ -39,6 +39,7 @@ import com.frerox.toolz.data.focus.AppLimit
 import com.frerox.toolz.data.focus.AppLimitRepository
 import com.frerox.toolz.data.focus.AppUsageInfo
 import com.frerox.toolz.data.focus.FocusEnforcementState
+import com.frerox.toolz.data.focus.FocusPermissionChecks
 import com.frerox.toolz.data.focus.FocusPrefsLocks
 import com.frerox.toolz.data.focus.UsageStatsRepository
 import com.frerox.toolz.data.focus.WeekSummaryMetrics
@@ -90,6 +91,29 @@ enum class FocusSessionState { IDLE, RUNNING, PAUSED, COMPLETED }
 enum class FocusCategoryFilter { ALL, FOCUS, DISTRACTION, LIMITED, BLOCKED }
 
 enum class FocusSortOrder { USAGE_DESC, NAME_ASC, LIMIT_FIRST }
+
+data class FocusInsightTip(
+    val title: String,
+    val action: String,
+    val impact: String,
+    val packageName: String? = null,
+    val suggestedLimitMinutes: Int? = null,
+)
+
+data class FocusInsightReport(
+    val summary: String,
+    val timeframeLabel: String,
+    val tips: List<FocusInsightTip>,
+)
+
+sealed interface AiInsightsUiState {
+    data object Idle : AiInsightsUiState
+    data object Loading : AiInsightsUiState
+    data class Ready(val report: FocusInsightReport) : AiInsightsUiState
+    data object Offline : AiInsightsUiState
+    data object MissingKey : AiInsightsUiState
+    data class Error(val message: String) : AiInsightsUiState
+}
 
 data class FocusSessionUiState(
     val state: FocusSessionState = FocusSessionState.IDLE,
@@ -169,6 +193,9 @@ class FocusFlowViewModel @Inject constructor(
     private val _screenTips = MutableStateFlow<String?>(null)
     val screenTips = _screenTips.asStateFlow()
 
+    private val _insightsState = MutableStateFlow<AiInsightsUiState>(AiInsightsUiState.Idle)
+    val insightsState: StateFlow<AiInsightsUiState> = _insightsState.asStateFlow()
+
     private val _isLoadingTips = MutableStateFlow(false)
     val isLoadingTips = _isLoadingTips.asStateFlow()
 
@@ -213,47 +240,86 @@ class FocusFlowViewModel @Inject constructor(
 
     private var wasPomodoroActiveInFlow = false
     private var isSessionPausedExplicitly = false
+    private var persistedSessionTotalMs: Long = 0L
+    private var persistedSessionRemainingMs: Long = 0L
+    private var sessionJob: kotlinx.coroutines.Job? = null
 
     private fun bindPomodoroFlows(service: ToolService) {
-        viewModelScope.launch {
+        sessionJob?.cancel()
+        sessionJob = viewModelScope.launch {
+            // Hydrate persisted pause state first so returning after navigation or
+            // process death restores the exact paused Focus Flow session.
+            val savedPaused = runCatching { settingsRepository.focusFlowSessionPaused.first() }.getOrDefault(false)
+            val savedActive = runCatching { settingsRepository.focusFlowSessionActive.first() }.getOrDefault(false)
+            val savedTotal = runCatching { settingsRepository.focusFlowSessionTotalMs.first() }.getOrDefault(0L)
+            val savedRemaining = runCatching { settingsRepository.focusFlowSessionRemainingMs.first() }.getOrDefault(0L)
+
+            if (savedPaused && savedRemaining > 0L && !service.isPomodoroRunning.value) {
+                isSessionPausedExplicitly = true
+                persistedSessionTotalMs = maxOf(savedTotal, savedRemaining)
+                persistedSessionRemainingMs = savedRemaining
+                wasPomodoroActiveInFlow = true
+                _focusSession.value = FocusSessionUiState(
+                    state = FocusSessionState.PAUSED,
+                    totalMillis = persistedSessionTotalMs,
+                    remainingMillis = savedRemaining,
+                )
+                FocusEnforcementState.setSessionActive(false)
+            } else if (savedActive && !service.isPomodoroRunning.value && !savedPaused) {
+                // Orphaned active flag with no running timer: clear safely.
+                FocusEnforcementState.setSessionActive(false)
+                settingsRepository.clearFocusFlowSessionState()
+            }
+
             combine(
                 service.pomodoroRemaining,
                 service.pomodoroTotalMs,
                 service.isPomodoroRunning,
-                service.pomodoroModeState
-            ) { remaining, total, running, mode ->
+                service.pomodoroModeState,
+            ) { remaining, total, running, _ ->
+                val effectiveTotal = if (isSessionPausedExplicitly && persistedSessionTotalMs > 0L) {
+                    persistedSessionTotalMs
+                } else {
+                    total.coerceAtLeast(1L)
+                }
+                val effectiveRemaining = if (isSessionPausedExplicitly && !running && persistedSessionRemainingMs > 0L) {
+                    persistedSessionRemainingMs
+                } else {
+                    remaining.coerceAtLeast(0L)
+                }
                 val state = when {
-                    remaining <= 0 && !running -> FocusSessionState.COMPLETED
                     running -> FocusSessionState.RUNNING
-                    isSessionPausedExplicitly && !running -> FocusSessionState.PAUSED
-                    remaining < total && !running -> FocusSessionState.PAUSED
+                    isSessionPausedExplicitly && effectiveRemaining > 0L -> FocusSessionState.PAUSED
+                    effectiveRemaining <= 0L && wasPomodoroActiveInFlow -> FocusSessionState.COMPLETED
+                    effectiveRemaining < effectiveTotal && wasPomodoroActiveInFlow -> FocusSessionState.PAUSED
                     else -> FocusSessionState.IDLE
                 }
                 FocusSessionUiState(
                     state = state,
-                    totalMillis = total,
-                    remainingMillis = remaining
+                    totalMillis = effectiveTotal,
+                    remainingMillis = effectiveRemaining,
                 )
             }.collect { uiState ->
-                val isActive = uiState.state == FocusSessionState.RUNNING || uiState.state == FocusSessionState.PAUSED
                 if (uiState.state == FocusSessionState.RUNNING) {
                     isSessionPausedExplicitly = false
-                }
-                _focusSession.value = uiState
-                // Only clear the session flag when transitioning FROM active TO inactive.
-                // Clearing on the initial IDLE emission raced with startFocusSession() and
-                // prevented distraction apps from being blocked!
-                if (isActive) {
+                    persistedSessionTotalMs = uiState.totalMillis
+                    persistedSessionRemainingMs = uiState.remainingMillis
                     wasPomodoroActiveInFlow = true
-                    FocusEnforcementState.setSessionActive(uiState.state == FocusSessionState.RUNNING)
+                    FocusEnforcementState.setSessionActive(true)
+                } else if (uiState.state == FocusSessionState.PAUSED) {
+                    wasPomodoroActiveInFlow = true
+                    FocusEnforcementState.setSessionActive(false)
                 } else if (wasPomodoroActiveInFlow &&
                     (uiState.state == FocusSessionState.IDLE || uiState.state == FocusSessionState.COMPLETED)
                 ) {
                     wasPomodoroActiveInFlow = false
                     isSessionPausedExplicitly = false
+                    persistedSessionTotalMs = 0L
+                    persistedSessionRemainingMs = 0L
                     FocusEnforcementState.setSessionActive(false)
-                    settingsRepository.setFocusFlowSessionActive(false)
+                    settingsRepository.clearFocusFlowSessionState()
                 }
+                _focusSession.value = uiState
             }
         }
     }
@@ -266,39 +332,46 @@ class FocusFlowViewModel @Inject constructor(
         }
         val totalMs = safeMinutes * 60_000L
         viewModelScope.launch {
-            // Secure-window + gesture-nav blocking depends on UsageEvents.
-            // Starting a session without it silently blocks nothing.
-            if (!usageRepository.hasUsageStatsPermission()) {
+            if (!FocusPermissionChecks.hasUsageStatsPermissionSafe(context)) {
                 _sessionError.value = "usage_required"
                 return@launch
             }
-            // Overlay is the visible enforcement; without it the session flag
-            // would block nothing while looking active.
-            if (!android.provider.Settings.canDrawOverlays(context)) {
+            if (!FocusPermissionChecks.canDrawOverlaysSafe(context)) {
                 _sessionError.value = "overlay_required"
                 return@launch
             }
-            if (!checkAccessibilityEnabled(context)) {
+            if (!FocusPermissionChecks.isFocusAccessibilityEnabled(context)) {
                 _sessionError.value = "a11y_required"
                 return@launch
             }
             val svc = toolService
             if (svc == null) {
-                // Defer: set the flag only once the timer can actually start,
-                // otherwise active=true with no timer blocks forever.
                 pendingSessionMinutes = safeMinutes
                 _sessionError.value = "service_not_ready"
                 return@launch
             }
             try {
-                svc.startPomodoro(totalMs, "WORK")
+                svc.startPomodoro(totalMs, "WORK", preserveTotalMs = false)
             } catch (_: Exception) {
                 _sessionError.value = "service_not_ready"
                 return@launch
             }
             isSessionPausedExplicitly = false
+            persistedSessionTotalMs = totalMs
+            persistedSessionRemainingMs = totalMs
+            wasPomodoroActiveInFlow = true
+            _focusSession.value = FocusSessionUiState(
+                state = FocusSessionState.RUNNING,
+                totalMillis = totalMs,
+                remainingMillis = totalMs,
+            )
             FocusEnforcementState.setSessionActive(true)
-            settingsRepository.setFocusFlowSessionActive(true)
+            settingsRepository.saveFocusFlowSessionState(
+                active = true,
+                paused = false,
+                totalMs = totalMs,
+                remainingMs = totalMs,
+            )
         }
     }
 
@@ -311,47 +384,93 @@ class FocusFlowViewModel @Inject constructor(
         if (service.isPomodoroRunning.value) {
             isSessionPausedExplicitly = true
             service.pausePomodoro()
-            // Keep the session visible as PAUSED even if paused immediately (remaining == total).
-            _focusSession.value = _focusSession.value.copy(state = FocusSessionState.PAUSED)
+            val remaining = service.pomodoroRemaining.value.coerceAtLeast(1_000L)
+            val total = maxOf(
+                persistedSessionTotalMs,
+                service.pomodoroTotalMs.value,
+                remaining,
+            )
+            persistedSessionTotalMs = total
+            persistedSessionRemainingMs = remaining
+            wasPomodoroActiveInFlow = true
+            _focusSession.value = FocusSessionUiState(
+                state = FocusSessionState.PAUSED,
+                totalMillis = total,
+                remainingMillis = remaining,
+            )
             FocusEnforcementState.setSessionActive(false)
             viewModelScope.launch {
-                settingsRepository.setFocusFlowSessionActive(false)
+                settingsRepository.saveFocusFlowSessionState(
+                    active = false,
+                    paused = true,
+                    totalMs = total,
+                    remainingMs = remaining,
+                )
             }
         } else {
+            val remaining = if (persistedSessionRemainingMs > 0L) {
+                persistedSessionRemainingMs
+            } else {
+                _focusSession.value.remainingMillis.coerceAtLeast(1_000L)
+            }
+            val total = maxOf(persistedSessionTotalMs, _focusSession.value.totalMillis, remaining)
             isSessionPausedExplicitly = false
-            val remaining = _focusSession.value.remainingMillis.coerceAtLeast(1_000L)
+            persistedSessionTotalMs = total
+            persistedSessionRemainingMs = remaining
+            wasPomodoroActiveInFlow = true
             service.startPomodoro(remaining, "WORK", preserveTotalMs = true)
+            _focusSession.value = FocusSessionUiState(
+                state = FocusSessionState.RUNNING,
+                totalMillis = total,
+                remainingMillis = remaining,
+            )
             FocusEnforcementState.setSessionActive(true)
             viewModelScope.launch {
-                settingsRepository.setFocusFlowSessionActive(true)
+                settingsRepository.saveFocusFlowSessionState(
+                    active = true,
+                    paused = false,
+                    totalMs = total,
+                    remainingMs = remaining,
+                )
             }
         }
     }
 
     fun cancelFocusSession() {
         isSessionPausedExplicitly = false
+        wasPomodoroActiveInFlow = false
+        persistedSessionTotalMs = 0L
+        persistedSessionRemainingMs = 0L
+        _focusSession.value = FocusSessionUiState(state = FocusSessionState.IDLE)
         viewModelScope.launch {
             FocusEnforcementState.setSessionActive(false)
-            settingsRepository.setFocusFlowSessionActive(false)
+            settingsRepository.clearFocusFlowSessionState()
             toolService?.resetPomodoro()
         }
     }
 
     fun dismissCompletedSession() {
         isSessionPausedExplicitly = false
+        wasPomodoroActiveInFlow = false
+        persistedSessionTotalMs = 0L
+        persistedSessionRemainingMs = 0L
+        _focusSession.value = FocusSessionUiState(state = FocusSessionState.IDLE)
         viewModelScope.launch {
             FocusEnforcementState.setSessionActive(false)
-            settingsRepository.setFocusFlowSessionActive(false)
+            settingsRepository.clearFocusFlowSessionState()
             toolService?.resetPomodoro()
         }
     }
 
     fun resetAllFocusData() {
         isSessionPausedExplicitly = false
+        wasPomodoroActiveInFlow = false
+        persistedSessionTotalMs = 0L
+        persistedSessionRemainingMs = 0L
+        _focusSession.value = FocusSessionUiState(state = FocusSessionState.IDLE)
         viewModelScope.launch {
             FocusEnforcementState.setSessionActive(false)
-            // Stop any active enforcement first so a wipe can never orphan blocking.
-            try { settingsRepository.setFocusFlowSessionActive(false) } catch (_: Exception) {}
+            try { settingsRepository.clearFocusFlowSessionState() } catch (_: Exception) {}
             try { toolService?.resetPomodoro() } catch (_: Exception) {}
             appLimitRepository.deleteAllLimits()
             settingsRepository.clearFocusMappings()
@@ -836,9 +955,9 @@ class FocusFlowViewModel @Inject constructor(
 
     fun refreshStats() {
         viewModelScope.launch {
-            val usageGranted = usageRepository.hasUsageStatsPermission()
-            val overlayGranted = android.provider.Settings.canDrawOverlays(context)
-            val accessibilityGranted = checkAccessibilityEnabled(context)
+            val usageGranted = FocusPermissionChecks.hasUsageStatsPermissionSafe(context)
+            val overlayGranted = FocusPermissionChecks.canDrawOverlaysSafe(context)
+            val accessibilityGranted = FocusPermissionChecks.isFocusAccessibilityEnabled(context)
             _hasUsagePermission.value = usageGranted
             _isFullyAuthorized.value = usageGranted && overlayGranted && accessibilityGranted
 
@@ -1041,68 +1160,165 @@ class FocusFlowViewModel @Inject constructor(
     }
 
     fun generateScreenTips(forceRefresh: Boolean = false) {
-        if (!forceRefresh && (_screenTips.value != null || _isLoadingTips.value)) return
+        if (!forceRefresh && (_insightsState.value is AiInsightsUiState.Ready || _isLoadingTips.value)) return
         _isLoadingTips.value = true
+        _insightsState.value = AiInsightsUiState.Loading
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 if (settingsRepository.offlineModeEnabled.first()) {
-                    _screenTips.value = "AI Tips are disabled in Offline Mode."
-                    _isLoadingTips.value = false
+                    _insightsState.value = AiInsightsUiState.Offline
+                    _screenTips.value = null
                     return@launch
                 }
                 val groqKey = aiSettingsManager.getApiKey("Groq")
                 if (groqKey.isBlank()) {
-                    _screenTips.value = "AI key not configured. Please supply a Groq key in AI settings."
+                    _insightsState.value = AiInsightsUiState.MissingKey
+                    _screenTips.value = null
                     return@launch
                 }
 
                 val isWeeklyTab = _isWeekly.value
+                val timeframeLabel = if (isWeeklyTab) "Last 7 days" else "Today"
                 val stats = combinedUsageStats.first().sortedByDescending { it.usageTimeMillis }
+                val totalMs = stats.sumOf { it.usageTimeMillis }
+                val focusMs = stats.filter { it.category == AppCategory.TOOLZ }.sumOf { it.usageTimeMillis }
+                val distrMs = stats.filter { it.category == AppCategory.DISTRACTION }.sumOf { it.usageTimeMillis }
                 val top10Apps = stats.take(10)
+                val customInstr = customInstructions.value.trim()
+                val streak = focusStreakDays.value
+                val delta = weekSummary.value.deltaPercent
 
-                val heavyDistractions = stats.filter {
-                    it.category == AppCategory.DISTRACTION && it.usageTimeMillis > 3_600_000L
+                val fmt = { ms: Long ->
+                    val mins = (ms / 60_000L).coerceAtLeast(0L)
+                    val h = mins / 60L
+                    val m = mins % 60L
+                    if (h > 0L) "${h}h ${m}m" else "${m}m"
                 }
 
-                val customInstr = customInstructions.value
-                val appUsageContext = top10Apps.joinToString("\n") {
-                    "- ${it.appName}: ${it.usageTimeMillis / 3_600_000}h ${(it.usageTimeMillis % 3_600_000) / 60_000}m (${it.category})"
+                val appLines = if (top10Apps.isEmpty()) {
+                    "No recorded app usage yet."
+                } else {
+                    top10Apps.joinToString("\n") { app ->
+                        val limitNote = app.limitMillis?.takeIf { it > 0L }?.let { " | limit ${fmt(it)}" } ?: ""
+                        "- ${app.appName} (${app.packageName}): ${fmt(app.usageTimeMillis)} | ${app.category.name}$limitNote"
+                    }
                 }
 
                 val userContext = buildString {
-                    appendLine("User's ${if (isWeeklyTab) "Weekly" else "Daily"} Top App Usage:")
-                    appendLine(appUsageContext)
+                    appendLine("Timeframe: $timeframeLabel")
+                    appendLine("Total screen time: ${fmt(totalMs)} | Focus: ${fmt(focusMs)} | Distraction: ${fmt(distrMs)}")
+                    appendLine("Focus score: ${_productivityScore.value}% | Streak: ${streak}d")
+                    if (isWeeklyTab && delta != null) {
+                        appendLine("Week-over-week change: ${if (delta > 0) "+" else ""}$delta%")
+                    }
+                    appendLine("\nTop apps:")
+                    appendLine(appLines)
                     if (customInstr.isNotBlank()) {
-                        appendLine("\nUser Custom Instructions: $customInstr")
-                    }
-                    if (heavyDistractions.isNotEmpty()) {
-                        val distractionList = heavyDistractions.joinToString { it.appName }
-                        appendLine("\nHeavy distractions detected: $distractionList. Help them reduce this.")
+                        appendLine("\nUser goals: $customInstr")
                     }
                 }
 
-                val request = OpenAiRequest(
-                    model = AI_MODEL_PRIMARY,
-                    messages = listOf(
-                        OpenAiMessage("system", MessageContent.Text("You are an expert productivity coach. Analyze the user's screen usage and provide personalized advice. Do NOT use emojis. Use Markdown formatting like **bold**, *italic*, and bullet points.")),
-                        OpenAiMessage("user", MessageContent.Text("${userContext}\n\nGive me 3 short, actionable, and creative tips to improve focus based on this specific data. DO NOT USE ANY EMOJIS. Format your response with headers and bullet points. Output ONLY the tips."))
-                    ),
-                    maxTokens = 800,
-                )
+                val systemPrompt = "You are a concise, practical digital wellbeing coach. " +
+                    "Return ONLY a valid JSON object matching this schema with no markdown, no code fences, and no emojis:\n" +
+                    """{"summary":"One crisp sentence grounded in the numbers.","tips":[{"title":"Short 3-6 word title","action":"One concrete step the user can take today.","impact":"Why this helps based on their data.","packageName":"optional.pkg.name or null","suggestedLimitMinutes":30}]}"""
 
-                val response = runGroqRequest(groqKey) { requestKey ->
-                    openAiService.getChatCompletion(
-                        url = GROQ_URL,
-                        authHeader = "Bearer $requestKey",
-                        request = request
-                    ).choices.firstOrNull()?.message?.content
+                var lastError: String? = null
+                var report: FocusInsightReport? = null
+
+                for (model in listOf(AI_MODEL_PRIMARY, AI_MODEL_FALLBACK)) {
+                    try {
+                        val request = OpenAiRequest(
+                            model = model,
+                            messages = listOf(
+                                OpenAiMessage("system", MessageContent.Text(systemPrompt)),
+                                OpenAiMessage(
+                                    "user",
+                                    MessageContent.Text("$userContext\n\nGenerate 3 specific, realistic tips. Use packageName only if it matches an app above. Include suggestedLimitMinutes (15-180) only for distraction apps without a tight limit.")
+                                ),
+                            ),
+                            maxTokens = 700,
+                        )
+                        val raw = runGroqRequest(groqKey) { key ->
+                            openAiService.getChatCompletion(
+                                url = GROQ_URL,
+                                authHeader = "Bearer $key",
+                                request = request,
+                            ).choices.firstOrNull()?.message?.content
+                        } ?: continue
+
+                        report = parseInsightsReport(raw, timeframeLabel, stats)
+                        if (report != null) break
+                    } catch (e: Exception) {
+                        lastError = e.message
+                        Log.w(TAG, "AI insights failed ($model): ${e.message}")
+                    }
                 }
-                _screenTips.value = response ?: "Failed to generate tips."
+
+                if (report != null) {
+                    _insightsState.value = AiInsightsUiState.Ready(report)
+                    _screenTips.value = report.summary
+                } else {
+                    _insightsState.value = AiInsightsUiState.Error(
+                        lastError ?: "Could not generate insights right now. Try again in a moment."
+                    )
+                }
             } catch (e: Exception) {
-                _screenTips.value = "Error generating tips: ${e.message}"
+                _insightsState.value = AiInsightsUiState.Error(
+                    e.message ?: "Could not generate insights right now."
+                )
             } finally {
                 _isLoadingTips.value = false
             }
+        }
+    }
+
+    private fun stripCodeFences(raw: String): String {
+        val trimmed = raw.trim()
+        val start = trimmed.indexOf('{')
+        val end = trimmed.lastIndexOf('}')
+        return if (start >= 0 && end > start) trimmed.substring(start, end + 1) else trimmed
+    }
+
+    private fun parseInsightsReport(
+        raw: String,
+        timeframeLabel: String,
+        knownApps: List<AppUsageInfo>,
+    ): FocusInsightReport? {
+        val cleaned = stripCodeFences(raw)
+        val validPkgs = knownApps.map { it.packageName }.toSet()
+        return try {
+            val obj = JSONObject(cleaned)
+            val summary = obj.optString("summary", "").trim()
+            val arr = obj.optJSONArray("tips") ?: return null
+            val tips = mutableListOf<FocusInsightTip>()
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val title = item.optString("title", "").trim()
+                val action = item.optString("action", "").trim()
+                val impact = item.optString("impact", "").trim()
+                if (title.isBlank() || action.isBlank()) continue
+                val pkg = item.optString("packageName", "")
+                    .takeIf { it.isNotBlank() && it != "null" && it in validPkgs }
+                val limit = item.optInt("suggestedLimitMinutes", -1)
+                    .takeIf { pkg != null && it in 5..240 }
+                tips.add(
+                    FocusInsightTip(
+                        title = title,
+                        action = action,
+                        impact = impact,
+                        packageName = pkg,
+                        suggestedLimitMinutes = limit,
+                    )
+                )
+            }
+            if (tips.isEmpty()) null
+            else FocusInsightReport(
+                summary = summary.ifBlank { "Focused snapshot for $timeframeLabel." },
+                timeframeLabel = timeframeLabel,
+                tips = tips.take(4),
+            )
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -1117,16 +1333,30 @@ class FocusFlowViewModel @Inject constructor(
         json: String,
         validPackages: List<String>,
     ): Map<String, AppCategory> {
+        val cleaned = stripCodeFences(json)
         val result = mutableMapOf<String, AppCategory>()
-        Regex(""""([^"]+)"\s*:\s*"(productive|distraction)"""", RegexOption.IGNORE_CASE)
-            .findAll(json)
-            .forEach { match ->
-                val pkg = match.groupValues[1]
-                if (pkg in validPackages) {
-                    result[pkg] = if (match.groupValues[2].lowercase() == "productive")
-                        AppCategory.TOOLZ else AppCategory.DISTRACTION
+        try {
+            val obj = JSONObject(cleaned)
+            val validSet = validPackages.toSet()
+            obj.keys().forEach { pkg ->
+                if (pkg in validSet) {
+                    when (obj.optString(pkg, "").lowercase()) {
+                        "productive", "toolz", "focus" -> result[pkg] = AppCategory.TOOLZ
+                        "distraction" -> result[pkg] = AppCategory.DISTRACTION
+                    }
                 }
             }
+        } catch (_: Exception) {
+            Regex(""""([^"]+)"\s*:\s*"(productive|distraction|focus|toolz)"""", RegexOption.IGNORE_CASE)
+                .findAll(cleaned)
+                .forEach { match ->
+                    val pkg = match.groupValues[1]
+                    if (pkg in validPackages) {
+                        val label = match.groupValues[2].lowercase()
+                        result[pkg] = if (label == "distraction") AppCategory.DISTRACTION else AppCategory.TOOLZ
+                    }
+                }
+        }
         return result
     }
 
@@ -1224,14 +1454,8 @@ class FocusFlowViewModel @Inject constructor(
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
     }
 
-    private fun checkAccessibilityEnabled(context: Context): Boolean = try {
-        val enabled = android.provider.Settings.Secure.getInt(context.contentResolver, android.provider.Settings.Secure.ACCESSIBILITY_ENABLED)
-        if (enabled == 1) {
-            val service = "${context.packageName}/com.frerox.toolz.service.FocusFlowAccessibilityService"
-            val services = android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-            services?.contains(service) == true
-        } else false
-    } catch (_: Exception) { false }
+    private fun checkAccessibilityEnabled(context: Context): Boolean =
+        FocusPermissionChecks.isFocusAccessibilityEnabled(context)
 
     override fun onCleared() {
         super.onCleared()

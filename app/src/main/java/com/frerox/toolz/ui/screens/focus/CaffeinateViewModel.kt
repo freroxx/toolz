@@ -156,26 +156,11 @@ class CaffeinateViewModel @Inject constructor(
         }
     }
 
-    private fun isAccessibilityServiceEnabled(context: Context): Boolean {
-        val serviceName = CaffeinateAccessibilityService::class.java.name
-        return try {
-            val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
-            val enabled = manager?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_GENERIC)?.any {
-                it.resolveInfo.serviceInfo.packageName == context.packageName &&
-                    it.resolveInfo.serviceInfo.name == serviceName
-            } == true
-            if (enabled) return true
-            // Fallback to secure settings: AccessibilityManager can lag right
-            // after the user flips the toggle and returns to the app.
-            val expected = "${context.packageName}/$serviceName"
-            android.provider.Settings.Secure.getString(
-                context.contentResolver,
-                android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-            )?.contains(expected) == true
-        } catch (e: Exception) {
-            false
-        }
-    }
+    private fun isAccessibilityServiceEnabled(context: Context): Boolean =
+        com.frerox.toolz.data.focus.FocusPermissionChecks.isAccessibilityServiceEnabled(
+            context,
+            CaffeinateAccessibilityService::class.java,
+        )
 
     private fun checkNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

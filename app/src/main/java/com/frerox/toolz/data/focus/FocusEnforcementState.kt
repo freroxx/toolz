@@ -59,6 +59,18 @@ object FocusEnforcementState {
     @Volatile
     var isLockActivityVisible: Boolean = false
 
+    @Volatile
+    var isAccessibilityServiceConnected: Boolean = false
+        private set
+
+    private val _accessibilityConnected = MutableStateFlow(false)
+    val accessibilityConnected: StateFlow<Boolean> = _accessibilityConnected.asStateFlow()
+
+    fun setAccessibilityConnected(connected: Boolean) {
+        isAccessibilityServiceConnected = connected
+        _accessibilityConnected.value = connected
+    }
+
     fun setSessionActive(active: Boolean) {
         isFocusSessionActive = active
         if (!active) {

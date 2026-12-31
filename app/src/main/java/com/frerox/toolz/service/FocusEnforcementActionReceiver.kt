@@ -55,7 +55,7 @@ class FocusEnforcementActionReceiver : BroadcastReceiver() {
                 val pendingResult = goAsync()
                 CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
                     try {
-                        settingsRepository.setFocusFlowSessionActive(false)
+                        settingsRepository.clearFocusFlowSessionState()
                     } catch (_: Exception) {
                     } finally {
                         pendingResult.finish()

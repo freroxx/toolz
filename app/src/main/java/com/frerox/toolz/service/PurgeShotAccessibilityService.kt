@@ -119,16 +119,11 @@ class PurgeShotAccessibilityService : AccessibilityService() {
             "com.realme.screenshot"
         )
 
-        fun isEnabled(context: Context): Boolean {
-            val expected = ComponentName(context, PurgeShotAccessibilityService::class.java).flattenToString()
-            val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
-            val colonSplitter = TextUtils.SimpleStringSplitter(':')
-            colonSplitter.setString(enabled)
-            while (colonSplitter.hasNext()) {
-                if (colonSplitter.next().equals(expected, ignoreCase = true)) return true
-            }
-            return enabled.contains(context.packageName) && enabled.contains(PurgeShotAccessibilityService::class.java.simpleName)
-        }
+        fun isEnabled(context: Context): Boolean =
+            com.frerox.toolz.data.focus.FocusPermissionChecks.isAccessibilityServiceEnabled(
+                context,
+                PurgeShotAccessibilityService::class.java,
+            )
     }
 
     override fun onServiceConnected() {

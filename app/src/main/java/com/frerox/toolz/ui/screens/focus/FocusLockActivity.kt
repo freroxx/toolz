@@ -17,9 +17,12 @@
 
 package com.frerox.toolz.ui.screens.focus
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -27,7 +30,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,20 +43,19 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -77,15 +78,17 @@ import com.frerox.toolz.MainActivity
 import com.frerox.toolz.R
 import com.frerox.toolz.data.focus.FocusEnforcementState
 import com.frerox.toolz.ui.navigation.Screen
-import com.frerox.toolz.ui.theme.SquircleShape
 import com.frerox.toolz.ui.theme.ToolzTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Primary blocking screen launched by [com.frerox.toolz.service.FocusFlowAccessibilityService].
- * Runs as a standard singleInstance Activity so system navigation gestures, Back, Home, Recents,
- * notification shade, lock screen, and Power Menu remain fully responsive at all times.
+ * Single blocking screen launched by [com.frerox.toolz.service.FocusFlowAccessibilityService].
+ * Runs as a singleInstance Activity so system navigation, gestures, notification shade,
+ * lock screen, and power menu remain responsive at all times.
+ *
+ * Safety invariant: turning off the screen and reopening the phone automatically dismisses
+ * this screen so a user can never be stuck after locking/unlocking the device.
  */
 class FocusLockActivity : ComponentActivity() {
 
@@ -108,7 +111,9 @@ class FocusLockActivity : ComponentActivity() {
         ): Intent = Intent(context, FocusLockActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
             putExtra(EXTRA_PACKAGE_NAME, packageName)
             putExtra(EXTRA_APP_NAME, appName)
             putExtra(EXTRA_IS_SESSION_BLOCK, isSessionBlock)
@@ -124,11 +129,14 @@ class FocusLockActivity : ComponentActivity() {
     private var isManualBlock by mutableStateOf(false)
     private var usedMillis by mutableStateOf(0L)
     private var limitMillis by mutableStateOf(0L)
+    private var screenEventReceiver: BroadcastReceiver? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        disableTransitionAnimation()
         enableEdgeToEdge()
         readExtras(intent)
+        registerScreenToggleReceiver()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -138,10 +146,9 @@ class FocusLockActivity : ComponentActivity() {
 
         setContent {
             ToolzTheme {
-                // Close immediately if the package was snoozed externally (e.g., notification action).
-                LaunchedEffect(lockedPackage) {
-                    if (lockedPackage.isNotBlank() && FocusEnforcementState.isSnoozed(lockedPackage)) {
-                        finish()
+                LaunchedEffect(lockedPackage, isSessionBlock) {
+                    if (shouldDismissNow()) {
+                        dismissSilently()
                     }
                 }
                 FocusLockScreen(
@@ -153,7 +160,6 @@ class FocusLockActivity : ComponentActivity() {
                     limitMillis = limitMillis,
                     onExitToHome = { exitToHome() },
                     onOpenFocusFlow = { openFocusFlow() },
-                    onAllowFiveMinutes = { allowFiveMinutes() },
                 )
             }
         }
@@ -168,8 +174,8 @@ class FocusLockActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         FocusEnforcementState.isLockActivityVisible = true
-        if (lockedPackage.isNotBlank() && FocusEnforcementState.isSnoozed(lockedPackage)) {
-            finish()
+        if (shouldDismissNow()) {
+            dismissSilently()
         }
     }
 
@@ -180,7 +186,60 @@ class FocusLockActivity : ComponentActivity() {
 
     override fun onDestroy() {
         FocusEnforcementState.isLockActivityVisible = false
+        screenEventReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: Exception) {
+            }
+            screenEventReceiver = null
+        }
         super.onDestroy()
+    }
+
+    private fun shouldDismissNow(): Boolean {
+        if (lockedPackage.isNotBlank() && FocusEnforcementState.isSnoozed(lockedPackage)) {
+            return true
+        }
+        if (isSessionBlock && !isManualBlock && !FocusEnforcementState.isFocusSessionActive) {
+            return true
+        }
+        return false
+    }
+
+    private fun registerScreenToggleReceiver() {
+        if (screenEventReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_OFF, Intent.ACTION_USER_PRESENT -> {
+                        dismissSilently()
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(receiver, filter)
+            }
+            screenEventReceiver = receiver
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun disableTransitionAnimation() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
     }
 
     private fun readExtras(intent: Intent?) {
@@ -193,7 +252,23 @@ class FocusLockActivity : ComponentActivity() {
         limitMillis = intent.getLongExtra(EXTRA_LIMIT_MILLIS, 0L)
     }
 
+    private fun dismissSilently() {
+        FocusEnforcementState.isLockActivityVisible = false
+        if (lockedPackage.isNotBlank()) {
+            FocusEnforcementState.markDismissed(lockedPackage)
+        } else {
+            FocusEnforcementState.bumpEpoch()
+        }
+        try {
+            finishAndRemoveTask()
+        } catch (_: Exception) {
+            finish()
+        }
+        disableTransitionAnimation()
+    }
+
     private fun exitToHome() {
+        FocusEnforcementState.isLockActivityVisible = false
         if (lockedPackage.isNotBlank()) {
             FocusEnforcementState.markDismissed(lockedPackage)
         } else {
@@ -207,10 +282,16 @@ class FocusLockActivity : ComponentActivity() {
             startActivity(homeIntent)
         } catch (_: Exception) {
         }
-        finish()
+        try {
+            finishAndRemoveTask()
+        } catch (_: Exception) {
+            finish()
+        }
+        disableTransitionAnimation()
     }
 
     private fun openFocusFlow() {
+        FocusEnforcementState.isLockActivityVisible = false
         if (lockedPackage.isNotBlank()) {
             FocusEnforcementState.markDismissed(lockedPackage)
         } else {
@@ -229,19 +310,12 @@ class FocusLockActivity : ComponentActivity() {
             exitToHome()
             return
         }
-        finish()
-    }
-
-    private fun allowFiveMinutes() {
-        if (lockedPackage.isNotBlank()) {
-            FocusEnforcementState.snoozePackage(
-                packageName = lockedPackage,
-                durationMs = FocusEnforcementState.DEFAULT_SNOOZE_DURATION_MS,
-            )
-        } else {
-            FocusEnforcementState.snoozeAll(FocusEnforcementState.DEFAULT_SNOOZE_DURATION_MS)
+        try {
+            finishAndRemoveTask()
+        } catch (_: Exception) {
+            finish()
         }
-        finish()
+        disableTransitionAnimation()
     }
 }
 
@@ -255,7 +329,6 @@ private fun FocusLockScreen(
     limitMillis: Long,
     onExitToHome: () -> Unit,
     onOpenFocusFlow: () -> Unit,
-    onAllowFiveMinutes: () -> Unit,
 ) {
     val context = LocalContext.current
     val appIcon by produceState<android.graphics.Bitmap?>(initialValue = null, packageName) {
@@ -270,6 +343,10 @@ private fun FocusLockScreen(
         }
     }
 
+    val accentColor = if (isSessionBlock) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+    val containerColor = if (isSessionBlock) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer
+    val onContainerColor = if (isSessionBlock) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.surface,
@@ -279,7 +356,7 @@ private fun FocusLockScreen(
                 .fillMaxSize()
                 .safeDrawingPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .padding(horizontal = 28.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -288,12 +365,8 @@ private fun FocusLockScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(
-                    shape = SquircleShape,
-                    color = if (isSessionBlock) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.errorContainer
-                    },
+                    shape = RoundedCornerShape(28.dp),
+                    color = containerColor,
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -304,17 +377,13 @@ private fun FocusLockScreen(
                                 contentDescription = appName,
                                 modifier = Modifier
                                     .size(56.dp)
-                                    .clip(SquircleShape),
+                                    .clip(RoundedCornerShape(16.dp)),
                             )
                         } else {
                             Icon(
                                 imageVector = if (isSessionBlock) Icons.Rounded.HourglassTop else Icons.Rounded.Lock,
                                 contentDescription = null,
-                                tint = if (isSessionBlock) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onErrorContainer
-                                },
+                                tint = onContainerColor,
                                 modifier = Modifier.size(40.dp),
                             )
                         }
@@ -322,11 +391,7 @@ private fun FocusLockScreen(
                 }
                 Surface(
                     shape = CircleShape,
-                    color = if (isSessionBlock) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.error
-                    },
+                    color = accentColor,
                     border = BorderStroke(3.dp, MaterialTheme.colorScheme.surface),
                     modifier = Modifier
                         .size(32.dp)
@@ -336,11 +401,7 @@ private fun FocusLockScreen(
                         Icon(
                             imageVector = Icons.Rounded.Lock,
                             contentDescription = null,
-                            tint = if (isSessionBlock) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onError
-                            },
+                            tint = if (isSessionBlock) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onError,
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -361,11 +422,11 @@ private fun FocusLockScreen(
                 textAlign = TextAlign.Center,
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             Text(
                 text = when {
-                    isManualBlock -> "You blocked this app manually. Open Focus Flow to unblock it."
+                    isManualBlock -> "This app is blocked manually. Open Focus Flow to unblock it."
                     isSessionBlock -> stringResource(R.string.focus_lock_session_subtitle)
                     else -> stringResource(R.string.st_FocusLock_Subtitle)
                 },
@@ -377,12 +438,11 @@ private fun FocusLockScreen(
             if (!isSessionBlock && !isManualBlock && limitMillis > 0L) {
                 Spacer(Modifier.height(24.dp))
                 Surface(
-                    shape = SquircleShape,
+                    shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(Modifier.padding(16.dp)) {
+                    Column(Modifier.padding(18.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -407,7 +467,7 @@ private fun FocusLockScreen(
                                 .height(8.dp)
                                 .clip(CircleShape),
                             color = MaterialTheme.colorScheme.error,
-                            trackColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                            trackColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
                         )
                     }
                 }
@@ -420,7 +480,7 @@ private fun FocusLockScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
-                shape = SquircleShape,
+                shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -441,34 +501,15 @@ private fun FocusLockScreen(
                 onClick = onOpenFocusFlow,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
-                shape = SquircleShape,
+                    .height(54.dp),
+                shape = CircleShape,
             ) {
-                Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
                 Text(
                     text = stringResource(R.string.focus_lock_btn_open_focus_flow),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            OutlinedButton(
-                onClick = onAllowFiveMinutes,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = SquircleShape,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                Icon(Icons.Rounded.Snooze, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text(
-                    text = stringResource(R.string.focus_lock_btn_snooze_5m),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

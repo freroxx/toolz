@@ -103,11 +103,11 @@ class CleanerAccessibilityService : AccessibilityService() {
         private val _autoState = MutableStateFlow(AutoClearState())
         val autoState: StateFlow<AutoClearState> = _autoState.asStateFlow()
 
-        fun isEnabled(context: Context): Boolean {
-            val expected = ComponentName(context, CleanerAccessibilityService::class.java).flattenToString()
-            val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
-            return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
-        }
+        fun isEnabled(context: Context): Boolean =
+            com.frerox.toolz.data.focus.FocusPermissionChecks.isAccessibilityServiceEnabled(
+                context,
+                CleanerAccessibilityService::class.java,
+            )
 
         fun openAppStorage(context: Context, packageName: String) {
             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
