@@ -889,6 +889,8 @@ private fun ToolsCompanionFab(
     )
     val toolsDesc = stringResource(R.string.ps_tools_hub_desc)
     val shape = RoundedCornerShape(corner)
+    val isDark = com.frerox.toolz.ui.theme.LocalIsDarkTheme.current
+    val useGlass = liquidGlass && !performanceMode
     val baseMod = Modifier
         .size(56.dp)
         .graphicsLayer {
@@ -896,8 +898,15 @@ private fun ToolsCompanionFab(
             scaleY = scale
         }
         .then(
-            if (liquidGlass && !performanceMode) Modifier.liquidGlassEffect(shape = shape, shadowRadius = 8.dp)
-            else Modifier,
+            if (useGlass) {
+                Modifier.liquidGlassEffect(
+                    shape = shape,
+                    tint = bg.copy(alpha = if (active) 0.72f else if (isDark) 0.42f else 0.62f),
+                    shadowRadius = 8.dp,
+                )
+            } else {
+                Modifier
+            },
         )
         .clip(shape)
         .clickable(
@@ -912,7 +921,7 @@ private fun ToolsCompanionFab(
 
     Surface(
         shape = shape,
-        color = if (liquidGlass && !performanceMode) bg.copy(alpha = 0.78f) else bg,
+        color = if (useGlass) Color.Transparent else bg,
         shadowElevation = if (liquidGlass) 0.dp else 4.dp,
         modifier = baseMod,
     ) {
@@ -1030,10 +1039,15 @@ private fun TemperatureSimulatorDock(
     )
 
     val shape = RoundedCornerShape(26.dp)
-    val dockModifier = if (liquidGlass && !performanceMode) {
+    val useGlass = liquidGlass && !performanceMode
+    val dockModifier = if (useGlass) {
         Modifier
             .fillMaxWidth()
-            .liquidGlassEffect(shape = shape, shadowRadius = 10.dp)
+            .liquidGlassEffect(
+                shape = shape,
+                tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.42f),
+                shadowRadius = 10.dp,
+            )
     } else {
         Modifier
             .fillMaxWidth()
@@ -1044,7 +1058,7 @@ private fun TemperatureSimulatorDock(
         modifier = dockModifier,
         shape = shape,
         color = Color.Transparent,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+        border = if (useGlass) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(
