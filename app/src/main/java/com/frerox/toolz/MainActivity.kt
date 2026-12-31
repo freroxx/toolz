@@ -145,8 +145,6 @@ import com.frerox.toolz.ui.theme.ToolzTheme
 import com.frerox.toolz.ui.theme.dynamicColorAvailable
 import com.frerox.toolz.ui.theme.effectiveDarkTheme
 import com.frerox.toolz.ui.theme.effectiveFontScale
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.frerox.toolz.ui.theme.toolzBackground
 import androidx.compose.ui.tooling.preview.Preview
 import com.frerox.toolz.service.StepCounterService
@@ -568,31 +566,25 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
                 adaptiveTextFonts = adaptiveTextFonts,
                 appFontFamily = appFontFamily
             ) {
-                val rootBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
-
-                CompositionLocalProvider(
-                    LocalFlashlightRepository provides flashlightRepository,
-                    com.frerox.toolz.ui.LocalWhisperAvatarLoader provides whisperAvatarLoader,
-                    com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled provides liquidGlassModeEnabled,
-                    com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop provides (if (liquidGlassModeEnabled) rootBackdrop else null),
-                    com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig provides com.frerox.toolz.ui.liquidglass.LiquidGlassConfig(
+                com.frerox.toolz.ui.liquidglass.LiquidGlassSceneRoot(
+                    enabled = liquidGlassModeEnabled,
+                    config = com.frerox.toolz.ui.liquidglass.LiquidGlassConfig(
                         blurRadiusDp = liquidGlassBlurRadius,
                         tintAlpha = liquidGlassTintAlpha,
                         refractionDp = liquidGlassRefraction,
                         performanceMode = performanceMode,
-                    )
+                    ),
+                ) {
+                CompositionLocalProvider(
+                    LocalFlashlightRepository provides flashlightRepository,
+                    com.frerox.toolz.ui.LocalWhisperAvatarLoader provides whisperAvatarLoader,
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        // Background Layer ONLY (recorded into rootBackdrop without enclosing child views)
+                        // Background Layer
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .toolzBackground()
-                                .then(
-                                    if (liquidGlassModeEnabled) {
-                                        Modifier.layerBackdrop(rootBackdrop)
-                                    } else Modifier
-                                )
                                 .then(
                                     if (safeBlurEffect != null) {
                                         Modifier.graphicsLayer {
@@ -751,6 +743,7 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
                             }
                         )
                     }
+                }
                 }
                 }
             }

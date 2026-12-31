@@ -210,8 +210,6 @@ import com.frerox.toolz.ui.screens.settings.restartToolzApp
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.ToolzTheme
 import com.frerox.toolz.ui.theme.toolzBackground
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
 import kotlinx.coroutines.launch
@@ -314,11 +312,8 @@ fun OnboardingScreen(
         adaptiveTextFonts = uiState.adaptiveTextFonts,
         appFontFamily = onboardingFontFamily,
     ) {
-        val onboardingBackdrop = rememberLayerBackdrop()
-
         LiquidGlassSceneRoot(
             enabled = uiState.liquidGlassEnabled,
-            backdrop = onboardingBackdrop,
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 // Dedicated background layer so Liquid Glass surfaces refract cleanly without recursion
@@ -327,11 +322,6 @@ fun OnboardingScreen(
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
                         .toolzBackground()
-                        .then(
-                            if (uiState.liquidGlassEnabled && !uiState.performanceMode) {
-                                Modifier.layerBackdrop(onboardingBackdrop)
-                            } else Modifier
-                        )
                 )
 
                 Column(modifier = Modifier.fillMaxSize()) {

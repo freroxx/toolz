@@ -79,9 +79,7 @@ import com.frerox.toolz.data.livingframes.LivingFrameType
 import com.frerox.toolz.data.livingframes.LivingFramesRepository
 import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.ui.liquidglass.LiquidGlassConfig
-import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
-import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig
-import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.liquidglass.LiquidGlassSceneRoot
 import com.frerox.toolz.ui.navigation.Screen
 import com.frerox.toolz.ui.components.ExpressiveLoadingIndicator
 import com.frerox.toolz.ui.components.SquircleShape
@@ -93,8 +91,6 @@ import com.frerox.toolz.ui.theme.effectiveDarkTheme
 import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.util.VibrationManager
 import com.frerox.toolz.worker.LivingFramesRenderWorker
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -193,11 +189,9 @@ class LivingFramesConfigActivity : ComponentActivity() {
                 showTopAppBarDescriptions = showTopAppBarDescriptions,
                 liquidGlassModeEnabled = liquidGlassModeEnabled
             ) {
-                val rootBackdrop = rememberLayerBackdrop()
-                CompositionLocalProvider(
-                    LocalLiquidGlassEnabled provides liquidGlassModeEnabled,
-                    LocalLiquidGlassBackdrop provides (if (liquidGlassModeEnabled) rootBackdrop else null),
-                    LocalLiquidGlassConfig provides LiquidGlassConfig(
+                LiquidGlassSceneRoot(
+                    enabled = liquidGlassModeEnabled,
+                    config = LiquidGlassConfig(
                         blurRadiusDp = liquidGlassBlurRadius,
                         tintAlpha = liquidGlassTintAlpha,
                         refractionDp = liquidGlassRefraction,
@@ -209,7 +203,6 @@ class LivingFramesConfigActivity : ComponentActivity() {
                             Modifier
                                 .fillMaxSize()
                                 .toolzBackground()
-                                .then(if (liquidGlassModeEnabled) Modifier.layerBackdrop(rootBackdrop) else Modifier)
                         )
                         Surface(color = Color.Transparent, modifier = Modifier.fillMaxSize()) {
                 ConfigScreen(

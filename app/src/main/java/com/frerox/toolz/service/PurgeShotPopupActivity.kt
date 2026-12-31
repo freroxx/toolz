@@ -37,17 +37,13 @@ import com.frerox.toolz.data.settings.SettingsRepository
 import com.frerox.toolz.data.skin.resolveSkinAccentArgb
 import com.frerox.toolz.ui.components.PurgeShotPopup
 import com.frerox.toolz.ui.liquidglass.LiquidGlassConfig
-import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
-import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig
-import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.liquidglass.LiquidGlassSceneRoot
 import com.frerox.toolz.ui.screens.purgeshot.PurgeShotViewModel
 import com.frerox.toolz.ui.theme.ToolzTheme
 import com.frerox.toolz.ui.theme.dynamicColorAvailable
 import com.frerox.toolz.ui.theme.effectiveDarkTheme
 import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.util.VibrationManager
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -202,11 +198,9 @@ class PurgeShotPopupActivity : ComponentActivity() {
                 // could invert the card against its text. The backdrop layer
                 // is only painted when glass is on; with glass off the popup
                 // stays transparent over the screenshot app, as before.
-                val rootBackdrop = rememberLayerBackdrop()
-                CompositionLocalProvider(
-                    LocalLiquidGlassEnabled provides snapshot.liquidGlassModeEnabled,
-                    LocalLiquidGlassBackdrop provides (if (snapshot.liquidGlassModeEnabled) rootBackdrop else null),
-                    LocalLiquidGlassConfig provides LiquidGlassConfig(
+                LiquidGlassSceneRoot(
+                    enabled = snapshot.liquidGlassModeEnabled,
+                    config = LiquidGlassConfig(
                         blurRadiusDp = snapshot.liquidGlassBlurRadiusDp,
                         tintAlpha = snapshot.liquidGlassTintAlpha,
                         refractionDp = snapshot.liquidGlassRefractionDp,
@@ -219,7 +213,6 @@ class PurgeShotPopupActivity : ComponentActivity() {
                             Modifier
                                 .fillMaxSize()
                                 .toolzBackground()
-                                .layerBackdrop(rootBackdrop)
                         )
                     }
                     val viewModel: PurgeShotViewModel = hiltViewModel()
