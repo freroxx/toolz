@@ -7523,4 +7523,16 @@
     <string name="ps_all_categories_chip">All</string>
     <string name="ps_saved_chip">Saved</string>
     <string name="ps_more_tools_hint">Quick tools</string>
+    <string name="ps_legend_toggle_chip">Key</string>
+    <string name="ps_quiz_review_missed">Review missed (%1$d)</string>
+    <string name="ps_quiz_perfect_msg">Every answer right in this round.</string>
+    <string name="ps_quiz_strong_msg">Strong recall. Try a larger pool next.</string>
+    <string name="ps_quiz_keep_msg">Review the missed elements below to lock them in.</string>
+    <string name="ps_quiz_correct_answer_fmt">Correct: %1$s</string>
+    <string name="ps_quiz_accuracy_fmt">%1$d%% accuracy</string>
+    <string name="ps_flashcard_open_detail">Open details</string>
+    <string name="ps_flashcard_shuffle_desc">Shuffle to a random element</string>
+    <string name="ps_flashcard_flip_hint">Tap card to flip</string>
+    <string name="ps_flashcard_shells_fmt">Shells: %1$s</string>
+    <string name="ps_trends_area_toggle">Area</string>
 </resources>
