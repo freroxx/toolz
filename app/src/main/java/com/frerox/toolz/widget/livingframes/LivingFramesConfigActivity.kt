@@ -22,6 +22,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import com.frerox.toolz.ui.liquidglass.engine.recordGlassBackground
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -189,6 +190,7 @@ class LivingFramesConfigActivity : ComponentActivity() {
                 showTopAppBarDescriptions = showTopAppBarDescriptions,
                 liquidGlassModeEnabled = liquidGlassModeEnabled
             ) {
+                val bgSource = com.frerox.toolz.ui.liquidglass.engine.rememberBackgroundGlassSource()
                 LiquidGlassSceneRoot(
                     enabled = liquidGlassModeEnabled,
                     config = LiquidGlassConfig(
@@ -196,12 +198,18 @@ class LivingFramesConfigActivity : ComponentActivity() {
                         tintAlpha = liquidGlassTintAlpha,
                         refractionDp = liquidGlassRefraction,
                         performanceMode = performanceMode
-                    )
+                    ),
+                    backgroundSource = if (liquidGlassModeEnabled && !performanceMode) bgSource else null,
                 ) {
                     Box(Modifier.fillMaxSize()) {
                         Box(
                             Modifier
                                 .fillMaxSize()
+                                .recordGlassBackground(
+                                    source = bgSource,
+                                    enabled = liquidGlassModeEnabled && !performanceMode,
+                                    invalidateKey = Triple(isDark, accentPrimary, accentSecondary to backgroundGradientEnabled),
+                                )
                                 .toolzBackground()
                         )
                         Surface(color = Color.Transparent, modifier = Modifier.fillMaxSize()) {

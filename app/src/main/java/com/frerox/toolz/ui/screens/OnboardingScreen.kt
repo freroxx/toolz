@@ -24,6 +24,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import com.frerox.toolz.ui.liquidglass.engine.recordGlassBackground
 import android.os.Process
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
@@ -312,14 +313,21 @@ fun OnboardingScreen(
         adaptiveTextFonts = uiState.adaptiveTextFonts,
         appFontFamily = onboardingFontFamily,
     ) {
+        val bgSource = com.frerox.toolz.ui.liquidglass.engine.rememberBackgroundGlassSource()
         LiquidGlassSceneRoot(
             enabled = uiState.liquidGlassEnabled,
+            backgroundSource = if (uiState.liquidGlassEnabled && !uiState.performanceMode) bgSource else null,
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 // Dedicated background layer so Liquid Glass surfaces refract cleanly without recursion
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .recordGlassBackground(
+                            source = bgSource,
+                            enabled = uiState.liquidGlassEnabled && !uiState.performanceMode,
+                            invalidateKey = Triple(isDark, uiState.dynamicColor, uiState.backgroundGradient),
+                        )
                         .background(MaterialTheme.colorScheme.background)
                         .toolzBackground()
                 )

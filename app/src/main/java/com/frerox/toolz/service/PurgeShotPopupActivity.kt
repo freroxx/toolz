@@ -38,6 +38,7 @@ import com.frerox.toolz.data.skin.resolveSkinAccentArgb
 import com.frerox.toolz.ui.components.PurgeShotPopup
 import com.frerox.toolz.ui.liquidglass.LiquidGlassConfig
 import com.frerox.toolz.ui.liquidglass.LiquidGlassSceneRoot
+import com.frerox.toolz.ui.liquidglass.engine.recordGlassBackground
 import com.frerox.toolz.ui.screens.purgeshot.PurgeShotViewModel
 import com.frerox.toolz.ui.theme.ToolzTheme
 import com.frerox.toolz.ui.theme.dynamicColorAvailable
@@ -198,6 +199,7 @@ class PurgeShotPopupActivity : ComponentActivity() {
                 // could invert the card against its text. The backdrop layer
                 // is only painted when glass is on; with glass off the popup
                 // stays transparent over the screenshot app, as before.
+                val bgSource = com.frerox.toolz.ui.liquidglass.engine.rememberBackgroundGlassSource()
                 LiquidGlassSceneRoot(
                     enabled = snapshot.liquidGlassModeEnabled,
                     config = LiquidGlassConfig(
@@ -206,12 +208,18 @@ class PurgeShotPopupActivity : ComponentActivity() {
                         refractionDp = snapshot.liquidGlassRefractionDp,
                         performanceMode = snapshot.performanceMode,
                     ),
+                    backgroundSource = if (snapshot.liquidGlassModeEnabled && !snapshot.performanceMode) bgSource else null,
                 ) {
                     Box(Modifier.fillMaxSize()) {
                     if (snapshot.liquidGlassModeEnabled) {
                         Box(
                             Modifier
                                 .fillMaxSize()
+                                .recordGlassBackground(
+                                    source = bgSource,
+                                    enabled = !snapshot.performanceMode,
+                                    invalidateKey = Triple(isDark, snapshot.backgroundGradientEnabled, accentPrimary to accentSecondary),
+                                )
                                 .toolzBackground()
                         )
                     }

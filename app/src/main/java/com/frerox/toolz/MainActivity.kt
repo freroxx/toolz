@@ -23,6 +23,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import com.frerox.toolz.ui.liquidglass.engine.recordGlassBackground
 import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -566,6 +567,7 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
                 adaptiveTextFonts = adaptiveTextFonts,
                 appFontFamily = appFontFamily
             ) {
+                val backgroundGlassSource = com.frerox.toolz.ui.liquidglass.engine.rememberBackgroundGlassSource()
                 com.frerox.toolz.ui.liquidglass.LiquidGlassSceneRoot(
                     enabled = liquidGlassModeEnabled,
                     config = com.frerox.toolz.ui.liquidglass.LiquidGlassConfig(
@@ -574,16 +576,22 @@ class MainActivity : AppCompatActivity(), Shizuku.OnRequestPermissionResultListe
                         refractionDp = liquidGlassRefraction,
                         performanceMode = performanceMode,
                     ),
+                    backgroundSource = if (liquidGlassModeEnabled && !performanceMode) backgroundGlassSource else null,
                 ) {
                 CompositionLocalProvider(
                     LocalFlashlightRepository provides flashlightRepository,
                     com.frerox.toolz.ui.LocalWhisperAvatarLoader provides whisperAvatarLoader,
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        // Background Layer
+                        // Background Layer recorded once for in-place MaterialGlass surfaces
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .recordGlassBackground(
+                                    source = backgroundGlassSource,
+                                    enabled = liquidGlassModeEnabled && !performanceMode,
+                                    invalidateKey = Triple(isDark, accentPrimary, accentSecondary to backgroundGradientEnabled),
+                                )
                                 .toolzBackground()
                                 .then(
                                     if (safeBlurEffect != null) {
