@@ -18,8 +18,17 @@
 package com.frerox.toolz.ui.screens.utils.periodic
 
 import com.frerox.toolz.R
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -170,23 +179,43 @@ fun BohrAtomCanvas(
             }
             if (canAnimate) {
                 val orbitDesc = stringResource(if (isPlaying) R.string.ps_pause_orbit_desc else R.string.ps_play_orbit_desc)
+                val playBg by animateColorAsState(
+                    targetValue = if (isPlaying) accentColor else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    animationSpec = PeriodicMotion.effectsSpring(),
+                    label = "bohrPlayBg",
+                )
+                val playFg = if (isPlaying) onAccent else MaterialTheme.colorScheme.onSurface
+                val playCorner by animateDpAsState(
+                    targetValue = if (isPlaying) 22.dp else 14.dp,
+                    animationSpec = PeriodicMotion.bouncySpatialSpring(),
+                    label = "bohrPlayCorner",
+                )
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(playCorner),
+                    color = playBg,
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(playCorner))
                         .clickable { isPlaying = !isPlaying }
                         .semantics {
                             contentDescription = orbitDesc
                         },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
+                        AnimatedContent(
+                            targetState = isPlaying,
+                            transitionSpec = {
+                                (fadeIn(PeriodicMotion.effectsSpring()) + scaleIn(initialScale = 0.72f)) togetherWith
+                                    (fadeOut(PeriodicMotion.effectsSpring()) + scaleOut(targetScale = 0.72f))
+                            },
+                            label = "bohrPlayIcon",
+                        ) { playing ->
+                            Icon(
+                                imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                tint = playFg,
+                            )
+                        }
                     }
                 }
             }
@@ -296,13 +325,24 @@ fun BohrAtomCanvas(
                     SHELL_LABELS.getOrElse(idx) { "${idx + 1}" },
                     count,
                 )
+                val shellBg by animateColorAsState(
+                    targetValue = if (selected) accentColor else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    animationSpec = if (canAnimate) PeriodicMotion.effectsSpring() else tween(0),
+                    label = "shellChipBg",
+                )
+                val shellCorner by animateDpAsState(
+                    targetValue = if (selected) 16.dp else 10.dp,
+                    animationSpec = if (canAnimate) PeriodicMotion.bouncySpatialSpring() else tween(0),
+                    label = "shellChipCorner",
+                )
+                val shellTextColor = if (selected) onAccent else MaterialTheme.colorScheme.onSurface
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selected) accentColor else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(shellCorner),
+                    color = shellBg,
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(shellCorner))
                         .clickable { selectedShell = idx }
                         .semantics(mergeDescendants = true) {
                             this.selected = selected
@@ -316,13 +356,13 @@ fun BohrAtomCanvas(
                         Text(
                             text = SHELL_LABELS.getOrElse(idx) { "${idx + 1}" },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) onAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = shellTextColor.copy(alpha = if (selected) 0.9f else 0.72f),
                         )
                         Text(
                             text = count.toString(),
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
-                            color = if (selected) onAccent else MaterialTheme.colorScheme.onSurface,
+                            color = shellTextColor,
                         )
                     }
                 }

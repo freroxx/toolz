@@ -37,7 +37,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -75,6 +79,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -165,11 +170,7 @@ fun ElementDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(scrollState)
-                .then(
-                    if (performanceMode) Modifier
-                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 28.dp),
-                )
+                .periodicSheetScroll(scrollState, top = 28.dp, bottom = 48.dp)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -930,13 +931,36 @@ private fun NeighborStepButton(
     contentDesc: String,
     onClick: () -> Unit,
 ) {
+    val noMotion = rememberPeriodicNoMotion()
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val corner by animateDpAsState(
+        targetValue = if (isPressed && enabled) 10.dp else 18.dp,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
+        label = "neighborCorner",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && enabled && !noMotion) 0.92f else 1f,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
+        label = "neighborScale",
+    )
+    val shape = RoundedCornerShape(corner)
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = shape,
         color = if (enabled) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .bouncyClick(enabled = enabled, scaleDown = 0.94f, onClick = onClick)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
             .semantics(mergeDescendants = true) { contentDescription = contentDesc },
     ) {
         Row(
