@@ -172,10 +172,10 @@ internal fun RuntimeShader.setGlassAppearanceUniforms(
     setFloatUniform("strength", appearance.strength)
     setFloatUniform("aberration", appearance.aberration)
     setFloatUniform("lightAngle", Math.toRadians(appearance.lightAngleDeg.toDouble()).toFloat())
-    setFloatUniform("fresnelPower", 1f)
-    setFloatUniform("rimSharpness", 4f)
-    setFloatUniform("rimStrength", 1f)
-    setFloatUniform("rimFloor", 0.15f)
+    setFloatUniform("fresnelPower", 1.35f)
+    setFloatUniform("rimSharpness", 4.5f)
+    setFloatUniform("rimStrength", appearance.rimStrength)
+    setFloatUniform("rimFloor", 0.08f)
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)

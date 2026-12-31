@@ -231,7 +231,6 @@ private class GlassBatchRenderer(private val surface: GlassBackdrop.Surface) {
         }
 
         // API 31-32 blur fallback or API 26-30 tonal fallback.
-        val strokePx = 1.dp.toPx()
         for (shape in shapes) {
             val left = shape.center.x - shape.halfSize.width
             val top = shape.center.y - shape.halfSize.height
@@ -272,9 +271,9 @@ private class GlassBatchRenderer(private val surface: GlassBackdrop.Surface) {
                 )
                 drawRect(
                     brush = Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = 0.22f),
+                        0f to Color.White.copy(alpha = 0.14f),
                         0.45f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.10f),
+                        1f to Color.Black.copy(alpha = 0.08f),
                     ),
                     topLeft = Offset(left, top),
                     size = Size(width, height),
@@ -283,11 +282,11 @@ private class GlassBatchRenderer(private val surface: GlassBackdrop.Surface) {
             drawPath(
                 path = clip,
                 brush = Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = 0.45f),
-                    0.5f to Color.White.copy(alpha = 0.12f),
-                    1f to Color.Black.copy(alpha = 0.16f),
+                    0f to Color.White.copy(alpha = 0.30f),
+                    0.5f to Color.White.copy(alpha = 0.08f),
+                    1f to Color.Black.copy(alpha = 0.12f),
                 ),
-                style = Stroke(width = strokePx),
+                style = Stroke(width = 0.75.dp.toPx()),
             )
         }
     }
