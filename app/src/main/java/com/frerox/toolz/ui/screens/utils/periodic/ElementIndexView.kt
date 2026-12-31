@@ -26,8 +26,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -37,10 +41,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -81,8 +85,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
@@ -103,13 +110,10 @@ import com.frerox.toolz.data.periodic.TableOverlayMode
 import com.frerox.toolz.data.periodic.TempUnit
 import com.frerox.toolz.ui.components.StaggeredEntrance
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
-import com.frerox.toolz.ui.components.fadingEdges
-import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
-import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import java.util.Locale
 
 @Composable
@@ -141,7 +145,6 @@ fun ElementIndexView(
     modifier: Modifier = Modifier,
 ) {
     val isDark = LocalIsDarkTheme.current
-    val performanceMode = LocalPerformanceMode.current
     val noMotion = rememberPeriodicNoMotion()
 
     var sortMenuOpen by remember { mutableStateOf(false) }
@@ -161,10 +164,7 @@ fun ElementIndexView(
             state = chipRowState,
             modifier = Modifier
                 .fillMaxWidth()
-                .then(
-                    if (performanceMode) Modifier
-                    else Modifier.horizontalFadingEdges(chipRowState, left = 24.dp, right = 24.dp),
-                ),
+                .periodicRowFade(chipRowState, left = 26.dp, right = 26.dp),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -188,10 +188,8 @@ fun ElementIndexView(
                         label = sortOption.labelRes(),
                         selected = sortOption != ElementSortOption.ATOMIC_NUMBER || !sortAscending,
                         leadingIcon = Icons.AutoMirrored.Rounded.Sort,
-                        trailingIcon = null,
                         onClick = { sortMenuOpen = true },
                     )
-                    // Overlay directional arrow subtly on top-end when not default order
                     if (sortOption != ElementSortOption.ATOMIC_NUMBER || !sortAscending) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowUpward,
@@ -287,7 +285,6 @@ fun ElementIndexView(
                 )
             }
 
-            // Quick 1-tap element family chips
             items(PeriodicElementPalette.ALL_CATEGORIES, key = { "cat_$it" }) { cat ->
                 val catColors = PeriodicElementPalette.categoryTileColors(cat, isDark)
                 ExpressiveMorphChip(
@@ -388,10 +385,7 @@ fun ElementIndexView(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(
-                                if (performanceMode) Modifier
-                                else Modifier.fadingEdges(listState, top = 18.dp, bottom = 72.dp),
-                            ),
+                            .periodicLazyFade(listState, top = 24.dp, bottom = 96.dp),
                         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 148.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -407,7 +401,7 @@ fun ElementIndexView(
                                     placementSpec = if (noMotion) null else PeriodicMotion.spatialSpring(),
                                 ),
                             ) {
-                                SpecimenListRow(
+                                EditorialSpecimenRow(
                                     element = el,
                                     containerColor = colors.container,
                                     contentColor = colors.content,
@@ -426,13 +420,10 @@ fun ElementIndexView(
                 else -> {
                     LazyVerticalGrid(
                         state = gridState,
-                        columns = GridCells.Adaptive(minSize = 108.dp),
+                        columns = GridCells.Adaptive(minSize = 152.dp),
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(
-                                if (performanceMode) Modifier
-                                else Modifier.fadingEdges(gridState, top = 18.dp, bottom = 72.dp),
-                            ),
+                            .periodicGridFade(gridState, top = 24.dp, bottom = 96.dp),
                         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 148.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -441,19 +432,21 @@ fun ElementIndexView(
                             val colors = resolveTileColors(el, overlayMode, tempKelvin, ranges, isDark)
                             val selected = compareMode && el.atomicNumber in compareSelected
                             val metricText = activeElementMetric(el, sortOption, overlayMode, massMode, tempUnit)
+                            val phaseText = phaseLabelRes(PeriodicTableRepository.phaseAtTemperature(el, tempKelvin))
                             StaggeredEntrance(
-                                index = index.coerceAtMost(15),
-                                delayMillis = index.coerceAtMost(9) * 16L,
+                                index = index.coerceAtMost(14),
+                                delayMillis = index.coerceAtMost(8) * 18L,
                                 modifier = Modifier.animateItem(
                                     placementSpec = if (noMotion) null else PeriodicMotion.spatialSpring(),
                                 ),
                             ) {
-                                SpecimenTileCard(
+                                EditorialSpecimenCard(
                                     element = el,
                                     containerColor = colors.container,
                                     contentColor = colors.content,
                                     borderColor = colors.border,
                                     metricText = metricText,
+                                    phaseText = phaseText,
                                     bookmarked = el.atomicNumber in bookmarks,
                                     selected = selected,
                                     onClick = { onElementTap(el.atomicNumber) },
@@ -468,17 +461,20 @@ fun ElementIndexView(
 }
 
 /**
- * Clean, iconic specimen tile modeled after a real periodic table square
- * with Material 3 Expressive corner morphing, smooth color crossfade, and
- * spring tap feedback. Zero dividers, zero nested boxes, zero clutter.
+ * Unique asymmetric Editorial Lab Specimen card:
+ * - Cropped giant typographic symbol watermark in top-right (depth without shadows/gradients)
+ * - Bold tabular atomic number top-left paired with real phase label
+ * - Real electron-shell concentric arc fingerprint drawn per element from `element.shells`
+ * - Clean left-aligned name + animated single datum row along the bottom
  */
 @Composable
-private fun SpecimenTileCard(
+private fun EditorialSpecimenCard(
     element: ChemicalElement,
     containerColor: Color,
     contentColor: Color,
     borderColor: Color,
     metricText: String,
+    phaseText: String,
     bookmarked: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
@@ -497,27 +493,27 @@ private fun SpecimenTileCard(
             else -> 24.dp
         },
         animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
-        label = "specimenCorner",
+        label = "edCardCorner",
     )
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && !noMotion) 0.92f else 1f,
+        targetValue = if (isPressed && !noMotion) 0.94f else 1f,
         animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
-        label = "specimenScale",
+        label = "edCardScale",
     )
     val bg by animateColorAsState(
         targetValue = if (selected) lerp(containerColor, contentColor, 0.14f) else containerColor,
         animationSpec = if (noMotion) tween(0) else PeriodicMotion.fastColorTween(),
-        label = "specimenBg",
+        label = "edCardBg",
     )
     val fg by animateColorAsState(
         targetValue = contentColor,
         animationSpec = if (noMotion) tween(0) else PeriodicMotion.fastColorTween(),
-        label = "specimenFg",
+        label = "edCardFg",
     )
     val border by animateColorAsState(
-        targetValue = if (selected || focused) fg else borderColor,
+        targetValue = if (selected || focused) fg else borderColor.copy(alpha = 0.72f),
         animationSpec = if (noMotion) tween(0) else PeriodicMotion.fastColorTween(),
-        label = "specimenBorder",
+        label = "edCardBorder",
     )
     val shape = RoundedCornerShape(corner)
     val tileDesc = stringResource(
@@ -526,14 +522,15 @@ private fun SpecimenTileCard(
         element.symbol,
         element.atomicNumber,
         element.category,
-    ) + ", $metricText"
+    ) + ", $phaseText, $metricText"
 
     Surface(
         shape = shape,
         color = if (liquidGlass) Color.Transparent else bg,
         border = BorderStroke(if (selected || focused) 2.2.dp else 1.dp, border),
         modifier = Modifier
-            .aspectRatio(0.92f)
+            .fillMaxWidth()
+            .height(138.dp)
             .onFocusChanged { focused = it.isFocused }
             .graphicsLayer {
                 scaleX = scale
@@ -560,92 +557,136 @@ private fun SpecimenTileCard(
             )
             .semantics(mergeDescendants = true) { contentDescription = tileDesc },
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween,
+                .clipToBounds(),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = element.atomicNumber.toString(),
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.Bold,
-                    color = fg.copy(alpha = 0.84f),
-                )
-                if (selected) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = stringResource(R.string.ps_selected_comparison_desc),
-                        tint = fg,
-                        modifier = Modifier.size(16.dp),
-                    )
-                } else if (bookmarked) {
-                    Icon(
-                        imageVector = Icons.Rounded.Bookmark,
-                        contentDescription = stringResource(R.string.ps_saved_desc),
-                        tint = fg,
-                        modifier = Modifier.size(15.dp),
-                    )
-                } else if (element.radioactive) {
-                    Text(
-                        text = "rad",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = fg.copy(alpha = 0.78f),
-                    )
-                }
-            }
-
+            // Giant typographic symbol watermark bleeding subtly past the right edge
             Text(
                 text = element.symbol,
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = 78.sp,
+                    lineHeight = 78.sp,
+                    letterSpacing = (-3).sp,
+                ),
                 fontWeight = FontWeight.Black,
-                color = fg,
+                color = fg.copy(alpha = 0.085f),
                 maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 12.dp, y = (-8).dp),
             )
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // Real electron-shell concentric arc fingerprint unique to this element
+            ShellFingerprintArcs(
+                shellCount = element.shells.size,
+                color = fg.copy(alpha = 0.22f),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 12.dp, end = 12.dp)
+                    .size(46.dp),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                // Top: Atomic number + bookmark/compare state
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = element.atomicNumber.toString().padStart(2, '0'),
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Black,
+                        color = fg.copy(alpha = 0.85f),
+                    )
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = stringResource(R.string.ps_selected_comparison_desc),
+                            tint = fg,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    } else if (bookmarked) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bookmark,
+                            contentDescription = stringResource(R.string.ps_saved_desc),
+                            tint = fg,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+
+                // Middle: Dominant left-aligned symbol
                 Text(
-                    text = element.name,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
+                    text = element.symbol,
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 36.sp,
+                        lineHeight = 36.sp,
+                        letterSpacing = (-1).sp,
+                    ),
+                    fontWeight = FontWeight.Black,
                     color = fg,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
                 )
-                AnimatedContent(
-                    targetState = metricText,
-                    transitionSpec = {
-                        if (noMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                        else fadeIn(PeriodicMotion.effectsSpring()) togetherWith fadeOut(PeriodicMotion.effectsSpring())
-                    },
-                    label = "specimenMetric",
-                ) { txt ->
+
+                // Bottom: Name + active datum and phase
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = txt,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 9.5.sp,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = fg.copy(alpha = 0.80f),
+                        text = element.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = fg,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AnimatedContent(
+                            targetState = metricText,
+                            transitionSpec = {
+                                if (noMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                else (fadeIn(PeriodicMotion.effectsSpring()) + slideInVertically { it / 2 }) togetherWith
+                                    (fadeOut(PeriodicMotion.effectsSpring()) + slideOutVertically { -it / 2 })
+                            },
+                            label = "edMetric",
+                        ) { txt ->
+                            Text(
+                                text = txt,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = fg.copy(alpha = 0.88f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = phaseText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = fg.copy(alpha = 0.72f),
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+/**
+ * Editorial horizontal row matching the card identity: bold symbol + real
+ * shell-count bar fingerprint + right-aligned datum and phase.
+ */
 @Composable
-private fun SpecimenListRow(
+private fun EditorialSpecimenRow(
     element: ChemicalElement,
     containerColor: Color,
     contentColor: Color,
@@ -670,29 +711,29 @@ private fun SpecimenListRow(
             else -> 22.dp
         },
         animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
-        label = "listRowCorner",
+        label = "edRowCorner",
     )
     val scale by animateFloatAsState(
         targetValue = if (isPressed && !noMotion) 0.96f else 1f,
         animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
-        label = "listRowScale",
+        label = "edRowScale",
     )
     val bg by animateColorAsState(
         targetValue = if (selected) lerp(containerColor, contentColor, 0.14f) else containerColor,
         animationSpec = if (noMotion) tween(0) else PeriodicMotion.fastColorTween(),
-        label = "listRowBg",
+        label = "edRowBg",
     )
     val fg by animateColorAsState(
         targetValue = contentColor,
         animationSpec = if (noMotion) tween(0) else PeriodicMotion.fastColorTween(),
-        label = "listRowFg",
+        label = "edRowFg",
     )
     val shape = RoundedCornerShape(corner)
 
     Surface(
         shape = shape,
         color = if (liquidGlass) Color.Transparent else bg,
-        border = BorderStroke(if (selected || focused) 2.dp else 1.dp, if (selected || focused) fg else borderColor),
+        border = BorderStroke(if (selected || focused) 2.dp else 1.dp, if (selected || focused) fg else borderColor.copy(alpha = 0.72f)),
         modifier = Modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
@@ -726,28 +767,27 @@ private fun SpecimenListRow(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(
-                modifier = Modifier.width(52.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            Box(
+                modifier = Modifier.width(58.dp),
+                contentAlignment = Alignment.CenterStart,
             ) {
-                Text(
-                    text = element.atomicNumber.toString(),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = fg.copy(alpha = 0.8f),
-                )
-                Text(
-                    text = element.symbol,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Black,
-                    color = fg,
-                )
+                Column(horizontalAlignment = Alignment.Start) {
+                    Text(
+                        text = element.atomicNumber.toString().padStart(2, '0'),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Black,
+                        color = fg.copy(alpha = 0.76f),
+                    )
+                    Text(
+                        text = element.symbol,
+                        style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = (-1).sp),
+                        fontWeight = FontWeight.Black,
+                        color = fg,
+                    )
+                }
             }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -763,16 +803,23 @@ private fun SpecimenListRow(
                     if (selected) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
                     } else if (bookmarked) {
-                        Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
                     }
                 }
-                Text(
-                    text = element.category,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = fg.copy(alpha = 0.82f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = element.category,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = fg.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    ShellMicroBars(shells = element.shells, color = fg)
+                }
             }
             Spacer(Modifier.width(10.dp))
             Column(horizontalAlignment = Alignment.End) {
@@ -786,9 +833,66 @@ private fun SpecimenListRow(
                 Text(
                     text = phaseText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = fg.copy(alpha = 0.8f),
+                    color = fg.copy(alpha = 0.76f),
                 )
             }
+        }
+    }
+}
+
+/**
+ * Minimal concentric arc glyph encoding real electron shell count (1..7).
+ */
+@Composable
+private fun ShellFingerprintArcs(
+    shellCount: Int,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val count = shellCount.coerceIn(1, 7)
+    Canvas(modifier = modifier) {
+        val center = Offset(size.width * 0.85f, size.height * 0.15f)
+        val maxR = size.minDimension * 0.92f
+        val minR = size.minDimension * 0.18f
+        val stroke = 1.5.dp.toPx()
+        for (i in 0 until count) {
+            val frac = if (count == 1) 0.55f else i / (count - 1f)
+            val r = minR + (maxR - minR) * frac
+            drawCircle(
+                color = color.copy(alpha = 0.25f + 0.55f * (1f - frac * 0.4f)),
+                radius = r,
+                center = center,
+                style = Stroke(width = stroke),
+            )
+        }
+    }
+}
+
+/**
+ * Proportional micro-bar encoding electron population per shell (`2-8-1`, etc.).
+ */
+@Composable
+fun ShellMicroBars(
+    shells: List<Int>,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    if (shells.isEmpty()) return
+    val maxPop = shells.maxOrNull()?.coerceAtLeast(1) ?: 1
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        shells.forEach { pop ->
+            val h = (4f + 8f * (pop.toFloat() / maxPop)).dp
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(h)
+                    .clip(RoundedCornerShape(1.5.dp))
+                    .background(color.copy(alpha = 0.48f)),
+            )
         }
     }
 }
